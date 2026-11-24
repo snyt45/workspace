@@ -20,6 +20,7 @@
 | バージョン管理 | mise |
 | シークレット管理 | 1Password CLI |
 | キーリマッパー | karabiner |
+| ウィンドウマネージャー | Spaceman |
 
 ## セットアップ
 

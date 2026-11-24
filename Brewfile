@@ -1,5 +1,6 @@
 # タップ
 tap "satococoa/tap"
+tap "anomalyco/tap"
 
 # CLI ツール
 brew "cymbal"
@@ -37,6 +38,7 @@ cask "herdr-app"
 cask "raycast"
 cask "scroll-reverser"
 cask "slack"
+cask "anomalyco/tap/spaceman"
 cask "tableplus"
 cask "tailscale-app"
 cask "termius"
