@@ -89,6 +89,7 @@ Prefix = `C-t`。デフォルトから変更したキー:
 |------|------|
 | `cmd-e` | タブの nvim を開く / 閉じる |
 | `cmd-o` | エージェントが触ったファイルを新しい順に出す。`⏎` で nvim に開く。入力でリポジトリ全体をあいまい検索 |
+| `cmd-ctrl-h/j/k/l` | ペインの境目を左・下・上・右へ 40px 動かす |
 
 herdr-nvim が開いた nvim の中だけで効くキー:
 
@@ -99,6 +100,40 @@ herdr-nvim が開いた nvim の中だけで効くキー:
 | `,as` | n | コメントをまとめてエージェントの入力欄に貼る（送信しない） |
 | `,aS` | n | コメントをまとめてエージェントに送る |
 | `,ai` | n | `path:行` をエージェントの入力欄に入れる |
+
+## Spaceman
+
+タイル型のウィンドウマネージャー。macOS の操作スペースは使わず、1つのデスクトップの中でワークスペースを切り替える。
+
+| キー | 説明 |
+|------|------|
+| `Option + 1`〜`0` | ワークスペース 1〜10 へ移る |
+| `Option + Shift + 1`〜`0` | 今のウィンドウをそのワークスペースへ送る |
+| `Option + Tab` | 直前のワークスペースへ戻る |
+| `Option + H/J/K/L` | 左・下・上・右のウィンドウへ移る |
+| `Option + Shift + H/J/K/L` | 今のウィンドウをその方向のタイルと入れ替える |
+| `Option + Shift + F` | 今のワークスペースで画面いっぱいにする / 戻す |
+| `Option + -` / `Option + =` | 今のウィンドウを 50px 小さく / 大きくする |
+| `Option + /` | 並べる向きを縦 / 横で切り替える |
+| `Option + Shift + Space` | 今のウィンドウをタイルから外す / 戻す |
+
+ワークスペースの置き場所（1〜5 はメインのディスプレイ、6〜10 は2台目）:
+
+| ワークスペース | アプリ |
+|------|------|
+| 1 | Chrome（toypo） |
+| 2 | Obsidian、herdr-app |
+| 3 | TablePlus |
+| 7 | Chrome（yuta） |
+| 8 | Slack |
+| 9 | Gather |
+
+Chrome はプロファイルを見分けられないので、手で送る。ほかは `config.toml` のルールで自動で送る。
+
+- 設定は `spaceman/Library/Application Support/Spaceman/config.toml`。保存するとすぐ効く
+- 設定はファイルを直接直す。`spaceman config set`・`rules add`・`workspaces assign` で書くと、リンクが普通のファイルに置き換わる
+- `spaceman config-check "$HOME/Library/Application Support/Spaceman/config.toml"` で書き方を確かめる
+- ディスプレイの割り当ては `[[workspaces]]` の `monitor` で変える（`spaceman displays` で名前を見る）
 
 ## Neovim
 
