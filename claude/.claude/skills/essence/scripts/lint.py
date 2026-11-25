@@ -11,6 +11,7 @@
   並べすぎ 1 文か 1 マスに「、」が 4 つ以上（並べるなら表か箇条書きにする）
   括弧の注記 文末の（〜の調査）（〜時点）のような出どころの注記
   よそを探させる 「付録の〜の印」「〜章の表」のように、読み手に別の場所を探させる言い方
+  印と凡例  表のマスに同じ注記（（〜））がくり返し付く、または「「〜」が付いた〜は」と印を文で説明している。列にする
 """
 import os
 import re
@@ -25,6 +26,9 @@ PROCESS = [
 ]
 SOURCE_NOTE = re.compile(r"（[^（）]*(?:調査|時点|確認済み)[^（）]*）")
 ELSEWHERE = re.compile(r"(?:付録|[0-9０-９]+ ?章|別紙|後述|前述|上記|下記)[^。]{0,24}(?:印|表|一覧)(?:を付けた|の|に)")
+LEGEND = re.compile(r"「[^」]{1,30}」(?:が付いた|の付いた|のある|が付く)")
+NOTE_IN_CELL = re.compile(r"（[^（）]{1,20}）")
+REPEAT = 3
 LONG = 80
 COMMAS = 4
 
@@ -40,6 +44,7 @@ def strip_inline(s):
 def check(name, text):
     found = []
     in_code = False
+    notes = {}
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip()
         if line.lstrip().startswith("```"):
@@ -53,6 +58,11 @@ def check(name, text):
                 found.append((n, f"経緯の言葉「{w}」: 読み手は経緯を知らない。今の設計として書く"))
         for m in SOURCE_NOTE.finditer(plain):
             found.append((n, f"出どころの注記「{m.group(0)}」: 要るなら本文の 1 文に、要らないなら消す"))
+        for m in LEGEND.finditer(plain):
+            found.append((n, f"印の説明「{m.group(0)}」: 印と凡例をやめ、表の列にする"))
+        if plain.lstrip().startswith("|"):
+            for m in NOTE_IN_CELL.finditer(plain):
+                notes.setdefault(m.group(0), []).append(n)
         for m in ELSEWHERE.finditer(plain):
             found.append((n, f"よそを探させる「{m.group(0)}」: 読み手が要るものは、使う場所に置く"))
         if plain.lstrip().startswith("|"):
@@ -72,6 +82,10 @@ def check(name, text):
                 found.append((n, f"長い文（{len(s)} 字）: 「{s[:24]}…」を 2 文に分ける"))
             if s.count("、") >= COMMAS:
                 found.append((n, f"「、」が {s.count('、')} つの文: 表か箇条書きにする"))
+    for note, lines in notes.items():
+        if len(lines) >= REPEAT:
+            found.append((lines[0], f"表のマスに同じ注記「{note}」が {len(lines)} 回: その注記を列にする"))
+    found.sort()
     for n, msg in found:
         print(f"{name}:{n}: {msg}")
     return bool(found)
