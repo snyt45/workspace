@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""essence の検査。外に出す日本語の文章（Markdown）を読み、くり返し指摘されたことを機械で拾う。
+
+使い方: python3 lint.py [--type <型>] <file.md> [...]   （- で標準入力）
+  --type: types/<型>.md の「必ず要る見出し:」が、見出しか太字の行として全部あるかも見る
+見つかったら 1 行ずつ出して、終了コード 1。直さない。
+
+拾うもの（どれも過去の指摘から）:
+  経緯    会話や制作の経緯を指す言葉（前の案、今の実装、決定済み、〜に変えた など）
+  長い文  1 文が 80 字を超える（コード、表、見出し、URL は除く）
+  並べすぎ 1 文か 1 マスに「、」が 4 つ以上（並べるなら表か箇条書きにする）
+  括弧の注記 文末の（〜の調査）（〜時点）のような出どころの注記
+"""
+import os
+import re
+import sys
+
+TYPES = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "types")
+
+PROCESS = [
+    "前の案", "前の版", "今の実装", "現在の実装", "決定済み", "に変えた", "に変更した", "に直した",
+    "ご要望", "ご指摘", "要望に", "指摘を受け", "前回", "先ほど", "さきほど", "引き継いだ", "読み直して",
+    "プロトタイプでは", "このセクションは", "整理中",
+]
+SOURCE_NOTE = re.compile(r"（[^（）]*(?:調査|時点|確認済み)[^（）]*）")
+LONG = 80
+COMMAS = 4
+
+
+def strip_inline(s):
+    s = re.sub(r"<[^>]+>", "", s)
+    s = re.sub(r"`[^`]*`", "X", s)
+    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)
+    s = re.sub(r"https?://\S+", "URL", s)
+    return s
+
+
+def check(name, text):
+    found = []
+    in_code = False
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.rstrip()
+        if line.lstrip().startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or not line.strip() or line.lstrip().startswith("#"):
+            continue
+        plain = strip_inline(line)
+        for w in PROCESS:
+            if w in plain:
+                found.append((n, f"経緯の言葉「{w}」: 読み手は経緯を知らない。今の設計として書く"))
+        for m in SOURCE_NOTE.finditer(plain):
+            found.append((n, f"出どころの注記「{m.group(0)}」: 要るなら本文の 1 文に、要らないなら消す"))
+        if plain.lstrip().startswith("|"):
+            cells = [c for c in plain.strip().strip("|").split("|")]
+            if all(set(c.strip()) <= set("-: ") for c in cells):
+                continue
+            for c in cells:
+                if c.count("、") >= COMMAS:
+                    found.append((n, f"1 マスに「、」が {c.count('、')} つ: 行を分けるか、短くする"))
+            continue
+        body = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", plain)
+        for sentence in re.split(r"(?<=[。！？])", body):
+            s = sentence.strip()
+            if not s:
+                continue
+            if len(s) > LONG:
+                found.append((n, f"長い文（{len(s)} 字）: 「{s[:24]}…」を 2 文に分ける"))
+            if s.count("、") >= COMMAS:
+                found.append((n, f"「、」が {s.count('、')} つの文: 表か箇条書きにする"))
+    for n, msg in found:
+        print(f"{name}:{n}: {msg}")
+    return bool(found)
+
+
+def required(kind):
+    for line in open(os.path.join(TYPES, f"{kind}.md"), encoding="utf-8"):
+        if line.startswith("必ず要る見出し:"):
+            return [w.strip() for w in line.split(":", 1)[1].split(",") if w.strip()]
+    return []
+
+
+def check_type(name, text, kind):
+    labels = [re.sub(r"[#*<>/b\s]", "", l) for l in text.splitlines() if re.match(r"\s*(#|\*\*|<b>)", l)]
+    missing = [w for w in required(kind) if not any(w in l for l in labels)]
+    for w in missing:
+        print(f"{name}: 型 {kind} の見出し「{w}」が無い")
+    return bool(missing)
+
+
+def main(args):
+    kind = None
+    if args[:1] == ["--type"]:
+        kind, args = args[1], args[2:]
+    bad = False
+    for p in args or ["-"]:
+        text = sys.stdin.read() if p == "-" else open(p, encoding="utf-8").read()
+        bad = check(p, text) or bad
+        if kind:
+            bad = check_type(p, text, kind) or bad
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
