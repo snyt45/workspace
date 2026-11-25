@@ -10,6 +10,7 @@
   長い文  1 文が 80 字を超える（コード、表、見出し、URL は除く）
   並べすぎ 1 文か 1 マスに「、」が 4 つ以上（並べるなら表か箇条書きにする）
   括弧の注記 文末の（〜の調査）（〜時点）のような出どころの注記
+  よそを探させる 「付録の〜の印」「〜章の表」のように、読み手に別の場所を探させる言い方
 """
 import os
 import re
@@ -23,6 +24,7 @@ PROCESS = [
     "プロトタイプでは", "このセクションは", "整理中",
 ]
 SOURCE_NOTE = re.compile(r"（[^（）]*(?:調査|時点|確認済み)[^（）]*）")
+ELSEWHERE = re.compile(r"(?:付録|[0-9０-９]+ ?章|別紙|後述|前述|上記|下記)[^。]{0,24}(?:印|表|一覧)(?:を付けた|の|に)")
 LONG = 80
 COMMAS = 4
 
@@ -51,6 +53,8 @@ def check(name, text):
                 found.append((n, f"経緯の言葉「{w}」: 読み手は経緯を知らない。今の設計として書く"))
         for m in SOURCE_NOTE.finditer(plain):
             found.append((n, f"出どころの注記「{m.group(0)}」: 要るなら本文の 1 文に、要らないなら消す"))
+        for m in ELSEWHERE.finditer(plain):
+            found.append((n, f"よそを探させる「{m.group(0)}」: 読み手が要るものは、使う場所に置く"))
         if plain.lstrip().startswith("|"):
             cells = [c for c in plain.strip().strip("|").split("|")]
             if all(set(c.strip()) <= set("-: ") for c in cells):
