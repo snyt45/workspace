@@ -17,6 +17,85 @@
 | `cx` | Claude Code |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
+## よく使うキー（ウィンドウ・ペイン・アプリ）
+
+修飾キーで層を分ける:
+
+- `Option`：Mac のウィンドウ（Spaceman）、アプリを開く（Raycast）
+- `Ctrl+T` の後：herdr-app のペイン・タブ・スペース
+- `Cmd`：herdr-app の道具
+
+文字は動作でそろえる:
+
+- `H/J/K/L`：移動
+- `Shift+H/J/K/L`：入れ替え
+- `Shift+F`：最大化
+
+### ウィンドウ（Spaceman）とペイン（herdr-app）
+
+| 動作 | Spaceman | herdr-app |
+|------|------|------|
+| フォーカス移動 | `Option+H/J/K/L` | `Ctrl+T` → `h/j/k/l`、`Cmd+Option+矢印` |
+| 入れ替え | `Option+Shift+H/J/K/L` | `Ctrl+T` → `Shift+H/J/K/L`、`Cmd+Option+Shift+矢印` |
+| 最大化 | `Option+Shift+F` | `Ctrl+T` → `Shift+F`、`Cmd+Shift+Enter` |
+| 大きさ | `Option+-` / `Option+=`（50px） | `Cmd+Ctrl+H/J/K/L`（境目を 40px） |
+| 分割（右 / 下） | なし | `Ctrl+T` → `v` / `s`、`Cmd+D` / `Cmd+Shift+D` |
+| 閉じる | なし | `Ctrl+T` → `q`、`Cmd+Shift+W` |
+| 並べる向きを変える | `Option+/` | なし |
+| タイルから外す | `Option+Shift+Space` | なし |
+
+### ワークスペース（Spaceman）とスペース（herdr-app）
+
+| 動作 | Spaceman | herdr-app |
+|------|------|------|
+| 番号で選ぶ | `Option+数字` | `Ctrl+数字` |
+| 次 / 前 | 3本指で左右にスワイプ | `Cmd+Option+]` / `[` |
+| 直前へ戻る | `Option+Tab` | なし |
+| 送る | `Option+Shift+数字`（ウィンドウを） | なし |
+| 新しく作る | なし | `Ctrl+T` → `Shift+N`、`Cmd+N` |
+| 閉じる | なし | `Ctrl+T` → `Shift+D` |
+| 名前を変える | なし | `Ctrl+T` → `Shift+W`、`Shift+F2` |
+
+### タブ（herdr-app）
+
+| 動作 | キー |
+|------|------|
+| 番号で選ぶ | `Ctrl+T` → `数字`、`Cmd+数字` |
+| 次 / 前 | `Ctrl+T` → `n` / `p`、`Cmd+Shift+]` / `[`、`Ctrl+Tab` |
+| 新しく作る | `Ctrl+T` → `c`、`Cmd+T` |
+| 閉じる | `Ctrl+T` → `Shift+X`、`Cmd+W` |
+| 名前を変える | `Ctrl+T` → `,`、`F2` |
+| エージェントの次 / 前 | `Ctrl+T` → `a` / `Shift+A`、`Cmd+]` / `Cmd+[` |
+
+### herdr-app の道具
+
+| 動作 | キー |
+|------|------|
+| タブの nvim を開閉 | `Cmd+E` |
+| エージェントが触ったファイルを新しい順に出す（`Enter` で nvim に開く。入力でリポジトリ全体をあいまい検索） | `Cmd+O` |
+| Helm を開閉 | `Cmd+I` |
+| lazygit を開閉 | `Cmd+G` |
+| Goto | `Cmd+P`、`Ctrl+T` → `w` |
+| コマンドパレット | `Cmd+Shift+P` |
+| サイドバー | `Cmd+B`、`Ctrl+T` → `b` |
+| レイアウトの切り替え | `Cmd+Shift+L` |
+| 設定 / ヘルプ | `Cmd+,` / `Cmd+/`、`Ctrl+T` → `Shift+S` / `?` |
+
+### アプリを開く（Raycast）
+
+| 動作 | キー |
+|------|------|
+| ランチャー | `Option+Space` |
+| クリップボードの履歴 | `Cmd+Ctrl+V` |
+| Claude | `Option+C` |
+| Gather | `Option+G` |
+| Ghostty | `Option+T` |
+| Chrome | `Option+B` |
+| Herdr | `Option+H`（Spaceman のフォーカス移動とぶつかる） |
+| Obsidian | `Option+O` |
+| PLaMo翻訳 | `Option+P` |
+| Slack | `Option+S` |
+
 ## Ghostty
 
 | キー | 説明 |
@@ -85,13 +164,7 @@ Prefix = `C-t`。デフォルトから変更したキー:
 
 タブごとに常駐する nvim。ファイルツリーは nvim 内の snacks（`,e`）を使う。
 
-| キー | 説明 |
-|------|------|
-| `cmd-e` | タブの nvim を開く / 閉じる |
-| `cmd-o` | エージェントが触ったファイルを新しい順に出す。`⏎` で nvim に開く。入力でリポジトリ全体をあいまい検索 |
-| `cmd-ctrl-h/j/k/l` | ペインの境目を左・下・上・右へ 40px 動かす |
-
-herdr-nvim が開いた nvim の中だけで効くキー:
+herdr-app のキーは「よく使うキー」にまとめている。herdr-nvim が開いた nvim の中だけで効くキー:
 
 | キー | モード | 説明 |
 |------|------|------|
@@ -105,17 +178,7 @@ herdr-nvim が開いた nvim の中だけで効くキー:
 
 タイル型のウィンドウマネージャー。macOS の操作スペースは使わず、1つのデスクトップの中でワークスペースを切り替える。
 
-| キー | 説明 |
-|------|------|
-| `Option + 1`〜`0` | ワークスペース 1〜10 へ移る |
-| `Option + Shift + 1`〜`0` | 今のウィンドウをそのワークスペースへ送る |
-| `Option + Tab` | 直前のワークスペースへ戻る |
-| `Option + H/J/K/L` | 左・下・上・右のウィンドウへ移る |
-| `Option + Shift + H/J/K/L` | 今のウィンドウをその方向のタイルと入れ替える |
-| `Option + Shift + F` | 今のワークスペースで画面いっぱいにする / 戻す |
-| `Option + -` / `Option + =` | 今のウィンドウを 50px 小さく / 大きくする |
-| `Option + /` | 並べる向きを縦 / 横で切り替える |
-| `Option + Shift + Space` | 今のウィンドウをタイルから外す / 戻す |
+キーは「よく使うキー」にまとめている。
 
 ワークスペースの置き場所（1〜5 はメインのディスプレイ、6〜10 は2台目）:
 
