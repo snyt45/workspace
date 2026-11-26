@@ -103,7 +103,28 @@ def check_type(name, text, kind):
     missing = [w for w in required(kind) if not any(w in l for l in labels)]
     for w in missing:
         print(f"{name}: 型 {kind} の見出し「{w}」が無い")
-    return bool(missing)
+    bad = bool(missing)
+    if kind == "agenda":
+        bad = check_problem_tables(name, text) or bad
+    return bad
+
+
+def check_problem_tables(name, text):
+    """議題の「問題」は、具体の表（今の設定、例の 1 人など）を 1 つ持つ"""
+    lines = text.splitlines()
+    found = False
+    for i, l in enumerate(lines):
+        if re.sub(r"[#*<>/b\s]", "", l) != "問題" or not re.match(r"\s*(#|\*\*|<b>)", l):
+            continue
+        body = []
+        for m in lines[i + 1:]:
+            if re.match(r"\s*(#|\*\*|<b>)", m):
+                break
+            body.append(m)
+        if not any(re.match(r"\s*(\||<table)", m) for m in body):
+            print(f"{name}:{i + 1}: 問題に表が無い: 今の設定か、具体の 1 人で起きることを表にする")
+            found = True
+    return found
 
 
 def main(args):
