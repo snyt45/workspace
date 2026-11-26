@@ -82,6 +82,7 @@ def check(name, text):
                 found.append((n, f"長い文（{len(s)} 字）: 「{s[:24]}…」を 2 文に分ける"))
             if s.count("、") >= COMMAS:
                 found.append((n, f"「、」が {s.count('、')} つの文: 表か箇条書きにする"))
+    found += list_followed_by_text(text)
     for note, lines in notes.items():
         if len(lines) >= REPEAT:
             found.append((lines[0], f"表のマスに同じ注記「{note}」が {len(lines)} 回: その注記を列にする"))
@@ -89,6 +90,26 @@ def check(name, text):
     for n, msg in found:
         print(f"{name}:{n}: {msg}")
     return bool(found)
+
+
+LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
+
+
+def list_followed_by_text(text):
+    """箇条書きの直後に空行なしで段落が続くと、Markdown はその段落を最後の項目に入れてしまう"""
+    found = []
+    lines = text.splitlines()
+    in_code = False
+    for n in range(1, len(lines)):
+        prev, line = lines[n - 1], lines[n]
+        if prev.lstrip().startswith("```"):
+            in_code = not in_code
+        if in_code or not line.strip() or not LIST_ITEM.match(prev):
+            continue
+        if LIST_ITEM.match(line) or line.startswith((" ", "\t")) or line.lstrip().startswith(("|", "#", "```", "<")):
+            continue
+        found.append((n + 1, "箇条書きの直後に空行が無い: この行が前の項目に入る。間に空行を入れる"))
+    return found
 
 
 def required(kind):
