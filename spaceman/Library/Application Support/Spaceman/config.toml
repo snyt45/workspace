@@ -34,7 +34,7 @@ workspace = 9
 [[rules]]
 bundle_id = "md.obsidian"
 action = "route"
-workspace = 2
+workspace = 3
 
 [[rules]]
 bundle_id = "dev.herdr.app"
@@ -42,6 +42,6 @@ action = "route"
 workspace = 2
 
 [[rules]]
-bundle_id = "com.tinyapp.TablePlus"
+bundle_id = "com.anthropic.claudefordesktop"
 action = "route"
-workspace = 3
+workspace = 4
