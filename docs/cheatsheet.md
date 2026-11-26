@@ -182,19 +182,21 @@ herdr-app のキーは「よく使うキー」にまとめている。herdr-nvim
 
 ワークスペースの置き場所（1〜5 はメインのディスプレイ、6〜10 は2台目）:
 
+1つの画面に置くアプリは2つまで。Chrome は組み合わせの数だけウィンドウを開く。
+
 | ワークスペース | アプリ |
 |------|------|
-| 1 | Chrome（toypo） |
-| 2 | Obsidian、herdr-app |
-| 3 | TablePlus |
-| 7 | Chrome（yuta） |
+| 1 | Chrome |
+| 2 | Chrome + herdr-app |
+| 3 | Chrome + Obsidian |
+| 4 | Claude |
 | 8 | Slack |
 | 9 | Gather |
 
-Chrome はプロファイルを見分けられないので、手で送る。ほかは `config.toml` のルールで自動で送る。
+Chrome はプロファイルを見分けられないので、手で送る。ほかは `config.toml` のルールで自動で送る。Obsidian + herdr-app の時は、Obsidian を `Option+Shift+2` で送る。
 
 - 設定は `spaceman/Library/Application Support/Spaceman/config.toml`。保存するとすぐ効く
-- 設定はファイルを直接直す。`spaceman config set`・`rules add`・`workspaces assign` で書くと、リンクが普通のファイルに置き換わる
+- 設定はファイルを直接直す。Spaceman の設定画面や `spaceman config set`・`rules add`・`workspaces assign` で書くと、リンクが普通のファイルに置き換わる
 - `spaceman config-check "$HOME/Library/Application Support/Spaceman/config.toml"` で書き方を確かめる
 - ディスプレイの割り当ては `[[workspaces]]` の `monitor` で変える（`spaceman displays` で名前を見る）
 
