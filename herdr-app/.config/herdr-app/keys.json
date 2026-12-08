@@ -99,11 +99,13 @@
     "cmd-e": "mod.open:herdr-nvim",
     "cmd-i": "mod.open:helm-toggle",
     "cmd-g": "mod.open:lazygit-toggle",
-    "cmd-o": "herdr-nvim.pick"
+    "cmd-o": "herdr-nvim.pick",
+    "cmd-shift-e": "herdr-nvim.reveal"
   },
   "terminal": {
     "cmd-c": "terminal.copy",
     "cmd-v": "terminal.paste",
+    "cmd-f": "terminal.search",
     "ctrl-v": "terminal.paste_image",
     "alt-left": "send:\u001bb",
     "alt-right": "send:\u001bf",
