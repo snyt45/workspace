@@ -73,7 +73,7 @@
     "ctrl-t v": "pane.split:right",
     "ctrl-t s": "pane.split:down",
     "ctrl-t q": "pane.close",
-    "ctrl-t shift-f": "pane.zoom",
+    "ctrl-t f": "pane.zoom",
     "ctrl-t shift-h": "pane.swap:left",
     "ctrl-t shift-j": "pane.swap:down",
     "ctrl-t shift-k": "pane.swap:up",

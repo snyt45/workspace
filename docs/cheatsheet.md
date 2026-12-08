@@ -37,7 +37,7 @@
 |------|------|------|
 | フォーカス移動 | `Option+H/J/K/L` | `Ctrl+T` → `h/j/k/l`、`Cmd+Option+矢印` |
 | 入れ替え | `Option+Shift+H/J/K/L` | `Ctrl+T` → `Shift+H/J/K/L`、`Cmd+Option+Shift+矢印` |
-| 最大化 | `Option+Shift+F` | `Ctrl+T` → `Shift+F`、`Cmd+Shift+Enter` |
+| 最大化 | `Option+Shift+F` | `Ctrl+T` → `f`、`Cmd+Shift+Enter` |
 | 大きさ | `Option+-` / `Option+=`（50px） | `Cmd+Ctrl+H/J/K/L`（境目を 40px） |
 | 分割（右 / 下） | なし | `Ctrl+T` → `v` / `s`、`Cmd+D` / `Cmd+Shift+D` |
 | 閉じる | なし | `Ctrl+T` → `q`、`Cmd+Shift+W` |
