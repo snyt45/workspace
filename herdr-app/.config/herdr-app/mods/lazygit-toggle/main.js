@@ -33,10 +33,10 @@ export default class LazygitToggle extends View {
     if (props()?.role !== "button") return div();
     const t = theme();
     const on = Boolean(lazygitPane());
-    return h_flex().size_full().pr(10).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .child(h_flex().id("lazygit-button").h(26).px(8).flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
-        .bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted).hover((x) => x.bg(t.hover))
+    return h_flex().size_full().items_end().child(h_flex().h(35).items_center()
+      .child(h_flex().id("lazygit-button").h(28).px(9).flex_none().items_center().rounded(7).text_size(12.5).cursor_pointer()
+        .when(on, (x) => x.bg(t.selected)).text_color(on ? t.foreground : t.muted).hover((x) => x.bg(t.hover))
         .on_click(() => toggle())
-        .child("Lazygit"));
+        .child("Lazygit")));
   }
 }
