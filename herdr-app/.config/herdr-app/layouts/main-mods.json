@@ -403,7 +403,7 @@
                       "lone": true,
                       "header": {
                         "content": {
-                          "mod": "herdr-nvim-header",
+                          "mod": "pane-header",
                           "props": {
                             "replaces": {
                               "mod": "sheet-pane"
