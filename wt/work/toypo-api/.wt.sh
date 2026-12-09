@@ -3,10 +3,14 @@
 #
 # 作業ごとに、postgis と redis のコンテナ・Rails のサーバー・sidekiq を丸ごと別に立てる。
 # DB 名はどの作業でも同じ。分けるのはポートと URL だけ。
+#
+# 置くとき: リポジトリの .git/info/exclude に .wt.sh と docker-compose.override.yml を足す
+# （どちらもリポジトリにはコミットしない。.env は .gitignore 済み）
 
+app=toypo-api # portless のアプリ名。URL は https://<name>.$app.localhost になる
 # この作業の名前（英小文字・数字・ハイフン）。コンテナ・URL・サーバーの目印に同じ名前を使う
 name=$(printf %s "$WT_SLUG" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
-project="wt-toypo-api-$name" # compose のプロジェクト名。コンテナとボリュームはこの名前でまとまる
+project="wt-$app-$name" # compose のプロジェクト名。コンテナとボリュームはこの名前でまとまる
 label="wt=$project"          # サーバーと sidekiq のターミナルに付ける hc のラベル
 
 wt_setup() {
@@ -79,8 +83,8 @@ EOF
 # RAILS_DEVELOPMENT_HOSTS は、portless の URL を Rails に許可させる（.env では読み込みが間に合わない）
 start_server_and_sidekiq() {
   hc run --bg --no-parent --cwd "$PWD" --label "$label" -- \
-    env RAILS_DEVELOPMENT_HOSTS=.toypo-api.localhost \
-    mise exec -- portless run --name toypo-api --prefix "$name" --app-port "$rails_port" bin/rails s
+    env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
+    mise exec -- portless run --name "$app" --prefix "$name" --app-port "$rails_port" bin/rails s
   hc run --bg --no-parent --cwd "$PWD" --label "$label" -- \
     mise exec -- bundle exec sidekiq -C config/sidekiq.yml
 }
@@ -89,7 +93,7 @@ start_server_and_sidekiq() {
 # url は人がブラウザで開く住所。local はフロント（toypo4store-web / app）の接続先に使う住所
 write_info() {
   cat > "$WT_INFO" << EOF
-url=https://$name.toypo-api.localhost
+url=https://$name.$app.localhost
 local=http://localhost:$rails_port
 db=localhost:$postgis_port
 redis=localhost:$redis_port
