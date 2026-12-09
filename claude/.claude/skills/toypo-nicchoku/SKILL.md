@@ -1,6 +1,6 @@
 ---
 name: toypo-nicchoku
-description: 日直対応スキル。データ修正スクリプトの作成、障害調査、原因分析など日直業務のタスクを処理する。複数リポジトリの並列探索と別エージェントによるダブルチェックを行う。「日直」「データ修正」「スクリプト作成」「原因調査」「障害対応」「ユーザーのデータを直して」「画面が動かない」「エラーが出ている」「SQLを書いて」「クーポンの有効期限を変更」といった依頼で使うこと。toypoやisomaru関連の運用タスク全般にも対応する。新機能の実装、設計相談、PRレビュー、テスト作成には使わない。
+description: 日直対応スキル。データ修正スクリプトの作成、障害調査、原因分析など日直業務のタスクを処理する。複数リポジトリの並列探索と別エージェントによるダブルチェックを行う。「日直」「データ修正」「スクリプト作成」「原因調査」「障害対応」「ユーザーのデータを直して」「画面が動かない」「エラーが出ている」「SQLを書いて」「クーポンの有効期限を変更」といった依頼で使うこと。Toypo の製品と、その上で動く取引先のアプリの運用タスク全般にも対応する。新機能の実装、設計相談、PRレビュー、テスト作成には使わない。
 ---
 
 # 日直対応スキル
@@ -10,37 +10,11 @@ description: 日直対応スキル。データ修正スクリプトの作成、�
 
 サブエージェントは Agent tool で起動する。役割ごとの指示文はこのスキル内にテンプレートとして埋め込んであるので、read-onlyツール（Read/Glob/Grep相当）だけを持つ汎用サブエージェントにそのまま渡せばよい。
 
-## リポジトリ一覧
+## リポジトリ
 
-work/ 配下のリポジトリを依頼内容に応じて使い分ける。
+どの画面・製品・取引先がどのリポジトリかは、vault の `Atlas/Toypo リポジトリ地図.md` に従う（CLAUDE.md から毎回読み込まれている。リポジトリはすべて `~/work/` 直下）。依頼に合う行を地図から選び、決まらなければユーザーに聞く。
 
-### Toypo系
-| リポジトリ | 役割 |
-|---|---|
-| toypo-api | バックエンドAPI（Rails） |
-| toypo-app | エンドユーザー向けアプリ（React Native） |
-| toypo-web | エンドユーザー向けWeb（主にLINEミニアプリ） |
-| toypo-lma-builder | 店舗ごとのLINEミニアプリ（LMA）を組み立てるmonorepo |
-| toypo4store-app | 店舗アプリ |
-| toypo4store-web | 店舗向けWeb管理画面（店舗アプリのWebViewからも参照） |
-| toypo-link-preview | ダイナミックリンク（アプリへのリダイレクト用Webアプリ） |
-
-### 磯丸系
-| リポジトリ | 役割 |
-|---|---|
-| toypo-api | バックエンドAPI（共用） |
-| isomaru_app | 磯丸アプリ |
-| isomaru-line-mini-app | 磯丸LINEミニアプリ |
-
-### インフラ
-| リポジトリ | 役割 |
-|---|---|
-| toypo-terraform | インフラ構築（Terraform） |
-| toypo-manifest | Kubernetesマニフェスト（EKS上のアプリ・周辺コンポーネント） |
-
-インフラ起因が疑われるとき（タイムアウト、特定環境だけの障害など）だけ探索する。
-
-依頼文に「磯丸」「isomaru」が含まれていたら磯丸系を探索する。それ以外はtoypo系をデフォルトとする。どちらか判断がつかない場合はユーザーに確認する。
+インフラのリポジトリは、インフラ起因が疑われるとき（タイムアウト、特定環境だけの障害など）だけ探索する。
 
 ## ワークフロー
 
@@ -107,24 +81,26 @@ Railsコンソールに直接貼って実行できる簡潔なコードを書く
 - コメントは目的と対象だけ。1-2行で十分
 - 複数のレコード操作を行う場合はトランザクションで囲む。ただし update! や save! 単体など、Rails自体がロールバックする1操作だけなら不要
 
+例の ID と日付は架空の値。
+
 単一操作の例:
 ```ruby
-# store_id:3973 のクーポン(33574)の有効期限を変更
-new_expiration = "2026-02-23 21:00:00"
-store = Store.find(3973)
-coupon_content = store.coupon_contents.find(33574)
+# store_id:101 のクーポン(202)の有効期限を変更
+new_expiration = "2030-01-31 21:00:00"
+store = Store.find(101)
+coupon_content = store.coupon_contents.find(202)
 coupons = coupon_content.coupons.where(status: [:active, :questionnaire_unanswered, :toypo_questionnaire_unanswered])
 coupons.update_all(expiration_date: new_expiration)
 ```
 
 複数操作の例:
 ```ruby
-# store_id:3973 のクーポン有効期限変更 + ステータス更新
+# store_id:101 のクーポン有効期限変更 + ステータス更新
 ActiveRecord::Base.transaction do
-  store = Store.find(3973)
-  coupon_content = store.coupon_contents.find(33574)
+  store = Store.find(101)
+  coupon_content = store.coupon_contents.find(202)
   coupon_content.coupons.where(status: :expired).update_all(status: :active)
-  coupon_content.update!(expiration_date: "2026-02-23 21:00:00")
+  coupon_content.update!(expiration_date: "2030-01-31 21:00:00")
 end
 ```
 
@@ -137,16 +113,17 @@ end
 - サブクエリを何段もネストするより、CTEやステップごとの分割を使って可読性を上げる
 - 集計や抽出の目的をコメントで1行書く
 - 破壊的操作（UPDATE/DELETE）の場合は、まずSELECTで対象を確認するクエリも添える
+- enum の数値は覚えで書かず、モデルの enum 定義から引いて埋める
 
 例:
 ```sql
--- store_id:3973 のアクティブなクーポン件数を確認
+-- store_id:101 のアクティブなクーポン件数を確認
 SELECT count(*)
 FROM coupons c
 JOIN coupon_contents cc ON cc.id = c.coupon_content_id
-WHERE cc.store_id = 3973
-  AND cc.id = 33574
-  AND c.status IN (0, 5, 6);
+WHERE cc.store_id = 101
+  AND cc.id = 202
+  AND c.status IN (<active>, <questionnaire_unanswered>, <toypo_questionnaire_unanswered>);  -- enum 定義の数値で埋める
 ```
 
 #### 調査の場合

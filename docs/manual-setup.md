@@ -170,3 +170,7 @@ Read ~/.config/herdr-app/AGENTS.md, then add the mods in ~/.dotfiles/herdr-app-m
 ```
 
 herdr-nvim のインストーラは `keys.json` のリンクを実ファイルに置き換える。キーは dotfiles 側に入っているので、入れた後に `mise run link` でリンクに戻す。
+
+### Claude Code の本番ガード
+
+`~/.claude/hooks/guard-bash.sh` は、`~/.config/claude-guard/production-words` に1行1語で書いた本番の語（クラスタ名・AWS アカウント ID）を含むコマンドを止める。値は dotfiles に入れないので、手で作る。無いか空のあいだは、Claude Code の Bash が全部止まる。

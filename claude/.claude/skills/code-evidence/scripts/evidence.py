@@ -10,13 +10,13 @@
 evidence.json の形:
   {
     "title": "...",
-    "repos": {"toypo-api": {"path": "~/work/toypo-api", "commit": "063537a22dcb"}, ...},
+    "repos": {"api": {"path": "~/work/api", "commit": "063537a22dcb"}, ...},
     "facts": [{
-      "id": "F1", "claim": "主張", "method": "調べ方（起点 → 探し方 → どこまで）", "scope": ["toypo-api", ...],
-      "evidence": [{"label": "何のコードか: 何をしているか", "repo": "toypo-api", "path": "config/routes.rb",
+      "id": "F1", "claim": "主張", "method": "調べ方（起点 → 探し方 → どこまで）", "scope": ["api", ...],
+      "evidence": [{"label": "何のコードか: 何をしているか", "repo": "api", "path": "config/routes.rb",
                     "lines": "144-145", "snippet": ["要の行", ...]}],
       "searches": [{"what": "潰すもの", "repos": [...], "pattern": "PCRE", "pathspec": ["app/models"], "count": 11,
-                    "notes": {"toypo-api:app/controllers/x.rb:70": "関係ないヒットの理由"}}],
+                    "notes": {"api:app/controllers/x.rb:70": "関係ないヒットの理由"}}],
       "sources": [{"label": "資料の名前", "url": "..."},
                   {"label": "DB で確かめたこと", "query": "select ...", "result": "結果", "at": "2026-10-22 10:00 JST", "env": "sandbox"}],
       "verdict": "" | "支持" | "一部" | "不支持" | "資料のみ",
