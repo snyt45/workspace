@@ -11,7 +11,8 @@ import { agents, terminals, spaces, focused, run, setAgentOrder, layout, theme }
 
 const ASSETS = "mods/agent-cards";
 
-// 役。lead スキルの形に合わせ、タブ名で見分ける（リードは lead タブ、作業者は workers <リポジトリ名> タブ）。
+// 役。タブ名で見分ける（リードは lead タブ、作業者は workers <リポジトリ名> タブ）。
+// この名前の正本は lead スキル（~/.claude/skills/lead/SKILL.md の「タブ名の約束」）で、ここは読む側。見分けるのは describe()。
 // face は顔の大きさ、rank はカードの中の並び、tint は小物の色（テーマの色の名前）
 const ROLES = {
   lead: { face: 24, rank: 0, tint: "foreground" },
