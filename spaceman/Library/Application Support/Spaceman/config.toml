@@ -81,6 +81,5 @@ monitor = "main"
 "alt+shift+[" = "move prev --follow"
 
 [labs]
-dim_inactive_displays = true
 window_overlay = true
 command_tab = true
