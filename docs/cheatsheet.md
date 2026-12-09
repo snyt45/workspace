@@ -530,21 +530,3 @@ git の上で動く、変更を「小さなまとまりを順に積んだもの�
 変更を選ぶと（`jj edit`）、git からは「その変更だけが未コミット」に見えるので、nvim の `,gg` でその変更だけの差分が出る。
 
 まだ試していない: ブランチに確定させる（`jj bookmark`）、push（`jj git push`）。
-
-## wtp (Worktree Plus)
-
-| コマンド | 説明 |
-|----------|------|
-| `wtp add <branch>` | 既存ブランチから worktree 作成 |
-| `wtp add -b <branch>` | 新規ブランチで worktree 作成 |
-| `wtp list` | worktree 一覧 (git worktree list 準拠) |
-| `wtp cd <branch>` | worktree へ移動 (シェル統合有効時) |
-| `wtp cd` / `wtp cd @` | メイン worktree へ戻る |
-| `wtp remove <branch>` | worktree を削除 |
-| `wtp remove --with-branch <branch>` | worktree とブランチを一括削除 |
-| `wtp exec <branch> -- <cmd>` | 指定 worktree でコマンド実行 |
-
-設定ファイル:
-
-- `.wtp.yml` は dotfiles の `wtp/work/<repo>/` で管理し、`mise run link` で各リポジトリへリンク (リポジトリ側は `.git/info/exclude` に追加)
-- worktree 内の DB は `docker compose up` 後に `rails db:create db:migrate db:seed` を手動実行 (hook で流すとメイン側の共有 DB に当たる)

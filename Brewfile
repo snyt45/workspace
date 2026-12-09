@@ -1,5 +1,4 @@
 # タップ
-tap "satococoa/tap"
 tap "anomalyco/tap"
 
 # CLI ツール
@@ -18,7 +17,6 @@ brew "ripgrep"
 brew "pure"
 brew "zoxide"
 brew "tree-sitter-cli"
-brew "satococoa/tap/wtp"
 brew "zsh-autosuggestions"
 brew "mole"
 
