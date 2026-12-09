@@ -275,10 +275,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "sheet-side",
-                "props": {
-                  "part": "agents"
-                }
+                "mod": "agent-cards"
               }
             }
           ]
