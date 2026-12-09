@@ -66,8 +66,21 @@ launch = "com.tinyspeck.slackmacgap"
 workspace = 9
 launch = "com.gather.Gather"
 
+[[workspaces]]
+workspace = 6
+monitor = "main"
+
+[[workspaces]]
+workspace = 7
+monitor = "main"
+
 [shortcuts.bindings]
 "alt+]" = "switch next"
 "alt+[" = "switch prev"
 "alt+shift+]" = "move next --follow"
 "alt+shift+[" = "move prev --follow"
+
+[labs]
+dim_inactive_displays = true
+window_overlay = true
+command_tab = true
