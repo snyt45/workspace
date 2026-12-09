@@ -44,6 +44,10 @@
 | 並べる向きを変える | `Option+/` | なし |
 | タイルから外す | `Option+Shift+Space` | なし |
 
+Spaceman：`Option+]` / `Option+[` で次 / 前のワークスペースへ移る。`Option+Shift+]` / `Option+Shift+[` はウィンドウを送って付いていく。
+
+Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` でそのワークスペースへ移ると、起動していなければ起動し、していれば前面に出る（`[[workspaces]] launch`）。
+
 ### ワークスペース（Spaceman）とスペース（herdr-app）
 
 | 動作 | Spaceman | herdr-app |

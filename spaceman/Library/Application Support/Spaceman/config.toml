@@ -45,3 +45,29 @@ workspace = 2
 bundle_id = "com.anthropic.claudefordesktop"
 action = "route"
 workspace = 4
+
+[[workspaces]]
+workspace = 2
+launch = "dev.herdr.app"
+
+[[workspaces]]
+workspace = 3
+launch = "md.obsidian"
+
+[[workspaces]]
+workspace = 4
+launch = "com.anthropic.claudefordesktop"
+
+[[workspaces]]
+workspace = 8
+launch = "com.tinyspeck.slackmacgap"
+
+[[workspaces]]
+workspace = 9
+launch = "com.gather.Gather"
+
+[shortcuts.bindings]
+"alt+]" = "switch next"
+"alt+[" = "switch prev"
+"alt+shift+]" = "move next --follow"
+"alt+shift+[" = "move prev --follow"
