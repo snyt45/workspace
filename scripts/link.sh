@@ -28,6 +28,7 @@ link_tree() {
     ln -sf "$src" "$dest"
     if [[ -L "$dest" && "$(readlink "$dest")" == "$src" ]]; then
       echo "  OK: ${dest/#$HOME/~}"
+      linked+=("$dest")
       ((ok++))
     else
       echo "  NG: ${dest/#$HOME/~}"
@@ -36,40 +37,39 @@ link_tree() {
   done < <(find -L "$src_root" -type f -not -name '.DS_Store' -not -name '*.swp')
 }
 
-# dest配下(dest自体も含む)で src_root を指す切れたリンクを削除し、空になった親ディレクトリを畳む
-# リンクは src_root の構造をミラーした深さにしか存在しないため、destの走査はその深さで打ち切る
-# (無制限に再帰すると ~/work のような巨大ツリーの全スキャンになり数分かかる)
+# 前回までに張ったリンクの一覧。パッケージやファイルを dotfiles から消しても、ここから消し残しが分かる
+# ($HOME 全体を歩かずに済む)。初回は一覧が無いので何も消さない
+MANIFEST="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/links.txt"
+typeset -a linked=()
+
+# 一覧のうち、dotfiles の中のもう無いファイルを指すリンクを削除し、空になった親ディレクトリを畳む
 prune_links() {
-  local src_root="$1" dest="$2"
-  [[ -e "$dest" || -L "$dest" ]] || return 0
-  local depth=1 f rel
-  for f in "$src_root"/**/*(D-.N); do
-    rel="${f#$src_root/}"
-    local -a parts=(${(s:/:)rel})
-    (( $#parts > depth )) && depth=$#parts
-  done
+  [[ -f "$MANIFEST" ]] || return 0
+  local link target
   while read -r link; do
-    local resolved="$(readlink "$link")"
-    if [[ "$resolved" == "$src_root"/* && ! -e "$resolved" ]]; then
-      echo "  PRUNE: ${link/#$HOME/~} -> $resolved"
-      rm "$link"
-      rmdir "${link:h}" 2>/dev/null
-      ((pruned++))
-    fi
-  done < <(find "$dest" -maxdepth $depth -type l 2>/dev/null)
+    [[ -L "$link" && ! -e "$link" ]] || continue
+    target="$(readlink "$link")"
+    [[ "$target" == "$DOTFILES_DIR"/* ]] || continue
+    echo "  PRUNE: ${link/#$HOME/~} -> $target"
+    rm "$link"
+    rmdir "${link:h}" 2>/dev/null
+    ((pruned++))
+  done < "$MANIFEST"
 }
 
 echo "dotfilesのシンボリックリンクを作成中..."
 
 mkdir -p "$HOME/work"
 
+prune_links
+
 for pkg in "$DOTFILES_DIR"/*(N/); do
   (( ${EXCLUDE[(Ie)${pkg:t}]} )) && continue
-  for entry in "$pkg"/*(DN); do
-    prune_links "$pkg" "$HOME/${entry:t}"
-  done
   link_tree "$pkg" "$HOME"
 done
+
+mkdir -p "${MANIFEST:h}"
+print -rl -- "${linked[@]}" > "$MANIFEST"
 
 echo
 echo "合計: OK=${ok} NG=${ng} PRUNED=${pruned} SKIPPED=${skipped}"
