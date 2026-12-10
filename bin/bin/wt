@@ -5,6 +5,7 @@
 #   wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
 #   wt ls                         このリポジトリの作業の一覧を JSON で返す
 #   wt path <branch>              そのブランチの作業場所（メインのブランチ名ならメインのチェックアウト）を1行で返す
+#   wt path --main                メインのチェックアウトを1行で返す（メインの branch が何でも使える）
 #   wt cd <branch>                （zsh だけ。zsh/.zshrc.d/wt.zsh）path へ移る。branch を省くと fzf で選ぶ
 #
 # wt が知っているのは git の worktree だけ。DB・サーバー・URL の用意は、リポジトリごとの手順に任せる。
@@ -91,7 +92,11 @@ cmd_ls() {
 }
 
 cmd_path() {
-  [ $# -eq 1 ] || die "使い方: wt path <branch>"
+  [ $# -eq 1 ] || die "使い方: wt path <branch> | wt path --main"
+  if [ "$1" = "--main" ]; then
+    echo "$main_checkout"
+    return
+  fi
   path=$(worktree_path_of_branch "$1")
   if [ -z "$path" ] && [ "$1" = "$(git -C "$main_checkout" branch --show-current)" ]; then
     path=$main_checkout

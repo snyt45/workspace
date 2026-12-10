@@ -15,7 +15,7 @@
 | `vd` | nvim +DiffviewOpen |
 | `vdh` | nvim +DiffviewFileHistory |
 | `cx` | Claude Code |
-| `wt cd <branch>` | その worktree へ移る（branch 省略で fzf。メインへは main など、メインのブランチ名。場所だけ欲しいときは `wt path <branch>`） |
+| `wt cd <branch>` | その worktree へ移る（branch 省略で fzf。先頭の「(main) …」がメインのチェックアウトで、branch が何でも戻れる。場所だけ欲しいときは `wt path <branch>`、メインは `wt path --main`） |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
 ## よく使うキー（ウィンドウ・ペイン・アプリ）

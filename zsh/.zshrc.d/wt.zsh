@@ -1,13 +1,22 @@
 # wt cd <branch>: その作業の場所へ移る（子プロセスの wt は cd できないので、ここだけシェル関数）。
-# branch を省くと wt ls から fzf で選ぶ。ほかの引数は wt 本体へそのまま渡す。
+# branch を省くと、メインのチェックアウト（先頭、「(main) <いまの branch>」）と wt ls を fzf で選ぶ。ほかの引数は wt 本体へそのまま渡す。
 wt() {
   if [[ $1 != cd ]]; then command wt "$@"; return; fi
-  local branch=$2 dir
+  local branch=$2 dir line main_dir
   if [[ -z $branch ]]; then
-    branch=$(command wt ls | jq -r '.[].branch' | fzf --prompt='wt cd> ') || return
+    main_dir=$(command wt path --main) || return
+    line=$({
+      printf '(main) %s\t%s\n' "$(git -C "$main_dir" branch --show-current)" "$main_dir"
+      command wt ls | jq -r '.[] | "\(.branch)\t\(.path)"'
+    } | _wt_pick) || return
+    dir=${line##*$'\t'}
+  else
+    dir=$(command wt path "$branch") || return
   fi
-  dir=$(command wt path "$branch") && cd "$dir"
+  cd "$dir"
 }
+
+_wt_pick() { fzf --prompt='wt cd> '; } # 一覧から1行選ぶ（テストでは差し替える）
 
 # wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
 _wt() {
