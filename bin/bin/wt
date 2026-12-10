@@ -4,10 +4,13 @@
 #   wt new [-b <base>] <branch>   worktree を作ってセットアップし、場所を JSON で返す
 #   wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
 #   wt ls                         このリポジトリの作業の一覧を JSON で返す
+#   wt ls --all                   全リポジトリの作業の一覧を JSON で返す（wt ls の各行に repository と main を足したもの。
+#                                 リポジトリの外でも動く。置き場（WT_ROOT）にある作業から引くので、作業が1つも無いリポジトリは出ない）
 #   wt path <branch>              そのブランチの作業場所（メインのブランチ名ならメインのチェックアウト）を1行で返す
 #   wt path --main                メインのチェックアウトを1行で返す（メインの branch が何でも使える）
 #   wt -C <dir> <コマンド>        <dir> のリポジトリに対して実行する（別のリポジトリの作業を引くとき。例: wt -C ~/work/toypo-api ls）
-#   wt cd <branch>                （zsh だけ。zsh/.zshrc.d/wt.zsh）path へ移る。branch を省くと fzf で選ぶ
+#   wt cd <branch>                （zsh だけ。zsh/.zshrc.d/wt.zsh）path へ移る（いまのリポジトリの中を探す）。
+#                                 branch を省くと、全リポジトリの作業とメインのチェックアウトを fzf で選ぶ
 #
 # wt が知っているのは git の worktree だけ。DB・サーバー・URL の用意は、リポジトリごとの手順に任せる。
 # 手順は、メインのチェックアウト直下の .wt.sh に関数で書く（無ければ worktree を作って消すだけ）。
@@ -16,7 +19,8 @@
 # 関数には WT_MAIN（メインのチェックアウト）/ WT_PATH / WT_BRANCH / WT_SLUG が渡る。
 # wt_setup が "$WT_INFO" に key=value の行を書くと、wt new と wt ls の JSON に載る（URL やポートを伝える）。
 #
-# 置き場: <メインの隣>/worktrees/<リポジトリ名>/<ブランチ名の / を - にしたもの>。WT_ROOT で変えられる。
+# 置き場: <メインの隣>/worktrees/<リポジトリ名>/<ブランチ名の / を - にしたもの>。WT_ROOT で変えられる
+#（リポジトリの外で wt ls --all を打つときは、WT_ROOT か ~/work/worktrees）。
 # 派生元: -b を省くと origin の既定ブランチ（無ければ今の HEAD）。
 #
 # 読み方: main → コマンド（cmd_*）→ 手順 → 部品 の順に並んでいる。
@@ -27,6 +31,10 @@ main() {
     [ $# -ge 2 ] || die "使い方: wt -C <dir> <コマンド>"
     cd "$2" || die "$2 に移れません"
     shift 2
+  fi
+  if [ "${1:-}" = "ls" ] && [ "${2:-}" = "--all" ]; then
+    cmd_ls_all # リポジトリの外でも動くので、locate_repository より先
+    return
   fi
   locate_repository
 
@@ -95,6 +103,17 @@ cmd_ls() {
     select_worktree "$path" "$branch"
     describe_worktree
   done | jq -s .
+}
+
+# 置き場にある作業から、全リポジトリの一覧を出す。各リポジトリのメインに wt -C ls を聞く
+cmd_ls_all() {
+  # 作業のフォルダには .git の「ファイル」がある（ブランチ名に / があると1階層深い）
+  find "$(worktrees_root)" -mindepth 3 -maxdepth 4 -name .git -type f 2> /dev/null | while read -r git_file; do
+    git -C "$(dirname "$git_file")" rev-parse --path-format=absolute --git-common-dir 2> /dev/null || true
+  done | sort -u | while read -r common; do
+    main=$(dirname "$common")
+    "$0" -C "$main" ls | jq --arg repository "$(basename "$main")" --arg main "$main" 'map({repository: $repository, main: $main} + .)'
+  done | jq -s 'add // []'
 }
 
 cmd_path() {
@@ -190,7 +209,18 @@ log_file() { echo "$(admin_dir)/wt.log"; }   # wt_setup と wt_teardown の出�
 
 path_for_new_worktree() { # <branch>
   folder_name=$(printf %s "$1" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//')
-  echo "${WT_ROOT:-$(dirname "$main_checkout")/worktrees}/$repository_name/$folder_name"
+  echo "$(worktrees_root)/$repository_name/$folder_name"
+}
+
+# 作業の置き場。リポジトリの外（main_checkout が無いとき）は ~/work/worktrees
+worktrees_root() {
+  if [ -n "${WT_ROOT:-}" ]; then
+    echo "$WT_ROOT"
+  elif [ -n "${main_checkout:-}" ]; then
+    echo "$(dirname "$main_checkout")/worktrees"
+  else
+    echo "$HOME/work/worktrees"
+  fi
 }
 
 default_base() {
@@ -212,7 +242,7 @@ branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/
 
 has_uncommitted_changes() { [ -n "$(git -C "$WT_PATH" status --porcelain)" ]; }
 
-print_usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+print_usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; }
 
 die() { echo "wt: $*" >&2; exit 1; }
 

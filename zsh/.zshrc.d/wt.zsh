@@ -1,14 +1,19 @@
-# wt cd <branch>: その作業の場所へ移る（子プロセスの wt は cd できないので、ここだけシェル関数）。
-# branch を省くと、メインのチェックアウト（先頭、「(main) <いまの branch>」）と wt ls を fzf で選ぶ。ほかの引数は wt 本体へそのまま渡す。
+# wt cd <branch>: その作業の場所へ移る（子プロセスの wt は cd できないので、ここだけシェル関数）。branch は、いまのリポジトリの中から探す。
+# branch を省くと、全リポジトリの作業（wt ls --all）と各リポジトリのメインのチェックアウト（「(main) <いまの branch>」）を fzf で選ぶ。
+# 行は「リポジトリ名 / branch / 場所」。いまのリポジトリが上。ほかの引数は wt 本体へそのまま渡す。
 wt() {
   if [[ $1 != cd ]]; then command wt "$@"; return; fi
-  local branch=$2 dir line main_dir
+  local branch=$2 dir line all current repo main_dir
   if [[ -z $branch ]]; then
-    main_dir=$(command wt path --main) || return
-    line=$({
-      printf '(main) %s\t%s\n' "$(git -C "$main_dir" branch --show-current)" "$main_dir"
-      command wt ls | jq -r '.[] | "\(.branch)\t\(.path)"'
-    } | _wt_pick) || return
+    all=$(command wt ls --all) || return
+    current=$(basename "$(command wt path --main 2> /dev/null)")
+    line=$(
+      for repo in ${(f)"$(jq -r --arg c "$current" '[.[].repository] | unique | sort_by(. != $c) | .[]' <<< $all)"}; do
+        main_dir=$(jq -r --arg r "$repo" 'first(.[] | select(.repository == $r) | .main)' <<< $all)
+        printf '%s\t(main) %s\t%s\n' "$repo" "$(git -C "$main_dir" branch --show-current)" "$main_dir"
+        jq -r --arg r "$repo" '.[] | select(.repository == $r) | "\(.repository)\t\(.branch)\t\(.path)"' <<< $all
+      done | _wt_pick
+    ) || return
     dir=${line##*$'\t'}
   else
     dir=$(command wt path "$branch") || return

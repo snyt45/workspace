@@ -15,7 +15,8 @@
 | `vd` | nvim +DiffviewOpen |
 | `vdh` | nvim +DiffviewFileHistory |
 | `cx` | Claude Code |
-| `wt cd <branch>` | その worktree へ移る（branch 省略で fzf。先頭の「(main) …」がメインのチェックアウトで、branch が何でも戻れる。場所だけ欲しいときは `wt path <branch>`、メインは `wt path --main`） |
+| `wt cd [branch]` | その worktree へ移る。branch ありは、いまのリポジトリの中から探す。省くと全リポジトリの作業を fzf で選ぶ（いまのリポジトリが上。各リポジトリの「(main) …」がメインのチェックアウトで、branch が何でも戻れる）。場所だけ欲しいときは `wt path <branch>`、メインは `wt path --main` |
+| `wt ls --all` | 全リポジトリの worktree を JSON で並べる（リポジトリの外でも動く。`wt ls` に repository と main を足した形） |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
 ## よく使うキー（ウィンドウ・ペイン・アプリ）
