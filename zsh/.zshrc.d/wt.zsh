@@ -1,0 +1,22 @@
+# wt cd <branch>: その作業の場所へ移る（子プロセスの wt は cd できないので、ここだけシェル関数）。
+# branch を省くと wt ls から fzf で選ぶ。ほかの引数は wt 本体へそのまま渡す。
+wt() {
+  if [[ $1 != cd ]]; then command wt "$@"; return; fi
+  local branch=$2 dir
+  if [[ -z $branch ]]; then
+    branch=$(command wt ls | jq -r '.[].branch' | fzf --prompt='wt cd> ') || return
+  fi
+  dir=$(command wt path "$branch") && cd "$dir"
+}
+
+# wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
+_wt() {
+  if (( CURRENT == 2 )); then
+    compadd new rm ls path cd
+  elif [[ $words[2] == (cd|path|rm) ]]; then
+    local -a branches
+    branches=(${(f)"$(git worktree list --porcelain 2>/dev/null | sed -n 's|^branch refs/heads/||p')"})
+    compadd -a branches
+  fi
+}
+compdef _wt wt

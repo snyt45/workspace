@@ -4,6 +4,8 @@
 #   wt new [-b <base>] <branch>   worktree を作ってセットアップし、場所を JSON で返す
 #   wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
 #   wt ls                         このリポジトリの作業の一覧を JSON で返す
+#   wt path <branch>              そのブランチの作業場所（メインのブランチ名ならメインのチェックアウト）を1行で返す
+#   wt cd <branch>                （zsh だけ。zsh/.zshrc.d/wt.zsh）path へ移る。branch を省くと fzf で選ぶ
 #
 # wt が知っているのは git の worktree だけ。DB・サーバー・URL の用意は、リポジトリごとの手順に任せる。
 # 手順は、メインのチェックアウト直下の .wt.sh に関数で書く（無ければ worktree を作って消すだけ）。
@@ -27,6 +29,7 @@ main() {
     new) cmd_new "$@" ;;
     rm)  cmd_rm "$@" ;;
     ls)  cmd_ls ;;
+    path) cmd_path "$@" ;;
     *)   print_usage; exit 1 ;;
   esac
 }
@@ -85,6 +88,16 @@ cmd_ls() {
     select_worktree "$path" "$branch"
     describe_worktree
   done | jq -s .
+}
+
+cmd_path() {
+  [ $# -eq 1 ] || die "使い方: wt path <branch>"
+  path=$(worktree_path_of_branch "$1")
+  if [ -z "$path" ] && [ "$1" = "$(git -C "$main_checkout" branch --show-current)" ]; then
+    path=$main_checkout
+  fi
+  [ -n "$path" ] || die "ブランチ $1 の worktree がありません（一覧: wt ls）"
+  echo "$path"
 }
 
 # ───────────────────────── 手順 ─────────────────────────
@@ -188,7 +201,7 @@ branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/
 
 has_uncommitted_changes() { [ -n "$(git -C "$WT_PATH" status --porcelain)" ]; }
 
-print_usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+print_usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; }
 
 die() { echo "wt: $*" >&2; exit 1; }
 
