@@ -1,11 +1,12 @@
 // 左のサイドバーの Agents の欄。space ごとに1枚のカードを並べ、カードの中にリードと作業者の顔を置く。
 // 状態は顔の輪の色と印で出し、こちら待ち（判断待ち・報告あり）と作業中だけ、名前と作業の一言を行で出す。
+// 顔にはキャラの Lv と、進化の絵が付く（「Lv（経験値）」の節に決まりがまとまっている）。
 // 同梱の sheet-side（part: "agents"）の代わりに、layouts/main-mods.json の agents の枠から呼ばれる。
 // 戻すときは main-mods.json の "agent-cards" を "sheet-side" に戻す。
 // 1ファイルにしているのは、dotfiles からリンクで置くと、mod の中の相対 import が読み込みで拒まれるため。
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, appHome, readTextFile, terminals, spaces, focused, run, setAgentOrder, layout, theme } from "herdr";
+import { agents, appHome, checking, exec, home, readTextFile, writeTextFile, terminals, spaces, focused, run, setAgentOrder, layout, theme } from "herdr";
 
 // ───────────────────────── 決まり ─────────────────────────
 
@@ -20,7 +21,7 @@ const ROLES = {
 };
 const NO_ROLE = { face: 18, rank: 1 };  // 役の無いエージェントは、そのプログラムのアイコンのまま
 
-// キャラクターの一覧は characters.json が正本（id・名前・役・絵のファイル名）。絵は <file>-1.svg と <file>-2.svg（16×16、コマは1と2）。
+// キャラクターの一覧は characters.json が正本（id・名前・役・絵のファイル名）。絵は <file>-<段階>-<コマ>.svg（24×24、段階は1〜3の進化、コマは1と2）。forms は段階ごとの呼び名。
 // ペインの名前が一覧の名前と同じならその絵を出す。無い・一覧に無いときは、端末の番号から選んだ絵と、その絵の名前を出す
 let CHARACTERS = [];
 let charactersText = "";
@@ -42,15 +43,148 @@ const WAITING_STATES = ["blocked", "done"];  // こちら待ち
 
 // 輪の寸法。どれも整数にする（半端な px だと、重ねた輪の中心が 0.5px ずれて見える）
 const RING_GAP = 5;   // 顔の縁から状態の輪の外側まで
+const LV_ROW = 11;   // 顔の真下の、Lv の段の高さ
 const FOCUS_GAP = 4;  // 状態の輪の外側から、見ている物の輪の外側まで。見ていない顔も同じ場所を空けて、並びを動かさない
 const NARROW_BELOW = 160;  // サイドバーがこれより狭いと、顔だけの縦の列にする（sheet-side と同じ境）
 
+// ───────────────────────── Lv（経験値） ─────────────────────────
+// 経験値の元は、画面が見られる事実だけ（モデルは使わない）:
+//   作業中 → 終わり（done / idle）で finish、作業していた時間（判断待ちを除く）の分ごとに perMinute（maxMinutes まで）。
+//   判断待ちに quickMs 以内で答えると quick。sulkMs 以上放っておくとすねて、次に終わった時の経験値が半分。
+// 名前（characters.json の name）ごとに貯めるので、名前を引き継げば Lv も引き継ぐ。貯めた値は STATE_FILE（dotfiles の外）。
+// Lv n → n+1 に要る経験値は LV_STEP × n。EVOLVE_AT の Lv で絵が育つ（段階 2・3）。
+const XP = { finish: 10, perMinute: 1, maxMinutes: 20, quick: 3, quickMs: 2 * 60e3, sulkMs: 10 * 60e3, minWorkMs: 10e3 };
+const LV_STEP = 10;
+const EVOLVE_AT = [10, 25];
+const CELEBRATE_MS = 3500;  // 上がった時の演出の長さ
+const GOLD = "#f2c94c";
+const STATE_FILE = `${home()}/.local/state/herdr-app/agent-cards.json`;
+
+const xpToReach = lv => LV_STEP * lv * (lv - 1) / 2;
+const stageOf = lv => 1 + EVOLVE_AT.filter(n => lv >= n).length;
+function levelOf(xp) { let lv = 1; while (xpToReach(lv + 1) <= xp) lv++; return lv; }
+
+let xpTable = {};         // 名前 → 経験値
+let savedText = null;     // 最後に読み書きしたファイルの中身（書く時の「まだ同じか」の確認に使う）
+let xpReady = false;
+let xpDirty = false;
+const watching = new Map();     // 端末の番号 → 状態の移り変わりの控え
+const celebrating = new Map();  // 名前 → { until, evolved }
+
+const progress = name => {
+  const xp = xpTable[name] ?? 0, lv = levelOf(xp);
+  return { xp, lv, stage: stageOf(lv), next: xpToReach(lv + 1) - xp };
+};
+
+function award(name, amount, now) {
+  const before = progress(name);
+  xpTable[name] = before.xp + amount;
+  xpDirty = true;
+  const after = progress(name);
+  if (after.lv > before.lv) celebrating.set(name, { until: now + CELEBRATE_MS, evolved: after.stage > before.stage });
+}
+
+// 1体ぶんの状態の移り変わりを見て、経験値を渡す。最初に見た時は、エージェントの since から数え始める（mod を読み直しても続く）
+function observe(p, now) {
+  let w = watching.get(p.address);
+  if (!w) {
+    w = { status: p.status, workSince: p.since ?? now, worked: 0, blockedSince: p.since ?? now, sulk: false };
+    watching.set(p.address, w);
+    return;
+  }
+  if (p.status === w.status) return;
+  const was = w.status;
+  w.status = p.status;
+  if (was === "working") w.worked += now - w.workSince;
+  if (p.status === "working") { w.workSince = now; if (was !== "blocked") w.worked = 0; }
+  if (p.status === "blocked") w.blockedSince = now;
+  if (was === "blocked") {
+    const waited = now - w.blockedSince;
+    if (waited >= XP.sulkMs) w.sulk = true;
+    else if (waited <= XP.quickMs && p.status === "working") award(p.character.name, XP.quick, now);
+  }
+  if (was === "working" && (p.status === "done" || p.status === "idle") && w.worked >= XP.minWorkMs) {
+    const gain = XP.finish + XP.perMinute * Math.min(XP.maxMinutes, Math.floor(w.worked / 60e3));
+    award(p.character.name, w.sulk ? Math.floor(gain / 2) : gain, now);
+    w.sulk = false;
+    w.worked = 0;
+  }
+}
+
+// ファイルとの読み書き。ほかの人が書いていたら、名前ごとに大きい方を取る
+const mergeXp = text => {
+  try {
+    for (const [name, xp] of Object.entries(JSON.parse(text).xp ?? {})) xpTable[name] = Math.max(xpTable[name] ?? 0, xp);
+  } catch {}
+};
+async function loadXp() {
+  await exec("mkdir", ["-p", STATE_FILE.replace(/\/[^/]+$/, "")]).catch(() => {});
+  savedText = await readTextFile(STATE_FILE).catch(() => null);
+  if (savedText) mergeXp(savedText);
+  xpReady = true;
+}
+async function saveXp() {
+  const text = JSON.stringify({ xp: xpTable }, null, 1);
+  try {
+    await writeTextFile(STATE_FILE, text, savedText);
+    savedText = text;
+    xpDirty = false;
+  } catch {
+    savedText = await readTextFile(STATE_FILE).catch(() => savedText);
+    if (savedText) mergeXp(savedText);
+  }
+}
+
+// 1秒ごと。変わった物があれば true（描き直す）
+async function tick() {
+  if (!xpReady) return false;
+  const now = Date.now();
+  const people = topLevelAgents().map(describe).filter(p => p.character);
+  const alive = new Set(people.map(p => p.address));
+  for (const a of watching.keys()) if (!alive.has(a)) watching.delete(a);
+  let expired = false;
+  for (const [name, c] of celebrating) if (c.until <= now) { celebrating.delete(name); expired = true; }
+  for (const p of people) observe(p, now);
+  const changed = xpDirty || expired;
+  if (xpDirty) await saveXp();
+  return changed;
+}
+
+// 顔の隅の小さな Lv。上がった時だけ、金色で「Lv UP」「進化!」に変わる
+function lvBadge(t, p) {
+  const up = celebrating.get(p.character.name);
+  const { lv, stage } = p.prog;
+  return div().absolute().bottom(0).left(0).right(0).h(LV_ROW).flex().justify_center().items_center()
+    .child(div().px(3).rounded(3).text_size(8).font_bold().whitespace_nowrap()
+      .bg(up ? GOLD : "#00000000").text_color(up ? "#1c1424" : stage >= 3 ? GOLD : t.dim)
+      .child(up ? (up.evolved ? "進化" : "Lv UP") : `Lv.${lv}`));
+}
+
+// ホバーの文: 名前・Lv・いまの姿、経験値と次まで、すねている時はそのこと
+function tip(p) {
+  if (!p.prog) return [p.name, p.caption].filter(Boolean).join(" — ");
+  const { lv, xp, next, stage } = p.prog;
+  const sulking = p.status === "blocked" && p.since && Date.now() - p.since >= XP.sulkMs;
+  return [
+    `${p.name} Lv.${lv}（${p.character.forms?.[stage - 1] ?? ""}）`,
+    `経験値 ${xp} ／ 次の Lv まで ${next}`,
+    sulking ? "判断待ちを放っておかれて、すねている（次の経験値が半分）" : "",
+    p.caption,
+  ].filter(Boolean).join("\n");
+}
+
 // ───────────────────────── main ─────────────────────────
+
+let generation = 0;
 
 export default class AgentCards extends View {
   init(_props, cx) {
     cx.spawn(async cx => { if (await loadCharacters()) cx.notify(); });
     cx.timer.every(5000, cx => cx.spawn(async cx => { if (await loadCharacters()) cx.notify(); }));
+    if (checking()) return;
+    const mine = ++generation;  // 読み込み直しで古い timer が残っても、新しい方だけが動く
+    cx.spawn(async cx => { await loadXp(); cx.notify(); });
+    cx.timer.every(1000, cx => { if (mine === generation) cx.spawn(async cx => { if (await tick()) cx.notify(); }); });
   }
 
   render() {
@@ -119,33 +253,41 @@ function face(t, p, viewing) {
   const color = stateColor(t, p.status);
   const layer = () => div().absolute().top(FOCUS_GAP).left(FOCUS_GAP).size(ringBox);
 
-  return goesToPane(t, p, div().id(`agent-${p.address}`).relative().size(ringBox + FOCUS_GAP * 2).flex_none().rounded_full())
-    .when(p.address === viewing, el => el.bg(alpha(t.foreground, "1a"))
-      .child(div().absolute().inset_0().rounded_full().border(2).border_color(t.foreground)))
+  const box = ringBox + FOCUS_GAP * 2;
+  return goesToPane(t, p, div().id(`agent-${p.address}`).relative().w(box).h(box + LV_ROW).flex_none().rounded(10))
+    .when(p.address === viewing, el => el.child(div().absolute().top(0).left(0).size(box).rounded_full()
+      .bg(alpha(t.foreground, "1a")).border(2).border_color(t.foreground)))
     .child(layer().rounded_full().border(color ? 2.5 : 1.5).border_color(color ?? t.border)
       .when(Boolean(color), el => el.bg(alpha(color, "1f"))))
     .child(layer().flex().items_center().justify_center()
       .when(!color, el => el.opacity(0.5)).child(roleIcon(t, p, size)))
+    .when(Boolean(p.prog) && celebrating.has(p.character.name), el => el.child(layer().rounded_full().border(3).border_color(GOLD)
+      .loop("opacity", { from: 1, to: -1, period: 700, easing: "linear" })))
     .when(p.status === "working", el => el.child(layer().child(svg(`${ASSETS}/ring-arc.svg`).size(ringBox)
       .text_color(t.foreground).spin(1100))))
     .when(p.status === "blocked", el => el.child(cornerMark(t, 14).bg(t.blocked)
       .text_color(t.background).text_size(9).font_bold().child("!")))
-    .when(p.status === "done", el => el.child(cornerMark(t, 10).bg(t.done)));
+    .when(p.status === "done", el => el.child(cornerMark(t, 10).bg(t.done)))
+    // Lv は輪の外（顔の真下の段）に置く。回る弧・状態の輪・右上の印のどれとも重ならない
+    .when(Boolean(p.prog), el => el.child(lvBadge(t, p)));
 }
 
 // 輪の右上に乗る丸。カードの地の色で縁取って、輪から浮かせる
 const cornerMark = (t, size) => div().absolute().top(FOCUS_GAP - 2).right(FOCUS_GAP - 2).size(size).rounded_full()
   .border(2).border_color(t.chrome).flex().items_center().justify_center();
 
-// 役の絵。1コマ目の上に2コマ目を重ね、作業中だけ、2コマ目の透明度を native の loop で振る。
+// 役の絵。1コマ目と2コマ目を重ね、作業中だけ、2枚の透明度を native の loop で逆向きに振って入れ替える。
+// 2コマ目は形が動く（弾む・翼が上下する）ので、2コマ目を出す間は1コマ目を消す（重ねたままだと1コマ目のはみ出しが透ける）。
 // 値の幅を 0..1 の外（-15..16）まで取ると、0 と 1 に張り付く時間が長く、切り替わりは一瞬になる（ドット絵がにじまない）。
 // 作業中でなければ1コマ目で止まる。タイマーは使わない
 function roleIcon(t, p, size) {
   if (!p.character) return programIcon(t, p.program, size * 0.8);
-  const frame = n => image(`${ASSETS}/${p.character.file}-${n}.svg`).absolute().inset_0().size(size);
+  const frame = n => image(`${ASSETS}/${p.character.file}-${p.prog.stage}-${n}.svg`).absolute().inset_0().size(size);
+  const swing = (from, to) => ({ from, to, period: POSE_MS, easing: "linear" });
+  if (p.status !== "working") return div().relative().size(size).flex_none().child(frame(1));
   return div().relative().size(size).flex_none()
-    .child(frame(1))
-    .when(p.status === "working", el => el.child(frame(2).loop("opacity", { from: -15, to: 16, period: POSE_MS, easing: "linear" })));
+    .child(frame(1).loop("opacity", swing(16, -15)))
+    .child(frame(2).loop("opacity", swing(-15, 16)));
 }
 
 // ペインの名前の絵。無ければ、役の中から端末の番号（t19n など）の文字で決める。同じエージェントはいつも同じ姿
@@ -182,13 +324,14 @@ function line(t, p, viewing) {
     .child(h_flex().h(16).gap(6).items_center().min_w(0)
       .child(h_flex().w(10).flex_none().justify_center().child(sign))
       .child(div().min_w(0).truncate().text_size(11.5).font_semibold()
-        .text_color(p.status === "blocked" ? color : t.foreground).child(p.name)))
+        .text_color(p.status === "blocked" ? color : t.foreground).child(p.name))
+      .when(Boolean(p.prog), el => el.child(div().flex_none().text_size(10).text_color(t.dim).child(`Lv.${p.prog.lv}`))))
     .child(div().pl(16).min_w(0).truncate().text_size(11).text_color(t.dim).child(p.caption || " "));
 }
 
 // 顔と行に共通: 押すとそのエージェントのペインへ移る。カードの「リードへ」には伝えない
 const goesToPane = (t, p, el) => el.cursor_pointer().hover(s => s.bg(t.hover))
-  .tooltip([p.name, p.caption].filter(Boolean).join(" — "))
+  .tooltip(tip(p))
   .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { pane: p.pane }); });
 
 // ───────────────────────── 部品 ─────────────────────────
@@ -205,7 +348,7 @@ function topLevelAgents() {
 function describe(a) {
   const role = a.tab_name === "lead" ? "lead" : /^workers\b/.test(a.tab_name ?? "") ? "worker" : null;
   const character = role ? characterOf({ ...a, role }) : null;
-  return { ...a, role, character, caption: caption(a), name: cap(character?.name ?? a.pane_name) };
+  return { ...a, role, character, prog: character ? progress(character.name) : null, caption: caption(a), name: cap(character?.name ?? a.pane_name) };
 }
 
 // 名前は小文字で持ち（hc の名前と同じ形）、見せるときだけ頭を大文字にする
