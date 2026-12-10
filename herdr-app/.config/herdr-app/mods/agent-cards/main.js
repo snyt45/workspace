@@ -13,12 +13,19 @@ const ASSETS = "mods/agent-cards";
 
 // 役。タブ名で見分ける（リードは lead タブ、作業者は workers <リポジトリ名> タブ）。
 // この名前の正本は lead スキル（~/.claude/skills/lead/SKILL.md の「タブ名の約束」）で、ここは読む側。見分けるのは describe()。
-// face は顔の大きさ、rank はカードの中の並び、tint は小物の色（テーマの色の名前）
+// face は顔の大きさ、rank はカードの中の並び
 const ROLES = {
-  lead: { face: 24, rank: 0, tint: "foreground" },
-  worker: { face: 18, rank: 2, tint: "ansi6" },
+  lead: { face: 24, rank: 0 },
+  worker: { face: 24, rank: 2 },
 };
-const NO_ROLE = { face: 18, rank: 1, tint: null };  // 役の無いエージェントは、そのプログラムのアイコンのまま
+const NO_ROLE = { face: 18, rank: 1 };  // 役の無いエージェントは、そのプログラムのアイコンのまま
+
+// 役ごとの絵。<役>-<名前>-<コマ>.svg（16×16 のドット絵、コマは1と2）。誰がどれになるかは、hc の番号から決まる
+const SPRITES = {
+  lead: ["hero", "mage", "knight", "healer"],
+  worker: ["mushroom", "bat", "ghost", "golem", "bird", "crab"],
+};
+const POSE_MS = 700;  // 作業中、2コマを入れ替える周期（片方のコマは約 POSE_MS/2 の間出る）
 
 // 色の付く状態。並びは急ぎの順（判断待ち → 報告あり → 作業中）で、帯と YOU の色を決めるのに使う。
 // 色はテーマの同じ名前の色（t.blocked / t.done / t.working）
@@ -73,8 +80,8 @@ function spaceCard(t, { space, members, urgent }, viewing) {
   const lead = leads[0];
 
   return div().id(`agent-space-${space.id}`).relative().flex_none().rounded(8).border_1()
-    .bg(here ? t.selected : t.raised).border_color(here ? alpha(t.foreground, "66") : t.raised)
-    .cursor_pointer().hover(s => s.border_color(alpha(t.foreground, here ? "66" : "1f")))
+    .bg(alpha(t.foreground, here ? "14" : "08")).border_color(alpha(t.foreground, here ? "48" : "12"))
+    .cursor_pointer().hover(s => s.bg(alpha(t.foreground, here ? "1a" : "10")).border_color(alpha(t.foreground, here ? "48" : "2a")))
     .tooltip(lead ? `${space.name} の lead へ` : space.name)
     .on_click(() => lead ? run("pane.focus", { pane: lead.pane }) : run("space.select", { id: space.id }))
     // 左の帯は、こちら待ちの色だけに使う
@@ -115,14 +122,26 @@ function face(t, p, viewing) {
 
 // 輪の右上に乗る丸。カードの地の色で縁取って、輪から浮かせる
 const cornerMark = (t, size) => div().absolute().top(FOCUS_GAP - 2).right(FOCUS_GAP - 2).size(size).rounded_full()
-  .border(2).border_color(t.raised).flex().items_center().justify_center();
+  .border(2).border_color(t.chrome).flex().items_center().justify_center();
 
-// claude の体（元の色のまま）に、役の小物（帽子と指し棒 / ヘルメット）を重ねる
+// 役の絵。1コマ目の上に2コマ目を重ね、作業中だけ、2コマ目の透明度を native の loop で振る。
+// 値の幅を 0..1 の外（-15..16）まで取ると、0 と 1 に張り付く時間が長く、切り替わりは一瞬になる（ドット絵がにじまない）。
+// 作業中でなければ1コマ目で止まる。タイマーは使わない
 function roleIcon(t, p, size) {
   if (!p.role) return programIcon(t, p.program, size * 0.8);
+  const sprite = spriteOf(p);
+  const frame = n => image(`${ASSETS}/${p.role}-${sprite}-${n}.svg`).absolute().inset_0().size(size);
   return div().relative().size(size).flex_none()
-    .child(image(`${ASSETS}/role-body.svg`).absolute().inset_0().size(size))
-    .child(svg(`${ASSETS}/role-${p.role}.svg`).absolute().inset_0().size(size).text_color(t[ROLES[p.role].tint]));
+    .child(frame(1))
+    .when(p.status === "working", el => el.child(frame(2).loop("opacity", { from: -15, to: 16, period: POSE_MS, easing: "linear" })));
+}
+
+// 役の中から1つ。アドレス（t19n など）の文字から決めるので、同じエージェントはいつも同じ姿
+function spriteOf(p) {
+  const names = SPRITES[p.role];
+  let h = 0;
+  for (const c of p.address) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return names[h % names.length];
 }
 
 function programIcon(t, program, size) {
