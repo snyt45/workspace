@@ -6,6 +6,7 @@
 #   wt ls                         このリポジトリの作業の一覧を JSON で返す
 #   wt path <branch>              そのブランチの作業場所（メインのブランチ名ならメインのチェックアウト）を1行で返す
 #   wt path --main                メインのチェックアウトを1行で返す（メインの branch が何でも使える）
+#   wt -C <dir> <コマンド>        <dir> のリポジトリに対して実行する（別のリポジトリの作業を引くとき。例: wt -C ~/work/toypo-api ls）
 #   wt cd <branch>                （zsh だけ。zsh/.zshrc.d/wt.zsh）path へ移る。branch を省くと fzf で選ぶ
 #
 # wt が知っているのは git の worktree だけ。DB・サーバー・URL の用意は、リポジトリごとの手順に任せる。
@@ -22,6 +23,11 @@
 set -eu
 
 main() {
+  if [ "${1:-}" = "-C" ]; then
+    [ $# -ge 2 ] || die "使い方: wt -C <dir> <コマンド>"
+    cd "$2" || die "$2 に移れません"
+    shift 2
+  fi
   locate_repository
 
   command=${1:-}
@@ -206,7 +212,7 @@ branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/
 
 has_uncommitted_changes() { [ -n "$(git -C "$WT_PATH" status --porcelain)" ]; }
 
-print_usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+print_usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; }
 
 die() { echo "wt: $*" >&2; exit 1; }
 
