@@ -23,7 +23,7 @@ const NO_ROLE = { face: 18, rank: 1 };  // 役の無いエージェントは、�
 // 役ごとの絵。<役>-<名前>-<コマ>.svg（16×16 のドット絵、コマは1と2）。誰がどれになるかは、hc の番号から決まる
 const SPRITES = {
   lead: ["hero", "mage", "knight", "healer"],
-  worker: ["mushroom", "bat", "ghost", "golem", "bird", "crab"],
+  worker: ["mushroom", "bat", "ghost", "golem", "bird", "crab", "caterpillar", "chick", "jelly", "pumpkin", "mole", "egg"],
 };
 const POSE_MS = 700;  // 作業中、2コマを入れ替える周期（片方のコマは約 POSE_MS/2 の間出る）
 
