@@ -514,6 +514,17 @@
   ],
   "floating": [
     {
+      "id": "approve",
+      "content": {
+        "mod": "approve",
+        "props": {
+          "role": "host"
+        }
+      },
+      "edge": "top",
+      "align": "end"
+    },
+    {
       "id": "herdr-nvim-sync",
       "content": {
         "mod": "herdr-nvim",
