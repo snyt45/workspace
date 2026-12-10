@@ -525,6 +525,17 @@
       "align": "end"
     },
     {
+      "id": "approve-badge",
+      "content": {
+        "mod": "approve",
+        "props": {
+          "role": "badge"
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
+    },
+    {
       "id": "herdr-nvim-sync",
       "content": {
         "mod": "herdr-nvim",

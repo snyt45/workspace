@@ -1,5 +1,7 @@
 // 承認待ち（blocked）の作業者を画面の中央に浮かせて出す。ユーザーが押した時だけ答える。
 // role "host"（layout の floating に置く。何も描かない）: blocked が1件でも出たら window を開き、0件で閉じる。
+//   [画面で見る] の後は mode "tab"（shared approve.mode）: window は閉じ、隅の札（role "badge"、layout のもう1つの floating）に件数だけ出す。
+//   札を押す、または見に行った作業者の承認待ちが片付く（残りがある）と中央に戻る。札の間に増えた承認待ちは件数が増えるだけ。
 // role "card"（その window。一覧・読み直し・送信はすべてここ）:
 //   許可の確認（kind permission で選択肢が Yes / No の2つ）だけ [許可] [断る]。
 //   それ以外（質問・3択以上の確認）は「判断が要る」と [そのペインへ移る] だけ。
@@ -86,23 +88,43 @@ export default class Approve extends View {
 
   init(_props, cx) {
     this.cx = cx;
-    this.role = props()?.role === "card" ? "card" : "host";
-    cx.timer.every(POLL_MS, () => this.role === "host" ? this.host() : this.refresh());
+    const role = props()?.role;
+    this.role = role === "card" || role === "badge" ? role : "host";
+    if (this.role === "host") { setShared("approve.mode", "center"); setShared("approve.count", 0); setShared("approve.viewing", null); }
+    if (this.role !== "badge") cx.timer.every(POLL_MS, () => this.role === "host" ? this.host() : this.refresh());
     if (this.role === "card") { loadCharacters().then(() => cx.notify()); this.refresh(); }
   }
 
-  // ---- host: 開く・閉じるだけ ----
+  // ---- host: 開く・閉じる・札にするだけ ----
   host() {
     const blocked = agents().filter((a) => a.status === "blocked");
     const keys = new Set(blocked.map((a) => `${a.address}@${a.since}`));
-    // カードが [画面で見る] で自分を閉じた時は、新しく止まった作業者が出るまで開き直さない
-    if (shared("approve.closed")) { this.overlay = null; setShared("approve.closed", false); }
+    if (shared("approve.count") !== blocked.length) setShared("approve.count", blocked.length);
+    const setMode = (m) => { if (shared("approve.mode") !== m) setShared("approve.mode", m); };
+    let force = false;
+
+    if (blocked.length === 0) {
+      if (this.overlay) { closeOverlay(this.overlay); this.overlay = null; }
+      this.seen.clear();
+      setMode("center");
+      if (shared("approve.viewing")) setShared("approve.viewing", null);
+      this.lastMode = "center";
+      return;
+    }
+
+    if (shared("approve.mode") === "tab") {
+      this.overlay = null; // カードは [画面で見る] で自分を閉じている
+      const viewing = shared("approve.viewing");
+      if (viewing && !blocked.some((a) => a.address === viewing)) { setMode("center"); setShared("approve.viewing", null); force = true; }
+      else { this.lastMode = "tab"; return; }
+    } else if (this.lastMode === "tab") force = true; // 札を押して戻った
+    this.lastMode = "center";
+
     const fresh = [...keys].some((k) => !this.seen.has(k));
-    if (blocked.length > 0 && !this.overlay && fresh) {
+    if (!this.overlay && (fresh || force)) {
       this.overlay = openOverlay({ mod: "approve", props: { role: "card" }, kind: "window", frame: "none", key: "approve-float", width: 520 });
-    } else if (blocked.length === 0 && this.overlay) { closeOverlay(this.overlay); this.overlay = null; }
+    }
     if (this.overlay) keys.forEach((k) => this.seen.add(k));
-    if (blocked.length === 0) this.seen.clear();
   }
 
   // ---- card ----
@@ -147,7 +169,8 @@ export default class Approve extends View {
 
   // ユーザーが押した時だけ、フロートを閉じてそのペインへ移る
   view(it) {
-    setShared("approve.closed", true);
+    setShared("approve.viewing", it.address);
+    setShared("approve.mode", "tab");
     const id = props()?.overlay;
     if (id) closeOverlay(id);
     run("pane.focus", { pane: it.pane });
@@ -177,6 +200,13 @@ export default class Approve extends View {
 
   render() {
     if (this.role === "host") return div();
+    if (this.role === "badge") {
+      const n = Number(shared("approve.count") ?? 0);
+      if (shared("approve.mode") !== "tab" || n === 0) return div();
+      return div().id("approve-badge").bg(C.frame).p(3).cursor_pointer().hover((st) => st.opacity(0.85))
+        .on_click(() => setShared("approve.mode", "center"))
+        .child(div().bg(C.edge).p(2).child(h_flex().px(10).py(4).bg(C.ground).text_size(12).font_semibold().text_color(C.gold).child(`承認待ち ${n}件`)));
+    }
     const items = [...this.items.values()];
     const frameBox = (child) => div().bg(C.frame).p(3).child(div().bg(C.edge).p(2).child(div().bg(C.ground).child(child)));
     if (items.length === 0) return frameBox(div().p(14).text_size(12).text_color(C.dim).child("承認待ちはありません"));
