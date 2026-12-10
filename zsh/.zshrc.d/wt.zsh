@@ -34,3 +34,36 @@ _wt() {
   fi
 }
 compdef _wt wt
+
+# worktree の中では、コマンドを打つ直前に wt env を読んで export する（wt_env が決めた値が、そのコマンドに渡る）。
+# 作業の外では何もしない。出た後は export した値を消す。cd のときだけ「作業の中か」を調べ、打つたびの負担は wt env 1回
+autoload -Uz add-zsh-hook
+typeset -g _wt_in_worktree=0
+typeset -ga _wt_env_keys=()
+
+_wt_chpwd() {
+  local dirs=(${(f)"$(git rev-parse --git-dir --git-common-dir 2> /dev/null)"})
+  if (( ${#dirs} == 2 )) && [[ ${dirs[1]:A} != ${dirs[2]:A} ]]; then # git-dir と共通の git-dir が違う = 追加の worktree
+    _wt_in_worktree=1
+  else
+    _wt_in_worktree=0
+    local key
+    for key in $_wt_env_keys; do unset $key; done
+    _wt_env_keys=()
+  fi
+}
+
+_wt_preexec() {
+  (( _wt_in_worktree )) || return 0
+  local line key
+  _wt_env_keys=()
+  for line in ${(f)"$(command wt env 2> /dev/null)"}; do
+    key=${line%%=*}
+    export "$key=${line#*=}"
+    _wt_env_keys+=($key)
+  done
+}
+
+add-zsh-hook chpwd _wt_chpwd
+add-zsh-hook preexec _wt_preexec
+_wt_chpwd # 作業の中で開いたシェルのため

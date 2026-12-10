@@ -17,6 +17,7 @@
 | `cx` | Claude Code |
 | `wt cd [branch]` | その worktree へ移る。branch ありは、いまのリポジトリの中から探す。省くと全リポジトリの作業を fzf で選ぶ（いまのリポジトリが上。各リポジトリの「(main) …」がメインのチェックアウトで、branch が何でも戻れる）。場所だけ欲しいときは `wt path <branch>`、メインは `wt path --main` |
 | `wt ls --all` | 全リポジトリの worktree を JSON で並べる（リポジトリの外でも動く。`wt ls` に repository と main を足した形） |
+| `wt env [コマンド]` | worktree の環境変数（.wt.sh の wt_env）を出す。コマンド付きなら足して実行（例: `wt env pnpm dev`）。zsh は worktree の中でコマンドを打つ直前に自動で読むので、普通に `pnpm dev` と打てばよい。AI の Bash は `wt env` を前に付ける |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
 ## よく使うキー（ウィンドウ・ペイン・アプリ）

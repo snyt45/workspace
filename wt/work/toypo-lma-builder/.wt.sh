@@ -4,12 +4,13 @@
 # gitignore 済みの設定ファイル（config.json・.env・apps/core-spa/.env.local）をメインから持ってきて、
 # pnpm install をする。DB やサーバーは立てない。
 #
-# dev は ./.wt-dev で起動する（pnpm dev の代わり。引数はそのまま pnpm dev に渡る）。
-# 起動のたびに、同じブランチ名の API の作業があればその住所へ、無ければメインの API へ /api/v2 をつなぐ
-# （API の作業を後から作っても、起動し直せばつながる）。つなぎ先は PROXY_TARGET で vite に渡る。
+# dev（pnpm dev など、どのコマンドでも）は、worktree の中で普通に打つ。zsh が打つ直前に wt env を読み、
+# 同じブランチ名の API の作業があればその住所へ、無ければメインの API へ /api/v2 をつなぐ（wt_env）。
+# API の作業を後から作っても消しても、次に打つコマンドから追従する。つなぎ先は PROXY_TARGET で vite に渡る。
 # 別のつなぐ側（toypo4store-web / app）も、api_repo と api_default を書き換えて同じ形で使える。
+# AI の Bash は zsh のフックが効かないので、wt env を前に付ける: wt env pnpm dev
 #
-# 置くとき: リポジトリの .git/info/exclude に .wt.sh と .wt-dev を足す（リポジトリにはコミットしない）
+# 置くとき: リポジトリの .git/info/exclude に .wt.sh を足す（リポジトリにはコミットしない）
 
 # メインから持ってくるファイル（メインのチェックアウトからの相対パス）
 ignored_files="config.json .env apps/core-spa/.env.local"
@@ -24,7 +25,6 @@ wt_setup() {
   # node と pnpm は .tool-versions が決める
   mise trust -q 2> /dev/null || true
   mise exec -- pnpm install
-  write_dev_script
 }
 
 # メインに無いファイルは飛ばす
@@ -37,15 +37,9 @@ copy_ignored_files() {
   done
 }
 
-# .wt-dev を置く。つなぎ先は wt ls の local（http://localhost:<port>）。portless の URL は使わない
-write_dev_script() {
-  cat > .wt-dev << EOF
-#!/bin/sh
-branch=\$(git branch --show-current)
-target=\$(wt -C "$api_repo" ls | jq -r --arg b "\$branch" '[.[] | select(.branch == \$b) | .local // empty] | first // empty')
-export PROXY_TARGET=\${target:-$api_default}
-echo ".wt-dev: /api/v2 -> \$PROXY_TARGET" >&2
-exec mise exec -- pnpm dev "\$@"
-EOF
-  chmod +x .wt-dev
+# wt env が呼ぶ。つなぎ先は wt ls の local（http://localhost:<port>）。portless の URL は使わない
+wt_env() {
+  branch=$(git branch --show-current)
+  target=$(wt -C "$api_repo" ls | jq -r --arg b "$branch" '[.[] | select(.branch == $b) | .local // empty] | first // empty')
+  echo "PROXY_TARGET=${target:-$api_default}"
 }
