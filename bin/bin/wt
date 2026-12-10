@@ -8,6 +8,7 @@
 #                                 リポジトリの外でも動く。置き場（WT_ROOT）にある作業から引くので、作業が1つも無いリポジトリは出ない）
 #   wt path <branch>              そのブランチの作業場所（メインのブランチ名ならメインのチェックアウト）を1行で返す
 #   wt path --main                メインのチェックアウトを1行で返す（メインの branch が何でも使える）
+#   wt info <branch> [<key>]      そのブランチの作業の情報（wt_setup が書いた key=value）を返す。key があればその値だけ。作業が無ければ何も返さない
 #   wt env [<コマンド> [引数...]]  この作業の環境変数（.wt.sh の wt_env が出す KEY=VALUE）を、引数なしなら出し、コマンド付きなら足して実行する
 #                                 作業の外や wt_env が無いときは何も足さない。例: wt env pnpm dev
 #   wt -C <dir> <コマンド>        <dir> のリポジトリに対して実行する（別のリポジトリの作業を引くとき。例: wt -C ~/work/toypo-api ls）
@@ -53,6 +54,7 @@ main() {
     rm)  cmd_rm "$@" ;;
     ls)  cmd_ls ;;
     path) cmd_path "$@" ;;
+    info) cmd_info "$@" ;;
     *)   print_usage; exit 1 ;;
   esac
 }
@@ -113,16 +115,13 @@ cmd_ls() {
   done | jq -s .
 }
 
-# 作業の外・メイン・wt_env が無いときは、何も足さない（zsh の preexec から毎回呼ばれるので、軽く、静かに）
+# 作業の外・メイン・wt_env が無いときは、何も足さない。
+# zsh の preexec から毎回呼ばれるので、git や jq を呼ばず sh の中だけで済ませる（.git ファイルと HEAD を読む）
 cmd_env() {
   env_lines=
-  if git rev-parse --git-common-dir > /dev/null 2>&1; then
-    locate_repository
-    top=$(git rev-parse --show-toplevel)
-    if [ "$top" != "$main_checkout" ]; then
-      select_worktree "$top" "$(git branch --show-current)"
-      env_lines=$(run_recipe wt_env 2> /dev/null) || env_lines=
-    fi
+  if find_repository && [ "$worktree_top" != "$main_checkout" ]; then
+    select_worktree "$worktree_top" "$(branch_of_worktree "$worktree_top")"
+    env_lines=$(run_recipe wt_env 2> /dev/null) || env_lines=
   fi
   if [ $# -eq 0 ]; then
     [ -z "$env_lines" ] || printf '%s\n' "$env_lines"
@@ -134,6 +133,25 @@ cmd_env() {
 $env_lines
 EOF
   exec "$@"
+}
+
+# 1件の情報。場所は wt new と同じ決まり（path_for_new_worktree）で計算し、wt-info を読むだけ
+cmd_info() {
+  [ $# -ge 1 ] && [ $# -le 2 ] || die "使い方: wt info <branch> [<key>]"
+  select_worktree "$(path_for_new_worktree "$1")" "$1"
+  [ -f "$WT_PATH/.git" ] || return 0
+  info=$(info_file)
+  [ -f "$info" ] || return 0
+  if [ $# -eq 1 ]; then
+    cat "$info"
+    return
+  fi
+  while IFS== read -r key value; do
+    if [ "$key" = "$2" ]; then
+      printf '%s\n' "$value"
+      return
+    fi
+  done < "$info"
 }
 
 # 置き場にある作業から、全リポジトリの一覧を出す。各リポジトリのメインに wt -C ls を聞く
@@ -219,28 +237,76 @@ is_kept_elsewhere() { # <branch>
 
 # どの worktree から呼ばれても、メインのチェックアウトを基準にする
 locate_repository() {
-  git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) ||
-    die "git リポジトリの中で実行してください"
-  main_checkout=$(dirname "$git_common_dir")
-  repository_name=$(basename "$main_checkout")
+  find_repository || die "git リポジトリの中で実行してください"
+}
+
+# main_checkout・repository_name・worktree_top（いまのチェックアウトの根）を決める。リポジトリの外なら失敗する。
+# 毎回呼ばれても軽いように、git は呼ばず .git を読む。読めない形のときだけ git に聞く
+find_repository() {
+  cd -P . || return 1
+  worktree_top=$PWD
+  while [ -n "$worktree_top" ] && [ ! -e "$worktree_top/.git" ]; do worktree_top=${worktree_top%/*}; done
+  [ -n "$worktree_top" ] || return 1
+  if [ -d "$worktree_top/.git" ]; then
+    main_checkout=$worktree_top
+  else
+    git_dir=$(admin_dir_of "$worktree_top")
+    case $git_dir in
+      */.git/worktrees/*) main_checkout=${git_dir%/.git/worktrees/*} ;;
+      *)
+        git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) || return 1
+        main_checkout=${git_common_dir%/*}
+        ;;
+    esac
+  fi
+  repository_name=${main_checkout##*/}
 }
 
 # これから扱う worktree を決める。.wt.sh に渡す WT_* がここで決まる
 select_worktree() { # <path> <branch>
   WT_PATH=$1
   WT_BRANCH=$2
-  WT_SLUG=$(basename "$WT_PATH")
+  WT_SLUG=${WT_PATH##*/}
 }
 
 # worktree ごとの git の管理フォルダ（.git/worktrees/<名前>）。
 # ここに置いたものは作業ツリーを汚さず、worktree を消すと一緒に消える
-admin_dir() { git -C "$WT_PATH" rev-parse --absolute-git-dir; }
+admin_dir() { admin_dir_of "$WT_PATH"; }
 info_file() { echo "$(admin_dir)/wt-info"; } # wt_setup が書く key=value
 log_file() { echo "$(admin_dir)/wt.log"; }   # wt_setup と wt_teardown の出力
 
 path_for_new_worktree() { # <branch>
-  folder_name=$(printf %s "$1" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//')
-  echo "$(worktrees_root)/$repository_name/$folder_name"
+  echo "$(worktrees_root)/$repository_name/$(folder_name_of "$1")"
+}
+
+# ブランチ名 → フォルダ名: 英数字と . _ - 以外の連なりを - 1つにし、前後の - を落とす（sed を呼ばず sh だけで）
+folder_name_of() { # <branch>
+  rest=$1 name= in_run=
+  while [ -n "$rest" ]; do
+    char=${rest%"${rest#?}"}
+    rest=${rest#?}
+    case $char in
+      [a-zA-Z0-9._-]) name=$name$char in_run= ;;
+      *) [ -n "$in_run" ] || name=$name- ; in_run=1 ;;
+    esac
+  done
+  while [ "${name#-}" != "$name" ]; do name=${name#-}; done
+  while [ "${name%-}" != "$name" ]; do name=${name%-}; done
+  echo "$name"
+}
+
+# worktree の .git ファイル（gitdir: <管理フォルダ>）から、その管理フォルダ（.git/worktrees/<名前>）を読む
+admin_dir_of() { # <worktree の場所>
+  IFS= read -r git_line < "$1/.git" || true
+  echo "${git_line#gitdir: }"
+}
+
+# その worktree の branch（HEAD の ref: refs/heads/<branch>）。detached なら空
+branch_of_worktree() { # <worktree の場所>
+  IFS= read -r head_line < "$(admin_dir_of "$1")/HEAD" || true
+  case $head_line in
+    "ref: refs/heads/"*) echo "${head_line#ref: refs/heads/}" ;;
+  esac
 }
 
 # 作業の置き場。リポジトリの外（main_checkout が無いとき）は ~/work/worktrees
@@ -248,7 +314,7 @@ worktrees_root() {
   if [ -n "${WT_ROOT:-}" ]; then
     echo "$WT_ROOT"
   elif [ -n "${main_checkout:-}" ]; then
-    echo "$(dirname "$main_checkout")/worktrees"
+    echo "${main_checkout%/*}/worktrees"
   else
     echo "$HOME/work/worktrees"
   fi
@@ -273,7 +339,7 @@ branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/
 
 has_uncommitted_changes() { [ -n "$(git -C "$WT_PATH" status --porcelain)" ]; }
 
-print_usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+print_usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; }
 
 die() { echo "wt: $*" >&2; exit 1; }
 

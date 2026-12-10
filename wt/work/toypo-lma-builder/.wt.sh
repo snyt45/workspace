@@ -39,7 +39,6 @@ copy_ignored_files() {
 
 # wt env が呼ぶ。つなぎ先は wt ls の local（http://localhost:<port>）。portless の URL は使わない
 wt_env() {
-  branch=$(git branch --show-current)
-  target=$(wt -C "$api_repo" ls | jq -r --arg b "$branch" '[.[] | select(.branch == $b) | .local // empty] | first // empty')
+  target=$(wt -C "$api_repo" info "$WT_BRANCH" local || true)
   echo "PROXY_TARGET=${target:-$api_default}"
 }
