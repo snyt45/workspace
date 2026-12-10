@@ -51,10 +51,6 @@ workspace = 2
 launch = "dev.herdr.app"
 
 [[workspaces]]
-workspace = 3
-launch = "md.obsidian"
-
-[[workspaces]]
 workspace = 4
 launch = "com.anthropic.claudefordesktop"
 
@@ -72,7 +68,7 @@ monitor = "main"
 
 [[workspaces]]
 workspace = 7
-monitor = "main"
+launch = "md.obsidian"
 
 [shortcuts.bindings]
 "alt+]" = "switch next"
