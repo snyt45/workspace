@@ -5,7 +5,7 @@
 // 1ファイルにしているのは、dotfiles からリンクで置くと、mod の中の相対 import が読み込みで拒まれるため。
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, spaces, focused, run, setAgentOrder, layout, theme } from "herdr";
+import { agents, appHome, readTextFile, terminals, spaces, focused, run, setAgentOrder, layout, theme } from "herdr";
 
 // ───────────────────────── 決まり ─────────────────────────
 
@@ -20,11 +20,19 @@ const ROLES = {
 };
 const NO_ROLE = { face: 18, rank: 1 };  // 役の無いエージェントは、そのプログラムのアイコンのまま
 
-// 役ごとの絵。<役>-<名前>-<コマ>.svg（16×16 のドット絵、コマは1と2）。誰がどれになるかは、hc の番号から決まる
-const SPRITES = {
-  lead: ["hero", "mage", "knight", "healer"],
-  worker: ["mushroom", "bat", "ghost", "golem", "bird", "crab", "caterpillar", "chick", "jelly", "pumpkin", "mole", "egg"],
-};
+// キャラクターの一覧は characters.json が正本（id・名前・役・絵のファイル名）。絵は <file>-1.svg と <file>-2.svg（16×16、コマは1と2）。
+// ペインの名前が一覧の名前と同じならその絵を出す。無い・一覧に無いときは、端末の番号から選んだ絵と、その絵の名前を出す
+let CHARACTERS = [];
+let charactersText = "";
+async function loadCharacters() {
+  const text = await readTextFile(`${appHome()}/mods/agent-cards/characters.json`).catch(() => null);
+  if (!text || text === charactersText) return false;
+  try {
+    CHARACTERS = JSON.parse(text).characters ?? [];
+    charactersText = text;
+    return true;
+  } catch { return false; }
+}
 const POSE_MS = 700;  // 作業中、2コマを入れ替える周期（片方のコマは約 POSE_MS/2 の間出る）
 
 // 色の付く状態。並びは急ぎの順（判断待ち → 報告あり → 作業中）で、帯と YOU の色を決めるのに使う。
@@ -40,6 +48,11 @@ const NARROW_BELOW = 160;  // サイドバーがこれより狭いと、顔だ�
 // ───────────────────────── main ─────────────────────────
 
 export default class AgentCards extends View {
+  init(_props, cx) {
+    cx.spawn(async cx => { if (await loadCharacters()) cx.notify(); });
+    cx.timer.every(5000, cx => cx.spawn(async cx => { if (await loadCharacters()) cx.notify(); }));
+  }
+
   render() {
     const t = theme();
     const people = topLevelAgents().map(describe);
@@ -128,20 +141,22 @@ const cornerMark = (t, size) => div().absolute().top(FOCUS_GAP - 2).right(FOCUS_
 // 値の幅を 0..1 の外（-15..16）まで取ると、0 と 1 に張り付く時間が長く、切り替わりは一瞬になる（ドット絵がにじまない）。
 // 作業中でなければ1コマ目で止まる。タイマーは使わない
 function roleIcon(t, p, size) {
-  if (!p.role) return programIcon(t, p.program, size * 0.8);
-  const sprite = spriteOf(p);
-  const frame = n => image(`${ASSETS}/${p.role}-${sprite}-${n}.svg`).absolute().inset_0().size(size);
+  if (!p.character) return programIcon(t, p.program, size * 0.8);
+  const frame = n => image(`${ASSETS}/${p.character.file}-${n}.svg`).absolute().inset_0().size(size);
   return div().relative().size(size).flex_none()
     .child(frame(1))
     .when(p.status === "working", el => el.child(frame(2).loop("opacity", { from: -15, to: 16, period: POSE_MS, easing: "linear" })));
 }
 
-// 役の中から1つ。アドレス（t19n など）の文字から決めるので、同じエージェントはいつも同じ姿
-function spriteOf(p) {
-  const names = SPRITES[p.role];
+// ペインの名前の絵。無ければ、役の中から端末の番号（t19n など）の文字で決める。同じエージェントはいつも同じ姿
+function characterOf(p) {
+  const named = CHARACTERS.find(c => c.name === p.pane_name);
+  if (named) return named;
+  const pool = CHARACTERS.filter(c => c.role === p.role);
+  if (!pool.length) return null;
   let h = 0;
   for (const c of p.address) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return names[h % names.length];
+  return pool[h % pool.length];
 }
 
 function programIcon(t, program, size) {
@@ -189,8 +204,12 @@ function topLevelAgents() {
 // 1回の描画で何度も使う物を、エージェントごとに1度だけ求める。name は shortNames が後で埋める
 function describe(a) {
   const role = a.tab_name === "lead" ? "lead" : /^workers\b/.test(a.tab_name ?? "") ? "worker" : null;
-  return { ...a, role, caption: caption(a), name: a.pane_name };
+  const character = role ? characterOf({ ...a, role }) : null;
+  return { ...a, role, character, caption: caption(a), name: cap(character?.name ?? a.pane_name) };
 }
+
+// 名前は小文字で持ち（hc の名前と同じ形）、見せるときだけ頭を大文字にする
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 // 作業の一言 = ターミナルの題。頭の飾り（✳ など）を外す。式は sheet-side/agents.js の clean と同じにしてある
 function caption(a) {
@@ -224,7 +243,7 @@ function groupBySpace(people) {
 
 const rankOf = p => (ROLES[p.role] ?? NO_ROLE).rank;
 
-// ペインに名前が無いエージェントの呼び名。リードは L、作業者はタブの中の順に w1, w2…、役の無い物はタブ名
+// 名前も絵も無いエージェントの呼び名（一覧を読む前など）。リードは L、作業者はタブの中の順に w1, w2…、役の無い物はタブ名
 function shortNames(members) {
   const workerCount = new Map();
   for (const p of members) {

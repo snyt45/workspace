@@ -1,0 +1,24 @@
+{
+ "characters": [
+  {"id": "hero", "name": "ace", "role": "lead", "file": "lead-hero"},
+  {"id": "mage", "name": "luna", "role": "lead", "file": "lead-mage"},
+  {"id": "knight", "name": "rex", "role": "lead", "file": "lead-knight"},
+  {"id": "healer", "name": "joy", "role": "lead", "file": "lead-healer"},
+  {"id": "swordsman", "name": "kai", "role": "lead", "file": "lead-swordsman"},
+  {"id": "darkknight", "name": "onyx", "role": "lead", "file": "lead-darkknight"},
+  {"id": "ninja", "name": "zen", "role": "lead", "file": "lead-ninja"},
+  {"id": "archer", "name": "wren", "role": "lead", "file": "lead-archer"},
+  {"id": "mushroom", "name": "moss", "role": "worker", "file": "worker-mushroom"},
+  {"id": "bat", "name": "dusk", "role": "worker", "file": "worker-bat"},
+  {"id": "ghost", "name": "echo", "role": "worker", "file": "worker-ghost"},
+  {"id": "golem", "name": "boulder", "role": "worker", "file": "worker-golem"},
+  {"id": "bird", "name": "sky", "role": "worker", "file": "worker-bird"},
+  {"id": "crab", "name": "tango", "role": "worker", "file": "worker-crab"},
+  {"id": "caterpillar", "name": "inch", "role": "worker", "file": "worker-caterpillar"},
+  {"id": "chick", "name": "pip", "role": "worker", "file": "worker-chick"},
+  {"id": "jelly", "name": "gummy", "role": "worker", "file": "worker-jelly"},
+  {"id": "pumpkin", "name": "nutmeg", "role": "worker", "file": "worker-pumpkin"},
+  {"id": "mole", "name": "vole", "role": "worker", "file": "worker-mole"},
+  {"id": "egg", "name": "coco", "role": "worker", "file": "worker-egg"}
+ ]
+}
