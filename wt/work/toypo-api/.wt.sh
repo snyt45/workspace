@@ -22,9 +22,11 @@ wt_teardown() {
 
 # 例: feat-a → postgis_port=20290 redis_port=21290 rails_port=22290
 choose_free_ports() {
+  # 理由: 止まっているコンテナのポートは listen していないが、その worktree の .env に固定されている
+  assigned_ports=$(wt ls | jq -r '.[] | .db, .redis | select(.)' | cut -d: -f2)
   checksum=$(printf %s "$work_name" | cksum | cut -d' ' -f1)
   offset=$((checksum % 1000))
-  while any_port_in_use $((20000 + offset)) $((21000 + offset)) $((22000 + offset)); do
+  while any_port_taken $((20000 + offset)) $((21000 + offset)) $((22000 + offset)); do
     offset=$(((offset + 1) % 1000))
   done
   postgis_port=$((20000 + offset))
@@ -33,8 +35,9 @@ choose_free_ports() {
   rails_url="http://localhost:$rails_port"
 }
 
-any_port_in_use() {
+any_port_taken() {
   for port in "$@"; do
+    if echo "$assigned_ports" | grep -qx "$port"; then return 0; fi
     if nc -z localhost "$port" 2> /dev/null; then return 0; fi
   done
   return 1

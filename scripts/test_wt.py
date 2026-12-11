@@ -9,6 +9,7 @@ from pathlib import Path
 
 DOTFILES = Path(__file__).resolve().parent.parent
 WT = DOTFILES / "bin" / "bin" / "wt"
+TOYPO_API_RECIPE = DOTFILES / "wt" / "work" / "toypo-api" / ".wt.sh"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -177,6 +178,34 @@ class WtTest(unittest.TestCase):
         self.assertIn("後始末に失敗しました", r.stderr)
         self.assertTrue(self.folder("feat-x").is_dir())
         self.assertEqual(self.wt("rm", "-f", "feat/x").returncode, 0)
+
+
+class ToypoApiPortsTest(unittest.TestCase):
+    def chosen_ports(self, worktrees: list[dict[str, str]]) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_commands = Path(tmp) / "bin"
+            worktree = Path(tmp) / "feat-a"
+            fake_commands.mkdir()
+            worktree.mkdir()
+            for name, script in (("wt", f"echo '{json.dumps(worktrees)}'"), ("nc", "exit 1")):
+                (fake_commands / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+                (fake_commands / name).chmod(0o755)
+            r = subprocess.run(
+                ["sh", "-ec", '. "$0"; choose_free_ports; echo $postgis_port $redis_port', str(TOYPO_API_RECIPE)],
+                cwd=worktree,
+                env={**os.environ, "PATH": f"{fake_commands}{os.pathsep}{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return r.stdout.strip()
+
+    def test_ports_come_from_the_worktree_name(self) -> None:
+        self.assertEqual(self.chosen_ports([{"branch": "x"}]), "20290 21290")
+
+    def test_skips_ports_assigned_to_other_worktrees_even_when_nothing_listens(self) -> None:
+        others = [{"db": "localhost:20290"}, {"redis": "localhost:21291"}, {"branch": "no-database"}]
+        self.assertEqual(self.chosen_ports(others), "20292 21292")
 
 
 if __name__ == "__main__":
