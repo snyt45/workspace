@@ -56,14 +56,15 @@
 
 1. メインの `.env` の確認: toypo-api の `CORS_ORIGIN=http://web.toypo.localhost`、toypo4store-web の `VITE_API_URL=http://api.toypo.localhost/api/v2/`（`url` と `switch` の形はこれが前提。中身は見ていない）
 2. herdr-mods の版の食い違い: 控えは `1de2734…`、`herdr-mods.txt` は `7f31973…`。`mise run herdr-mods` は打っていない。版を確かめてから打つ
-3. nvim の診断（`polish-rest.md`）: .rb で ruby_lsp が落ちる件、`tiny-cmdline` の `targets`、挿入モードの `Ctrl+e`、prettierd が無い、など
+3. nvim の診断（`polish-rest.md`）: `tiny-cmdline` の `targets`、挿入モードの `Ctrl+e`、prettierd が無い、など
 4. statusline と、スキルのスクリプト（nihongo・code-evidence・essence・lead の pick_name）を Ruby にするか、テストを足すか（`polish-rest.md` の「朝に決めること」）
 5. zsh の履歴の設定と `.zshrc.d` の読む順（同上）
 6. push はしていない。中身を見てから push する
 
 ## 確かめていないこと
 
-- toypo-lma-builder の本物の `wt new` は一度も打っていない（`.wt.sh` は偽のコマンドのテストだけ）
-- `portless-switch` は本物で打っていない（持ち主の alias に触らないため）。ブラウザでのログインも見ていない
+- ブラウザでのログイン（作業名なしの URL を switch で向けた後）は見ていない
+- portless-switch は持ち主の名前（api.toypo・web.toypo・lma.toypo）では打っていない（確かめ用の名前 pswcheck だけ）
 - `mise run herdr-mods`・`system.sh`・`macos.sh` は走らせていない（シェルは文法の検査だけ）
-- 確かめた本物: toypo4store-web と toypo-api で `wt new` → `wt ls` → 応答 → `hc-bg restart` → `wt rm`（最後は wtcheck-end・wtcheck-end-api）。終わった後、端末・コンテナ・ボリューム・portless の経路・ブランチは 0 件。hook はこのセッションで Ruby の版が動いて差し戻しを出していた
+- 確かめた本物: toypo4store-web と toypo-api で `wt new` → `wt ls` → 応答 → `hc-bg restart` → `wt rm`（最後は wtcheck-end・wtcheck-end-api）、toypo-lma-builder でも同じ（wtcheck-lma。作業名つきの URL は 200）。終わった後、端末・コンテナ・ボリューム・portless の経路・ブランチは 0 件。hook はこのセッションで Ruby の版が動いて差し戻しを出していた
+- portless-switch の本物: 確かめ用の名前 pswcheck で2つのサーバー（a・b）を立て、b を選ぶと `http://pswcheck.localhost` が b に届き（exit 0）、次は ● が b に付き、a を選ぶと a に届き、Esc では向き先が変わらず exit 1。終わった後、alias・端末・経路は 0 件
