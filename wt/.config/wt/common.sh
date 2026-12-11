@@ -1,7 +1,7 @@
 # 各リポジトリの .wt.sh が読み込む
 
 # 例: ~/work/toypo-api
-main_checkout() {
+source_checkout() {
   shared_git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
   dirname "$shared_git_dir"
 }
@@ -10,7 +10,7 @@ main_checkout() {
 #     ~/work/toypo-lma-builder/apps/core-spa/.env.local → ./apps/core-spa/.env.local
 copy_from_main() { # <メインからの相対パス…>
   for path in "$@"; do
-    source="$(main_checkout)/$path"
+    source="$(source_checkout)/$path"
     [ -e "$source" ] || continue
     parent=$(dirname "$path")
     mkdir -p "$parent"
