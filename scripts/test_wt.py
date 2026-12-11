@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import pty
 import subprocess
 import tempfile
 import unittest
@@ -162,6 +163,38 @@ class WtTest(unittest.TestCase):
             r = self.wt(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertIn("worktree がありません", r.stderr)
+
+    def test_new_and_rm_report_their_stages_on_stderr_and_keep_stdout_for_json(self) -> None:
+        self.recipe("wt_setup() { echo installing; }\nwt_teardown() { :; }\n")
+        new = self.wt("new", "feat/x")
+        json.loads(new.stdout)
+        self.assertIn("wt: worktree を作っています", new.stderr)
+        self.assertIn("wt: wt_setup を実行しています", new.stderr)
+        self.assertNotIn("installing", new.stderr)
+        rm = self.wt("rm", "feat/x")
+        self.assertIn("wt: wt_teardown を実行しています", rm.stderr)
+        self.assertIn("wt: worktree を消しています", rm.stderr)
+
+    def test_on_a_terminal_the_last_log_line_is_shown_while_setup_runs(self) -> None:
+        self.recipe("wt_setup() { echo downloading-gems; sleep 2; }\n")
+        terminal, stderr = pty.openpty()
+        self.addCleanup(os.close, terminal)
+        r = subprocess.run(
+            ["sh", str(WT), "new", "feat/x"],
+            cwd=self.main,
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        self.addCleanup(os.close, stderr)
+        os.set_blocking(terminal, False)
+        shown = os.read(terminal, 65536)
+        self.assertEqual(r.returncode, 0, shown.decode())
+        self.assertEqual(json.loads(r.stdout)["branch"], "feat/x")
+        self.assertIn("秒 downloading-gems", shown.decode())
 
     def test_failing_setup_stops_and_keeps_the_worktree(self) -> None:
         self.recipe("wt_setup() { echo boom >&2; return 1; }\n")

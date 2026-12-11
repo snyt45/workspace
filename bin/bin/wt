@@ -36,8 +36,9 @@ cmd_new() {
   [ ! -e "$path" ] || die "$path はもう使われています（${branch} と同じフォルダ名になる別のブランチか、残ったフォルダ）"
 
   select_worktree "$path" "$branch"
+  announce "worktree を作っています: $path"
   create_worktree "$base"
-  if ! run_recipe wt_setup > "$(log_file)" 2>&1; then
+  if ! run_recipe wt_setup; then
     tail -5 "$(log_file)" >&2
     die "セットアップに失敗しました。worktree は残しています（消すなら wt rm -f ${branch}）。全文: $(log_file)"
   fi
@@ -59,10 +60,11 @@ cmd_rm() {
   if [ "$force" = no ] && has_uncommitted_changes; then
     die "未コミットの変更があります。捨てて消すなら: wt rm -f $branch"
   fi
-  if ! run_recipe wt_teardown > "$(log_file)" 2>&1; then
+  if ! run_recipe wt_teardown; then
     tail -5 "$(log_file)" >&2
     [ "$force" = yes ] || die "後始末に失敗しました。worktree は残しています（それでも消すなら wt rm -f ${branch}）。全文: $(log_file)"
   fi
+  announce "worktree を消しています: $path"
   remove_worktree "$force"
   delete_branch "$force"
 }
@@ -115,11 +117,41 @@ create_worktree() { # <base>
 # .wt.sh の関数を worktree の中で実行する。ファイルや関数が無ければ何もしない。
 # 別の sh -e で動かし、手順の途中で失敗したらそこで止まるようにする
 run_recipe() { # <関数名>
+  log=$(log_file)
+  : > "$log"
   [ -f "$main_checkout/.wt.sh" ] || return 0
+  announce "$1 を実行しています（ログ: ${log}）"
+  start_progress_line "$log"
+  recipe_status=0
   (
     cd "$worktree_path"
     sh -ec '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi' "$main_checkout/.wt.sh" "$1"
-  )
+  ) > "$log" 2>&1 || recipe_status=$?
+  stop_progress_line
+  return "$recipe_status"
+}
+
+start_progress_line() { # <log>
+  progress_pid=
+  [ -t 2 ] || return 0
+  redraw_progress_line_every_second "$1" > /dev/null &
+  progress_pid=$!
+}
+
+redraw_progress_line_every_second() { # <log>
+  started_at=$(date +%s)
+  while kill -0 $$ 2> /dev/null; do
+    last_line=$(tail -n 1 "$1" | tr -d '[:cntrl:]' | cut -c 1-60)
+    printf '\r\033[K  %s秒 %s' "$(($(date +%s) - started_at))" "$last_line" >&2
+    sleep 1
+  done
+}
+
+stop_progress_line() {
+  [ -n "$progress_pid" ] || return 0
+  kill "$progress_pid"
+  wait "$progress_pid" 2> /dev/null || true
+  printf '\r\033[K' >&2
 }
 
 save_info_from_log() {
@@ -219,6 +251,8 @@ wt — 作業ごとの環境（worktree と、そこで動かすサービス）�
 EOF
 }
 
-die() { echo "wt: $*" >&2; exit 1; }
+announce() { echo "wt: $*" >&2; }
+
+die() { announce "$@"; exit 1; }
 
 main "$@"
