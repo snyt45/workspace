@@ -128,6 +128,8 @@ class Dotfiles
   private
 
   def packages
+    return [] unless File.directory?(root)
+
     Dir.children(root).sort
        .reject { |name| name.start_with?(".") || NOT_PACKAGES.include?(name) }
        .map { |name| File.join(root, name) }
