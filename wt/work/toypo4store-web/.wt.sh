@@ -6,7 +6,7 @@ wt_setup() {
   wt copy-from-main .env.development.local
   mise trust -q
   mise exec -- yarn install --frozen-lockfile
-  store_terminal=$(hc-bg start store env BROWSER=none mise exec -- portless run --name "$app" --prefix "$work_name" yarn start)
+  store_terminal=$(hc-bg start "$work_name-store" env BROWSER=none mise exec -- portless run --name "$app" --prefix "$work_name" yarn start)
   hc-bg wait "$store_terminal" "$dev_url"
   cat << EOF
 wt-info: url=http://$app.localhost

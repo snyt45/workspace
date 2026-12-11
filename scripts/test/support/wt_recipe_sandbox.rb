@@ -35,7 +35,7 @@ class WtRecipeSandbox
   def fake_commands
     {
       "wt" => 'case $1 in name) echo feat-a ;; free-port) echo "$2" ;; esac',
-      "hc-bg" => %(printf "%s\\t%s\\n" "$(basename "$PWD")" "$*" >> '#{@hc_bg_calls}'; if [ "$1" = start ]; then echo "feat-a-$2"; fi),
+      "hc-bg" => %(printf "%s\\t%s\\n" "$(basename "$PWD")" "$*" >> '#{@hc_bg_calls}'; if [ "$1" = start ]; then echo "$2"; fi),
       "mise" => ":",
       "docker" => ":",
     }

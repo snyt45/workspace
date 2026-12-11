@@ -11,20 +11,27 @@ USAGE = <<~TEXT
     wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
     wt ls                         list this repository's worktrees as JSON
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
+    wt cd [<branch>]              move there (a zsh function over wt path; no branch: pick with fzf)
 
-  .wt.sh in the main checkout sets up and tears down the services of a worktree
+  .wt.sh, in the main checkout and listed in .git/info/exclude, runs the services of a worktree
 
     wt_setup                      run by wt new after the worktree is created
     wt_teardown                   run by wt rm before the worktree is removed
-                                  both run inside the worktree with sh -e; a failure stops wt.
-                                  their output goes to the log, not the screen.
+                                  a missing function is skipped. both run at the top of the worktree
+                                  with sh -e; a failure stops wt and shows the last 5 lines of the log.
+                                  output goes to the log (.git/worktrees/<folder>/wt.log), not the screen.
                                   a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
+                                  write commands from top to bottom, with no branches or arithmetic
+                                  (only an until-sleep loop to wait for a server). take values with
+                                  $(...) and name them inside wt_setup; other functions read no
+                                  variables of wt_setup. show used ports as localhost:<port> in wt-info
 
   Called from wt_setup / wt_teardown in .wt.sh
 
     wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
     wt main                       print the folder of the main checkout
-    wt name                       print this worktree's name, safe for a URL (feat-Foo_bar -> feat-foo-bar)
+    wt name                       print this worktree's name for URLs and terminals: lowercase letters,
+                                  digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
     wt free-port <port>           print the first port from <port> up that nothing listens on
                                   and no other worktree shows as localhost:<port> in its wt-info
 TEXT
@@ -98,8 +105,8 @@ def cmd_name(repository)
 end
 
 def cmd_free_port(repository, args)
-  first_port = Integer(only_argument(args, "usage: wt free-port <port>"), exception: false)
-  raise Failure, "usage: wt free-port <port>" unless first_port
+  usage = "usage: wt free-port <port>"
+  first_port = Integer(only_argument(args, usage), exception: false) || raise(Failure, usage)
   taken = repository.worktrees.flat_map(&:local_ports)
   free_port = (first_port..65535).find { |port| !taken.include?(port) && !listening?(port) }
   puts free_port
@@ -214,7 +221,7 @@ class Worktree < Struct.new(:path, :branch)
   end
 
   def url_name
-    File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")
+    File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")[0, 24]
   end
 
   def description
@@ -282,6 +289,7 @@ class Recipe
     succeeded
   end
 
+  # 例: sh -ec '. "$0"; …' ~/work/toypo-api/.wt.sh wt_setup
   def run_in_shell(function, worktree)
     load_file_then_call_function = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
     system("sh", "-ec", load_file_then_call_function, @file, function,

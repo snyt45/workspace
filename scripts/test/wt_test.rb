@@ -184,6 +184,12 @@ describe "wt" do
       assert_equal "feat-foo-bar\n", sandbox.wt("name", cwd: subfolder).stdout
     end
 
+    it "name は24文字までに切る" do
+      sandbox.wt("new", "feat/a-very-long-branch-name-for-names")
+      result = sandbox.wt("name", cwd: sandbox.folder("feat-a-very-long-branch-name-for-names"))
+      assert_equal "feat-a-very-long-branch-\n", result.stdout
+    end
+
     it "copy-from-main と name は main では止まる" do
       [["copy-from-main", ".env"], ["name"]].each do |args|
         result = sandbox.wt(*args)

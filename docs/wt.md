@@ -12,7 +12,7 @@ wt new feat/x                    # 作る。JSON が出る（あとで wt ls で
 portless-switch api.toypo        # 向ける。http://api.toypo.localhost をこの worktree にする
                                  #   web: portless-switch web.toypo
 open http://api.toypo.localhost  # 開く（JSON の url）
-wt cd feat/x                     # 入る
+wt cd feat/x                     # 入る（フォルダだけ欲しいときは wt path feat/x）
 hc attach feat-x-rails           # 見る（JSON の rails。web: store）
 hc-bg restart feat-x-rails       # 起動し直す（JSON の restart）
 wt rm feat/x                     # 消す。サーバーとコンテナも止まり、中にいたら main へ移る
@@ -24,7 +24,7 @@ wt rm feat/x                     # 消す。サーバーとコンテナも止ま
 |---|---|---|
 | `url` | `http://api.toypo.localhost` | ブラウザで開く |
 | `switch` | `portless-switch api.toypo` | `url` をこの worktree へ向ける |
-| `rails`・`sidekiq`（web: `store`） | `hc attach feat-x-rails` | サーバーの画面に入る |
+| `rails`・`sidekiq`（web: `store`、lma: `lma`） | `hc attach feat-x-rails` | サーバーの画面に入る |
 | `restart` | `hc-bg restart feat-x-rails` | サーバーを起動し直す |
 | `local`・`db`・`redis` | `http://localhost:22000`・`localhost:20000` | 直接つなぐ（DB のクライアントなど） |
 | `log` | `.../log/development.log` | Rails のログ |
@@ -45,12 +45,6 @@ wt rm feat/x                     # 消す。サーバーとコンテナも止ま
 
 ## .wt.sh の約束
 
-- main のフォルダの直下に置き、`.git/info/exclude` に足す
-- `wt_setup`（`wt new` が作った後）と `wt_teardown`（`wt rm` が消す前）を書く。無い関数は飛ばす
-- どちらも worktree のトップで `sh -e` で動く。1つでも失敗したら wt は止まり、ログの最後の5行を出す
-- 出力は画面でなくログ（`.git/worktrees/<フォルダ>/wt.log`）へ行く。`wt-info: key=value` の行だけが JSON に載る
-- 中で使える: `wt copy-from-main <path>...`・`wt main`・`wt name`・`wt free-port <port>`。値は `$(...)` で受け、`wt_setup` の中で名前を付ける
-- 使うポートは wt-info に `localhost:<port>` で出す（`wt free-port` がほかの worktree の分を飛ばす）
-- 分岐と計算は書かない。コマンドを上から並べる（サーバーを待つ `until … sleep` だけは置く）
+`wt --help` の「.wt.sh」の節が正本（関数・動く場所・ログ・`wt-info:`・書き方）。
 
 テスト: `scripts/test/wt_test.rb`・`wt_recipes_test.rb`。全部は `mise run test`。
