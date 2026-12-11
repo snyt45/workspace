@@ -17,6 +17,8 @@ describe "guard_bash" do
     end
 
     it "語のファイルの # で始まる行と空行は語ではない" do
+      @s.words_file_says("# 見本\n\n#{GuardBashSandbox::WORD}\n")
+
       assert_passes "echo '# 見本'"
     end
   end

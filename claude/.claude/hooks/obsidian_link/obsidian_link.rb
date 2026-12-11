@@ -6,7 +6,7 @@ PURPOSE = <<~TEXT
   開き直すコマンド（! obs "<ファイル>"）を応答の最後に載せさせる。既存のファイルの上書きでは何もしない。
 TEXT
 
-VAULT = File.expand_path("~/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/")
+VAULT = File.expand_path("~/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault")
 OBS = File.expand_path("~/bin/obs")
 
 def main
@@ -27,4 +27,8 @@ def ask_to_show_reopen_command(command)
   puts JSON.generate("hookSpecificOutput" => { "hookEventName" => "PostToolUse", "additionalContext" => context })
 end
 
-main
+begin
+  main
+rescue StandardError => e
+  warn "obsidian_link: #{e.message}"
+end

@@ -22,18 +22,21 @@ class Stop < StandardError; end
 def main
   return puts(PURPOSE) if ARGV.first == "--help"
   command = JSON.parse(STDIN.read).dig("tool_input", "command").to_s
-  stop_production(command)
+  words = ProductionWords.read(WORDS_FILE)
+  stop_everything_without(words)
+  stop_production(command, words)
   stop_applying(command)
   stop_bulk_update(command)
 end
 
-def stop_production(command)
-  words = ProductionWords.read(WORDS_FILE)
-  if words.empty?
-    raise Stop, "本番の語のファイル #{WORDS_FILE} が無いか空なので、Bash を止めています。" \
-                "ユーザーに、同じフォルダの production-words.sample を production-words に写し、" \
-                "本番のクラスタ名と AWS アカウント ID に書き換えてもらってください"
-  end
+def stop_everything_without(words)
+  return unless words.empty?
+  raise Stop, "本番の語のファイル #{WORDS_FILE} が無いか空なので、Bash を止めています。" \
+              "ユーザーに、同じフォルダの production-words.sample を production-words に写し、" \
+              "本番のクラスタ名と AWS アカウント ID に書き換えてもらってください"
+end
+
+def stop_production(command, words)
   word = words.find { |w| command.include?(w) }
   raise Stop, "本番（#{word}）には触らない。本番の値はユーザーが確かめる" if word
 end

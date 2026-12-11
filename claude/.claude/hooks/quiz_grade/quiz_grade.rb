@@ -22,14 +22,17 @@ def main
   keys = answer_keys(tool_input)
   return if keys.empty?
   answers = (hook["tool_response"] || {}).fetch("answers", {})
-  questions = tool_input.fetch("questions", []).select { |question| keys.key?(question["question"]) }
-  results = questions.map { |q| Grade.new(q, answers.fetch(q["question"], ""), keys[q["question"]]).to_s }
-  print_for_user_and_claude(results.join("\n\n"))
+  print_for_user_and_claude(grades(tool_input, answers, keys).join("\n\n"))
 end
 
 def answer_keys(tool_input)
   source = (tool_input["metadata"] || {}).fetch("source", "")
   source.start_with?(KEY_PREFIX) ? JSON.parse(source.delete_prefix(KEY_PREFIX)) : {}
+end
+
+def grades(tool_input, answers, keys)
+  questions = tool_input.fetch("questions", []).select { |question| keys.key?(question["question"]) }
+  questions.map { |question| Grade.new(question, answers.fetch(question["question"], ""), keys[question["question"]]).to_s }
 end
 
 class Grade
@@ -42,17 +45,20 @@ class Grade
 
   # 例: "✅ 正解\n→ B\n\n・A は古い。\n・B は新しい。"
   def to_s
-    return "📝 自由回答なので Claude が採点します" if verdict.nil?
+    return "📝 自由回答なので Claude が採点します" if free_answer?
     "#{verdict}\n→ #{@correct}\n\n#{reasons}"
   end
 
   private
 
+  def free_answer?
+    ![@correct, UNSURE, *@labels].include?(@answer)
+  end
+
   def verdict
     return "✅ 正解" if @answer == @correct
     return "🤔 わからない" if @answer == UNSURE
-    return "❌ 不正解（あなたの回答: #{@answer}）" if @labels.include?(@answer)
-    nil
+    "❌ 不正解（あなたの回答: #{@answer}）"
   end
 
   def reasons
