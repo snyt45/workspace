@@ -6,7 +6,7 @@
              その出力に「出力の一部」がそのまま入っている（空白の違いは無視）
 対象:        CLAIM に当たる言葉がある行だけ。「」で囲んだ中の語は見ない（「確かめた」と引用しただけでは主張にならない）。
              「確かめたこと」のように こと が続く形は名詞として見ない。コードブロックの中と、それ以外の行は見ない
-結果:        対象の行が無ければ何も出さない。全部通れば「照合 n/n ✓」を画面に1行。
+結果:        対象の行が無ければ何も出さない。全部通れば「check n/n ✓」を画面に1行。
              通らない行があれば、その行と理由を画面とモデルに返し、書き直させる（続けて2回目は止めない）
 テスト:      test_reply_check.py（上から読めば仕様。実行のしかたはその先頭）
 """
@@ -76,7 +76,7 @@ def main() -> None:
     results = check(hook.get("last_assistant_message") or "", hook["transcript_path"])
     ms = (time.perf_counter() - t0) * 1000
     bad = [(l, r) for l, r in results if r != "ok"]
-    summary = f"{HOOK_LABEL}照合 {len(results) - len(bad)}/{len(results)}（{ms:.0f}ms）"
+    summary = f"{HOOK_LABEL}check {len(results) - len(bad)}/{len(results)} ({ms:.0f}ms)"
     if not results:
         return
     if not bad:
@@ -92,7 +92,7 @@ def main() -> None:
             "systemMessage": summary + " ✗",
             "decision": "block",
             "reason": HOOK_LABEL
-            + "確かめた、と書いた行に、照合できる根拠がない:\n"
+            + "No evidence for lines that say you checked:\n"
             + why
             + "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。"
             "\n直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。",
