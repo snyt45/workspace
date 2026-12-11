@@ -4,7 +4,7 @@
 
 | キー/コマンド | 説明 |
 |---------------|------|
-| `ide` | レイアウト選択（herdr・herdr-app のペインで実行。herdr-app は比率指定なしで半分ずつ） |
+| `ide` | レイアウト選択（herdr-app のペインで実行。分割はいつも半分ずつ） |
 | `Ctrl + r` | 履歴検索 (fzf) |
 | `z <dir>` | ディレクトリ移動 (zoxide) |
 | `zi` | ディレクトリ選択 (zoxide) |
@@ -102,54 +102,6 @@ Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` で�
 | Obsidian | `Option+O` |
 | PLaMo翻訳 | `Option+P` |
 | Slack | `Option+S` |
-
-## herdr
-
-Prefix = `C-t`。デフォルトから変更したキー:
-
-| キー | 説明 |
-|------|------|
-| `Prefix - s` | 水平分割（デフォルト `-` から変更） |
-| `Prefix - t` | ズーム（デフォルト `z` から変更） |
-| `Prefix - q` | ペインを閉じる（デフォルト `x` から変更・確認あり） |
-| `Prefix - d` | デタッチ（デフォルト `q` から変更）。再アタッチは `herdr` を実行するだけ |
-| `Prefix - ,` | タブ名変更（デフォルト `Shift+t` から変更) |
-| `Prefix - a` / `Shift+a` | 次 / 前のエージェントへ移動（デフォルト未割り当て） |
-| `Prefix - Shift+s` | 設定画面（`s` を分割に譲ったため移動） |
-
-主なデフォルトキー:
-
-| キー | 説明 |
-|------|------|
-| `Prefix - v` | 垂直分割 |
-| `Prefix - h / j / k / l` | ペイン移動 |
-| `Prefix - c` | 新規タブ |
-| `Prefix - n / p` | 次 / 前のタブ |
-| `Prefix - 1`〜`9` | 番号でタブ移動 |
-| `Prefix - Shift+x` | タブを閉じる（確認あり） |
-| `Prefix - w` | ワークスペース一覧・切り替え |
-| `Prefix - Shift+w` | ワークスペース名変更 |
-| `Prefix - Shift+n` | 新規ワークスペース |
-| `Prefix - Shift+d` | ワークスペースを閉じる（確認あり） |
-| `Prefix - b` | サイドバー表示切替 |
-| `Prefix - Shift+r` | 設定リロード |
-| `Prefix - g` | goto（ペイン選択オーバーレイ。`hjkl`=ペイン、`↑↓`=workspace、`1-9`=タブ） |
-| `Prefix - r` | リサイズモード（`hjkl` で境界移動、`Esc` で抜ける） |
-
-ペインの履歴（上限は config.toml の `scrollback_limit_bytes` で 100MB にしている）:
-
-| キー/コマンド | 説明 |
-|---------------|------|
-| `Prefix - e` | 履歴を丸ごと nvim で開く。`/` で検索、`:g/word/` で一致行だけ並べる |
-| `Prefix - [` | コピーモード。`?` / `/` で上 / 下へ検索、`n` / `N` で次 / 前、`v` で選択、`y` でコピー、`q` で抜ける |
-| `herdr pane read <id> --source recent-unwrapped --lines N` | 履歴を標準出力に出す（grep 用）。`<id>` は `herdr pane list` で確認 |
-
-セッション全体の終了（キーなし・コマンドで行う）:
-
-| コマンド | 説明 |
-|----------|------|
-| `herdr server stop` | サーバ停止。レイアウトは保存され次回起動で復元、プロセスは再起動 |
-| `herdr session delete default` | 保存状態ごと完全削除 |
 
 ## herdr-app (herdr-nvim)
 

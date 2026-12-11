@@ -91,7 +91,6 @@ brew upgrade
 | `mise run packages` | Homebrewパッケージインストール |
 | `mise run tools` | mise管理ツールのインストール |
 | `mise run link` | シンボリックリンク作成（dotfiles 由来の切れたリンクも掃除） |
-| `mise run herdr` | herdr の Claude Code 統合のインストール |
 | `mise tasks` | タスク一覧表示 |
 
 ## シンボリックリンクの仕組み

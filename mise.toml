@@ -1,6 +1,6 @@
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr", "herdr-mods"]
+depends = ["system", "packages", "tools", "link", "herdr-mods"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -21,11 +21,6 @@ run = 'brew bundle --file=Brewfile'
 [tasks.link]
 description = "シンボリックリンク作成"
 run = './scripts/link/link.sh'
-
-[tasks.herdr]
-description = "herdr の Claude Code 統合のインストール"
-depends = ["packages"]
-run = './scripts/herdr.sh'
 
 [tasks.herdr-mods]
 description = "herdr-app に外から入れる mod を、herdr-mods.txt の版どおりに入れる"
