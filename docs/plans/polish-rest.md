@@ -79,7 +79,7 @@
 `nvim --headless '+qa'` → 出力なしで exit 0。lazy-lock.json と入っているプラグイン（18）、treesitter のパーサ、mason の LSP は過不足なし。herdr-app のレイアウトが使う mod は全部 `~/.config/herdr-app/mods/` にある。
 
 nvim（場所・何が・直す案）:
-- `nvim/.config/nvim/lsp/ruby_lsp.lua`・`lua/config/lsp.lua:7`: Ruby の版が決まっていない場所（dotfiles の hooks の .rb など）で .rb を開くと ruby_lsp が毎回落ちる（`ruby-lsp --version` → `mise ERROR No version is set for shim: ruby-lsp`。今夜 Ruby のファイルが増えたので目に付く）。案: `root_markers` を Gemfile だけにするか、mise にグローバルの ruby を入れる
+- `nvim/.config/nvim/lsp/ruby_lsp.lua`・`lua/config/lsp.lua:7`: Ruby の版が決まっていない場所（dotfiles の hooks の .rb など）で .rb を開くと ruby_lsp が毎回落ちる（`ruby-lsp --version` → `mise ERROR No version is set for shim: ruby-lsp`。今夜 Ruby のファイルが増えたので目に付く）。案: `root_markers` を Gemfile だけにするか、mise にグローバルの ruby を入れる → dotfiles の中だけは今夜直した（76a2b3b。`mise.toml` に `ruby = "3.3.14"`。nvim の headless で bin/bin/wt・scripts/link.rb に ruby_lsp が付き、落ちない。整形の機能は無く、保存時の整形は走らない）。dotfiles の外の Gemfile の無い場所は残る
 - `lua/plugins/tiny-cmdline.lua:9`: ui2 に `msg = { target = "msg" }` を渡しているが、0.13 が読むのは `targets`（複数形）。効いておらず、cheatsheet の「メッセージは右下に出て4秒で消える」と違う（たぶん）。案: `targets` に直す
 - `lua/config/keymaps.lua:9`: 挿入モードの `Ctrl+e` が `<End>` なので、補完の候補を閉じると同時に行末へ飛ぶ。cheatsheet は「候補を閉じる」。案: 候補が出ている時だけ `<C-e>` を通す expr マップにする（cheatsheet は直していない。直すべきは設定の側と思われるため）
 - `lua/plugins/conform.lua:22-27`: prettierd も prettier も入っていない（`command -v` で見つからず、Brewfile・mise にも無い）。node_modules の無い場所の json・markdown は整形されない。`lua/config/runtime.lua:9` のコメントも実物と違う。案: `mise use -g npm:@fsouza/prettierd@<版>` で入れるか、外す
