@@ -159,7 +159,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/statusline.py"
+    "command": "~/.claude/statusline.rb"
   },
   "enabledPlugins": {
     "ruby-lsp@claude-plugins-official": true
