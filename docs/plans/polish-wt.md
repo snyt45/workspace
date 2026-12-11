@@ -36,6 +36,7 @@
 - d096574 `bin/bin/wt` を Ruby（/usr/bin/ruby 2.6、標準ライブラリだけ）に書き直す。使い方に `.wt.sh` の約束と `free-port` を足す
 - ac363ca `.wt.sh` 3本: toypo4store-web・toypo-api は `url=http://<app>.localhost` と `switch=portless-switch <app>` を出す。hc-bg の新しい入口（`wait <名前> <URL>`、`restart <名前>`）に合わせる。toypo-api の空きポート探しを `wt free-port` へ、LMA の `cd … cd ../..` をサブシェルへ。テストを minitest へ（`scripts/test/wt_test.rb`・`wt_recipes_test.rb`、配管は `support/wt_sandbox.rb`・`wt_recipe_sandbox.rb`）。`scripts/test_wt.py` は消す。`wt.zsh` の `rm` を「中にいて消えたら main へ cd」の3行にする
 - 910d603 `docs/wt.md`（48行）と cheatsheet の wt の2行
+- bf66aed 読み手の目（新しいエージェント、20件）で止まった所のうち、hc-bg と `wt cd` の一覧以外を直した: git の呼び方を `git_output(フォルダ, ...)`・`run_git(フォルダ, ...)` にそろえる、`take_option`・`take_flag`、条件の中の副作用を変数に受ける、フォルダ名と URL 用の名前を `Worktree` に寄せる（`folder_name_for`・`url_name`）、`.wt.sh` を `WT_RECIPE`・`WT_FUNCTION` で動かす、ログが無ければ空として読む、toypo-api の値を `wt_setup` の中で受ける、`wt.zsh` から jq の `.branch` を消し関数に名前を付ける、テストは `let`・`touch`・`HcBgCall`
 
 ## 確かめたこと
 
@@ -53,5 +54,4 @@
 - `wt cd` の候補一覧と補完の `sed` は残す（1行で、wt に入口を足すほどではない）
 
 ## 残したこと
-- 読み手の目（新しいエージェント、20件）で止まった所のうち、hc-bg と `wt cd` の一覧以外を直した: git の呼び方を `git_output(フォルダ, ...)`・`run_git(フォルダ, ...)` にそろえる、`take_option`・`take_flag`、条件の中の副作用を変数に受ける、フォルダ名と URL 用の名前を `Worktree` に寄せる（`folder_name_for`・`url_name`）、`.wt.sh` を `WT_RECIPE`・`WT_FUNCTION` で動かす、ログが無ければ空として読む、toypo-api の値を `wt_setup` の中で受ける、`wt.zsh` から jq の `.branch` を消し関数に名前を付ける、テストは `let`・`touch`・`HcBgCall`
-- 残したこと: (1) `wt cd` の候補と補完の `git worktree list | sed` は残す（wt に一覧の入口を足すかは持ち主が決める）。(2) LMA の `cd apps/core-spa` はサブシェルのまま（hc-bg にフォルダを渡す入口を足すかは bg の領域）。(3) toypo-api のコンテナを待つ `until` は残す（compose に healthcheck が無く、`up --wait` が使えない）。(4) `wt new -b`（値なし）は、全体の使い方を出して 1 で終える（前は1行の使い方）
+(1) `wt cd` の候補と補完の `git worktree list | sed` は残す（wt に一覧の入口を足すかは持ち主が決める）。(2) LMA の `cd apps/core-spa` はサブシェルのまま（hc-bg にフォルダを渡す入口を足すかは bg の領域）。(3) toypo-api のコンテナを待つ `until` は残す（compose に healthcheck が無く、`up --wait` が使えない）。(4) `wt new -b`（値なし）は、全体の使い方を出して 1 で終える（前は1行の使い方）
