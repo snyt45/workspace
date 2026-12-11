@@ -77,7 +77,7 @@ class CheckSingleLine(WithTranscript):
         return [r for _, r in reply_check.check(reply, self.transcript)]
 
     def test_every_claim_form_without_evidence_stops(self) -> None:
-        # 正規表現の中身は mutmut が壊さないので、検出する形をここで固定する。
+        # CLAIM の正規表現を変えても、これらの形は止まり続けることをここで固定する。
         for reply in (
             "wt のテストを確かめました。",
             "テストも確認しました。",

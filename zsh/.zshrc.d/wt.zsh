@@ -4,15 +4,13 @@ wt() {
   if [[ $1 != cd ]]; then command wt "$@"; return; fi
   local dir
   if [[ -z $2 ]]; then
-    dir=$(git worktree list | _wt_pick) || return
+    dir=$(git worktree list | fzf --prompt='wt cd> ') || return
     dir=${dir%% *}
   else
     dir=$(command wt path "$2") || return
   fi
   cd "$dir"
 }
-
-_wt_pick() { fzf --prompt='wt cd> '; } # 一覧から1行選ぶ
 
 # wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
 _wt() {

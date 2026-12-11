@@ -32,7 +32,6 @@ skipped=no
 while read -r name repo commit how; do
   stamp="$HERDR_APP_HOME/.herdr-mods/$name"
   if [ "$(cat "$stamp" 2> /dev/null)" = "$commit" ]; then echo "== $name 入れ済み"; continue; fi
-  case $repo in \~/*) repo="$HOME/${repo#\~/}" ;; esac  # ~/work/... を、家のフォルダのパスに
   dir="$cache/$name"
   [ -d "$dir/.git" ] || git clone -q "$repo" "$dir"
   git -C "$dir" cat-file -e "$commit^{commit}" 2> /dev/null || git -C "$dir" fetch -q origin

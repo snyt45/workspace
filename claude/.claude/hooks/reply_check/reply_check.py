@@ -11,7 +11,6 @@
 テスト:      test_reply_check.py（上から読めば仕様。実行のしかたはその先頭）
 """
 
-# pyright: basic
 import json
 import re
 import sys

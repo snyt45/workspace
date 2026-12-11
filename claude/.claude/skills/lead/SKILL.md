@@ -16,7 +16,7 @@ description: このマシンのリードとして働く。頼まれたことを�
 
 ## タブ名の約束
 
-リードのタブは `lead`、作業者のタブは `workers <リポジトリ名>`。herdr-app の Agents の欄（mod の agent-cards）は、この名前で役を見分けて顔を描き分ける。正本はここで、agent-cards は読む側。名前を変えるなら、agent-cards の `ROLES` と `describe()` も一緒に直す。
+リードのタブは `lead`、作業者のタブは `workers <リポジトリ名>`。herdr-app の Agents の欄（mod の agent-cards）は、この名前で役を見分けて顔を描き分ける。正本はここで、agent-cards は読む側。名前を変えるなら、herdr-mods のリポジトリの `mods/agent-cards/model.js` の `ROLES` と `describe()` も一緒に直す。
 
 ## 道具の正本
 
@@ -40,7 +40,7 @@ description: このマシンのリードとして働く。頼まれたことを�
 
 - 同じブランチに入る作業は、同じチェックアウトで進める。これが既定で、場所は増やさない
 - 別の PR にする作業、スキーマを変える作業、サーバーを別に動かしたい作業は、`wt new <branch>` で環境を分け、返ってきた path で作業させる
-- helm で見る作業は、ブランチごとに worktree を分ける（`wt new <branch>`）。worktree を作ってから、その中で `helm-stack new --agent <作業者の番号>` で helm を作るか、画面の Menu → Create helm で作る
+- helm で見る作業は、ブランチごとに worktree を分ける（`wt new <branch>`）。worktree を作ってから、その中で `~/.config/herdr-app/mods/helm/helm-stack new --agent <作業者の番号>` で helm を作るか、画面の Menu → Create helm で作る
 - 環境はディスクとメモリを使う。要るときだけ作り、終わったらすぐ消す。増やす前に空きが心配なら `docker stats --no-stream` と `df -h ~` を見る
 - どちらの場所でも、ぶつからないようにするのは作業者どうしの調整に任せる。リードは細かい割り振りをしない
 

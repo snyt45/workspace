@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -27,7 +26,7 @@ end
 io.stdout:write(vim.json.encode(out))
 """
 
-LEADER = re.compile(r"^ ?,|^<Space>")
+LEADER = ","
 
 
 def keymaps() -> list[dict[str, str]]:
@@ -56,7 +55,7 @@ class Keymaps(unittest.TestCase):
         # 前方一致があると、短い方を打つたびに timeoutlen（1秒）待たされる。
         # 見るのは leader のキーどうしと、バッファに後から付くキー（LSP・gitsigns）を含む組。
         # Neovim とプラグインのグローバルな既定どうし（gc と gcc など）は、わざと重ねてあるので見ない
-        self.assertGreater(len([k for k in self.keys if LEADER.match(k["lhs"])]), 5, "leader のキーを読めていない")
+        self.assertGreater(len([k for k in self.keys if k["lhs"].startswith(LEADER)]), 5, "leader のキーを読めていない")
         clash = sorted(
             {
                 f"{a['mode']}:{a['lhs']}（{a['scope']}） < {b['lhs']}（{b['scope']}）"
@@ -65,7 +64,7 @@ class Keymaps(unittest.TestCase):
                 if a["mode"] == b["mode"]
                 and len(b["lhs"]) > len(a["lhs"])
                 and b["lhs"].startswith(a["lhs"])
-                and ((LEADER.match(a["lhs"]) and LEADER.match(b["lhs"])) or "buffer" in (a["scope"], b["scope"]))
+                and ((a["lhs"].startswith(LEADER) and b["lhs"].startswith(LEADER)) or "buffer" in (a["scope"], b["scope"]))
             }
         )
         self.assertEqual(clash, [])

@@ -9,7 +9,6 @@ EXCLUDE=(docs scripts)
 ok=0
 ng=0
 pruned=0
-skipped=0
 
 # src_root配下の全ファイルを dest_root へ同じ相対パスでファイル単位リンクする
 link_tree() {
@@ -18,14 +17,6 @@ link_tree() {
     local rel="${src#$src_root/}"
     local dest="$dest_root/$rel"
     mkdir -p "${dest:h}"
-    # 親ディレクトリの実パスが src_root 配下になる場合はスキップ。
-    # 宛先が symlink を辿って src_root（dotfiles実ファイル）自身に着地すると、-f が実ファイルを自己参照リンクで破壊する。
-    local dest_real="${dest:h:A}"
-    if [[ "$dest_real" == "${src_root:A}"/* ]]; then
-      echo "  SKIP(自己参照回避): ${dest/#$HOME/~}"
-      ((skipped++))
-      continue
-    fi
     # 宛先が実ファイルのときは、中身が同じ場合だけリンクに置き換える。違うと、dotfiles に取り込む前の変更が消える
     if [[ -f "$dest" && ! -L "$dest" ]] && ! cmp -s "$src" "$dest"; then
       echo "  NG(実ファイルの中身が違う。先に dotfiles へ取り込む): ${dest/#$HOME/~}"
@@ -66,8 +57,6 @@ prune_links() {
 
 echo "dotfilesのシンボリックリンクを作成中..."
 
-mkdir -p "$HOME/work"
-
 prune_links
 
 for pkg in "$DOTFILES_DIR"/*(N/); do
@@ -79,7 +68,7 @@ mkdir -p "${MANIFEST:h}"
 print -rl -- "${linked[@]}" > "$MANIFEST"
 
 echo
-echo "合計: OK=${ok} NG=${ng} PRUNED=${pruned} SKIPPED=${skipped}"
+echo "合計: OK=${ok} NG=${ng} PRUNED=${pruned}"
 if (( ng > 0 )); then
   echo "一部リンクに失敗しています。確認してください。"
   exit 1
