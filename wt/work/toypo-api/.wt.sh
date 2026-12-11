@@ -7,7 +7,7 @@ wt_setup() {
   choose_free_ports
   use_own_ports
   start_containers
-  wt trust-mise
+  mise trust -q
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   start_rails_and_sidekiq
   wt-bg wait "$rails_url" "$rails_terminal"
@@ -24,13 +24,17 @@ choose_free_ports() {
   rails_ports_of_other_worktrees=$(wt ls | jq -r '.[].local // empty | split(":") | last')
   offset=0
   while echo "$rails_ports_of_other_worktrees" | grep -qx $((22000 + offset)) ||
-    nc -z localhost $((20000 + offset)) 2> /dev/null; do
+    is_listening $((20000 + offset)) || is_listening $((21000 + offset)) || is_listening $((22000 + offset)); do
     offset=$((offset + 1))
   done
   postgis_port=$((20000 + offset))
   redis_port=$((21000 + offset))
   rails_port=$((22000 + offset))
   rails_url="http://localhost:$rails_port"
+}
+
+is_listening() {
+  nc -z localhost "$1" 2> /dev/null
 }
 
 # 例: Rails → localhost:20000 → db-postgis:5432

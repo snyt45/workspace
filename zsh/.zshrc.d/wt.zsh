@@ -10,8 +10,7 @@ wt() {
 _wt_cd() {
   local dir
   if [[ -z $1 ]]; then
-    dir=$(git worktree list | fzf --prompt='wt cd> ') || return
-    dir=${dir%% *}
+    dir=$(git worktree list --porcelain | sed -n 's/^worktree //p' | fzf --prompt='wt cd> ') || return
   else
     dir=$(command wt path "$1") || return
   fi
@@ -42,7 +41,7 @@ _wt_rm_from_outside() {
     return
   fi
   local previous_dir=$PWD main_checkout
-  main_checkout=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+  main_checkout=$(command wt main)
   cd "$main_checkout" || return
   command wt "$@" || {
     local exit_status=$?
@@ -64,7 +63,6 @@ _wt_in_herdr() {
   [[ -n $HC_TERMINAL_ID ]] && (( $+commands[herdr-app] ))
 }
 
-# wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
 _wt() {
   if (( CURRENT == 2 )); then
     compadd new rm ls path cd

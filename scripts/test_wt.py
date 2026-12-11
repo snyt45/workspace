@@ -28,13 +28,13 @@ class WtTest(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.main = self.root / "repo"
         self.main.mkdir()
-        self.worktrees = self.root / "wts"
+        self.worktrees = self.root / "worktrees"
         on_path = self.root / "bin"
         on_path.mkdir()
         (on_path / "wt").symlink_to(WT)
         (on_path / "wt-bg").symlink_to(WT_BG)
         path = f"{on_path}{os.pathsep}{os.environ['PATH']}"
-        self.env = {**os.environ, **GIT_ENV, "PATH": path, "WT_ROOT": str(self.worktrees)}
+        self.env = {**os.environ, **GIT_ENV, "PATH": path}
         self.git("init", "-q", "-b", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "first")
 
@@ -81,6 +81,11 @@ class WtTest(unittest.TestCase):
 
     def test_path_of_the_branch_open_in_main_is_the_main_checkout(self) -> None:
         self.assertEqual(self.wt("path", "main").stdout.strip(), str(self.main))
+
+    def test_main_is_the_main_checkout_from_anywhere_in_the_repository(self) -> None:
+        self.wt("new", "feat/x")
+        for cwd in (self.main, self.folder("feat-x")):
+            self.assertEqual(self.wt("main", cwd=cwd).stdout, f"{self.main}\n")
 
     def test_works_from_inside_a_worktree(self) -> None:
         self.wt("new", "feat/x")
@@ -182,13 +187,9 @@ class WtTest(unittest.TestCase):
         calls = self.root / "curl-calls"
         self.fake("curl", f"""echo "$*" >> '{calls}'""")
         self.assertEqual(self.wt_bg("wait", "http://localhost:22000", "t9").returncode, 0)
-        self.assertEqual(self.wt_bg("wait", "--ok", "http://localhost:22000", "t9").returncode, 0)
         self.assertEqual(
             calls.read_text(encoding="utf-8").splitlines(),
-            [
-                "-s -o /dev/null --max-time 30 http://localhost:22000",
-                "-sf -o /dev/null --max-time 30 http://localhost:22000",
-            ],
+            ["-sf -o /dev/null --max-time 30 http://localhost:22000"],
         )
 
     def test_wait_fails_with_the_terminal_output_when_the_url_never_answers(self) -> None:
@@ -402,8 +403,9 @@ class ToypoApiPortsTest(unittest.TestCase):
         others = [{"local": "http://localhost:22000"}, {"local": "http://localhost:22001"}, {"branch": "no-database"}]
         self.assertEqual(self.chosen_ports(others), "20002 21002 22002")
 
-    def test_skips_a_database_port_that_is_listening_but_not_listed(self) -> None:
-        self.assertEqual(self.chosen_ports([], listening=20000), "20001 21001 22001")
+    def test_skips_ports_where_any_of_the_three_is_already_listening(self) -> None:
+        for port in (20000, 21000, 22000):
+            self.assertEqual(self.chosen_ports([], listening=port), "20001 21001 22001", port)
 
 
 if __name__ == "__main__":

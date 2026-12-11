@@ -12,13 +12,11 @@ main() {
     ls)  cmd_ls ;;
     path) cmd_path "$@" ;;
     copy-from-main) cmd_copy_from_main "$@" ;;
-    trust-mise) cmd_trust_mise ;;
+    main) echo "$main_checkout" ;;
     name) cmd_name ;;
     *)   print_usage; exit 1 ;;
   esac
 }
-
-# ───────────────────────── コマンド ─────────────────────────
 
 cmd_new() {
   base=$(default_base)
@@ -36,18 +34,19 @@ cmd_new() {
   path=$(path_for_new_worktree "$branch")
   [ ! -e "$path" ] || die "$path already exists (a leftover folder, or another branch with the same folder name as $branch)"
 
-  select_worktree "$path" "$branch"
+  worktree_path=$path
+  worktree_branch=$branch
   announce "creating worktree: $path"
   create_worktree "$base"
   if ! run_recipe wt_setup; then
-    tail -5 "$(log_file)" >&2
-    die "setup failed; the worktree is kept (remove it with: wt rm -f $branch). full log: $(log_file)"
+    log=$(log_file "$path")
+    tail -5 "$log" >&2
+    die "setup failed; the worktree is kept (remove it with: wt rm -f $branch). full log: $log"
   fi
   save_info_from_log
   describe_worktree
 }
 
-# 未コミットの変更と未マージのブランチは、-f が無ければ守る
 cmd_rm() {
   force=no
   if [ "${1:-}" = "-f" ]; then force=yes; shift; fi
@@ -56,14 +55,16 @@ cmd_rm() {
 
   path=$(worktree_path_of_branch "$branch")
   [ -n "$path" ] || die "no worktree for branch $branch"
-  select_worktree "$path" "$branch"
+  worktree_path=$path
+  worktree_branch=$branch
 
   if [ "$force" = no ] && has_uncommitted_changes; then
     die "there are uncommitted changes; to discard them and remove: wt rm -f $branch"
   fi
   if ! run_recipe wt_teardown; then
-    tail -5 "$(log_file)" >&2
-    [ "$force" = yes ] || die "teardown failed; the worktree is kept (remove it anyway with: wt rm -f $branch). full log: $(log_file)"
+    log=$(log_file "$path")
+    tail -5 "$log" >&2
+    [ "$force" = yes ] || die "teardown failed; the worktree is kept (remove it anyway with: wt rm -f $branch). full log: $log"
   fi
   announce "removing worktree: $path"
   remove_worktree "$force"
@@ -72,7 +73,8 @@ cmd_rm() {
 
 cmd_ls() {
   list_worktrees | while IFS="$(printf '\t')" read -r path branch; do
-    select_worktree "$path" "$branch"
+    worktree_path=$path
+    worktree_branch=$branch
     describe_worktree
   done | jq -s .
 }
@@ -89,7 +91,7 @@ cmd_path() {
 
 cmd_copy_from_main() {
   [ $# -ge 1 ] || die "usage: wt copy-from-main <path>..."
-  select_current_worktree
+  worktree_path=$(current_worktree)
   for path in "$@"; do
     [ -e "$main_checkout/$path" ] || continue
     parent=$worktree_path/$(dirname "$path")
@@ -98,31 +100,24 @@ cmd_copy_from_main() {
   done
 }
 
-cmd_trust_mise() {
-  mise trust -q 2> /dev/null || true
-}
-
 cmd_name() {
-  select_current_worktree
-  work_name
+  worktree_path=$(current_worktree)
+  basename "$worktree_path" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-'
 }
-
-# ───────────────────────── 手順 ─────────────────────────
 
 create_worktree() { # <base>
   mkdir -p "$(dirname "$worktree_path")"
   if branch_exists "$worktree_branch"; then
     git -C "$main_checkout" worktree add "$worktree_path" "$worktree_branch" >&2
   else
-    # --no-track: 派生元を push 先にしない
+    # 理由: --no-track が無いと、git は派生元を push 先にする
     git -C "$main_checkout" worktree add --no-track -b "$worktree_branch" "$worktree_path" "$1" >&2
   fi
 }
 
-# .wt.sh の関数を worktree の中で実行する。ファイルや関数が無ければ何もしない。
-# 別の sh -e で動かし、手順の途中で失敗したらそこで止まるようにする
+# 理由: if の条件の中では set -e が効かないので、関数は別の sh -e で動かす
 run_recipe() { # <関数名>
-  log=$(log_file)
+  log=$(log_file "$worktree_path")
   : > "$log"
   [ -f "$main_checkout/.wt.sh" ] || return 0
   announce "running $1 (log: $log)"
@@ -160,12 +155,11 @@ stop_progress_line() {
 }
 
 save_info_from_log() {
-  sed -n 's/^wt-info: //p' "$(log_file)" > "$(info_file)"
+  sed -n 's/^wt-info: //p' "$(log_file "$worktree_path")" > "$(info_file "$worktree_path")"
 }
 
-# 作業1つぶんの JSON。ブランチと場所に、wt_setup が伝えた key=value を足す
 describe_worktree() {
-  info=$(info_file)
+  info=$(info_file "$worktree_path")
   [ -f "$info" ] || info=/dev/null
   jq -Rn --arg branch "$worktree_branch" --arg path "$worktree_path" '
     {branch: $branch, path: $path}
@@ -188,52 +182,38 @@ delete_branch() { # <force: yes|no>
   fi
 }
 
-# ブランチの先頭が、ほかのブランチか origin にも含まれているか（消しても何も失わないか）
 is_kept_elsewhere() { # <branch>
   [ -n "$(git -C "$main_checkout" for-each-ref --contains "refs/heads/$1" --format='%(refname)' refs/heads refs/remotes |
     grep -v -x "refs/heads/$1")" ]
 }
 
-# ───────────────────────── 部品 ─────────────────────────
-
-# どの worktree から呼ばれても、メインのチェックアウトを基準にする
 locate_repository() {
   git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) ||
     die "run this inside a git repository"
   main_checkout=$(dirname "$git_common_dir")
-  repository_name=$(basename "$main_checkout")
 }
 
-# これから扱う worktree を決める
-select_worktree() { # <path> <branch>
-  worktree_path=$1
-  worktree_branch=$2
+current_worktree() {
+  path=$(git rev-parse --show-toplevel)
+  [ "$path" != "$main_checkout" ] || die "run this inside a worktree other than the main checkout"
+  echo "$path"
 }
 
-select_current_worktree() {
-  worktree_path=$(git rev-parse --show-toplevel)
-  [ "$worktree_path" != "$main_checkout" ] || die "run this inside a worktree other than the main checkout"
-}
-
-# 例: feat-Foo_bar → feat-foo-bar
-work_name() { basename "$worktree_path" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-'; }
-
-# worktree ごとの git の管理フォルダ（.git/worktrees/<名前>）。
-# ここに置いたものは作業ツリーを汚さず、worktree を消すと一緒に消える
-admin_dir() { git -C "$worktree_path" rev-parse --absolute-git-dir; }
-info_file() { echo "$(admin_dir)/wt-info"; } # wt_setup が伝えた key=value
-log_file() { echo "$(admin_dir)/wt.log"; }   # wt_setup と wt_teardown の出力
+# 例: .git/worktrees/feat-x
+admin_dir() { git -C "$1" rev-parse --absolute-git-dir; } # <path>
+info_file() { echo "$(admin_dir "$1")/wt-info"; }         # <path>
+log_file() { echo "$(admin_dir "$1")/wt.log"; }           # <path>
 
 path_for_new_worktree() { # <branch>
   folder_name=$(printf %s "$1" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//')
-  echo "${WT_ROOT:-$(dirname "$main_checkout")/worktrees}/$repository_name/$folder_name"
+  echo "$(dirname "$main_checkout")/worktrees/$(basename "$main_checkout")/$folder_name"
 }
 
 default_base() {
   git -C "$main_checkout" symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo HEAD
 }
 
-# メイン以外の worktree を「パス<TAB>ブランチ」で1行ずつ出す
+# 例: /work/worktrees/repo/feat-x<TAB>feat/x
 list_worktrees() {
   git -C "$main_checkout" worktree list --porcelain | awk -v main="$main_checkout" '
     /^worktree / { path = substr($0, 10) }
@@ -260,7 +240,7 @@ wt - create and remove per-task environments (a worktree and the services it run
 Called from wt_setup / wt_teardown in .wt.sh
 
   wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
-  wt trust-mise                 trust the mise config of this worktree
+  wt main                       print the folder of the main checkout
   wt name                       print this worktree's name, safe for a URL (feat-Foo_bar -> feat-foo-bar)
 EOF
 }

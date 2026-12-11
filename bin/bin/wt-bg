@@ -21,11 +21,9 @@ cmd_start() {
 }
 
 cmd_wait() {
-  curl_flags=-s
-  if [ "${1:-}" = "--ok" ]; then curl_flags=-sf; shift; fi
-  [ $# -eq 2 ] || die "usage: wt-bg wait [--ok] <url> <id>"
+  [ $# -eq 2 ] || die "usage: wt-bg wait <url> <id>"
   for _ in $(seq 90); do
-    if curl "$curl_flags" -o /dev/null --max-time 30 "$1"; then return 0; fi
+    if curl -sf -o /dev/null --max-time 30 "$1"; then return 0; fi
     sleep 1
   done
   announce "no answer at $1. last output of its terminal ($2):"
@@ -40,8 +38,8 @@ cmd_stop() {
 
 terminal_label() {
   work_name=$(wt name)
-  git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-  echo "wt=wt-$(basename "$(dirname "$git_common_dir")")-$work_name"
+  main_checkout=$(wt main)
+  echo "wt=wt-$(basename "$main_checkout")-$work_name"
 }
 
 print_usage() {
@@ -49,7 +47,7 @@ print_usage() {
 wt-bg - run the background programs of a worktree in hc terminals
 
   wt-bg start <command>...        run a command in a background terminal of this worktree and print its id
-  wt-bg wait [--ok] <url> <id>    wait for the URL to answer (--ok: with a success status),
+  wt-bg wait <url> <id>           wait for the URL to answer with a success status,
                                   or show the last output of terminal <id> and fail
   wt-bg stop                      kill the terminals that wt-bg start opened for this worktree
   wt-bg label                     print the hc label of those terminals
