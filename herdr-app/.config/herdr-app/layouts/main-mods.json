@@ -340,6 +340,20 @@
               }
             },
             {
+              "id": "parade",
+              "type": "block",
+              "size": {
+                "weight": 0.5
+              },
+              "window_drag": true,
+              "content": {
+                "mod": "agent-cards",
+                "props": {
+                  "part": "parade"
+                }
+              }
+            },
+            {
               "id": "lazygit-button",
               "type": "block",
               "size": {
