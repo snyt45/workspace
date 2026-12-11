@@ -21,4 +21,4 @@ grep -v -e '^#' -e '^[[:space:]]*$' "$dotfiles/herdr-mods.txt" | while read -r n
 done
 
 # herdr-nvim のインストーラは keys.json のリンクを実ファイルに置き換える。キーの正本は dotfiles なので、リンクに戻す
-if [ "$HERDR_APP_HOME" = "$HOME/.config/herdr-app" ]; then "$dotfiles/scripts/link.sh" > /dev/null; fi
+if [ "$HERDR_APP_HOME" = "$HOME/.config/herdr-app" ]; then "$dotfiles/scripts/link/link.sh" > /dev/null; fi

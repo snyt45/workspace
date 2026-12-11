@@ -1,4 +1,7 @@
 #!/usr/bin/env zsh
+# macOS の設定を defaults write で入れる（Finder・メニューバー・キー・Mission Control・ホットコーナー）。
+# 反映には再起動が要る（setup の最後に「再起動してください」と出る）。失敗したらそこで止める
+set -e
 
 # Finder > パスバー表示 / 隠しファイル表示 / 拡張子表示
 defaults write com.apple.finder ShowPathbar -bool true

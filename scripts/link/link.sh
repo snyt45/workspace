@@ -1,6 +1,7 @@
 #!/usr/bin/env zsh
 
-DOTFILES_DIR="$HOME/.dotfiles"
+# テストは DOTFILES_DIR と HOME を一時フォルダに差し替えて動かす（隣の test_link.py）
+DOTFILES_DIR="${DOTFILES_DIR:-$HOME/.dotfiles}"
 # リンク対象外の直下ディレクトリ。それ以外の直下ディレクトリはすべて $HOME へリンクされる
 # (隠しディレクトリ .git .claude 等は glob で除外される)
 EXCLUDE=(docs scripts)
@@ -23,6 +24,12 @@ link_tree() {
     if [[ "$dest_real" == "${src_root:A}"/* ]]; then
       echo "  SKIP(自己参照回避): ${dest/#$HOME/~}"
       ((skipped++))
+      continue
+    fi
+    # 宛先が実ファイルのときは、中身が同じ場合だけリンクに置き換える。違うと、dotfiles に取り込む前の変更が消える
+    if [[ -f "$dest" && ! -L "$dest" ]] && ! cmp -s "$src" "$dest"; then
+      echo "  NG(実ファイルの中身が違う。先に dotfiles へ取り込む): ${dest/#$HOME/~}"
+      ((ng++))
       continue
     fi
     ln -sf "$src" "$dest"
@@ -75,6 +82,6 @@ echo
 echo "合計: OK=${ok} NG=${ng} PRUNED=${pruned} SKIPPED=${skipped}"
 if (( ng > 0 )); then
   echo "一部リンクに失敗しています。確認してください。"
-else
-  echo "すべてのリンクが正常に作成されました。"
+  exit 1
 fi
+echo "すべてのリンクが正常に作成されました。"
