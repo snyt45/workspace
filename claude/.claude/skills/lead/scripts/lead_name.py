@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """リポジトリのリードの名前を1つ返す。同じリポジトリにはいつも同じ名前、別のリポジトリには別の名前。
 
-使い方: lead_name.py [リポジトリ内のフォルダ]（省くと今のフォルダ。worktree は元のリポジトリと同じ扱い）
+使い方: lead_name.py [--next] [リポジトリ内のフォルダ]（省くと今のフォルダ。worktree は元のリポジトリと同じ扱い）
+--next はリードの引き継ぎ用。今と違う空きの名前に割り当て直して返す（元の名前は空きに戻る）。
 名前の一覧は agent-cards の characters.json の role が lead の物。対応は STATE に残る。
 空きが無いときは、何も書かずに 1 で終わる。
 """
@@ -28,7 +29,11 @@ def repo_of(folder):
 
 
 def main():
-    folder = sys.argv[1] if len(sys.argv) > 1 else "."
+    args = sys.argv[1:]
+    renew = "--next" in args
+    if renew:
+        args.remove("--next")
+    folder = args[0] if args else "."
     if not os.path.isdir(folder):
         sys.exit(f"フォルダがありません: {folder}")
     repo = repo_of(folder)
@@ -39,7 +44,7 @@ def main():
         fcntl.flock(f, fcntl.LOCK_EX)  # 2人のリードが同時に呼んでも、同じ名前を渡さない
         f.seek(0)
         names = json.loads(f.read() or "{}")  # リポジトリ → 名前
-        if repo not in names:
+        if renew or repo not in names:
             free = [n for n in leads if n not in names.values()]
             if not free:
                 sys.exit(f"リードの名前の空きがありません（{len(leads)}個とも割り当て済み）。使わないリポジトリの行を {STATE} から消すか、キャラクターを足してください")
