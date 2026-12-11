@@ -1,7 +1,7 @@
 require "minitest/autorun"
 require_relative "support/launchctl_world"
 
-describe "portless-proxy/install.rb" do
+describe "portless-proxy/install.sh" do
   before { @world = LaunchctlWorld.new }
   after { @world.cleanup }
 
@@ -19,15 +19,8 @@ describe "portless-proxy/install.rb" do
     assert_equal %w[print bootout print bootstrap], @world.launchctl_calls
   end
 
-  it "launchctl が失敗したら、道具の名前つきの文で 1 で止まる" do
+  it "launchctl が失敗したら、そこで止まる" do
     result = @world.run(bootstrap_fails: true)
-    assert_equal 1, result.exit_code
-    assert_equal "install.rb: launchctl bootstrap failed\n", result.stderr
-  end
-
-  it "--help で使い方を出し、知らない引数は 1 で終わる" do
-    assert_includes @world.run("--help").stdout, "usage: install.rb"
-    assert_equal 1, @world.run("--what").exit_code
-    assert_empty @world.launchctl_calls
+    refute result.success?
   end
 end

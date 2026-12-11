@@ -1,35 +1,8 @@
 #!/usr/bin/ruby
 require "erb"
 
-USAGE = <<~TEXT
-  usage: obs <file>
+abort "obs: usage: obs <file>" if ARGV.empty?
 
-  Opens the file in Obsidian, in the vault that holds it (the vault must be
-  registered in Obsidian). A relative path is taken from the current folder.
-TEXT
-
-def main(args)
-  case args
-  when ["-h"], ["--help"] then puts USAGE
-  when [] then raise Failure, USAGE.lines.first.strip
-  else cmd_open(args.first)
-  end
-end
-
-def cmd_open(file)
-  url = obsidian_url(File.absolute_path(file))
-  raise Failure, "open #{url} が失敗しました" unless system("open", url)
-end
-
-def obsidian_url(path)
-  "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
-end
-
-class Failure < StandardError; end
-
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "obs: #{e.message}"
-  exit 1
-end
+path = File.absolute_path(ARGV.first)
+url = "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
+system("open", url) || abort("obs: open #{url} が失敗しました")

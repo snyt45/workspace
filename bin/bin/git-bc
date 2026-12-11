@@ -1,62 +1,12 @@
 #!/usr/bin/ruby
 require "open3"
 
-USAGE = <<~TEXT
-  usage: git bc
+abort "usage: git bc  (choose a branch in fzf and check it out)" unless ARGV.empty?
+abort "git-bc: git のリポジトリの中で打ってください" unless system("git rev-parse --git-dir > /dev/null 2>&1")
 
-  Lists the branches (local and remote, newest commit first) in fzf and checks out
-  the one you choose. A remote branch is checked out by its name without the remote
-  (remotes/origin/feat-x -> feat-x), so git makes a local branch that tracks it.
-  The HEAD entries (remotes/origin/HEAD -> …, a detached HEAD) are not listed.
-  Closing fzf does nothing and exits 1.
-TEXT
+branches = `git branch -a --sort=-committerdate`.lines.reject { |line| line.include?("HEAD ->") || line.include?("(HEAD ") }
+chosen, = Open3.capture2("fzf", stdin_data: branches.join)
+abort if chosen.strip.empty?
 
-def main(args)
-  case args
-  when ["-h"], ["--help"] then puts USAGE
-  else cmd_checkout
-  end
-end
-
-def cmd_checkout
-  Git.require_repository
-  chosen = Fzf.choose(Git.branch_lines.reject { |line| head_entry?(line) })
-  exit 1 if chosen.nil?
-  exec("git", "checkout", branch_name(chosen))
-end
-
-def head_entry?(line)
-  line.include?("HEAD ->") || line.include?("(HEAD ")
-end
-
-def branch_name(line)
-  line.split.last.sub(%r{\Aremotes/[^/]+/}, "")
-end
-
-class Failure < StandardError; end
-
-module Git
-  def self.require_repository
-    _, status = Open3.capture2e("git", "rev-parse", "--git-dir")
-    raise Failure, "git のリポジトリの中で打ってください" unless status.success?
-  end
-
-  def self.branch_lines
-    out, _status = Open3.capture2("git", "branch", "-a", "--sort=-committerdate")
-    out.lines.map(&:chomp)
-  end
-end
-
-module Fzf
-  def self.choose(lines)
-    chosen, status = Open3.capture2("fzf", stdin_data: lines.join("\n") + "\n")
-    status.success? && !chosen.strip.empty? ? chosen.strip : nil
-  end
-end
-
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "git-bc: #{e.message}"
-  exit 1
-end
+branch = chosen.split.last.sub(%r{\Aremotes/[^/]+/}, "")
+exec "git", "checkout", branch

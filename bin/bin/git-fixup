@@ -1,56 +1,12 @@
 #!/usr/bin/ruby
 require "open3"
 
-USAGE = <<~TEXT
-  usage: git fixup
+abort "usage: git fixup  (choose one of the last 50 commits in fzf and make a fixup commit for it)" unless ARGV.empty?
+abort "git-fixup: git のリポジトリの中で打ってください" unless system("git rev-parse --git-dir > /dev/null 2>&1")
 
-  Lists the last 50 commits (no merges) as "<short hash> <subject>" in fzf and makes
-  a fixup commit of the staged changes for the one you choose (git commit --fixup).
-  Closing fzf does nothing and exits 1.
-TEXT
+commits = `git log -n 50 --pretty=format:'%h %s' --no-merges`
+chosen, = Open3.capture2("fzf", stdin_data: commits)
+abort if chosen.strip.empty?
 
-def main(args)
-  case args
-  when ["-h"], ["--help"] then puts USAGE
-  else cmd_fixup
-  end
-end
-
-def cmd_fixup
-  Git.require_repository
-  chosen = Fzf.choose(Git.recent_commit_lines)
-  exit 1 if chosen.nil?
-  exec("git", "commit", "--fixup", short_hash(chosen))
-end
-
-def short_hash(line)
-  line.split.first
-end
-
-class Failure < StandardError; end
-
-module Git
-  def self.require_repository
-    _, status = Open3.capture2e("git", "rev-parse", "--git-dir")
-    raise Failure, "git のリポジトリの中で打ってください" unless status.success?
-  end
-
-  def self.recent_commit_lines
-    out, _status = Open3.capture2("git", "log", "-n", "50", "--pretty=format:%h %s", "--no-merges")
-    out.lines.map(&:chomp)
-  end
-end
-
-module Fzf
-  def self.choose(lines)
-    chosen, status = Open3.capture2("fzf", stdin_data: lines.join("\n") + "\n")
-    status.success? && !chosen.strip.empty? ? chosen.strip : nil
-  end
-end
-
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "git-fixup: #{e.message}"
-  exit 1
-end
+short_hash = chosen.split.first
+exec "git", "commit", "--fixup", short_hash

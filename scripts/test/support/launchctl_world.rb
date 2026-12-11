@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class LaunchctlWorld
-  INSTALL = File.expand_path("../../portless-proxy/install.rb", __dir__)
+  INSTALL = File.expand_path("../../portless-proxy/install.sh", __dir__)
   PLIST_IN_DOTFILES = File.expand_path("../../portless-proxy/sh.portless.proxy.plist", __dir__)
 
   def initialize

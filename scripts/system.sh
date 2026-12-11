@@ -11,6 +11,6 @@ echo "GitHub CLI 認証..."
 gh auth status 2>/dev/null || gh auth login
 
 echo "portless の proxy（HTTP）をログイン時に立てる..."
-./scripts/portless-proxy/install.rb
+./scripts/portless-proxy/install.sh
 
 echo "システム設定完了"
