@@ -10,6 +10,7 @@ from pathlib import Path
 
 DOTFILES = Path(__file__).resolve().parent.parent
 WT = DOTFILES / "bin" / "bin" / "wt"
+WT_BG = DOTFILES / "bin" / "bin" / "wt-bg"
 WT_ZSH = DOTFILES / "zsh" / ".zshrc.d" / "wt.zsh"
 TOYPO_API_RECIPE = DOTFILES / "wt" / "work" / "toypo-api" / ".wt.sh"
 GIT_ENV = {
@@ -31,6 +32,7 @@ class WtTest(unittest.TestCase):
         on_path = self.root / "bin"
         on_path.mkdir()
         (on_path / "wt").symlink_to(WT)
+        (on_path / "wt-bg").symlink_to(WT_BG)
         path = f"{on_path}{os.pathsep}{os.environ['PATH']}"
         self.env = {**os.environ, **GIT_ENV, "PATH": path, "WT_ROOT": str(self.worktrees)}
         self.git("init", "-q", "-b", "main")
@@ -45,6 +47,11 @@ class WtTest(unittest.TestCase):
     def wt(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["sh", str(WT), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
+        )
+
+    def wt_bg(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["sh", str(WT_BG), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
         )
 
     def recipe(self, text: str) -> None:
@@ -132,13 +139,13 @@ class WtTest(unittest.TestCase):
         subfolder = self.folder("feat-Foo_bar") / "sub"
         subfolder.mkdir()
         self.assertEqual(self.wt("name", cwd=subfolder).stdout, "feat-foo-bar\n")
-        self.assertEqual(self.wt("label", cwd=subfolder).stdout, "wt=wt-repo-feat-foo-bar\n")
+        self.assertEqual(self.wt_bg("label", cwd=subfolder).stdout, "wt=wt-repo-feat-foo-bar\n")
 
     def test_start_runs_a_labeled_background_terminal_and_prints_its_id(self) -> None:
         calls = self.root / "hc-calls"
         self.fake("hc", f"""echo "$*" >> '{calls}'; echo '{{"address": "t9"}}'""")
         self.wt("new", "feat/x")
-        r = self.wt("start", "yarn", "start", cwd=self.folder("feat-x"))
+        r = self.wt_bg("start", "yarn", "start", cwd=self.folder("feat-x"))
         self.assertEqual(r.stdout, "t9\n", r.stderr)
         self.assertEqual(
             calls.read_text(encoding="utf-8"),
@@ -148,14 +155,23 @@ class WtTest(unittest.TestCase):
     def test_start_fails_when_the_terminal_cannot_be_opened(self) -> None:
         self.fake("hc", "exit 1")
         self.wt("new", "feat/x")
-        self.assertEqual(self.wt("start", "yarn", cwd=self.folder("feat-x")).returncode, 1)
+        self.assertEqual(self.wt_bg("start", "yarn", cwd=self.folder("feat-x")).returncode, 1)
+
+    def test_start_and_stop_refuse_the_main_checkout_without_calling_hc(self) -> None:
+        calls = self.root / "hc-calls"
+        self.fake("hc", f"""echo "$*" >> '{calls}'""")
+        for args in (("start", "yarn"), ("stop",)):
+            r = self.wt_bg(*args)
+            self.assertEqual(r.returncode, 1, args)
+            self.assertIn("inside a worktree other than the main checkout", r.stderr)
+        self.assertFalse(calls.exists())
 
     def test_stop_kills_the_terminals_with_the_label_of_this_worktree(self) -> None:
         calls = self.root / "hc-calls"
         listed = '{"terminals": [{"address": "t1"}, {"address": "t2"}]}'
         self.fake("hc", f"""echo "$*" >> '{calls}'; if [ "$1" = ls ]; then echo '{listed}'; fi""")
         self.wt("new", "feat/x")
-        r = self.wt("stop", cwd=self.folder("feat-x"))
+        r = self.wt_bg("stop", cwd=self.folder("feat-x"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(
             calls.read_text(encoding="utf-8").splitlines(),
@@ -165,8 +181,8 @@ class WtTest(unittest.TestCase):
     def test_wait_continues_when_the_url_answers(self) -> None:
         calls = self.root / "curl-calls"
         self.fake("curl", f"""echo "$*" >> '{calls}'""")
-        self.assertEqual(self.wt("wait", "http://localhost:22000", "t9").returncode, 0)
-        self.assertEqual(self.wt("wait", "--ok", "http://localhost:22000", "t9").returncode, 0)
+        self.assertEqual(self.wt_bg("wait", "http://localhost:22000", "t9").returncode, 0)
+        self.assertEqual(self.wt_bg("wait", "--ok", "http://localhost:22000", "t9").returncode, 0)
         self.assertEqual(
             calls.read_text(encoding="utf-8").splitlines(),
             [
@@ -179,7 +195,7 @@ class WtTest(unittest.TestCase):
         self.fake("curl", "exit 7")
         self.fake("sleep", ":")
         self.fake("hc", "echo Failed to start proxy.")
-        r = self.wt("wait", "http://localhost:22000", "t9")
+        r = self.wt_bg("wait", "http://localhost:22000", "t9")
         self.assertEqual(r.returncode, 1)
         self.assertIn("no answer at http://localhost:22000", r.stderr)
         self.assertIn("Failed to start proxy.", r.stderr)
@@ -192,8 +208,12 @@ class WtTest(unittest.TestCase):
         self.assertIn("run this inside a git repository", r.stderr)
 
     def test_stops_with_usage_when_arguments_are_wrong(self) -> None:
-        for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("copy-from-main",), ("start",), ("wait", "url"), ("nonsense",)):
+        for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("copy-from-main",), ("nonsense",)):
             r = self.wt(*args)
+            self.assertEqual(r.returncode, 1, args)
+            self.assertNotEqual(r.stderr.strip(), "", args)
+        for args in (("start",), ("wait", "url"), ("nonsense",)):
+            r = self.wt_bg(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)
 

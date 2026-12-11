@@ -6,14 +6,14 @@ wt_setup() {
   wt copy-from-main .env.development.local
   wt trust-mise
   mise exec -- yarn install --frozen-lockfile
-  dev_terminal=$(wt start env BROWSER=none mise exec -- portless run --name "$app" --prefix "$work_name" yarn start)
-  wt wait --ok "$dev_url" "$dev_terminal"
+  dev_terminal=$(wt-bg start env BROWSER=none mise exec -- portless run --name "$app" --prefix "$work_name" yarn start)
+  wt-bg wait --ok "$dev_url" "$dev_terminal"
   cat << EOF
 wt-info: url=$dev_url
-wt-info: logs=hc ls --label $(wt label)
+wt-info: logs=hc ls --label $(wt-bg label)
 EOF
 }
 
 wt_teardown() {
-  wt stop
+  wt-bg stop
 }

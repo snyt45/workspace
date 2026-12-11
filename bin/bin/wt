@@ -14,10 +14,6 @@ main() {
     copy-from-main) cmd_copy_from_main "$@" ;;
     trust-mise) cmd_trust_mise ;;
     name) cmd_name ;;
-    label) cmd_label ;;
-    start) cmd_start "$@" ;;
-    wait) cmd_wait "$@" ;;
-    stop) cmd_stop ;;
     *)   print_usage; exit 1 ;;
   esac
 }
@@ -109,36 +105,6 @@ cmd_trust_mise() {
 cmd_name() {
   select_current_worktree
   work_name
-}
-
-cmd_label() {
-  select_current_worktree
-  terminal_label
-}
-
-cmd_start() {
-  [ $# -ge 1 ] || die "usage: wt start <command>..."
-  select_current_worktree
-  started=$(hc run --bg --json --no-parent --cwd "$PWD" --label "$(terminal_label)" -- "$@")
-  echo "$started" | jq -r .address
-}
-
-cmd_wait() {
-  curl_flags=-s
-  if [ "${1:-}" = "--ok" ]; then curl_flags=-sf; shift; fi
-  [ $# -eq 2 ] || die "usage: wt wait [--ok] <url> <terminal>"
-  for _ in $(seq 90); do
-    if curl "$curl_flags" -o /dev/null --max-time 30 "$1"; then return 0; fi
-    sleep 1
-  done
-  announce "no answer at $1. last output of its terminal ($2):"
-  hc read --lines 40 "$2" | tail -n 20 >&2
-  exit 1
-}
-
-cmd_stop() {
-  select_current_worktree
-  hc ls --json --label "$(terminal_label)" | jq -r '.terminals[].address' | xargs -n1 hc kill
 }
 
 # ───────────────────────── 手順 ─────────────────────────
@@ -252,8 +218,6 @@ select_current_worktree() {
 # 例: feat-Foo_bar → feat-foo-bar
 work_name() { basename "$worktree_path" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-'; }
 
-terminal_label() { echo "wt=wt-$repository_name-$(work_name)"; }
-
 # worktree ごとの git の管理フォルダ（.git/worktrees/<名前>）。
 # ここに置いたものは作業ツリーを汚さず、worktree を消すと一緒に消える
 admin_dir() { git -C "$worktree_path" rev-parse --absolute-git-dir; }
@@ -298,11 +262,6 @@ Called from wt_setup / wt_teardown in .wt.sh
   wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
   wt trust-mise                 trust the mise config of this worktree
   wt name                       print this worktree's name, safe for a URL (feat-Foo_bar -> feat-foo-bar)
-  wt start <command>...         run a command in a background terminal of this worktree and print its id
-  wt wait [--ok] <url> <id>     wait for the URL to answer (--ok: with a success status),
-                                or show the last output of terminal <id> and fail
-  wt stop                       kill the terminals that wt start opened for this worktree
-  wt label                      print the hc label of those terminals
 EOF
 }
 

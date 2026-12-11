@@ -10,12 +10,12 @@ wt_setup() {
   wt trust-mise
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   start_rails_and_sidekiq
-  wt wait "$rails_url" "$rails_terminal"
+  wt-bg wait "$rails_url" "$rails_terminal"
   report_addresses
 }
 
 wt_teardown() {
-  wt stop
+  wt-bg stop
   docker compose -p "$compose_project" down -v
 }
 
@@ -59,9 +59,9 @@ start_containers() {
 
 start_rails_and_sidekiq() {
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
-  rails_terminal=$(wt start env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
+  rails_terminal=$(wt-bg start env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
     mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s)
-  wt start mise exec -- bundle exec sidekiq -C config/sidekiq.yml
+  wt-bg start mise exec -- bundle exec sidekiq -C config/sidekiq.yml
 }
 
 report_addresses() {
@@ -70,6 +70,6 @@ wt-info: url=http://$work_name.$app.localhost
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port
 wt-info: redis=localhost:$redis_port
-wt-info: logs=hc ls --label $(wt label)
+wt-info: logs=hc ls --label $(wt-bg label)
 EOF
 }

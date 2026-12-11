@@ -18,6 +18,7 @@
 | `wt cd [branch]` | その worktree へ移る（いまのリポジトリの中。branch 省略で fzf。メインのチェックアウトも並ぶ） |
 | `wt path <branch>` | その branch の worktree の場所を1行で返す（メインで開いている branch ならメインのチェックアウト） |
 | `.wt.sh` を置く | リポジトリ直下に `wt_setup`・`wt_teardown` を書き、`.git/info/exclude` に `.wt.sh`（toypo-api は `docker-compose.override.yml` も）を足す |
+| `wt-bg start/wait/stop/label` | `.wt.sh` から呼ぶ。worktree の裏の端末を起動する・URL の応答を待つ・まとめて止める・札を出す（`wt-bg` だけで使い方） |
 | `portless-switch <name> [port]` | `http://<name>.localhost` の向き先を fzf で選ぶ（動いている worktree か、メインの `localhost:3000`）。例: `portless-switch toypo-api` |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 

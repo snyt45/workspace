@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+
+main() {
+  command=${1:-}
+  [ $# -gt 0 ] && shift
+  case "$command" in
+    start) cmd_start "$@" ;;
+    wait)  cmd_wait "$@" ;;
+    stop)  cmd_stop ;;
+    label) terminal_label ;;
+    *)     print_usage; exit 1 ;;
+  esac
+}
+
+cmd_start() {
+  [ $# -ge 1 ] || die "usage: wt-bg start <command>..."
+  label=$(terminal_label)
+  started=$(hc run --bg --json --no-parent --cwd "$PWD" --label "$label" -- "$@")
+  echo "$started" | jq -r .address
+}
+
+cmd_wait() {
+  curl_flags=-s
+  if [ "${1:-}" = "--ok" ]; then curl_flags=-sf; shift; fi
+  [ $# -eq 2 ] || die "usage: wt-bg wait [--ok] <url> <id>"
+  for _ in $(seq 90); do
+    if curl "$curl_flags" -o /dev/null --max-time 30 "$1"; then return 0; fi
+    sleep 1
+  done
+  announce "no answer at $1. last output of its terminal ($2):"
+  hc read --lines 40 "$2" | tail -n 20 >&2
+  exit 1
+}
+
+cmd_stop() {
+  label=$(terminal_label)
+  hc ls --json --label "$label" | jq -r '.terminals[].address' | xargs -n1 hc kill
+}
+
+terminal_label() {
+  work_name=$(wt name)
+  git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+  echo "wt=wt-$(basename "$(dirname "$git_common_dir")")-$work_name"
+}
+
+print_usage() {
+  cat >&2 << 'EOF'
+wt-bg - run the background programs of a worktree in hc terminals
+
+  wt-bg start <command>...        run a command in a background terminal of this worktree and print its id
+  wt-bg wait [--ok] <url> <id>    wait for the URL to answer (--ok: with a success status),
+                                  or show the last output of terminal <id> and fail
+  wt-bg stop                      kill the terminals that wt-bg start opened for this worktree
+  wt-bg label                     print the hc label of those terminals
+EOF
+}
+
+announce() { echo "wt-bg: $*" >&2; }
+
+die() { announce "$@"; exit 1; }
+
+main "$@"
