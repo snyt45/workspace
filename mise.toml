@@ -4,7 +4,7 @@ depends = ["system", "packages", "tools", "link", "herdr-mods"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
-description = "macOS設定 + Rosetta + GitHub認証（初回のみ）"
+description = "macOS設定 + Rosetta + GitHub認証 + portless の起動時サービス（初回のみ。sudo のパスワードを聞かれる）"
 # GitHub認証で、packages が入れる gh を使う
 depends = ["packages"]
 run = './scripts/system.sh'

@@ -5,6 +5,7 @@ compose_project="wt-$app-$work_name"
 terminal_label="wt=$compose_project"
 
 wt_setup() {
+  require_portless_proxy
   wt copy-from-main .env .bundle .tool-versions .claude vendor
   choose_free_ports
   use_own_ports
@@ -12,12 +13,19 @@ wt_setup() {
   wt trust-mise
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   start_rails_and_sidekiq
+  wait_for_rails
   report_addresses
 }
 
 wt_teardown() {
   hc ls --json --label "$terminal_label" | jq -r '.terminals[].address' | xargs -n1 hc kill
   docker compose -p "$compose_project" down -v
+}
+
+require_portless_proxy() {
+  if curl -sI --max-time 2 http://127.0.0.1:80 | grep -qi '^x-portless: 1'; then return 0; fi
+  echo "portless proxy is not running over HTTP. Set it up once with: portless service install --no-tls" >&2
+  return 1
 }
 
 # 例: 1つ目の worktree → postgis_port=20000 redis_port=21000 rails_port=22000
@@ -60,18 +68,29 @@ start_containers() {
 
 start_rails_and_sidekiq() {
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
-  run_in_background env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
-    mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s
+  rails_terminal=$(run_in_background env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
+    mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s |
+    jq -r .address)
   run_in_background mise exec -- bundle exec sidekiq -C config/sidekiq.yml
 }
 
 run_in_background() {
-  hc run --bg --no-parent --cwd "$PWD" --label "$terminal_label" -- "$@"
+  hc run --bg --json --no-parent --cwd "$PWD" --label "$terminal_label" -- "$@"
+}
+
+wait_for_rails() {
+  for _ in $(seq 90); do
+    if curl -s -o /dev/null --max-time 30 "$rails_url"; then return 0; fi
+    sleep 1
+  done
+  echo "Rails did not answer at $rails_url. Last output of its terminal ($rails_terminal):" >&2
+  hc read --lines 40 "$rails_terminal" | tail -n 20 >&2
+  return 1
 }
 
 report_addresses() {
   cat << EOF
-wt-info: url=https://$work_name.$app.localhost
+wt-info: url=http://$work_name.$app.localhost
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port
 wt-info: redis=localhost:$redis_port

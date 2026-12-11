@@ -244,5 +244,44 @@ class ToypoApiPortsTest(unittest.TestCase):
         self.assertEqual(self.chosen_ports([], listening=20000), "20001 21001 22001")
 
 
+class ToypoApiServerTest(unittest.TestCase):
+    def run_function(self, function: str, fake_scripts: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_commands = Path(tmp) / "bin"
+            fake_commands.mkdir()
+            for name, script in fake_scripts.items():
+                (fake_commands / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+                (fake_commands / name).chmod(0o755)
+            return subprocess.run(
+                ["sh", "-ec", f'. "$0"; rails_url=http://localhost:22000; rails_terminal=t9; {function}', str(TOYPO_API_RECIPE)],
+                cwd=tmp,
+                env={**os.environ, "PATH": f"{fake_commands}{os.pathsep}{os.environ['PATH']}"},
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+
+    def test_continues_when_the_portless_proxy_answers(self) -> None:
+        r = self.run_function("require_portless_proxy", {"curl": "printf 'HTTP/1.1 404\\r\\nX-Portless: 1\\r\\n'"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_stops_with_the_fix_when_the_portless_proxy_is_down(self) -> None:
+        for curl in ("exit 7", "printf 'HTTP/1.1 200\\r\\nServer: other\\r\\n'"):
+            r = self.run_function("require_portless_proxy", {"curl": curl})
+            self.assertEqual(r.returncode, 1, curl)
+            self.assertIn("portless service install --no-tls", r.stderr)
+
+    def test_continues_when_rails_answers(self) -> None:
+        r = self.run_function("wait_for_rails", {"curl": "exit 0"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_fails_with_the_rails_output_when_rails_never_answers(self) -> None:
+        r = self.run_function("wait_for_rails", {"curl": "exit 7", "sleep": ":", "hc": "echo Failed to start proxy."})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Rails did not answer at http://localhost:22000", r.stderr)
+        self.assertIn("Failed to start proxy.", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

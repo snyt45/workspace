@@ -1,5 +1,4 @@
 #!/usr/bin/env zsh
-# 新しい Mac の初回設定: macOS の設定 → Rosetta 2 → GitHub CLI の認証。mise run system（setup からも）で走る
 # どれかが失敗したらそこで止める（setup を「完了」にしない）
 set -e
 
@@ -11,5 +10,8 @@ echo "Rosetta 2 インストール..."
 
 echo "GitHub CLI 認証..."
 gh auth status 2>/dev/null || gh auth login
+
+echo "portless の proxy（HTTP）を Mac の起動時に立てる..."
+portless service status 2>/dev/null | grep -q 'Installed: yes' || portless service install --no-tls
 
 echo "システム設定完了"
