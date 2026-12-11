@@ -394,5 +394,6 @@ PR/Issue buffer内のキーマップ:
 | `g s` | git status |
 | `g ds` | git diff --staged (ステージ済みの差分表示) |
 | `g l` | ログ (50件、カラー付き) |
+| `g ps` | git push（新しいブランチは origin に同じ名前で作る。`push.autoSetupRemote`） |
 | `g bc` | fzfでブランチを選んでcheckout |
 | `g fixup` | fzfでコミットを選んでfixupコミット作成 |
