@@ -5,6 +5,7 @@
     "version": "0.1.20"
   },
   "type": "row",
+  "toast": "notice",
   "options": {
     "pane_gaps": {
       "kind": "choice",
@@ -548,6 +549,17 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "notice",
+      "content": {
+        "mod": "notice",
+        "props": {
+          "role": "stack"
+        }
+      },
+      "edge": "bottom",
+      "align": "start"
     },
     {
       "id": "herdr-nvim-sync",

@@ -2,4 +2,4 @@
 # （mise run herdr-mods。mise run setup からも呼ばれる）。ほかの人の mod の版は、そのリポジトリの external.txt にある
 # 1行に: 名前  リポジトリ  コミット  入れ方（取ってきたリポジトリの中で sh -c で走らせる。入れ先は $HERDR_APP_HOME）
 # 版を上げるときは、コミットを書き換えて mise run herdr-mods
-herdr-mods  git@github.com:snyt45/herdr-mods.git  1de273414c37a1043b45f845da1b41a936de7342  ./install.sh
+herdr-mods  git@github.com:snyt45/herdr-mods.git  f5df34e12b56abbd224b012d995a0a5657ad32a5  ./install.sh
