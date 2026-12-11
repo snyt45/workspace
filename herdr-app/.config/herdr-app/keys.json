@@ -98,7 +98,6 @@
     "ctrl-t 9": "tab.select:9",
     "cmd-enter": "mod.open:herdr-nvim",
     "cmd-i": "mod.open:helm-toggle",
-    "cmd-g": "mod.open:lazygit-toggle",
     "cmd-o": "herdr-nvim.pick",
     "cmd-shift-e": "herdr-nvim.reveal"
   },

@@ -81,7 +81,6 @@ Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` で�
 | nvim で開いているファイルの位置で、ツリーにキーボードを移す | `Cmd+Shift+E` |
 | エージェントが触ったファイルを新しい順に出す（`Enter` で nvim に開く。入力でリポジトリ全体をあいまい検索） | `Cmd+O` |
 | Helm を開閉 | `Cmd+I` |
-| lazygit を開閉 | `Cmd+G` |
 | Goto | `Cmd+P`、`Ctrl+T` → `w` |
 | コマンドパレット | `Cmd+Shift+P` |
 | ターミナル内を検索（画面と履歴） | `Cmd+F` |

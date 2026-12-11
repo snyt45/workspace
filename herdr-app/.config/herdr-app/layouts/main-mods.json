@@ -355,19 +355,6 @@
               }
             },
             {
-              "id": "lazygit-button",
-              "type": "block",
-              "size": {
-                "px": 78
-              },
-              "content": {
-                "mod": "lazygit-toggle",
-                "props": {
-                  "role": "button"
-                }
-              }
-            },
-            {
               "id": "helm-button",
               "type": "block",
               "size": {
