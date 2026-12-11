@@ -5,44 +5,34 @@ describe "hc-bg" do
   before { @s = HcBgSandbox.new }
   after { @s.remove }
 
-  describe "start <role> <command>..." do
-    it "プロジェクトのフォルダ名と役から端末の名前を作り、札を付けて裏で起動し、名前を返す" do
-      result = @s.hc_bg("start", "web", "yarn", "start")
-
+  describe "start <name> <command>..." do
+    it "渡された名前の端末を、プロジェクトの札を付けて裏で起動し、名前を返す" do
+      result = @s.hc_bg("start", "feat-foo-bar-web", "yarn", "start")
+  
       assert_equal "feat-foo-bar-web\n", result.stdout
       assert_equal [@s.run_call("feat-foo-bar-web", @s.project, "yarn", "start")], @s.hc_calls
     end
-
-    it "下のフォルダで打つと、名前と札はプロジェクトのまま、そのフォルダで動かす" do
+  
+    it "下のフォルダで打つと、札はプロジェクトのまま、そのフォルダで動かす" do
       subfolder = @s.folder("Feat-Foo_bar", "apps", "web")
-
-      result = @s.hc_bg("start", "web", "vite", cwd: subfolder)
-
-      assert_equal "feat-foo-bar-web\n", result.stdout
+  
+      @s.hc_bg("start", "feat-foo-bar-web", "vite", cwd: subfolder)
+  
       assert_equal [@s.run_call("feat-foo-bar-web", subfolder, "vite")], @s.hc_calls
     end
-
+  
     it "git の外では、いまのフォルダがプロジェクトになる" do
       plain = @s.folder("plain")
-
-      result = @s.hc_bg("start", "web", "x", cwd: plain)
-
-      assert_equal "plain-web\n", result.stdout
+  
+      @s.hc_bg("start", "plain-web", "x", cwd: plain)
+  
       assert_equal [@s.run_call("plain-web", plain, "x", label: "hc-bg=#{plain}")], @s.hc_calls
     end
-
-    it "長いフォルダ名は、端末の名前が32文字に収まるように切る" do
-      long = @s.folder("feat-code-scan-diagnostics-again")
-
-      result = @s.hc_bg("start", "sidekiq", "x", cwd: long)
-
-      assert_equal "feat-code-scan-diagnosti-sidekiq\n", result.stdout
-    end
-
+  
     it "端末を開けないと失敗する" do
       @s.hc_fails
-
-      assert_equal 1, @s.hc_bg("start", "web", "yarn").status
+  
+      assert_equal 1, @s.hc_bg("start", "feat-foo-bar-web", "yarn").status
     end
   end
 
@@ -128,12 +118,21 @@ describe "hc-bg" do
     end
   end
 
-  it "引数が違えば、使い方を出して失敗する" do
+  it "-h と --help は、使い方を stdout に出して exit 0" do
+    ["-h", "--help"].each do |option|
+      result = @s.hc_bg(option)
+
+      assert_equal 0, result.status, option
+      assert_includes result.stdout, "hc-bg start <name> <command>...", option
+    end
+  end
+
+  it "引数が違えば、hc-bg: usage を stderr に出して exit 1" do
     [[], ["start"], ["start", "web"], ["wait", "name"], ["restart"], ["nonsense"]].each do |args|
       result = @s.hc_bg(*args)
 
       assert_equal 1, result.status, args.inspect
-      assert_includes result.stderr, "hc-bg", args.inspect
+      assert_includes result.stderr, "hc-bg: usage:", args.inspect
     end
   end
 end
