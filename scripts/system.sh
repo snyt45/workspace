@@ -1,9 +1,8 @@
 #!/usr/bin/env zsh
-# どれかが失敗したらそこで止める（setup を「完了」にしない）
 set -e
 
 echo "macOS システム設定..."
-"${0:h}/macos.sh"
+./scripts/macos.sh
 
 echo "Rosetta 2 インストール..."
 /usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license
@@ -12,6 +11,6 @@ echo "GitHub CLI 認証..."
 gh auth status 2>/dev/null || gh auth login
 
 echo "portless の proxy（HTTP）をログイン時に立てる..."
-"${0:h}/portless-proxy/install.rb"
+./scripts/portless-proxy/install.rb
 
 echo "システム設定完了"

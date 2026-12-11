@@ -1,26 +1,27 @@
 #!/usr/bin/env zsh
-# macOS の設定を defaults write で入れる（Finder・メニューバー・キー・ホットコーナー）。
-# 反映には再起動が要る（setup の最後に「再起動してください」と出る）。失敗したらそこで止める
 set -e
 
-# Finder > パスバー表示 / 隠しファイル表示 / 拡張子表示
+echo "Finder: パスバー・隠しファイル・拡張子を表示する"
 defaults write com.apple.finder ShowPathbar -bool true
 defaults write com.apple.finder AppleShowAllFiles -bool true
 defaults write NSGlobalDomain AppleShowAllExtensions -bool true
 
-# コントロールセンター > サウンド > メニューバーに常に表示
+echo "メニューバー: サウンドを常に表示する"
 defaults -currentHost write com.apple.controlcenter Sound -int 18
 defaults write com.apple.controlcenter "NSStatusItem Visible Sound" -bool true
 defaults write com.apple.controlcenter "NSStatusItem Preferred Position Sound" -float 100
 
-# キーボード > F1,F2などを標準のファンクションキーとして使用
+echo "キーボード: F1・F2 などを標準のファンクションキーにし、リピートを最速・最短にする"
 defaults write NSGlobalDomain com.apple.keyboard.fnState -bool true
-# キーボード > リピート速度（最速）/ 認識までの時間（最短）
 defaults write NSGlobalDomain KeyRepeat -int 2
 defaults write NSGlobalDomain InitialKeyRepeat -int 15
 
-# ホットコーナー（すべて無効化）
-for corner in tl bl tr br; do
-  defaults write com.apple.dock "wvous-${corner}-corner" -int 1
-  defaults write com.apple.dock "wvous-${corner}-modifier" -int 0
-done
+echo "ホットコーナー: 四隅とも何もしない"
+defaults write com.apple.dock wvous-tl-corner -int 1
+defaults write com.apple.dock wvous-tl-modifier -int 0
+defaults write com.apple.dock wvous-tr-corner -int 1
+defaults write com.apple.dock wvous-tr-modifier -int 0
+defaults write com.apple.dock wvous-bl-corner -int 1
+defaults write com.apple.dock wvous-bl-modifier -int 0
+defaults write com.apple.dock wvous-br-corner -int 1
+defaults write com.apple.dock wvous-br-modifier -int 0
