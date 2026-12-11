@@ -10,7 +10,6 @@ from pathlib import Path
 
 DOTFILES = Path(__file__).resolve().parent.parent
 WT = DOTFILES / "bin" / "bin" / "wt"
-WT_BG = DOTFILES / "bin" / "bin" / "wt-bg"
 WT_ZSH = DOTFILES / "zsh" / ".zshrc.d" / "wt.zsh"
 TOYPO_API_RECIPE = DOTFILES / "wt" / "work" / "toypo-api" / ".wt.sh"
 GIT_ENV = {
@@ -32,7 +31,6 @@ class WtTest(unittest.TestCase):
         on_path = self.root / "bin"
         on_path.mkdir()
         (on_path / "wt").symlink_to(WT)
-        (on_path / "wt-bg").symlink_to(WT_BG)
         path = f"{on_path}{os.pathsep}{os.environ['PATH']}"
         self.env = {**os.environ, **GIT_ENV, "PATH": path}
         self.git("init", "-q", "-b", "main")
@@ -47,11 +45,6 @@ class WtTest(unittest.TestCase):
     def wt(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["sh", str(WT), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
-        )
-
-    def wt_bg(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["sh", str(WT_BG), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
         )
 
     def recipe(self, text: str) -> None:
@@ -135,78 +128,16 @@ class WtTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("inside a worktree other than the main checkout", r.stderr)
 
-    def fake(self, name: str, script: str) -> None:
-        (self.root / "bin" / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
-        (self.root / "bin" / name).chmod(0o755)
-
     def test_name_comes_from_the_current_worktree(self) -> None:
         self.wt("new", "feat/Foo_bar")
         subfolder = self.folder("feat-Foo_bar") / "sub"
         subfolder.mkdir()
         self.assertEqual(self.wt("name", cwd=subfolder).stdout, "feat-foo-bar\n")
 
-    def test_start_runs_a_terminal_named_after_the_worktree_and_role_and_prints_the_name(self) -> None:
-        calls = self.root / "hc-calls"
-        self.fake("hc", f"""echo "$*" >> '{calls}'; echo '{{"address": "t9"}}'""")
-        self.wt("new", "feat/x")
-        r = self.wt_bg("start", "web", "yarn", "start", cwd=self.folder("feat-x"))
-        self.assertEqual(r.stdout, "feat-x-web\n", r.stderr)
-        self.assertEqual(
-            calls.read_text(encoding="utf-8"),
-            f"run --bg --json --no-parent --name feat-x-web --cwd {self.folder('feat-x')}"
-            " --label wt=wt-repo-feat-x -- yarn start\n",
-        )
-
-    def test_start_shortens_a_long_worktree_name_to_fit_a_terminal_name(self) -> None:
-        self.fake("hc", ":")
-        self.wt("new", "feat/code-scan-diagnostics-again")
-        r = self.wt_bg("start", "sidekiq", "x", cwd=self.folder("feat-code-scan-diagnostics-again"))
-        self.assertEqual(r.stdout, "feat-code-scan-diagnosti-sidekiq\n", r.stderr)
-        self.assertEqual(len(r.stdout.strip()), 32)
-
-    def test_start_fails_when_the_terminal_cannot_be_opened(self) -> None:
-        self.fake("hc", "exit 1")
-        self.wt("new", "feat/x")
-        self.assertEqual(self.wt_bg("start", "web", "yarn", cwd=self.folder("feat-x")).returncode, 1)
-
-    def test_start_and_stop_refuse_the_main_checkout_without_calling_hc(self) -> None:
-        calls = self.root / "hc-calls"
-        self.fake("hc", f"""echo "$*" >> '{calls}'""")
-        for args in (("start", "web", "yarn"), ("stop",)):
-            r = self.wt_bg(*args)
-            self.assertEqual(r.returncode, 1, args)
-            self.assertIn("inside a worktree other than the main checkout", r.stderr)
-        self.assertFalse(calls.exists())
-
-    def test_stop_kills_the_terminals_with_the_label_of_this_worktree(self) -> None:
-        calls = self.root / "hc-calls"
-        listed = '{"terminals": [{"address": "t1"}, {"address": "t2"}]}'
-        self.fake("hc", f"""echo "$*" >> '{calls}'; if [ "$1" = ls ]; then echo '{listed}'; fi""")
-        self.wt("new", "feat/x")
-        r = self.wt_bg("stop", cwd=self.folder("feat-x"))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(
-            calls.read_text(encoding="utf-8").splitlines(),
-            ["ls --json --label wt=wt-repo-feat-x", "kill t1", "kill t2"],
-        )
-
-    def test_wait_continues_when_the_url_answers(self) -> None:
-        calls = self.root / "curl-calls"
-        self.fake("curl", f"""echo "$*" >> '{calls}'""")
-        self.assertEqual(self.wt_bg("wait", "http://localhost:22000", "t9").returncode, 0)
-        self.assertEqual(
-            calls.read_text(encoding="utf-8").splitlines(),
-            ["-sf -o /dev/null --max-time 30 http://localhost:22000"],
-        )
-
-    def test_wait_fails_with_the_terminal_output_when_the_url_never_answers(self) -> None:
-        self.fake("curl", "exit 7")
-        self.fake("sleep", ":")
-        self.fake("hc", "echo Failed to start proxy.")
-        r = self.wt_bg("wait", "http://localhost:22000", "t9")
+    def test_name_stops_in_the_main_checkout(self) -> None:
+        r = self.wt("name")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("no answer at http://localhost:22000", r.stderr)
-        self.assertIn("Failed to start proxy.", r.stderr)
+        self.assertIn("inside a worktree other than the main checkout", r.stderr)
 
     def test_stops_outside_a_git_repository(self) -> None:
         outside = self.root / "plain"
@@ -218,10 +149,6 @@ class WtTest(unittest.TestCase):
     def test_stops_with_usage_when_arguments_are_wrong(self) -> None:
         for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("copy-from-main",), ("nonsense",)):
             r = self.wt(*args)
-            self.assertEqual(r.returncode, 1, args)
-            self.assertNotEqual(r.stderr.strip(), "", args)
-        for args in (("start",), ("start", "web"), ("wait", "url"), ("nonsense",)):
-            r = self.wt_bg(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)
 

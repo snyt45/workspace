@@ -13,7 +13,7 @@ main() {
 }
 
 cmd_start() {
-  [ $# -ge 2 ] || die "usage: wt-bg start <role> <command>..."
+  [ $# -ge 2 ] || die "usage: hc-bg start <role> <command>..."
   name=$(terminal_name "$1")
   shift
   label=$(terminal_label)
@@ -22,7 +22,7 @@ cmd_start() {
 }
 
 cmd_wait() {
-  [ $# -eq 2 ] || die "usage: wt-bg wait <url> <name>"
+  [ $# -eq 2 ] || die "usage: hc-bg wait <url> <name>"
   for _ in $(seq 90); do
     if curl -sf -o /dev/null --max-time 30 "$1"; then return 0; fi
     sleep 1
@@ -37,32 +37,37 @@ cmd_stop() {
   hc ls --json --label "$label" | jq -r '.terminals[].address' | xargs -n1 hc kill
 }
 
-# 例: terminal_name rails → feat-a-rails
+# 例: ~/work/worktrees/toypo-api/feat-a の中の terminal_name rails → feat-a-rails
 terminal_name() { # <role>
-  work_name=$(wt name)
+  folder=$(project_folder)
+  slug=$(basename "$folder" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
   # 理由: hc の名前は 32 文字まで
-  echo "$(echo "$work_name" | cut -c "1-$((31 - ${#1}))")-$1"
+  echo "$(echo "$slug" | cut -c "1-$((31 - ${#1}))")-$1"
 }
 
 terminal_label() {
-  work_name=$(wt name)
-  main_checkout=$(wt main)
-  echo "wt=wt-$(basename "$main_checkout")-$work_name"
+  folder=$(project_folder)
+  echo "hc-bg=$folder"
+}
+
+project_folder() {
+  git rev-parse --show-toplevel 2> /dev/null || pwd
 }
 
 print_usage() {
   cat >&2 << 'EOF'
-wt-bg - run the background programs of a worktree in hc terminals
+hc-bg - run the background programs of a project in hc terminals
+The project is the git top folder you are in (outside git, the current folder).
 
-  wt-bg start <role> <command>...   run a command in a background terminal named <worktree>-<role>
-                                    and print that name (role rails in worktree feat-a: feat-a-rails)
-  wt-bg wait <url> <name>           wait for the URL to answer with a success status,
+  hc-bg start <role> <command>...   run a command in a background terminal named <folder>-<role>
+                                    and print that name (role rails in folder feat-a: feat-a-rails)
+  hc-bg wait <url> <name>           wait for the URL to answer with a success status,
                                     or show the last output of terminal <name> and fail
-  wt-bg stop                        kill the terminals that wt-bg start opened for this worktree
+  hc-bg stop                        kill the terminals that hc-bg start opened for this project
 EOF
 }
 
-announce() { echo "wt-bg: $*" >&2; }
+announce() { echo "hc-bg: $*" >&2; }
 
 die() { announce "$@"; exit 1; }
 
