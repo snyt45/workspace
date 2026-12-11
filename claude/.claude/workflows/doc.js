@@ -30,7 +30,7 @@ export const meta = {
 // - テストや lint は workflow の中で回さない。呼ぶ側が裏で先に回し、結果を facts で渡す
 // - どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。research の書き役と直し役だけは例外
 // - コードブロック（SQL など）は字数に数えず、書き役も直し役も消さない
-// - 返ってきた markdown は、呼ぶ側が lint.py を 1 回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
+// - 返ってきた markdown は、呼ぶ側が essence の lint.rb を 1 回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
 
 const NO_WRITE = 'ファイルは書かない・消さない・動かさない（一時ファイルも作らない）。結果は返り値だけで返す。'
 const KEEP_CODE = 'コードブロック（``` で囲んだ部分。SQL やコマンド）は、消さず中身も変えない。字数の上限には数えない。'
@@ -114,7 +114,7 @@ stop は分かるように、noise は消し、flow はつなぎ、shape は器�
   phase('検査')
   const check = await agent(
     `${FETCH.replace('url', `url: ${fixed.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力と終了コードをそのまま返す。ほかは何もしない。
-python3 -B ~/.claude/skills/doc/scripts/page_check.py <保存したファイル>`,
+~/.claude/skills/doc/scripts/page_check.rb <保存したファイル>`,
     { ...GP, label: 'page_check', phase: '検査', schema: CHECK, model: 'haiku', effort: 'low' })
 
   return {

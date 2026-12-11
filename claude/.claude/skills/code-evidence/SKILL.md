@@ -13,7 +13,7 @@ description: 「今のコードは実際どう動くか」を、主張・調べ�
 
 ## evidence.json
 
-形は `scripts/evidence.py` の冒頭が正本。1つの事実は次の組。
+形は `scripts/evidence.rb --help` が正本。1つの事実は次の組。
 
 | 項目 | 書くこと |
 |---|---|
@@ -41,7 +41,7 @@ description: 「今のコードは実際どう動くか」を、主張・調べ�
 1. 問いごとに、起点を決めて読む。読んで確かめたことだけを事実にする
 2. 照合する。NG が0になるまで直す
    ```
-   python3 ~/.claude/skills/code-evidence/scripts/evidence.py <evidence.json>
+   ~/.claude/skills/code-evidence/scripts/evidence.rb <evidence.json>
    ```
 3. 確認する。毎回、新しい別のエージェント（Agent ツール、subagent_type: Explore）を立てる。前に確認させたエージェントに SendMessage で再判定させない。渡すのは evidence.json のパスと、次の指示だけ:
    - repos のコミットから git で読む。作業ツリーは読まない
@@ -50,12 +50,12 @@ description: 「今のコードは実際どう動くか」を、主張・調べ�
    - `{"F1": {"verdict": "...", "reason": "..."}}` の JSON だけを返す
 4. 返ってきた JSON をファイルに保存して書き込む。書き込むときに中身のハッシュが記録される
    ```
-   python3 ~/.claude/skills/code-evidence/scripts/evidence.py <evidence.json> --record <結果.json>
+   ~/.claude/skills/code-evidence/scripts/evidence.rb <evidence.json> --record <結果.json>
    ```
 5. `一部` と `不支持` の事実は、主張か調べ方を直す。直すと、その事実の確認は自動で「まだ」に戻るので、手順2に戻り、直した事実だけを新しいエージェントに確認させる
 6. `--strict` で NG が0になったら返す
    ```
-   python3 ~/.claude/skills/code-evidence/scripts/evidence.py <evidence.json> --strict
+   ~/.claude/skills/code-evidence/scripts/evidence.rb <evidence.json> --strict
    ```
 
 ## 置き場所

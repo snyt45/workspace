@@ -20,9 +20,9 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 1. 依頼文をファイルに書く（下の「書き方」）。枠や空欄のひな形は使わない（ひな形の空欄を埋めた依頼文のページは「全然だめ」だった）
 2. 検査する。ng が0になるまで直す
    ```
-   python3 ~/.claude/skills/doc/scripts/brief_check.py <brief.md>
+   ~/.claude/skills/doc/scripts/brief_check.rb <brief.md>
    ```
-3. Workflow `doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.py`）を当てる
+3. Workflow `doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.rb`）を当てる
 4. ユーザーに、URL・結論の1文・page_check の ng（あれば検査の名前と値）を返す。ng は知らせで、出来の判断はユーザー
 
 ## 書き方
