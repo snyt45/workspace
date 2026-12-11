@@ -95,6 +95,8 @@ brew upgrade
 | `mise run test` | リポジトリのテストを全部流す（`*_test.rb` と `test_*.py`。落ちたファイルの出力を出す） |
 | `mise tasks` | タスク一覧表示 |
 
+道具とテストは macOS の `/usr/bin/ruby`（2.6）で動く。`mise.toml` の ruby 3.3.14 は、nvim の ruby-lsp を dotfiles の中で動かすためだけに入れている。
+
 ## シンボリックリンクの仕組み
 
 `scripts/link.rb` は、dotfiles の各パッケージのファイルを `$HOME` の同じ場所へファイル単位でリンクし、dotfiles から消えたファイルの切れたリンクを掃除する。決まりの全部は `scripts/link.rb --help`。
