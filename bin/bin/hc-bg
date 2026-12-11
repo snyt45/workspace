@@ -11,7 +11,9 @@ USAGE = <<~TEXT
                                       and print that name (role rails in folder feat-a: feat-a-rails).
                                       A long folder is cut so that the name fits in 32 characters
     hc-bg wait <name> <url>           wait for the URL to answer with a success status,
-                                      or show the last output of terminal <name> and fail
+                                      or show the last output of terminal <name> and fail.
+                                      Waits 90 seconds, or HC_BG_WAIT_SECONDS
+                                      (HC_BG_WAIT_SECONDS=300 hc-bg wait feat-a-rails http://...)
     hc-bg restart <name>              stop that terminal if it is running, and start it again with the
                                       same command, folder and name (also after it has exited).
                                       Works from any folder. Takes the newest terminal of that name
@@ -60,7 +62,7 @@ end
 def restart(args)
   raise Failure, "usage: hc-bg restart <name>" unless args.size == 1
   name = args.first
-  terminal = Hc.terminals_named(name).select(&:started_by_hc_bg?).max_by(&:created_ms)
+  terminal = Hc.newest_started_by_hc_bg(name)
   raise Failure, "nothing to restart: hc has no record of a terminal named #{name} that hc-bg started" unless terminal
   Hc.kill(terminal.address) if terminal.live?
   Hc.run(name: name, cwd: terminal.cwd, label: terminal.project.label, command: terminal.command)
@@ -147,6 +149,10 @@ module Hc
 
   def all_addresses(label)
     list("ls", "--all", "--json", "--label", label).map { |summary| summary.fetch("address") }
+  end
+
+  def newest_started_by_hc_bg(name)
+    terminals_named(name).select(&:started_by_hc_bg?).max_by(&:created_ms)
   end
 
   def terminals_named(name)

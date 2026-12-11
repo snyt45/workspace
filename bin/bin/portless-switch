@@ -12,15 +12,6 @@ TEXT
 
 class Failure < StandardError; end
 
-class ExitLikeCommand < StandardError
-  attr_reader :status
-
-  def initialize(command, status)
-    super("#{command} exited with #{status}")
-    @status = status
-  end
-end
-
 def main(args)
   if args.size != 1 || args.first.start_with?("-")
     warn USAGE
@@ -30,8 +21,8 @@ def main(args)
 rescue Failure => e
   warn "portless-switch: #{e.message}"
   exit 1
-rescue ExitLikeCommand => e
-  exit e.status
+rescue CommandStopped => stopped
+  exit stopped.exit_status
 end
 
 def switch(name)
@@ -101,6 +92,15 @@ class Menu
   end
 end
 
+class CommandStopped < StandardError
+  attr_reader :exit_status
+
+  def initialize(command, exit_status)
+    super("#{command} exited with #{exit_status}")
+    @exit_status = exit_status
+  end
+end
+
 module Portless
   module_function
 
@@ -114,7 +114,7 @@ module Portless
 
   def call(*args)
     output, status = Open3.capture2("portless", *args)
-    raise ExitLikeCommand.new("portless", status.exitstatus) unless status.success?
+    raise CommandStopped.new("portless", status.exitstatus) unless status.success?
     output
   end
 end
@@ -127,7 +127,7 @@ module Fzf
   def pick(menu, prompt:, header:)
     options = [*OPTIONS, "--prompt=#{prompt}", "--header=#{header}"]
     output, status = Open3.capture2("fzf", *options, stdin_data: menu.lines.join("\n"))
-    raise ExitLikeCommand.new("fzf", status.exitstatus) unless status.success?
+    raise CommandStopped.new("fzf", status.exitstatus) unless status.success?
     menu.worktree_on(output.chomp)
   end
 end
