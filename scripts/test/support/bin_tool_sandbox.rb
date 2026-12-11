@@ -7,7 +7,7 @@ class BinToolSandbox < Sandbox
   HERDR_TERMINALS = [{ "terminal" => "T-other", "pane" => "P-other" }, { "terminal" => "T-own", "pane" => "P0" }].freeze
   HERDR_NEXT_PANE = <<~'RUBY'.freeze
     unless ARGV.first == "ls"
-      count = File.readlines(File.join(folder, "herdr-app.calls")).size - 1
+      count = calls_so_far - 1
       puts({ "pane" => "P#{count}" }.to_json)
     end
   RUBY

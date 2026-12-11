@@ -22,14 +22,14 @@ class HerdrModsSandbox < Sandbox
 
   def initialize
     super
-    fake_command("herdr-app", then_ruby: %(exit 1 unless File.exist?("#{path('herdr-is-up')}")))
-    fake_command("open", then_ruby: %(File.write("#{path('herdr-is-up')}", "") if File.exist?("#{path('open-starts-herdr')}")))
+    fake_command("herdr-app", then_ruby: 'exit 1 unless switched_on?("herdr is up")')
+    fake_command("open", then_ruby: 'switch_on("herdr is up") if switched_on?("open starts herdr")')
     @repo = git_repository("mods-repo")
     @app = path("app")
   end
 
   def herdr_is_up
-    write("herdr-is-up", "")
+    switch_on("herdr is up")
   end
 
   def install_into_the_default_app_home
@@ -58,7 +58,7 @@ class HerdrModsSandbox < Sandbox
   end
 
   def run_herdr_mods(*args, open_starts_herdr: false)
-    write("open-starts-herdr", "") if open_starts_herdr
+    switch_on("open starts herdr") if open_starts_herdr
     run([HERDR_MODS, *args], env: {
       "HOME" => path("home"),
       "DOTFILES_DIR" => path("dotfiles"),

@@ -40,7 +40,7 @@ describe ".wt.sh" do
       assert_equal "portless-switch api.toypo", result.info["switch"]
     end
 
-    it "ポートは wt free-port で 20000・21000・22000 から選ぶ" do
+    it "ポートは 20000・21000・22000 を wt free-port に渡して選ぶ" do
       result = sandbox.run_wt_setup
       assert_equal "localhost:20000", result.info["db"]
       assert_equal "localhost:21000", result.info["redis"]

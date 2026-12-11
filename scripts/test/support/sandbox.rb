@@ -25,29 +25,55 @@ class Sandbox
     end
   end
 
-  FAKE_COMMAND = <<~'RUBY'.freeze
-    #!/usr/bin/ruby
-    require "json"
-    folder = File.dirname(__FILE__)
-    name = File.basename(__FILE__)
-    File.open(File.join(folder, "#{name}.calls"), "a") { |calls| calls.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
-    script = JSON.parse(File.read(File.join(folder, "#{name}.json")))
-    words = ARGV.dup
-    words.pop until words.empty? || script["replies"].key?(words.join(" "))
-    print script["replies"].fetch(words.join(" "), "")
-    if script["reads_input"]
-      input = STDIN.read
-      File.write(File.join(folder, "#{name}.input"), input)
-      exit 130 unless script["picks"]
-      print input.lines.find { |line| line.include?(script["picks"]) }
-    end
-  RUBY
+FAKE_COMMAND = <<~'RUBY'.freeze
+  #!/usr/bin/ruby
+  require "json"
+  BIN = File.dirname(__FILE__)
+  NAME = File.basename(__FILE__)
+  CALLS_FILE = File.join(BIN, "#{NAME}.calls")
+  SCRIPT = JSON.parse(File.read(File.join(BIN, "#{NAME}.json")))
+
+  def reply_matching_the_most_leading_words(argv)
+    words = argv.dup
+    words.pop until words.empty? || SCRIPT["replies"].key?(words.join(" "))
+    SCRIPT["replies"].fetch(words.join(" "), "")
+  end
+
+  def switch_file(switch)
+    File.join(BIN, "..", "switches", switch)
+  end
+
+  def switched_on?(switch)
+    File.exist?(switch_file(switch))
+  end
+
+  def switch_on(switch)
+    File.write(switch_file(switch), "")
+  end
+
+  def switch_off(switch)
+    File.delete(switch_file(switch))
+  end
+
+  def calls_so_far
+    File.readlines(CALLS_FILE).size
+  end
+
+  File.open(CALLS_FILE, "a") { |calls| calls.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
+  print reply_matching_the_most_leading_words(ARGV)
+  if SCRIPT["reads_input"]
+    input = STDIN.read
+    File.write(File.join(BIN, "#{NAME}.input"), input)
+    exit 130 unless SCRIPT["picks"]
+    print input.lines.find { |line| line.include?(SCRIPT["picks"]) }
+  end
+RUBY
 
   attr_reader :root
 
   def initialize
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
-    FileUtils.mkdir_p(path("bin"))
+    FileUtils.mkdir_p([path("bin"), path("switches")])
   end
 
   def cleanup
@@ -78,6 +104,10 @@ class Sandbox
   def fake_command(name, replies: {}, exit_code: 0, reads_input: false, picks: nil, then_ruby: "")
     write("bin/#{name}", "#{FAKE_COMMAND}#{then_ruby}\nexit #{exit_code}\n", executable: true)
     write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)
+  end
+
+  def switch_on(switch)
+    write("switches/#{switch}", "")
   end
 
   def calls(name)

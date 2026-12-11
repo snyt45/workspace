@@ -6,23 +6,22 @@ class PortlessProxySandbox < Sandbox
 
   def initialize
     super
-    registered = path("registered")
-    fake_command("launchctl", then_ruby: <<~RUBY)
-      case ARGV.first
-      when "print" then exit(File.exist?("#{registered}") ? 0 : 1)
-      when "bootout" then File.delete("#{registered}")
-      when "bootstrap" then exit 1 if File.exist?("#{path('bootstrap-fails')}")
-                            File.write("#{registered}", "")
-      end
-    RUBY
+fake_command("launchctl", then_ruby: <<~'RUBY')
+  case ARGV.first
+  when "print" then exit(switched_on?("launchctl has the proxy") ? 0 : 1)
+  when "bootout" then switch_off("launchctl has the proxy")
+  when "bootstrap" then exit 1 if switched_on?("bootstrap fails")
+                        switch_on("launchctl has the proxy")
+  end
+RUBY
   end
 
   def proxy_is_registered
-    write("registered", "")
+    switch_on("launchctl has the proxy")
   end
 
   def install(bootstrap_fails: false)
-    write("bootstrap-fails", "") if bootstrap_fails
+    switch_on("bootstrap fails") if bootstrap_fails
     run([INSTALL], env: { "HOME" => path("home") })
   end
 
