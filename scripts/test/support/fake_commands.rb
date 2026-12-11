@@ -18,6 +18,11 @@ class FakeCommands
       words.pop
     end
     print script["replies"].fetch(words.join(" "), "")
+    if script["reads_input"]
+      input = STDIN.read
+      File.write(File.join(folder, "#{name}.input"), input)
+      print input.lines.find { |line| line.include?(" #{script['choose']} ") } if script["choose"]
+    end
     exit script["status"]
   RUBY
 
@@ -34,10 +39,16 @@ class FakeCommands
   end
 
   def fake(name, replies: {}, status: 0)
-    path = File.join(@bin, name)
-    File.write(path, FAKE)
-    File.chmod(0o755, path)
-    File.write("#{path}.json", { "replies" => replies, "status" => status }.to_json)
+    write_fake(name, "replies" => replies, "status" => status)
+  end
+
+  def fake_chooser(name, choose: nil)
+    write_fake(name, "replies" => {}, "status" => choose ? 0 : 130, "reads_input" => true, "choose" => choose)
+  end
+
+  def input(name)
+    path = File.join(@bin, "#{name}.input")
+    File.exist?(path) ? File.read(path) : ""
   end
 
   def calls(name)
@@ -60,5 +71,14 @@ class FakeCommands
   def run(tool, *args, cwd:, env: {})
     stdout, stderr, status = Open3.capture3({ "PATH" => "#{@bin}:#{ENV['PATH']}" }.merge(env), tool, *args, chdir: cwd)
     Result.new(stdout, stderr, status.exitstatus)
+  end
+
+  private
+
+  def write_fake(name, script)
+    path = File.join(@bin, name)
+    File.write(path, FAKE)
+    File.chmod(0o755, path)
+    File.write("#{path}.json", script.to_json)
   end
 end

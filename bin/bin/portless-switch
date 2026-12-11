@@ -1,78 +1,132 @@
-#!/usr/bin/env python3
-import json
-import subprocess
-import sys
+#!/usr/bin/ruby
+require "json"
+require "open3"
 
-USAGE = """usage: portless-switch <name>
-Point http://<name>.localhost at a running <worktree>.<name>.localhost."""
+USAGE = <<~TEXT
+  usage: portless-switch <name>
+  Point http://<name>.localhost at a running <worktree>.<name>.localhost.
+TEXT
 
+class Failure < StandardError; end
 
-def current_url(route):
-    if route is None:
-        return None
-    if "upstream" not in route:
-        return f"http://localhost:{route['port']}"
-    return f"http://{route['upstream']['host'].split(':')[0]}"
+class CommandExited < StandardError
+  attr_reader :status
 
+  def initialize(status)
+    super("exited with #{status}")
+    @status = status
+  end
+end
 
-def menu(targets, now):
-    name_width = max(len(name) for name, _, _ in targets)
-    url_width = max(len(url) for _, url, _ in targets)
-    lines = {}
-    for name, url, args in sorted(targets, key=lambda t: t[1] != now):
-        mark, note = ("●", "now") if url == now else (" ", "")
-        lines[f"{mark} {name:<{name_width}}   {url:<{url_width}}   {note}".rstrip()] = (url, args)
-    return lines
+def main(args)
+  if args.size != 1 || args.first.start_with?("-")
+    warn USAGE
+    exit 2
+  end
+  switch(args.first)
+rescue Failure => e
+  warn "portless-switch: #{e.message}"
+  exit 1
+rescue CommandExited => e
+  exit e.status
+end
 
+def switch(name)
+  host = "#{name}.localhost"
+  routes = Portless.routes
+  worktrees = routes.select { |route| route.worktree_of?(host) }.sort_by(&:hostname)
+  raise Failure, "no running worktree of http://#{host}" if worktrees.empty?
+  current = routes.find { |route| route.hostname == host }&.target_url
+  picked = Fzf.pick(Menu.new(worktrees, current), prompt: "#{name}> ", header: header(host, current, worktrees))
+  Portless.point(name, picked)
+  puts "http://#{host} -> #{picked.url}"
+end
 
-def main(argv):
-    if len(argv) != 1 or argv[0].startswith("-"):
-        print(USAGE, file=sys.stderr)
-        return 2
-    name = argv[0]
-    host = f"{name}.localhost"
+def header(host, current, worktrees)
+  lines = ["Point http://#{host} at:"]
+  lines << "(now: #{current}, which is not listed)" if current && worktrees.none? { |w| w.url == current }
+  lines.join("\n")
+end
 
-    listed = subprocess.run(["portless", "list", "--json"], stdout=subprocess.PIPE, text=True)
-    if listed.returncode != 0:
-        return listed.returncode
-    routes = {r["hostname"]: r for r in json.loads(listed.stdout)["routes"]}
-    worktrees = sorted(h for h in routes if h.partition(".")[2] == host)
+class Route
+  attr_reader :hostname
 
-    if not worktrees:
-        print(f"no running worktree of http://{host}", file=sys.stderr)
-        return 1
-    targets = [(h.partition(".")[0], f"http://{h}", ["80", "--upstream", routes[h]["url"]]) for h in worktrees]
-    now = current_url(routes.get(host))
-    choices = menu(targets, now)
-    header = f"Point http://{host} at:"
-    if now and now not in (url for _, url, _ in targets):
-        header += f"\n(now: {now}, which is not listed)"
+  def initialize(fields)
+    @hostname = fields.fetch("hostname")
+    @port = fields.fetch("port")
+    @upstream = fields["upstream"]
+    @proxied_url = fields.fetch("url")
+  end
 
-    picked = subprocess.run(
-        [
-            "fzf",
-            "--height=~50%",
-            "--reverse",
-            "--header-first",
-            "--info=hidden",
-            "--no-separator",
-            f"--prompt={name}> ",
-            f"--header={header}",
-        ],
-        input="\n".join(choices),
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    if picked.returncode != 0:
-        return picked.returncode
-    url, args = choices[picked.stdout.rstrip("\n")]
+  def worktree_of?(host)
+    @hostname.split(".", 2)[1] == host
+  end
 
-    aliased = subprocess.run(["portless", "alias", name, *args], stdout=subprocess.DEVNULL)
-    if aliased.returncode != 0:
-        return aliased.returncode
-    print(f"http://{host} -> {url}")
-    return 0
+  def worktree
+    @hostname.split(".", 2)[0]
+  end
 
+  def url
+    "http://#{@hostname}"
+  end
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+  def upstream_url
+    @proxied_url
+  end
+
+  def target_url
+    return "http://localhost:#{@port}" unless @upstream
+    "http://#{@upstream.fetch('host').split(':').first}"
+  end
+end
+
+class Menu
+  def initialize(worktrees, current)
+    first, rest = worktrees.partition { |worktree| worktree.url == current }
+    @current = current
+    @worktrees = first + rest
+  end
+
+  def lines
+    name_width = @worktrees.map { |w| w.worktree.size }.max
+    url_width = @worktrees.map { |w| w.url.size }.max
+    @worktrees.map do |worktree|
+      mark = worktree.url == @current ? "●" : " "
+      "#{mark} #{worktree.worktree.ljust(name_width)}   #{worktree.url.ljust(url_width)}".rstrip
+    end
+  end
+
+  def worktree_on(line)
+    @worktrees[lines.index(line)]
+  end
+end
+
+module Portless
+  module_function
+
+  def routes
+    output, status = Open3.capture2("portless", "list", "--json")
+    raise CommandExited, status.exitstatus unless status.success?
+    JSON.parse(output).fetch("routes").map { |fields| Route.new(fields) }
+  end
+
+  def point(name, worktree)
+    ok = system("portless", "alias", name, "80", "--upstream", worktree.upstream_url, out: File::NULL)
+    raise CommandExited, $?.exitstatus unless ok
+  end
+end
+
+module Fzf
+  OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"].freeze
+
+  module_function
+
+  def pick(menu, prompt:, header:)
+    options = [*OPTIONS, "--prompt=#{prompt}", "--header=#{header}"]
+    output, status = Open3.capture2("fzf", *options, stdin_data: menu.lines.join("\n"))
+    raise CommandExited, status.exitstatus unless status.success?
+    menu.worktree_on(output.chomp)
+  end
+end
+
+main(ARGV)
