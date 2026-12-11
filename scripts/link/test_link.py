@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent / "link.sh"
+SCRIPT = Path(__file__).resolve().parent.parent / "link.rb"
 
 
 class LinkSh(unittest.TestCase):
@@ -28,7 +28,7 @@ class LinkSh(unittest.TestCase):
         env = {**os.environ, "HOME": str(self.home), "DOTFILES_DIR": str(self.dotfiles)}
         env.pop("XDG_STATE_HOME", None)
         return subprocess.run(
-            ["zsh", str(SCRIPT)], env=env, capture_output=True, text=True, check=False
+            [str(SCRIPT)], env=env, capture_output=True, text=True, check=False
         )
 
     def put(self, text: str) -> None:

@@ -20,13 +20,13 @@ run = 'brew bundle --file=Brewfile'
 
 [tasks.link]
 description = "シンボリックリンク作成"
-run = './scripts/link/link.sh'
+run = './scripts/link.rb'
 
 [tasks.herdr-mods]
 description = "herdr-app に外から入れる mod を、herdr-mods.txt の版どおりに入れる"
 # herdr-app（cask）が入ってから、link の後に走る
 depends = ["packages", "link"]
-run = './scripts/herdr-mods/herdr-mods.sh'
+run = './scripts/herdr_mods.rb'
 
 
 [tasks.test]

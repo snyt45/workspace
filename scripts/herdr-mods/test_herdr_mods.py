@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent / "herdr-mods.sh"
+SCRIPT = Path(__file__).resolve().parent.parent / "herdr_mods.rb"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -73,7 +73,7 @@ class HerdrMods(unittest.TestCase):
 
     def run_script(self, **extra: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["sh", str(SCRIPT)], env={**self.env, **extra}, capture_output=True, text=True, check=False
+            [str(SCRIPT)], env={**self.env, **extra}, capture_output=True, text=True, check=False
         )
 
     def installed(self, name: str) -> bool:
