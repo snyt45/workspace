@@ -3,8 +3,8 @@ import json
 import subprocess
 import sys
 
-USAGE = """usage: portless-switch <name> <main-port>
-Point http://<name>.localhost at a running <worktree>.<name>.localhost, or at localhost:<main-port>."""
+USAGE = """usage: portless-switch <name>
+Point http://<name>.localhost at a running <worktree>.<name>.localhost."""
 
 
 def current_url(route):
@@ -26,10 +26,10 @@ def menu(targets, now):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0].startswith("-"):
+    if len(argv) != 1 or argv[0].startswith("-"):
         print(USAGE, file=sys.stderr)
         return 2
-    name, main_port = argv
+    name = argv[0]
     host = f"{name}.localhost"
 
     listed = subprocess.run(["portless", "list", "--json"], stdout=subprocess.PIPE, text=True)
@@ -38,8 +38,10 @@ def main(argv):
     routes = {r["hostname"]: r for r in json.loads(listed.stdout)["routes"]}
     worktrees = sorted(h for h in routes if h.partition(".")[2] == host)
 
-    targets = [("main", f"http://localhost:{main_port}", [main_port])]
-    targets += [(h.partition(".")[0], f"http://{h}", ["80", "--upstream", routes[h]["url"]]) for h in worktrees]
+    if not worktrees:
+        print(f"no running worktree of http://{host}", file=sys.stderr)
+        return 1
+    targets = [(h.partition(".")[0], f"http://{h}", ["80", "--upstream", routes[h]["url"]]) for h in worktrees]
     now = current_url(routes.get(host))
     choices = menu(targets, now)
     header = f"Point http://{host} at:"

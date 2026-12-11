@@ -45,75 +45,68 @@ class PortlessSwitchTest(unittest.TestCase):
         path = self.fake / name
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
-    def test_lists_main_and_the_worktrees_of_that_name_only(self) -> None:
-        self.routes(route("b.api.localhost"), route("a.api.localhost"), route("a.web.localhost"), route("api.localhost"))
-        self.switch("api", "3000")
-        self.assertEqual(
-            self.read("fzf_input").splitlines(),
-            [
-                "  main   http://localhost:3000",
-                "  a      http://a.api.localhost",
-                "  b      http://b.api.localhost",
-            ],
-        )
-
-    def test_picking_a_worktree_aliases_by_hostname_through_the_proxy(self) -> None:
-        self.routes(route("a.api.localhost"))
-        r = self.switch("api", "3000", pick="a")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.read("calls"), "alias api 80 --upstream http://a.api.localhost\n")
-        self.assertEqual(r.stdout, "http://api.localhost -> http://a.api.localhost\n")
-
-    def test_picking_main_aliases_the_given_port(self) -> None:
-        self.switch("api", "8080", pick="main")
-        self.assertEqual(self.read("calls"), "alias api 8080\n")
+    def alias(self, host: str) -> dict:
+        return route("api.localhost", port=80, upstream={"tls": False, "host": host})
 
     def screen(self) -> tuple[list[str], list[str]]:
-        self.switch("api", "3000")
+        self.switch("api")
         args = self.read("fzf_args")
         header = args[args.index("--header=") + len("--header=") :].splitlines()
         return header, self.read("fzf_input").splitlines()
 
+    def test_lists_only_the_worktrees_of_that_name(self) -> None:
+        self.routes(route("b.api.localhost"), route("a.api.localhost"), route("a.web.localhost"), route("api.localhost"))
+        self.assertEqual(self.screen()[1], ["  a   http://a.api.localhost", "  b   http://b.api.localhost"])
+
+    def test_works_with_a_dotted_name(self) -> None:
+        self.routes(route("a.api.toypo.localhost"), route("a.web.toypo.localhost"))
+        r = self.switch("api.toypo", pick="a")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read("calls"), "alias api.toypo 80 --upstream http://a.api.toypo.localhost\n")
+
+    def test_picking_a_worktree_aliases_by_hostname_through_the_proxy(self) -> None:
+        self.routes(route("a.api.localhost"))
+        r = self.switch("api", pick="a")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read("calls"), "alias api 80 --upstream http://a.api.localhost\n")
+        self.assertEqual(r.stdout, "http://api.localhost -> http://a.api.localhost\n")
+
     def test_asks_where_to_point_and_marks_nothing_when_the_name_is_new(self) -> None:
-        self.assertEqual(self.screen(), (["Point http://api.localhost at:"], ["  main   http://localhost:3000"]))
+        self.routes(route("a.api.localhost"))
+        self.assertEqual(self.screen(), (["Point http://api.localhost at:"], ["  a   http://a.api.localhost"]))
         self.assertIn("--prompt=api> \n", self.read("fzf_args"))
 
     def test_the_current_target_comes_first_and_is_marked(self) -> None:
-        alias = route("api.localhost", port=80, upstream={"tls": False, "host": "feat-a.api.localhost"})
-        self.routes(alias, route("feat-a.api.localhost"))
+        self.routes(self.alias("b.api.localhost"), route("a.api.localhost"), route("b.api.localhost"))
         self.assertEqual(
             self.screen()[1],
-            [
-                "● feat-a   http://feat-a.api.localhost   now",
-                "  main     http://localhost:3000",
-            ],
-        )
-        self.routes(route("api.localhost", port=3000), route("feat-a.api.localhost"))
-        self.assertEqual(
-            self.screen()[1],
-            [
-                "● main     http://localhost:3000         now",
-                "  feat-a   http://feat-a.api.localhost",
-            ],
+            ["● b   http://b.api.localhost   now", "  a   http://a.api.localhost"],
         )
 
     def test_says_where_the_name_points_when_that_is_not_in_the_list(self) -> None:
-        self.routes(route("api.localhost", port=80, upstream={"tls": False, "host": "gone.api.localhost"}))
+        self.routes(self.alias("gone.api.localhost"), route("a.api.localhost"))
         self.assertEqual(
             self.screen()[0],
             ["Point http://api.localhost at:", "(now: http://gone.api.localhost, which is not listed)"],
         )
 
+    def test_without_a_running_worktree_says_so_and_changes_nothing(self) -> None:
+        r = self.switch("api")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no running worktree of http://api.localhost", r.stderr)
+        self.assertEqual(self.read("calls"), "")
+
     def test_closing_fzf_changes_nothing(self) -> None:
-        r = self.switch("api", "3000")
+        self.routes(route("a.api.localhost"))
+        r = self.switch("api")
         self.assertEqual(r.returncode, 130)
         self.assertEqual(self.read("calls"), "")
 
-    def test_without_a_name_and_a_port_prints_usage(self) -> None:
-        for args in ((), ("api",)):
+    def test_with_wrong_arguments_prints_usage(self) -> None:
+        for args in ((), ("api", "3000"), ("--help",)):
             r = self.switch(*args)
             self.assertEqual(r.returncode, 2, args)
-            self.assertIn("usage: portless-switch <name> <main-port>", r.stderr)
+            self.assertIn("usage: portless-switch <name>", r.stderr)
 
 
 if __name__ == "__main__":

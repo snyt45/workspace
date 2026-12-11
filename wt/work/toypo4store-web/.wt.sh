@@ -1,4 +1,4 @@
-app=toypo4store-web
+app=web.toypo
 work_name=$(wt name)
 dev_url="http://$work_name.$app.localhost"
 

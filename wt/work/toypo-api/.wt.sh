@@ -1,6 +1,6 @@
-app=toypo-api
+app=api.toypo
 work_name=$(wt name)
-compose_project="wt-$app-$work_name"
+compose_project="wt-toypo-api-$work_name"
 
 wt_setup() {
   wt copy-from-main .env .bundle .tool-versions .claude vendor
@@ -64,7 +64,8 @@ start_containers() {
 start_rails_and_sidekiq() {
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
   # 理由: LMA の開発サーバーを経由した呼び出しは、LMA のホスト名が X-Forwarded-Host として Rails に届く
-  rails_terminal=$(wt-bg start rails env RAILS_DEVELOPMENT_HOSTS=".$app.localhost,.toypo-lma-builder.localhost" \
+  # 理由: Rails の先頭の点は1段下までしか許さないので、.toypo.localhost だけでは feat-a.api.toypo.localhost が弾かれる
+  rails_terminal=$(wt-bg start rails env RAILS_DEVELOPMENT_HOSTS=.api.toypo.localhost,.web.toypo.localhost,.lma.toypo.localhost \
     mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s)
   sidekiq_terminal=$(wt-bg start sidekiq mise exec -- bundle exec sidekiq -C config/sidekiq.yml)
 }
