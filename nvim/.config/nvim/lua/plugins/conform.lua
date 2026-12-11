@@ -1,6 +1,7 @@
 return {
 	"stevearc/conform.nvim",
 	event = "BufWritePre",
+	cmd = { "ConformInfo" },
 	init = function()
 		vim.api.nvim_create_user_command("ConformDisable", function(args)
 			if args.bang then

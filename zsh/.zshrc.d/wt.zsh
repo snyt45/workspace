@@ -12,7 +12,7 @@ wt() {
   cd "$dir"
 }
 
-_wt_pick() { fzf --prompt='wt cd> '; } # 一覧から1行選ぶ（テストでは差し替える）
+_wt_pick() { fzf --prompt='wt cd> '; } # 一覧から1行選ぶ
 
 # wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
 _wt() {

@@ -3,9 +3,6 @@
 画面からこの行を読む statusline-usage.py は、ここの usage_pattern() で書式を知る（書式の正本はこのファイル）。"""
 import json, sys
 
-if sys.platform == 'win32':
-    sys.stdout.reconfigure(encoding='utf-8')
-
 BLOCKS = ' ▏▎▍▌▋▊▉█'
 EMPTY = '░'
 SEP = '│'

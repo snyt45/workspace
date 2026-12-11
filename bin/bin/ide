@@ -40,7 +40,7 @@ EOF
       cat <<'EOF'
 ┌───────────────────┬─────────┐
 │                   │         │
-│                   │ c / cx  │
+│                   │   cx    │
 │       term        │         │
 │                   │         │
 ├───────────────────┴─────────┤
@@ -53,16 +53,16 @@ EOF
     ai-dual*)
       cat <<'EOF'
 ┌───────────────────┬─────────┐
-│                   │ c / cx  │
+│                   │   cx    │
 │                   │ (上段)  │
 │       term        ├─────────┤
-│                   │ c / cx  │
+│                   │   cx    │
 │                   │ (下段)  │
 ├───────────────────┴─────────┤
 │           terminal          │
 └─────────────────────────────┘
   左70%              右30%
-  上下それぞれ c / cx を選択
+  上下それぞれ cx を選択
 
 EOF
       ;;
@@ -70,7 +70,7 @@ EOF
       cat <<'EOF'
 ┌───────────┬───────────┬─────┐
 │           │           │     │
-│ term 1    │ term 2    │c/cx │
+│ term 1    │ term 2    │ cx  │
 │           │           │     │
 ├───────────┴───────────┴─────┤
 │          terminal           │
@@ -130,7 +130,7 @@ if [[ -z "$HERDR_PANE_ID" && -z "$HC_TERMINAL_ID" ]]; then
 fi
 
 select_agent() {
-  local agents="cx	claude --enable-auto-mode"
+  local agents="cx	claude"
 
   local selected
   selected=$(echo "$agents" | fzf \
