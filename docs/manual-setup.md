@@ -164,4 +164,4 @@ herdr-nvim のインストーラは `keys.json` のリンクを実ファイル�
 
 ### Claude Code の本番ガード
 
-`~/.claude/hooks/guard-bash.sh` は、`~/.config/claude-guard/production-words` に1行1語で書いた本番の語（クラスタ名・AWS アカウント ID）を含むコマンドを止める。値は dotfiles に入れないので、手で作る。無いか空のあいだは、Claude Code の Bash が全部止まる。
+`~/.claude/hooks/guard_bash/guard_bash.sh` は、同じフォルダの `production-words` に1行1語で書いた本番の語（クラスタ名・AWS アカウント ID）を含むコマンドを止める。見本の `claude/.claude/hooks/guard_bash/production-words.sample` を同じフォルダの `production-words` に写し、値を書き換えてから `mise run link` する。`production-words` は .gitignore 済みで、GitHub には上がらない。無いか空のあいだは、Claude Code の Bash が全部止まる。

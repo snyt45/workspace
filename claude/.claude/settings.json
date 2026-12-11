@@ -153,7 +153,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh ~/.claude/hooks/guard-bash.sh",
+            "command": "sh ~/.claude/hooks/guard_bash/guard_bash.sh",
             "timeout": 10
           }
         ]

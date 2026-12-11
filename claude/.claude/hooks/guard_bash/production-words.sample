@@ -1,0 +1,8 @@
+# guard_bash.sh が読む、本番を指す語の一覧の見本。
+# 使い方: このファイルを同じフォルダに production-words という名前で写し、下の例を本物の値に書き換える。
+#   cp production-words.sample production-words
+# production-words は .gitignore 済みで、公開リポジトリには上がらない（このファイルだけが上がる）。
+# 書き方: 1行に1語。# で始まる行と空行は読まない。語を含むコマンドを guard_bash が止める。
+# 語が1つも無いあいだは、守りが外れたまま動かないよう、Claude Code の Bash が全部止まる。
+example-production-cluster
+123456789012
