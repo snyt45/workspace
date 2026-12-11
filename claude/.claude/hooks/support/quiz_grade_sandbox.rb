@@ -1,12 +1,10 @@
 require "json"
-require_relative "hook_runner"
+require_relative "../../../../scripts/test/support/sandbox"
 
-module QuizGradeSandbox
+class QuizGradeSandbox < Sandbox
   HOOK = File.expand_path("../quiz_grade/quiz_grade.rb", __dir__)
   QUESTION = "Ruby の配列の最後の要素は？".freeze
   OPTIONS = [{ "label" => "last" }, { "label" => "first" }, { "label" => "わからない" }].freeze
-
-  module_function
 
   def key(answer:, why:)
     { QUESTION => { "answer" => answer, "why" => why } }
@@ -18,7 +16,7 @@ module QuizGradeSandbox
       "tool_input" => { "questions" => [{ "question" => QUESTION, "options" => OPTIONS }], "metadata" => metadata },
       "tool_response" => { "answers" => { QUESTION => answer } }
     }
-    HookRunner.run(HOOK, input)
+    run_ruby(HOOK, input: input.to_json)
   end
 
   def shown_to_user(result)

@@ -1,42 +1,31 @@
-require "fileutils"
-require "tmpdir"
-require_relative "hook_runner"
+require "json"
+require_relative "../../../../scripts/test/support/sandbox"
 
-class CommentCheckSandbox
+class CommentCheckSandbox < Sandbox
   HOOK = File.expand_path("../comment_check/comment_check.rb", __dir__)
 
-  def initialize
-    @dir = Dir.mktmpdir("comment_check")
+  def edit(file, old, new, session_id: "s1")
+    hook(session_id, "Edit", { "file_path" => file, "old_string" => old, "new_string" => new }, {})
   end
 
-  def remove
-    FileUtils.remove_entry(@dir)
-  end
-
-  def edit(path, old, new, session_id: "s1")
-    run(session_id, "Edit", { "file_path" => path, "old_string" => old, "new_string" => new }, {})
-  end
-
-  def write(path, content, original: nil)
-    run("s1", "Write", { "file_path" => path, "content" => content }, { "originalFile" => original })
+  def write_tool(file, content, original: nil)
+    hook("s1", "Write", { "file_path" => file, "content" => content }, { "originalFile" => original })
   end
 
   def script(name, content)
-    path = File.join(@dir, name)
-    File.write(path, content)
-    path
+    write(name, content)
   end
 
   def help_text
-    Open3.capture2(HookRunner::RUBY, HOOK, "--help").first
+    run_ruby(HOOK, "--help").stdout
   end
 
   private
 
-  def run(session_id, tool_name, tool_input, tool_response)
+  def hook(session_id, tool_name, tool_input, tool_response)
     input = { "session_id" => session_id, "tool_name" => tool_name, "tool_input" => tool_input, "tool_response" => tool_response }
-    result = HookRunner.run(HOOK, input, env: { "TMPDIR" => @dir })
-    raise "comment_check failed (#{result.status}): #{result.stderr}" unless result.status.zero? && result.stderr.empty?
+    result = run_ruby(HOOK, input: input.to_json, env: { "TMPDIR" => root })
+    raise "comment_check failed (#{result.exit_code}): #{result.stderr}" unless result.success? && result.stderr.empty?
     result.json
   end
 end

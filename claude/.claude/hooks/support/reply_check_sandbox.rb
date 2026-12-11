@@ -1,26 +1,19 @@
 require "json"
-require "tmpdir"
-require "fileutils"
-require_relative "hook_runner"
+require_relative "../../../../scripts/test/support/sandbox"
 
-class ReplyCheckSandbox
+class ReplyCheckSandbox < Sandbox
   HOOK = File.expand_path("../reply_check/reply_check.rb", __dir__)
   FAILURE_LINE = /\A- (\S+): (.*)\z/.freeze
 
   Verdicts = Struct.new(:score, :failures)
 
   def initialize
-    @folder = Dir.mktmpdir("reply_check")
-    @transcript_path = File.join(@folder, "transcript.jsonl")
+    super
     records
   end
 
-  def remove
-    FileUtils.remove_entry(@folder)
-  end
-
   def records(*records)
-    File.write(@transcript_path, records.map { |record| "#{JSON.generate(record)}\n" }.join)
+    write("transcript.jsonl", records.map { |record| "#{JSON.generate(record)}\n" }.join)
   end
 
   def user_says(text)
@@ -40,17 +33,16 @@ class ReplyCheckSandbox
   end
 
   def reply_check(reply, **extra)
-    input = { "transcript_path" => @transcript_path, "last_assistant_message" => reply }
-    HookRunner.run(HOOK, input.merge(extra.map { |key, value| [key.to_s, value] }.to_h))
+    input = { "transcript_path" => path("transcript.jsonl"), "last_assistant_message" => reply }
+    run_ruby(HOOK, input: input.merge(extra.map { |key, value| [key.to_s, value] }.to_h).to_json)
   end
 
   def reply_check_without_reply
-    HookRunner.run(HOOK, "transcript_path" => @transcript_path)
+    run_ruby(HOOK, input: { "transcript_path" => path("transcript.jsonl") }.to_json)
   end
 
   def run_with_stdin(stdin, *args)
-    stdout, stderr, status = Open3.capture3(HookRunner::RUBY, HOOK, *args, stdin_data: stdin)
-    HookRunner::Result.new(stdout, stderr, status.exitstatus)
+    run_ruby(HOOK, *args, input: stdin)
   end
 
   # 例: "【hook reply_check】check 1/1 (12ms) ✓" → "【hook reply_check】check 1/1 (NNms) ✓"

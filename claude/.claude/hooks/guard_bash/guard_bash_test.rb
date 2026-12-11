@@ -4,8 +4,8 @@ require_relative "../support/guard_bash_sandbox"
 describe "guard_bash" do
   include GuardBashAssertions
 
-  before { @s = GuardBashSandbox.new }
-  after { @s.remove }
+  let(:sandbox) { GuardBashSandbox.new }
+  after { sandbox.cleanup }
 
   describe "本番を指す語" do
     it "語を含むコマンドを止める" do
@@ -17,7 +17,7 @@ describe "guard_bash" do
     end
 
     it "語のファイルの # で始まる行と空行は語ではない" do
-      @s.words_file_says("# 見本\n\n#{GuardBashSandbox::WORD}\n")
+      sandbox.words_file_says("# 見本\n\n#{GuardBashSandbox::WORD}\n")
 
       assert_passes "echo '# 見本'"
     end
@@ -25,13 +25,13 @@ describe "guard_bash" do
 
   describe "語のファイル" do
     it "ファイルが無ければ、守りが外れないよう全部止め、どのファイルかを言う" do
-      @s.words_file_says(nil)
+      sandbox.words_file_says(nil)
 
       assert_stops "ls", says: "production-words"
     end
 
     it "語が1つも無い（コメントと空行だけ）ときも全部止める" do
-      @s.words_file_says("# 見本\n\n   \n")
+      sandbox.words_file_says("# 見本\n\n   \n")
 
       assert_stops "ls", says: "production-words"
     end

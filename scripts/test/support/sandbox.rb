@@ -103,6 +103,10 @@ class Sandbox
     path(*parts)
   end
 
+  def run_ruby(file, *args, input: nil, env: {})
+    run(["/usr/bin/ruby", file, *args], input: input, env: env)
+  end
+
   def run(command, env: {}, chdir: @root, input: nil)
     env = GIT_IDENTITY.merge("PATH" => "#{path('bin')}:#{ENV['PATH']}").merge(env)
     out, err, status = Open3.capture3(env, *command, chdir: chdir, stdin_data: input.to_s)
