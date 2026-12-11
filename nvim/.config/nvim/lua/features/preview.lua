@@ -6,7 +6,7 @@
 -- 戻るのは、プレビューで q か、見出しの Source（keys.json の "mod:herdr-nvim" と、herdr-mods の preview-back）。
 --
 -- nvim が2種類あるので、入れ替え方も2つ:
--- - herdr-nvim の nvim（Cmd-E）: 見出しの Preview ボタンと同じ命令（herdr-nvim.swap:<タブ>:<ファイル>）を送る。入れ替えは herdr-nvim がする
+-- - herdr-nvim の nvim（Cmd-Enter）: 見出しの Preview ボタンと同じ命令（herdr-nvim.swap:<タブ>:<ファイル>）を送る。入れ替えは herdr-nvim がする
 -- - ふつうのペインの nvim: nvim の枠の中にプレビューを出し、この端末を裏に回す（terminal.park）。プレビューが nvim のいた場所に入る。
 --   戻る時にどの端末かが分かるよう、端末にラベル preview-back.pane=<プレビューのペイン> と preview-back.tab=<タブ> を付けていく
 --   （裏に回った端末からは、タブのラベル herdr.tab が消えるため）

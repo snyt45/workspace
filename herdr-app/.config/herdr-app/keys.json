@@ -96,7 +96,7 @@
     "ctrl-t 7": "tab.select:7",
     "ctrl-t 8": "tab.select:8",
     "ctrl-t 9": "tab.select:9",
-    "cmd-e": "mod.open:herdr-nvim",
+    "cmd-enter": "mod.open:herdr-nvim",
     "cmd-i": "mod.open:helm-toggle",
     "cmd-g": "mod.open:lazygit-toggle",
     "cmd-o": "herdr-nvim.pick",
