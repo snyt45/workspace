@@ -10,8 +10,8 @@
 # 手順は、メインのチェックアウト直下の .wt.sh に関数で書く（無ければ worktree を作って消すだけ）。
 #   wt_setup     新しい worktree の中で実行（ファイルのコピー、DB やサーバーの起動など）
 #   wt_teardown  消す前の worktree の中で実行（サーバーやコンテナの停止など）
-# 関数には WT_MAIN（メインのチェックアウト）/ WT_PATH / WT_BRANCH / WT_SLUG が渡る。
-# wt_setup が "$WT_INFO" に key=value の行を書くと、wt new と wt ls の JSON に載る（URL やポートを伝える）。
+# メインの場所や作業の名前は .wt.sh が今いる worktree から求める。よく使う部品は ~/.config/wt/common.sh にある。
+# wt_setup が「wt-info: key=value」の行を出力すると、wt new と wt ls の JSON に載る（URL やポートを伝える）。
 #
 # 置き場: <メインの隣>/worktrees/<リポジトリ名>/<ブランチ名の / を - にしたもの>。WT_ROOT で変えられる。
 # 派生元: -b を省くと origin の既定ブランチ（無ければ今の HEAD）。
@@ -57,6 +57,7 @@ cmd_new() {
     tail -5 "$(log_file)" >&2
     die "セットアップに失敗しました。worktree は残しています（消すなら wt rm -f ${branch}）。全文: $(log_file)"
   fi
+  save_info_from_log
   describe_worktree
 }
 
@@ -102,12 +103,12 @@ cmd_path() {
 # ───────────────────────── 手順 ─────────────────────────
 
 create_worktree() { # <base>
-  mkdir -p "$(dirname "$WT_PATH")"
-  if branch_exists "$WT_BRANCH"; then
-    git -C "$main_checkout" worktree add "$WT_PATH" "$WT_BRANCH" >&2
+  mkdir -p "$(dirname "$worktree_path")"
+  if branch_exists "$worktree_branch"; then
+    git -C "$main_checkout" worktree add "$worktree_path" "$worktree_branch" >&2
   else
     # --no-track: 派生元を push 先にしない
-    git -C "$main_checkout" worktree add --no-track -b "$WT_BRANCH" "$WT_PATH" "$1" >&2
+    git -C "$main_checkout" worktree add --no-track -b "$worktree_branch" "$worktree_path" "$1" >&2
   fi
 }
 
@@ -116,34 +117,37 @@ create_worktree() { # <base>
 run_recipe() { # <関数名>
   [ -f "$main_checkout/.wt.sh" ] || return 0
   (
-    cd "$WT_PATH"
-    export WT_MAIN="$main_checkout" WT_PATH WT_BRANCH WT_SLUG WT_INFO="$(info_file)"
-    sh -ec '. "$WT_MAIN/.wt.sh"; if command -v "$0" > /dev/null; then "$0"; fi' "$1"
+    cd "$worktree_path"
+    sh -ec '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi' "$main_checkout/.wt.sh" "$1"
   )
 }
 
-# 作業1つぶんの JSON。ブランチと場所に、wt_setup が WT_INFO に書いた key=value を足す
+save_info_from_log() {
+  sed -n 's/^wt-info: //p' "$(log_file)" > "$(info_file)"
+}
+
+# 作業1つぶんの JSON。ブランチと場所に、wt_setup が伝えた key=value を足す
 describe_worktree() {
   info=$(info_file)
   [ -f "$info" ] || info=/dev/null
-  jq -Rn --arg branch "$WT_BRANCH" --arg path "$WT_PATH" '
+  jq -Rn --arg branch "$worktree_branch" --arg path "$worktree_path" '
     {branch: $branch, path: $path}
     + ([inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries)' < "$info"
 }
 
 remove_worktree() { # <force: yes|no>
   if [ "$1" = yes ]; then
-    git -C "$main_checkout" worktree remove --force "$WT_PATH"
+    git -C "$main_checkout" worktree remove --force "$worktree_path"
   else
-    git -C "$main_checkout" worktree remove "$WT_PATH"
+    git -C "$main_checkout" worktree remove "$worktree_path"
   fi
 }
 
 delete_branch() { # <force: yes|no>
-  if [ "$1" = yes ] || is_kept_elsewhere "$WT_BRANCH"; then
-    git -C "$main_checkout" branch -D "$WT_BRANCH" >&2
+  if [ "$1" = yes ] || is_kept_elsewhere "$worktree_branch"; then
+    git -C "$main_checkout" branch -D "$worktree_branch" >&2
   else
-    echo "wt: ブランチ $WT_BRANCH には、ほかのどこにも無いコミットがあるので残しました。消すなら: git branch -D $WT_BRANCH" >&2
+    echo "wt: ブランチ $worktree_branch には、ほかのどこにも無いコミットがあるので残しました。消すなら: git branch -D $worktree_branch" >&2
   fi
 }
 
@@ -163,17 +167,16 @@ locate_repository() {
   repository_name=$(basename "$main_checkout")
 }
 
-# これから扱う worktree を決める。.wt.sh に渡す WT_* がここで決まる
+# これから扱う worktree を決める
 select_worktree() { # <path> <branch>
-  WT_PATH=$1
-  WT_BRANCH=$2
-  WT_SLUG=$(basename "$WT_PATH")
+  worktree_path=$1
+  worktree_branch=$2
 }
 
 # worktree ごとの git の管理フォルダ（.git/worktrees/<名前>）。
 # ここに置いたものは作業ツリーを汚さず、worktree を消すと一緒に消える
-admin_dir() { git -C "$WT_PATH" rev-parse --absolute-git-dir; }
-info_file() { echo "$(admin_dir)/wt-info"; } # wt_setup が書く key=value
+admin_dir() { git -C "$worktree_path" rev-parse --absolute-git-dir; }
+info_file() { echo "$(admin_dir)/wt-info"; } # wt_setup が伝えた key=value
 log_file() { echo "$(admin_dir)/wt.log"; }   # wt_setup と wt_teardown の出力
 
 path_for_new_worktree() { # <branch>
@@ -198,7 +201,7 @@ worktree_path_of_branch() { # <branch>
 
 branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/$1"; }
 
-has_uncommitted_changes() { [ -n "$(git -C "$WT_PATH" status --porcelain)" ]; }
+has_uncommitted_changes() { [ -n "$(git -C "$worktree_path" status --porcelain)" ]; }
 
 print_usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; }
 

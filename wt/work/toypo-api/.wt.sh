@@ -5,14 +5,16 @@
 # 置くとき: リポジトリの .git/info/exclude に .wt.sh と docker-compose.override.yml を足す
 # （どちらもリポジトリにはコミットしない。.env は .gitignore 済み）
 
+. ~/.config/wt/common.sh
+
 app=toypo-api
-work_name=$(printf %s "$WT_SLUG" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-') # URL に使える文字だけにする
+work_name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-') # URL に使える文字だけにする
 compose_project="wt-$app-$work_name"
 terminal_label="wt=$compose_project"
 portless_domain="$app.localhost"
 
 wt_setup() {
-  copy_ignored_files_from_main
+  copy_from_main .env .bundle .tool-versions .claude vendor
   choose_free_ports
   write_compose_override
   append_work_settings_to_env
@@ -30,13 +32,6 @@ wt_teardown() {
 }
 
 # ───────── 準備 ─────────
-
-copy_ignored_files_from_main() {
-  for file in .env .bundle .tool-versions .claude; do
-    if [ -e "$WT_MAIN/$file" ]; then cp -R "$WT_MAIN/$file" .; fi
-  done
-  if [ -d "$WT_MAIN/vendor" ]; then cp -Rc "$WT_MAIN/vendor" .; fi # -c: APFS の copy-on-write で速い
-}
 
 # 同じ作業なら毎回同じ番号になるように、名前から決めて、使われていれば次へずらす
 choose_free_ports() {
@@ -89,8 +84,6 @@ start_database_containers() {
   until docker compose exec -T db-postgis pg_isready -U root -q; do sleep 1; done
 }
 
-trust_mise_config() { mise trust -q 2> /dev/null || true; }
-
 # db:prepare は psql を呼ぶが、brew の libpq は PATH に入らない
 prepare_database() {
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
@@ -113,12 +106,12 @@ run_in_background_terminal() {
 
 # wt new と wt ls の JSON に載る。url は人がブラウザで開き、local はフロント（toypo4store-web / app）が接続する
 report_addresses() {
-  cat > "$WT_INFO" << EOF
-url=https://$work_name.$portless_domain
-local=$local_api_url
-db=localhost:$postgis_port
-redis=localhost:$redis_port
-logs=hc ls --label $terminal_label
+  cat << EOF
+wt-info: url=https://$work_name.$portless_domain
+wt-info: local=$local_api_url
+wt-info: db=localhost:$postgis_port
+wt-info: redis=localhost:$redis_port
+wt-info: logs=hc ls --label $terminal_label
 EOF
 }
 

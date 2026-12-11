@@ -3,23 +3,10 @@
 #
 # 置くとき: リポジトリの .git/info/exclude に .wt.sh を足す（リポジトリにはコミットしない）
 
-ignored_config_files="config.json .env apps/core-spa/.env.local"
+. ~/.config/wt/common.sh
 
 wt_setup() {
-  copy_ignored_config_files_from_main
-  install_dependencies
-}
-
-copy_ignored_config_files_from_main() {
-  for file in $ignored_config_files; do
-    if [ -e "$WT_MAIN/$file" ]; then
-      mkdir -p "$(dirname "$file")"
-      cp "$WT_MAIN/$file" "$file"
-    fi
-  done
-}
-
-install_dependencies() {
-  mise trust -q 2> /dev/null || true
+  copy_from_main config.json .env apps/core-spa/.env.local
+  trust_mise_config
   mise exec -- pnpm install
 }

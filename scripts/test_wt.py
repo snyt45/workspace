@@ -56,9 +56,10 @@ class WtTest(unittest.TestCase):
         self.assertTrue(self.folder("feat-x").is_dir())
 
     def test_setup_can_add_keys_to_the_json(self) -> None:
-        self.recipe('wt_setup() { echo "url=http://localhost:3000" >> "$WT_INFO"; }\n')
+        self.recipe('wt_setup() { echo installing; echo "wt-info: url=http://localhost:3000"; }\n')
         info = json.loads(self.wt("new", "feat/x").stdout)
         self.assertEqual(info["url"], "http://localhost:3000")
+        self.assertEqual(json.loads(self.wt("ls").stdout), [info])
 
     def test_ls_lists_worktrees_and_path_finds_them(self) -> None:
         self.wt("new", "feat/x")
@@ -92,7 +93,7 @@ class WtTest(unittest.TestCase):
 
     def test_teardown_runs_before_removal(self) -> None:
         marker = self.root / "torn-down"
-        self.recipe(f'wt_teardown() {{ echo "$WT_BRANCH" > "{marker}"; }}\n')
+        self.recipe(f'wt_teardown() {{ git branch --show-current > "{marker}"; }}\n')
         self.wt("new", "feat/x")
         self.assertEqual(self.wt("rm", "feat/x").returncode, 0)
         self.assertEqual(marker.read_text(encoding="utf-8").strip(), "feat/x")
