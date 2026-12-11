@@ -68,7 +68,7 @@ PC の再起動などで作業者が消えたら、`--resume` しない（長い
 話題が終わったときと、自分の会話が20万トークンを超えたときは、聞かずに自分を立て直す（長い会話は、呼び出しのたびに全部読み直すため。`/clear` では端末が同じままで、agent-cards のレベルも残る。レベルは端末1つごとに貯まり、閉じると★として名前の記録に移る）。
 
 1. session-chronicler でタスクファイル「<リポジトリ名> のリード」に引き継ぎを書く（無ければ作り、あれば上書き）。入れるものは、下の「別のリードを立てる」の1と同じ
-2. 自分の space に、新しいリードを `tab.new` で立てる。起動するのは `claude --permission-mode auto --model opus`、`--focus false`。`--task` は `/lead` で始め、タスクファイルの場所と自分の番号を渡し、読んだら自分（古いリード）に `hc send` で「引き継いだ」と1行返してから、ユーザーに状態を伝えて待つように書く。立てたら、新しいリードには自分と別の名前を付ける。`~/.claude/skills/lead/scripts/lead_name.py --next <リポジトリのフォルダ>` を1回だけ実行し、返った名前を、返り値の `terminal` のペインに `pane.rename` と `hc label <番号> name=<名前>` で付ける。空きが無いと言われたら、付けずにユーザーに知らせる
+2. 自分の space に、新しいリードを `tab.new --space <自分の space の id>` で立てる（`--space` は必ず付ける。省くと、ユーザーの見ている別の space にタブができる。id は `herdr-app ls` で `$HC_TERMINAL_ID` のいる space）。起動するのは `claude --permission-mode auto --model opus`、`--focus false`。`--task` は `/lead` で始め、タスクファイルの場所と自分の番号を渡し、読んだら自分（古いリード）に `hc send` で「引き継いだ」と1行返してから、ユーザーに状態を伝えて待つように書く。立てたら、`~/.claude/skills/lead/scripts/pick_name.py lead` が返す名前を、返り値の `terminal` のペインに `pane.rename` と `hc label <番号> name=<名前>` で付ける（自分はまだ生きているので、別の名前になる）。何も返らなければ空きが無いので、付けずにユーザーに知らせる
 3. 自分のターンを終え、新しいリードの返事を待つ。返事が来ないまま、`hc read` で新しいリードが確認などで止まっているのが分かったら、自分では答えず、ユーザーに知らせる。閉じるのは返事が来てから
 4. 残っている作業者がいれば、リードの名前と番号が新しいものに変わったと `hc send` で伝える
 5. ユーザーに、新しいリードに替わったことを1行で伝えてから、最後のコマンドとして自分のタブを `tab.close --id <自分のタブの id>` で閉じる（id は `herdr-app ls` で `$HC_TERMINAL_ID` のいるタブ。閉じた時点で自分は終わるので、この後には何もしない）
@@ -94,12 +94,12 @@ PC の再起動などで作業者が消えたら、`--resume` しない（長い
 
 要る数だけ立てる。足すときも同じ手順で、いまのタブを割る。
 
-1. `tab.new` で、自分の space に `workers <リポジトリ名>` タブを作る。フォルダはそのリポジトリ、起動するのは `claude --permission-mode auto --model <別名>`、`--focus false`
+1. `tab.new --space <自分の space の id>` で、自分の space に `workers <リポジトリ名>` タブを作る（`--space` は必ず付ける。省くと、ユーザーの見ている別の space にタブができる。id は `herdr-app ls` で `$HC_TERMINAL_ID` のいる space）。フォルダはそのリポジトリ、起動するのは `claude --permission-mode auto --model <別名>`、`--focus false`
 2. 2体目からは `pane.split` で割る（右、次に左右それぞれを下、の順で 2×2 まで）。`--pane` は必ず指定する
 3. `hc read` で、立てた作業者が入力待ちになったことを確かめる。フォルダの信頼の確認で止まっていたら、自分では答えず、ユーザーに知らせる
-4. 立てた作業者に名前を付ける。`~/.config/herdr-app/mods/agent-cards/characters.json` の role が worker の name から、どの space でもまだ使っていないもの（`hc ls --json --label name=<name>` の terminals が空）を1つ選び、`pane.rename` と `hc label <番号> name=<name>` の両方に同じ名前を付ける（前者は Agents 欄の絵と名前、後者は呼び出し用）。「mossに送って」と言われたら `hc ls --json --label name=moss` で番号を引く
-   経験値は名前ごとに貯まるので、名前は全 space で1人だけにする。空きが無ければ重ねて付けず、ユーザーに知らせる
-5. 自分（リード）の名前は選ばず、`~/.claude/skills/lead/scripts/lead_name.py <リポジトリのフォルダ>` が返すものを、同じ2つに付ける。リポジトリごとに決まった名前が返る（変わるのは「リードを区切る」で引き継ぐときだけ）。空きが無いと言われたら、付けずにユーザーに知らせる
+4. 立てた作業者に名前を付ける。`~/.claude/skills/lead/scripts/pick_name.py worker` が返す名前（どの space でも使っていないものからランダム）を、`pane.rename` と `hc label <番号> name=<名前>` の両方に付ける（前者は Agents 欄の絵と名前、後者は呼び出し用）。何体も立てるときは、1体に付けてから次を引く（付ける前は同じ名前が返ることがある）。「mossに送って」と言われたら `hc ls --json --label name=moss` で番号を引く
+   経験値は名前ごとに貯まるので、名前は全 space で1人だけにする。何も返らなければ空きが無いので、重ねて付けずにユーザーに知らせる
+5. 自分（リード）にまだ名前が無ければ（`hc get $HC_TERMINAL_ID` の `labels.name`）、`pick_name.py lead` で引いて、同じように付ける。もう付いていれば替えない
 6. 立てた作業者に「作業者の決まり」を送る
 
 ## 作業者の決まり
