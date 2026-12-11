@@ -8,7 +8,7 @@ source_checkout() {
 
 # 例: copy_from_main apps/core-spa/.env.local
 #     ~/work/toypo-lma-builder/apps/core-spa/.env.local → ./apps/core-spa/.env.local
-copy_from_main() { # <メインからの相対パス…>
+copy_from_main() {
   for path in "$@"; do
     source="$(source_checkout)/$path"
     [ -e "$source" ] || continue
