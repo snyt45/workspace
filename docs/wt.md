@@ -47,4 +47,4 @@ wt rm feat/x                     # 消す。サーバーとコンテナも止ま
 
 `wt --help` の「.wt.sh」の節が正本（関数・動く場所・ログ・`wt-info:`・書き方）。
 
-テスト: `scripts/test/wt_test.rb`・`wt_recipes_test.rb`。全部は `mise run test`。
+テスト: `test/bin/wt_test.rb`・`test/wt/wt_recipes_test.rb`。全部は `mise run test`。

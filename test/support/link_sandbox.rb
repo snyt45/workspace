@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class LinkSandbox < Sandbox
-  LINK = File.expand_path("../../link.rb", __dir__)
+  LINK = File.join(DOTFILES, "scripts/link.rb")
 
   def initialize
     super

@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class RunTestsSandbox < Sandbox
-  RUN_TESTS = File.expand_path("../../run_tests.rb", __dir__)
+  RUN_TESTS = File.join(DOTFILES, "scripts/run_tests.rb")
   PASSING_RUBY = "exit 0\n".freeze
   FAILING_RUBY = "puts 'broken here'\nexit 1\n".freeze
   PASSING_PYTHON = "import sys\nsys.exit(0)\n".freeze

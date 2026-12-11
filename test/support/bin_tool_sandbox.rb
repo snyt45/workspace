@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class BinToolSandbox < Sandbox
-  BIN = File.expand_path("../../../bin/bin", __dir__)
+  BIN = File.join(DOTFILES, "bin/bin")
 
   HERDR_TERMINALS = [{ "terminal" => "T-other", "pane" => "P-other" }, { "terminal" => "T-own", "pane" => "P0" }].freeze
   HERDR_NEXT_PANE = <<~'RUBY'.freeze

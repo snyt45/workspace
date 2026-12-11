@@ -1,8 +1,8 @@
 require "json"
-require_relative "../../../../scripts/test/support/sandbox"
+require_relative "sandbox"
 
 class CommentCheckSandbox < Sandbox
-  HOOK = File.expand_path("../comment_check/comment_check.rb", __dir__)
+  HOOK = File.join(DOTFILES, "claude/.claude/hooks/comment_check/comment_check.rb")
 
   def edit(file, old, new, session_id: "s1")
     hook(session_id, "Edit", { "file_path" => file, "old_string" => old, "new_string" => new }, {})

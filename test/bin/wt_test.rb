@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/wt_sandbox"
+require_relative "../support/wt_sandbox"
 
 describe "wt" do
   let(:sandbox) { WtSandbox.new }

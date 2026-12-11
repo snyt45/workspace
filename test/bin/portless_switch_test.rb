@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/portless_switch_sandbox"
+require_relative "../support/portless_switch_sandbox"
 
 describe "portless-switch <name>" do
   let(:sandbox) { PortlessSwitchSandbox.new }

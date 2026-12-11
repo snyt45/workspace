@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/bin_tool_sandbox"
+require_relative "../support/bin_tool_sandbox"
 
 describe "obs" do
   let(:sandbox) { BinToolSandbox.new }

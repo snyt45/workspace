@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class WtRecipeSandbox < Sandbox
-  RECIPES = File.expand_path("../../../wt/work", __dir__)
+  RECIPES = File.join(DOTFILES, "wt/work")
 
   HcBgCall = Struct.new(:folder, :args)
   Setup = Struct.new(:info, :hc_bg_calls, :exit_code)

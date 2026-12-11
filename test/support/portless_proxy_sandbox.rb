@@ -1,8 +1,8 @@
 require_relative "sandbox"
 
 class PortlessProxySandbox < Sandbox
-  INSTALL = File.expand_path("../../portless-proxy/install.sh", __dir__)
-  PLIST_IN_DOTFILES = File.expand_path("../../portless-proxy/sh.portless.proxy.plist", __dir__)
+  INSTALL = File.join(DOTFILES, "scripts/portless-proxy/install.sh")
+  PLIST_IN_DOTFILES = File.join(DOTFILES, "scripts/portless-proxy/sh.portless.proxy.plist")
 
   def initialize
     super

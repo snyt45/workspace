@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/herdr_mods_sandbox"
+require_relative "../support/herdr_mods_sandbox"
 
 describe "herdr_mods.rb" do
   let(:sandbox) { HerdrModsSandbox.new }

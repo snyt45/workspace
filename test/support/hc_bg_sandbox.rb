@@ -3,7 +3,7 @@ require "webrick"
 require_relative "sandbox"
 
 class HcBgSandbox < Sandbox
-  HC_BG = File.expand_path("../../../bin/bin/hc-bg", __dir__)
+  HC_BG = File.join(DOTFILES, "bin/bin/hc-bg")
   NOBODY_ANSWERS = "http://127.0.0.1:9/".freeze
 
   attr_reader :project

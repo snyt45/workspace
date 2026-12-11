@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/link_sandbox"
+require_relative "../support/link_sandbox"
 
 describe "link.rb" do
   let(:sandbox) { LinkSandbox.new }
@@ -56,10 +56,10 @@ describe "link.rb" do
     assert_equal ["tool.py"], sandbox.home_children("bin/tool")
   end
 
-  it "docs・scripts・隠しフォルダはパッケージにしない" do
-    %w[docs/note.md scripts/tool.rb .git/config].each { |path| sandbox.dotfiles_file(path) }
+  it "docs・scripts・test・隠しフォルダはパッケージにしない" do
+    %w[docs/note.md scripts/tool.rb test/tool_test.rb .git/config].each { |path| sandbox.dotfiles_file(path) }
     assert_equal 0, sandbox.link.exit_code
-    %w[note.md tool.rb config].each { |name| refute sandbox.home_has?(name) }
+    %w[note.md tool.rb tool_test.rb config].each { |name| refute sandbox.home_has?(name) }
   end
 
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do

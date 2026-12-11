@@ -1,7 +1,7 @@
-require_relative "../../../../scripts/test/support/sandbox"
+require_relative "sandbox"
 
 class ObsidianLinkSandbox < Sandbox
-  HOOK = File.expand_path("../obsidian_link/obsidian_link.rb", __dir__)
+  HOOK = File.join(DOTFILES, "claude/.claude/hooks/obsidian_link/obsidian_link.rb")
 
   def initialize
     super

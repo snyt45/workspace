@@ -1,8 +1,8 @@
 require "json"
-require_relative "../../../../scripts/test/support/sandbox"
+require_relative "sandbox"
 
 class QuizGradeSandbox < Sandbox
-  HOOK = File.expand_path("../quiz_grade/quiz_grade.rb", __dir__)
+  HOOK = File.join(DOTFILES, "claude/.claude/hooks/quiz_grade/quiz_grade.rb")
   QUESTION = "Ruby の配列の最後の要素は？".freeze
   OPTIONS = [{ "label" => "last" }, { "label" => "first" }, { "label" => "わからない" }].freeze
 

@@ -1,8 +1,8 @@
 require "json"
-require_relative "../../../../scripts/test/support/sandbox"
+require_relative "sandbox"
 
 class ReplyCheckSandbox < Sandbox
-  HOOK = File.expand_path("../reply_check/reply_check.rb", __dir__)
+  HOOK = File.join(DOTFILES, "claude/.claude/hooks/reply_check/reply_check.rb")
   FAILURE_LINE = /\A- (\S+): (.*)\z/.freeze
 
   Verdicts = Struct.new(:score, :failures)

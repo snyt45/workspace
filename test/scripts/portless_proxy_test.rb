@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/portless_proxy_sandbox"
+require_relative "../support/portless_proxy_sandbox"
 
 describe "portless-proxy/install.sh" do
   let(:sandbox) { PortlessProxySandbox.new }

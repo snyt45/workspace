@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/wt_recipe_sandbox"
+require_relative "../support/wt_recipe_sandbox"
 
 describe ".wt.sh" do
   after { sandbox.cleanup }

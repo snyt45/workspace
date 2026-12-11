@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/hc_bg_sandbox"
+require_relative "../support/hc_bg_sandbox"
 
 describe "hc-bg" do
   let(:sandbox) { HcBgSandbox.new }

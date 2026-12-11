@@ -4,8 +4,8 @@ require "socket"
 require_relative "sandbox"
 
 class WtSandbox < Sandbox
-  WT = File.expand_path("../../../bin/bin/wt", __dir__)
-  WT_ZSH = File.expand_path("../../../zsh/.zshrc.d/wt.zsh", __dir__)
+  WT = File.join(DOTFILES, "bin/bin/wt")
+  WT_ZSH = File.join(DOTFILES, "zsh/.zshrc.d/wt.zsh")
   NOT_IN_HERDR = { "HC_TERMINAL_ID" => nil }.freeze
 
   attr_reader :main

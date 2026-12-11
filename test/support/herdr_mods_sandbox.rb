@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class HerdrModsSandbox < Sandbox
-  HERDR_MODS = File.expand_path("../../herdr_mods.rb", __dir__)
+  HERDR_MODS = File.join(DOTFILES, "scripts/herdr_mods.rb")
   MOD_NAME = "sample-mod".freeze
 
   INSTALL_NEEDING_HERDR = <<~SH.freeze

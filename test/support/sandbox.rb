@@ -4,6 +4,7 @@ require "open3"
 require "tmpdir"
 
 class Sandbox
+  DOTFILES = File.expand_path("../..", __dir__)
   GIT_IDENTITY = {
     "GIT_AUTHOR_NAME" => "t",
     "GIT_AUTHOR_EMAIL" => "t@example.com",

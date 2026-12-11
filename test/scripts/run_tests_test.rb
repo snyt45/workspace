@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/run_tests_sandbox"
+require_relative "../support/run_tests_sandbox"
 
 describe "run_tests.rb" do
   let(:sandbox) { RunTestsSandbox.new }

@@ -1,8 +1,8 @@
 require "fileutils"
-require_relative "../../../../scripts/test/support/sandbox"
+require_relative "sandbox"
 
 class GuardBashSandbox < Sandbox
-  HOOK = File.expand_path("../guard_bash/guard_bash.rb", __dir__)
+  HOOK = File.join(DOTFILES, "claude/.claude/hooks/guard_bash/guard_bash.rb")
   WORD = "example-production-cluster".freeze
   STOPPED = 2
   PASSED = 0
