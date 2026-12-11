@@ -1,22 +1,4 @@
 #!/bin/sh
-# wt — 作業ごとの環境（worktree と、そこで動かすサービス）を作って消す
-#
-#   wt new [-b <base>] <branch>   worktree を作ってセットアップし、場所を JSON で返す
-#   wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
-#   wt ls                         このリポジトリの作業の一覧を JSON で返す
-#   wt path <branch>              そのブランチの作業場所を1行で返す（メインで開いている branch ならメインのチェックアウト）
-#
-# wt が知っているのは git の worktree だけ。DB・サーバー・URL の用意は、リポジトリごとの手順に任せる。
-# 手順は、メインのチェックアウト直下の .wt.sh に関数で書く（無ければ worktree を作って消すだけ）。
-#   wt_setup     新しい worktree の中で実行（ファイルのコピー、DB やサーバーの起動など）
-#   wt_teardown  消す前の worktree の中で実行（サーバーやコンテナの停止など）
-# メインの場所や作業の名前は .wt.sh が今いる worktree から求める。よく使う部品は ~/.config/wt/common.sh にある。
-# wt_setup が「wt-info: key=value」の行を出力すると、wt new と wt ls の JSON に載る（URL やポートを伝える）。
-#
-# 置き場: <メインの隣>/worktrees/<リポジトリ名>/<ブランチ名の / を - にしたもの>。WT_ROOT で変えられる。
-# 派生元: -b を省くと origin の既定ブランチ（無ければ今の HEAD）。
-#
-# 読み方: main → コマンド（cmd_*）→ 手順 → 部品 の順に並んでいる。
 set -eu
 
 main() {
@@ -29,6 +11,8 @@ main() {
     rm)  cmd_rm "$@" ;;
     ls)  cmd_ls ;;
     path) cmd_path "$@" ;;
+    copy-from-main) cmd_copy_from_main "$@" ;;
+    trust-mise) cmd_trust_mise ;;
     *)   print_usage; exit 1 ;;
   esac
 }
@@ -98,6 +82,22 @@ cmd_path() {
   fi
   [ -n "$path" ] || die "ブランチ $1 の worktree がありません（一覧: wt ls）"
   echo "$path"
+}
+
+cmd_copy_from_main() {
+  [ $# -ge 1 ] || die "使い方: wt copy-from-main <path>..."
+  current_worktree=$(git rev-parse --show-toplevel)
+  [ "$current_worktree" != "$main_checkout" ] || die "メイン以外の worktree の中で実行してください"
+  for path in "$@"; do
+    [ -e "$main_checkout/$path" ] || continue
+    parent=$current_worktree/$(dirname "$path")
+    mkdir -p "$parent"
+    cp -cR "$main_checkout/$path" "$parent/"
+  done
+}
+
+cmd_trust_mise() {
+  mise trust -q 2> /dev/null || true
 }
 
 # ───────────────────────── 手順 ─────────────────────────
@@ -203,7 +203,21 @@ branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/
 
 has_uncommitted_changes() { [ -n "$(git -C "$worktree_path" status --porcelain)" ]; }
 
-print_usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; }
+print_usage() {
+  cat >&2 << 'EOF'
+wt — 作業ごとの環境（worktree と、そこで動かすサービス）を作って消す
+
+  wt new [-b <base>] <branch>   worktree を作ってセットアップし、場所を JSON で返す
+  wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
+  wt ls                         このリポジトリの作業の一覧を JSON で返す
+  wt path <branch>              そのブランチの作業場所を1行で返す（メインで開いている branch ならメインのチェックアウト）
+
+.wt.sh の wt_setup / wt_teardown から呼ぶ
+
+  wt copy-from-main <path>...   メインのチェックアウトから、いまの worktree の同じ場所へコピーする（無いものは飛ばす）
+  wt trust-mise                 いまの worktree の mise の設定を信頼する
+EOF
+}
 
 die() { echo "wt: $*" >&2; exit 1; }
 

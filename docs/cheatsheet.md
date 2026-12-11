@@ -17,6 +17,7 @@
 | `cx` | Claude Code |
 | `wt cd [branch]` | その worktree へ移る（いまのリポジトリの中。branch 省略で fzf。メインのチェックアウトも並ぶ） |
 | `wt path <branch>` | その branch の worktree の場所を1行で返す（メインで開いている branch ならメインのチェックアウト） |
+| `.wt.sh` を置く | リポジトリ直下に `wt_setup`・`wt_teardown` を書き、`.git/info/exclude` に `.wt.sh`（toypo-api は `docker-compose.override.yml` も）を足す |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
 ## よく使うキー（ウィンドウ・ペイン・アプリ）

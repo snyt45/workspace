@@ -1,5 +1,3 @@
-# bin/wt のテスト。本物の git で一時リポジトリを作り、本物の wt を動かす。
-# 実行は python3 -B -m unittest discover -s ~/.dotfiles/scripts -v です。
 from __future__ import annotations
 
 import json
@@ -9,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-WT = Path(__file__).resolve().parent.parent / "bin" / "bin" / "wt"
+DOTFILES = Path(__file__).resolve().parent.parent
+WT = DOTFILES / "bin" / "bin" / "wt"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -26,7 +25,11 @@ class WtTest(unittest.TestCase):
         self.main = self.root / "repo"
         self.main.mkdir()
         self.worktrees = self.root / "wts"
-        self.env = {**os.environ, **GIT_ENV, "WT_ROOT": str(self.worktrees)}
+        on_path = self.root / "bin"
+        on_path.mkdir()
+        (on_path / "wt").symlink_to(WT)
+        path = f"{on_path}{os.pathsep}{os.environ['PATH']}"
+        self.env = {**os.environ, **GIT_ENV, "PATH": path, "WT_ROOT": str(self.worktrees)}
         self.git("init", "-q", "-b", "main")
         self.git("commit", "-q", "--allow-empty", "-m", "first")
 
@@ -47,7 +50,6 @@ class WtTest(unittest.TestCase):
     def folder(self, name: str) -> Path:
         return self.worktrees / "repo" / name
 
-    # --- 通る ---
     def test_new_creates_a_worktree_and_returns_branch_and_path_as_json(self) -> None:
         r = self.wt("new", "feat/x")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -98,7 +100,26 @@ class WtTest(unittest.TestCase):
         self.assertEqual(self.wt("rm", "feat/x").returncode, 0)
         self.assertEqual(marker.read_text(encoding="utf-8").strip(), "feat/x")
 
-    # --- 止まる ---
+    def test_copy_from_main_in_a_recipe_brings_files_and_folders_to_the_same_place(self) -> None:
+        for name in (".env", "apps/web/.env.local", "vendor/lib/a", ".claude/local"):
+            (self.main / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.main / name).write_text(name, encoding="utf-8")
+        (self.main / ".claude" / "tracked").write_text("t", encoding="utf-8")
+        self.git("add", ".claude/tracked")
+        self.git("commit", "-q", "-m", "tracked")
+        self.recipe("wt_setup() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
+        r = self.wt("new", "feat/x")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for name in (".env", "apps/web/.env.local", "vendor/lib/a", ".claude/local", ".claude/tracked"):
+            self.assertTrue((self.folder("feat-x") / name).is_file(), name)
+        self.assertFalse((self.folder("feat-x") / ".claude" / ".claude").exists())
+        self.assertFalse((self.folder("feat-x") / "no-such-file").exists())
+
+    def test_copy_from_main_stops_in_the_main_checkout(self) -> None:
+        r = self.wt("copy-from-main", ".env")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("メイン以外の worktree の中で", r.stderr)
+
     def test_stops_outside_a_git_repository(self) -> None:
         outside = self.root / "plain"
         outside.mkdir()
@@ -107,7 +128,7 @@ class WtTest(unittest.TestCase):
         self.assertIn("git リポジトリの中で実行してください", r.stderr)
 
     def test_stops_with_usage_when_arguments_are_wrong(self) -> None:
-        for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("nonsense",)):
+        for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("copy-from-main",), ("nonsense",)):
             r = self.wt(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)
