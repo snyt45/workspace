@@ -10,6 +10,7 @@ from pathlib import Path
 
 DOTFILES = Path(__file__).resolve().parent.parent
 WT = DOTFILES / "bin" / "bin" / "wt"
+WT_ZSH = DOTFILES / "zsh" / ".zshrc.d" / "wt.zsh"
 TOYPO_API_RECIPE = DOTFILES / "wt" / "work" / "toypo-api" / ".wt.sh"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "t",
@@ -195,6 +196,37 @@ class WtTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, shown.decode())
         self.assertEqual(json.loads(r.stdout)["branch"], "feat/x")
         self.assertRegex(shown.decode(), r"\d+s downloading-gems")
+
+    def zsh_wt_rm(self, start: Path, *args: str) -> tuple[int, str]:
+        script = 'compdef() {}; source "$0"; wt rm "$@" > /dev/null 2>&1; echo $?; pwd'
+        r = subprocess.run(
+            ["zsh", "-f", "-c", script, str(WT_ZSH), *args],
+            cwd=start,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        exit_status, end = r.stdout.splitlines()
+        return int(exit_status), end
+
+    def test_shell_rm_from_inside_the_worktree_ends_in_the_main_checkout(self) -> None:
+        self.wt("new", "feat/x")
+        subfolder = self.folder("feat-x") / "sub"
+        subfolder.mkdir()
+        self.assertEqual(self.zsh_wt_rm(subfolder, "-f", "feat/x"), (0, str(self.main)))
+        self.assertFalse(self.folder("feat-x").exists())
+
+    def test_shell_rm_that_fails_stays_where_it_was(self) -> None:
+        self.wt("new", "feat/x")
+        (self.folder("feat-x") / "dirty.txt").write_text("x", encoding="utf-8")
+        self.assertEqual(self.zsh_wt_rm(self.folder("feat-x"), "feat/x"), (1, str(self.folder("feat-x"))))
+
+    def test_shell_rm_from_outside_does_not_move(self) -> None:
+        self.wt("new", "feat/x")
+        self.wt("new", "feat/x-2")
+        self.assertEqual(self.zsh_wt_rm(self.folder("feat-x-2"), "feat/x"), (0, str(self.folder("feat-x-2"))))
+        self.assertFalse(self.folder("feat-x").exists())
 
     def test_failing_setup_stops_and_keeps_the_worktree(self) -> None:
         self.recipe("wt_setup() { echo boom >&2; return 1; }\n")

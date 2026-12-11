@@ -1,15 +1,37 @@
-# wt cd [branch]: その作業の場所へ移る（子プロセスの wt は cd できないので、ここだけシェル関数）。
-# branch を省くと、いまのリポジトリの worktree（メインも含む）を fzf で選ぶ。ほかの引数は wt 本体へそのまま渡す。
 wt() {
-  if [[ $1 != cd ]]; then command wt "$@"; return; fi
+  case $1 in
+    cd) _wt_cd "$2" ;;
+    rm) _wt_rm "$@" ;;
+    *)  command wt "$@" ;;
+  esac
+}
+
+_wt_cd() {
   local dir
-  if [[ -z $2 ]]; then
+  if [[ -z $1 ]]; then
     dir=$(git worktree list | fzf --prompt='wt cd> ') || return
     dir=${dir%% *}
   else
-    dir=$(command wt path "$2") || return
+    dir=$(command wt path "$1") || return
   fi
   cd "$dir"
+}
+
+_wt_rm() {
+  local branch=${@[-1]} target
+  target=$(command wt path "$branch" 2> /dev/null)
+  if [[ -z $target || ${PWD:A}/ != "${target:A}"/* ]]; then
+    command wt "$@"
+    return
+  fi
+  local previous_dir=$PWD main_checkout
+  main_checkout=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+  cd "$main_checkout" || return
+  command wt "$@" || {
+    local exit_status=$?
+    cd "$previous_dir"
+    return $exit_status
+  }
 }
 
 # wt cd の後にブランチ名を補完する（wt ls は呼ばず git だけで引く）
