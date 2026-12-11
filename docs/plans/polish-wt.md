@@ -37,12 +37,15 @@
 - ac363ca `.wt.sh` 3本: toypo4store-web・toypo-api は `url=http://<app>.localhost` と `switch=portless-switch <app>` を出す。hc-bg の新しい入口（`wait <名前> <URL>`、`restart <名前>`）に合わせる。toypo-api の空きポート探しを `wt free-port` へ、LMA の `cd … cd ../..` をサブシェルへ。テストを minitest へ（`scripts/test/wt_test.rb`・`wt_recipes_test.rb`、配管は `support/wt_sandbox.rb`・`wt_recipe_sandbox.rb`）。`scripts/test_wt.py` は消す。`wt.zsh` の `rm` を「中にいて消えたら main へ cd」の3行にする
 - 910d603 `docs/wt.md`（48行）と cheatsheet の wt の2行
 - bf66aed 読み手の目（新しいエージェント、20件）で止まった所のうち、hc-bg と `wt cd` の一覧以外を直した: git の呼び方を `git_output(フォルダ, ...)`・`run_git(フォルダ, ...)` にそろえる、`take_option`・`take_flag`、条件の中の副作用を変数に受ける、フォルダ名と URL 用の名前を `Worktree` に寄せる（`folder_name_for`・`url_name`）、`.wt.sh` を `WT_RECIPE`・`WT_FUNCTION` で動かす、ログが無ければ空として読む、toypo-api の値を `wt_setup` の中で受ける、`wt.zsh` から jq の `.branch` を消し関数に名前を付ける、テストは `let`・`touch`・`HcBgCall`
+- e99523a リードの指摘: `cmd_new`・`cmd_rm` を手順だけにする（`choose_place_for` → `create`、`recipe.set_up`・`tear_down`、失敗の文は `setup_failed` などに名前）。`.wt.sh` へは位置引数で渡し、テストの偽物も環境変数を使わない
+- 941d5cd `docs/wt.md` を使う人の順（毎日の手順と `wt ls` の値 → 道具ごとの地図 → `.wt.sh` の約束、56行）に並べ直す
 
 ## 確かめたこと
 
 - `mise run test` → `13 files, 0 failed`（wt_test 35件・wt_recipes_test 6件を含む）
 - toypo4store-web で `command wt new wtcheck-store` → JSON に `url=http://web.toypo.localhost`・`switch=portless-switch web.toypo`・`restart=hc-bg restart wtcheck-store-store`。`http://wtcheck-store.web.toypo.localhost` は 200。`hc-bg restart wtcheck-store-store` で起動し直せた。`command wt rm wtcheck-store` → worktree・ブランチ・hc の端末・portless の経路が全部消えた
 - herdr の space を開けないよう、確かめは zsh の関数でなく `command wt` で行った。ペインは開いていない
+- toypo-api の本物: `command wt new wtcheck-api` → JSON に url・switch・rails・sidekiq・restart・local=http://localhost:22000・db=localhost:20000・redis=localhost:21000。`http://localhost:22000/` と `http://wtcheck-api.api.toypo.localhost/` は 301（Rails が応答）。20000・21000 は nc で開いている。`hc-bg restart wtcheck-api-rails` の後 `hc-bg wait` も通った。`command wt rm wtcheck-api` の後、コンテナ・ボリューム・hc の端末・portless の経路・ブランチ・フォルダは 0 件、22000 は閉じた。portless-switch と持ち主の feat-a には触っていない
 - toypo-api で `wt free-port 20000/21000/22000` → 20000・21000・22000（今は wt-info にポートを持つ worktree が無い）
 
 ## 決めたこと
