@@ -1,52 +1,39 @@
 # guard_bash.sh のテスト。上から読めばそのまま仕様になる。
 # 実行: python3 -B -m unittest discover -s ~/.dotfiles/claude/.claude/hooks/guard_bash -v
-# 本物の本番の語は使わない。HOME を一時フォルダに向け、見本の語 example-production-cluster で動かす。
-# 写しや壊した版を試すときは、環境変数 GUARD_BASH にその場所を入れる（無ければ同じフォルダの guard_bash.sh）
+# 本物の本番の語は使わない。一時フォルダに guard_bash.sh を写し、隣に見本の語 example-production-cluster を置いて動かす。
 from __future__ import annotations
 
-import sys
-
-sys.dont_write_bytecode = (
-    True  # hooks/ に __pycache__ を作らない（link.sh が ~/.claude へ張ってしまう）
-)
-
 import json
-import os
+import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.environ.get("GUARD_BASH", os.path.join(HERE, "guard_bash.sh"))
+SCRIPT = Path(__file__).with_name("guard_bash.sh")
 WORD = "example-production-cluster"
 STOP, PASS = 2, 0
 
 
 class GuardBash(unittest.TestCase):
-    """HOME の下（~/.claude/hooks/guard_bash/production-words）に本番の語を置き、hook に Bash のコマンドを渡す"""
+    """一時フォルダに guard_bash.sh と production-words を並べ、hook に Bash のコマンドを渡す"""
 
     words: str | None = f"# 見本\n\n{WORD}\n"  # None ならファイルを置かない
 
     def setUp(self) -> None:
-        home = tempfile.TemporaryDirectory()
-        self.addCleanup(home.cleanup)
-        self.home = home.name
-        hooks = os.path.join(self.home, ".claude", "hooks", "guard_bash")
-        os.makedirs(hooks)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.script = Path(folder.name, "guard_bash.sh")
+        shutil.copy(SCRIPT, self.script)
         if self.words is not None:
-            with open(
-                os.path.join(hooks, "production-words"), "w", encoding="utf-8"
-            ) as f:
-                f.write(self.words)
+            Path(folder.name, "production-words").write_text(self.words, encoding="utf-8")
 
     def run_hook(self, command: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["sh", SCRIPT],
+            ["sh", str(self.script)],
             input=json.dumps({"tool_input": {"command": command}}),
             capture_output=True,
             text=True,
-            env={**os.environ, "HOME": self.home},
-            check=False,
         )
 
     def assert_stops(self, command: str, says: str = "") -> None:
@@ -63,7 +50,7 @@ class GuardBash(unittest.TestCase):
 
 
 class ProductionWords(GuardBash):
-    """1. 本番の語を含むコマンドは止める"""
+    """本番の語を含むコマンドは止める"""
 
     def test_stops_command_with_the_word(self) -> None:
         self.assert_stops(f"kubectl --context {WORD} get pods")
@@ -77,7 +64,7 @@ class ProductionWords(GuardBash):
 
 
 class KubectlConfig(GuardBash):
-    """2. kubectl config は止める"""
+    """kubectl config は止める"""
 
     def test_stops_kubectl_config(self) -> None:
         self.assert_stops("kubectl config use-context foo")
@@ -87,7 +74,7 @@ class KubectlConfig(GuardBash):
 
 
 class KubectlApply(GuardBash):
-    """3. kubectl apply は止める"""
+    """kubectl apply は止める"""
 
     def test_stops_kubectl_apply(self) -> None:
         self.assert_stops("kubectl apply -f app.yaml")
@@ -97,7 +84,7 @@ class KubectlApply(GuardBash):
 
 
 class TerraformApply(GuardBash):
-    """4. terraform apply は止める"""
+    """terraform apply は止める"""
 
     def test_stops_terraform_apply(self) -> None:
         self.assert_stops("terraform apply -auto-approve")
@@ -107,7 +94,7 @@ class TerraformApply(GuardBash):
 
 
 class ApplyFlag(GuardBash):
-    """5. --apply という引数は止める"""
+    """--apply という引数は止める"""
 
     def test_stops_apply_flag(self) -> None:
         self.assert_stops("./deploy.sh --apply")
@@ -116,23 +103,41 @@ class ApplyFlag(GuardBash):
         self.assert_passes("./deploy.sh --dry-run")
 
 
+class BulkUpdate(GuardBash):
+    """brew bundle・brew upgrade と、それを呼ぶ mise のタスクは止める（アプリと道具が一括で上がる）"""
+
+    def test_stops_brew_bundle_and_upgrade(self) -> None:
+        self.assert_stops("brew bundle --file=Brewfile")
+        self.assert_stops("brew upgrade gh")
+
+    def test_stops_mise_tasks_that_call_brew_bundle(self) -> None:
+        self.assert_stops("mise run setup")
+        self.assert_stops("mise r packages")
+        self.assert_stops("mise run tools")
+
+    def test_passes_brew_reads_and_other_mise_tasks(self) -> None:
+        self.assert_passes("brew list --versions")
+        self.assert_passes("brew info --cask google-japanese-ime")
+        self.assert_passes("mise run link")
+
+
 class WordBoundaries(GuardBash):
-    """コマンド名（kubectl・terraform）は、行頭・空白・& ; | の後ろで当てる。後ろは空白か行末"""
+    """コマンド名（kubectl・terraform・brew・mise）は、行頭・空白・& ; | の後ろで当てる。後ろは空白か行末"""
 
     def test_stops_after_semicolon_and_pipe(self) -> None:
         self.assert_stops("true;kubectl apply -f app.yaml")
         self.assert_stops("echo ok|terraform apply")
+        self.assert_stops("cd ~/.dotfiles && brew bundle")
 
     def test_stops_on_second_line(self) -> None:
         self.assert_stops("echo ok\nkubectl config view")
 
     def test_passes_longer_word(self) -> None:
-        # kubectl-config や terraform applyx は別の語
         self.assert_passes("kubectl-config view")
         self.assert_passes("terraform applyx")
+        self.assert_passes("mise run setup-hooks")
 
     def test_apply_flag_needs_space_before(self) -> None:
-        # --apply の前は行頭か空白だけ（x--apply は当てない）
         self.assert_passes("echo x--apply")
 
 
@@ -145,13 +150,10 @@ class NoWordsFile(GuardBash):
         self.assert_stops("ls", says="production-words")
 
 
-class EmptyWordsFile(GuardBash):
+class EmptyWordsFile(NoWordsFile):
     """語が1つも無い（コメントと空行だけ）ときも、全部止める"""
 
     words = "# 見本\n\n   \n"
-
-    def test_stops_everything_and_says_which_file(self) -> None:
-        self.assert_stops("ls", says="production-words")
 
 
 class Ordinary(GuardBash):
