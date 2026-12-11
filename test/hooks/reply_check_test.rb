@@ -2,8 +2,8 @@ require "minitest/autorun"
 require_relative "../support/reply_check_sandbox"
 
 describe "reply_check" do
-  GOOD = "確かめました（`mise run test` → `ok wt 5/5`）。".freeze
-  BAD = "確かめました（`mise run test` → `ok wt 9/9`）。".freeze
+  GOOD = "確かめました（`mise run test` → `ok wt 5/5`）。"
+  BAD = "確かめました（`mise run test` → `ok wt 9/9`）。"
 
   let(:sandbox) { ReplyCheckSandbox.new }
 
@@ -195,7 +195,7 @@ describe "reply_check" do
       result = sandbox.run_with_stdin("", "--help")
 
       assert_equal 0, result.exit_code
-      %w[根拠の形 合格の条件 対象 結果].each { |word| assert_includes result.stdout, word }
+      %w[根拠の形 合格の条件 対象 結果].each { assert_includes result.stdout, it }
     end
   end
 end

@@ -30,14 +30,14 @@ describe "brief_check" do
   end
 
   it "手がかりのある問い5つと品質の指示があれば通り、0 で終わる" do
-    checks = sandbox.brief_check((1..5).map { |i| "#{i}. 問い#{i}（手がかり）\n" }.join + quality)
+    checks = sandbox.brief_check((1..5).map { "#{it}. 問い#{it}（手がかり）\n" }.join + quality)
 
     assert_empty sandbox.stopped(checks)
     assert_equal 0, sandbox.exit_code
   end
 
   it "問いが6つあると止まり、1 で終わる" do
-    checks = sandbox.brief_check((1..6).map { |i| "#{i}. 問い#{i}（手がかり）\n" }.join + quality)
+    checks = sandbox.brief_check((1..6).map { "#{it}. 問い#{it}（手がかり）\n" }.join + quality)
 
     assert_equal ["問いの数"], sandbox.stopped(checks)
     assert_equal 1, sandbox.exit_code
@@ -82,7 +82,7 @@ describe "brief_check" do
     it "どの検査も、悪い依頼文を1つは止める" do
       checks = sandbox.brief_check(sandbox.example("briefs", "gold.md"))
 
-      checks.keys.each { |check| assert expect_ng.values.flatten.include?(check), check }
+      checks.each_key { assert expect_ng.values.flatten.include?(it), it }
     end
 
     it "上限は gold の実測" do

@@ -3,7 +3,7 @@ require "fileutils"
 require "json"
 require "tmpdir"
 
-USAGE = <<~TEXT.freeze
+USAGE = <<~TEXT
   comment_check - Claude Code の PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。
   stdin の JSON から、編集で足された行を見る。コメントがあれば
   {"systemMessage", "decision": "block", "reason"} を出し、Claude に消させる。
@@ -12,15 +12,15 @@ USAGE = <<~TEXT.freeze
     shebang と道具への指示            通す（eslint、rubocop:、noqa など）
 TEXT
 
-HOOK_LABEL = "【hook comment_check】".freeze
+HOOK_LABEL = "【hook comment_check】"
 BANNED_ADVICE = "回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。" \
                 "ほかは、消すか、名前と構造で表す。" \
-                "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。".freeze
-FIX_FIRST = "直す前に「（hook comment_check の指摘で直す）」と1行書く。".freeze
+                "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
+FIX_FIRST = "直す前に「（hook comment_check の指摘で直す）」と1行書く。"
 
-Label = Struct.new(:name, :prefix, :question)
-Comment = Struct.new(:line, :body)
-Finding = Struct.new(:lines, :message)
+Label = Data.define(:name, :prefix, :question)
+Comment = Data.define(:line, :body)
+Finding = Data.define(:lines, :message)
 
 LABELS = [
   Label.new("理由", /\A理由[:：]/,
@@ -29,62 +29,61 @@ LABELS = [
   Label.new("例", /\A例[:：]/,
             "処理の説明ではなく、出力や値の具体的な例か確かめる。説明なら、名前と構造で表して消す。" \
             "確かめて具体的な例だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。")
-].freeze
+]
 
 TOOL_DIRECTIVE = %r{\A(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|
                      frozen_string_literal:|rubocop:|typed:|type:\ ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|
-                     fmt:\ ?(on|off|skip)|coding[:=])}x.freeze
+                     fmt:\ ?(on|off|skip)|coding[:=])}x
 
-HASH = ["#"].freeze
-SLASH = ["//", "/*", "{/*"].freeze
-DASH = ["--"].freeze
+HASH = ["#"]
+SLASH = ["//", "/*", "{/*"]
+DASH = ["--"]
 MARKERS_BY_SUFFIX = {
   ".sh" => HASH, ".bash" => HASH, ".zsh" => HASH, ".py" => HASH, ".rb" => HASH, ".rake" => HASH,
   ".js" => SLASH, ".jsx" => SLASH, ".mjs" => SLASH, ".cjs" => SLASH, ".ts" => SLASH, ".tsx" => SLASH,
   ".go" => SLASH, ".rs" => SLASH, ".swift" => SLASH,
   ".lua" => DASH
-}.freeze
+}
 MARKERS_BY_INTERPRETER = {
   "sh" => HASH, "bash" => HASH, "zsh" => HASH, "python" => HASH, "python3" => HASH, "ruby" => HASH, "node" => SLASH
-}.freeze
-SHEBANG = "#!".freeze
-BODY_START = %r{\A[#/*\- ]+}.freeze
+}
+SHEBANG = "#!"
+BODY_START = %r{\A[#/*\- ]+}
+
+Change = Data.define(:path, :session_id, :before, :after, :first_line)
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
-  hook = JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8))
-  path = hook.fetch("tool_input").fetch("file_path")
-  before, after = before_and_after(hook)
-  first_line = hook.fetch("tool_name") == "Edit" ? first_line_on_disk(path) : first_line(after)
-  comments = added_comments(before, after, markers_for(path, first_line))
-  findings = [banned_finding(path, comments), *labeled_findings(path, comments, session_of(hook))].compact
+  change = change_from(JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8), symbolize_names: true))
+  comments = added_comments(change.before, change.after, markers_for(change.path, change.first_line))
+  findings = [banned_finding(change.path, comments), *labeled_findings(change.path, comments, change.session_id)].compact
   send_back(findings) unless findings.empty?
 end
 
+def change_from(hook)
+  session_id = hook[:session_id].to_s.empty? ? "no-session" : hook[:session_id].to_s
+  case hook
+  in { tool_name: "Edit", tool_input: { file_path:, old_string:, new_string: } }
+    Change.new(path: file_path, session_id:, before: old_string, after: new_string, first_line: first_line_on_disk(file_path))
+  in { tool_input: { file_path:, content: } }
+    original = hook.dig(:tool_response, :originalFile) || ""
+    Change.new(path: file_path, session_id:, before: original, after: content, first_line: first_line(content))
+  end
+end
+
 def banned_finding(path, comments)
-  lines = comments.reject { |c| labeled?(c.body) || TOOL_DIRECTIVE.match?(c.body) }.map(&:line)
+  lines = comments.reject { labeled?(it.body) || TOOL_DIRECTIVE.match?(it.body) }.map(&:line)
   return nil if lines.empty?
   Finding.new(lines, "#{path} にコメントを足した:\n#{bullets(lines)}\n#{BANNED_ADVICE}")
 end
 
 def labeled_findings(path, comments, session_id)
   LABELS.map do |label|
-    labeled = comments.select { |c| label.prefix.match?(c.body) }.map(&:line)
+    labeled = comments.select { label.prefix.match?(it.body) }.map(&:line)
     first_time = mark_questioned(session_id, path, labeled)
     next nil if first_time.empty?
     Finding.new(first_time, "#{path} に「#{label.name}: 」のコメントを足した:\n#{bullets(first_time)}\n#{label.question}")
   end
-end
-
-def session_of(hook)
-  id = hook["session_id"].to_s
-  id.empty? ? "no-session" : id
-end
-
-def before_and_after(hook)
-  input = hook.fetch("tool_input")
-  return [input.fetch("old_string"), input.fetch("new_string")] if hook.fetch("tool_name") == "Edit"
-  [(hook["tool_response"] || {})["originalFile"] || "", input.fetch("content")]
 end
 
 def markers_for(path, first_line)
@@ -107,12 +106,10 @@ def first_line_on_disk(path)
   first_line(File.open(path, encoding: "UTF-8", &:gets).to_s.scrub(""))
 end
 
-def first_line(text)
-  text[/\A[^\n]*/]
-end
+def first_line(text) = text[/\A[^\n]*/]
 
 def added_comments(before, after, markers)
-  added_lines(before, after).map { |line| Comment.new(line, comment_body(line, markers)) }.select(&:body)
+  added_lines(before, after).map { Comment.new(it, comment_body(it, markers)) }.select(&:body)
 end
 
 # 例: before "x\n  # a" after "# a\n# a\n  b" → ["# a", "b"]
@@ -130,32 +127,28 @@ def counts_ignoring_indent(text)
 end
 
 def comment_body(line, markers)
-  marker = markers.find { |candidate| line.start_with?(candidate) }
+  marker = markers.find { line.start_with?(it) }
   return nil if marker.nil? || line.start_with?(SHEBANG)
   line[marker.size..].sub(BODY_START, "")
 end
 
-def labeled?(body)
-  LABELS.any? { |label| label.prefix.match?(body) }
-end
+def labeled?(body) = LABELS.any? { it.prefix.match?(body) }
 
 def mark_questioned(session_id, path, lines)
   file = File.join(Dir.tmpdir, "claude-comment_check", "#{session_id}.json")
   questioned = File.exist?(file) ? JSON.parse(File.read(file, encoding: "UTF-8")) : []
-  first_time = lines.reject { |line| questioned.include?("#{path}\t#{line}") }
+  first_time = lines.reject { questioned.include?("#{path}\t#{it}") }
   return first_time if first_time.empty?
   FileUtils.mkdir_p(File.dirname(file))
-  File.write(file, JSON.generate((questioned + first_time.map { |line| "#{path}\t#{line}" }).uniq.sort))
+  File.write(file, JSON.generate((questioned + first_time.map { "#{path}\t#{it}" }).uniq.sort))
   first_time
 end
 
-def bullets(lines)
-  lines.map { |line| "- #{line}" }.join("\n")
-end
+def bullets(lines) = lines.map { "- #{it}" }.join("\n")
 
 def send_back(findings)
   puts JSON.generate(
-    "systemMessage" => "#{HOOK_LABEL}足されたコメント #{findings.sum { |f| f.lines.size }} 行を差し戻した",
+    "systemMessage" => "#{HOOK_LABEL}足されたコメント #{findings.sum { it.lines.size }} 行を差し戻した",
     "decision" => "block",
     "reason" => HOOK_LABEL + findings.map(&:message).join("\n\n") + "\n" + FIX_FIRST
   )

@@ -104,7 +104,7 @@ describe "page_check" do
     it "どの検査も、悪いページを1つは止める" do
       checks = sandbox.page_check(sandbox.example("pages", "gold.html"))
 
-      checks.keys.each { |check| assert expect_ng.values.flatten.include?(check), check }
+      checks.each_key { assert expect_ng.values.flatten.include?(it), it }
     end
 
     it "上限は gold の実測" do

@@ -47,8 +47,8 @@ USAGE = <<~TEXT
   無いことの主張（claim に だけ / しか / 無い / しない / できない / 見ない、文末や句読点の直前の ない）で searches が無いものは、注意として出す（NG にはしない）
 TEXT
 
-VERDICTS = ["", "支持", "一部", "不支持", "資料のみ"].freeze
-CONFIRMED = ["支持", "資料のみ"].freeze
+VERDICTS = ["", "支持", "一部", "不支持", "資料のみ"]
+CONFIRMED = ["支持", "資料のみ"]
 
 def main(argv)
   return puts(USAGE) if argv == ["-h"] || argv == ["--help"]
@@ -67,13 +67,11 @@ def parse(argv)
   [args.first, strict, result_file]
 end
 
-def usage_error
-  abort "evidence.rb: usage: evidence.rb FILE [--strict] [--record RESULT]"
-end
+def usage_error = abort("evidence.rb: usage: evidence.rb FILE [--strict] [--record RESULT]")
 
 def cmd_record(file, result_file)
   raw = read_json(file)
-  facts = raw["facts"].map { |fact| [fact["id"], Fact.new(fact)] }.to_h
+  facts = raw["facts"].to_h { [it["id"], Fact.new(it)] }
   results = read_json(result_file)
   results.each do |id, result|
     abort "evidence.rb: #{id} is not in #{file}" unless facts.key?(id)
@@ -85,17 +83,17 @@ end
 
 def cmd_check(file, strict)
   data = read_json(file)
-  repos = data["repos"].map { |name, repo| [name, Repo.new(name, repo["path"], repo["commit"])] }.to_h
-  facts = data["facts"].map { |fact| Fact.new(fact) }
+  repos = data["repos"].to_h { |name, repo| [name, Repo.new(name, repo["path"], repo["commit"])] }
+  facts = data["facts"].map { Fact.new(it) }
   ng = problems(repos, facts, strict)
   unverified = facts.reject(&:grounded?)
-  todo = facts.select { |fact| fact.grounded? && !CONFIRMED.include?(fact.status) }
-  read_only = facts.select { |fact| fact.grounded? && fact.absence? && fact["searches"].to_a.empty? }
+  todo = facts.select { it.grounded? && !CONFIRMED.include?(it.status) }
+  read_only = facts.select { it.grounded? && it.absence? && it["searches"].to_a.empty? }
   report(
     "NG" => ng,
-    "確認が要る（新しい確認の AI に読ませる）" => todo.map { |fact| "#{fact['id']} [#{fact.status_label}] #{fact['claim']}" },
-    "無いことの主張で、検索が無い（読んだ範囲で確認）" => read_only.map { |fact| "#{fact['id']} #{fact['claim']}" },
-    "未確認" => unverified.map { |fact| "#{fact['id']} #{fact['claim']}" },
+    "確認が要る（新しい確認の AI に読ませる）" => todo.map { "#{it['id']} [#{it.status_label}] #{it['claim']}" },
+    "無いことの主張で、検索が無い（読んだ範囲で確認）" => read_only.map { "#{it['id']} #{it['claim']}" },
+    "未確認" => unverified.map { "#{it['id']} #{it['claim']}" },
   )
   puts "\n事実 #{facts.size} / NG #{ng.size} / 確認が要る #{todo.size} / 未確認 #{unverified.size}"
   exit(ng.empty? ? 0 : 1)
@@ -103,12 +101,12 @@ end
 
 def problems(repos, facts, strict)
   missing = repos.values.reject(&:commit_exists?)
-  return missing.map { |repo| "repos.#{repo.name}: コミット #{repo.commit} が無い" } unless missing.empty?
+  return missing.map { "repos.#{it.name}: コミット #{it.commit} が無い" } unless missing.empty?
 
   facts.flat_map do |fact|
     verdict_problems(fact, strict) +
-      fact["evidence"].to_a.flat_map { |evidence| evidence_problems(fact["id"], evidence, repos) } +
-      fact["searches"].to_a.flat_map { |search| search_problems(fact["id"], search, repos) }
+      fact["evidence"].to_a.flat_map { evidence_problems(fact["id"], it, repos) } +
+      fact["searches"].to_a.flat_map { search_problems(fact["id"], it, repos) }
   end
 end
 
@@ -126,8 +124,7 @@ def evidence_problems(id, evidence, repos)
   where = "#{evidence['repo']}:#{evidence['path']}:#{evidence['lines']}"
   ng = []
   ng << "#{id}: #{where} に label が無い" if evidence["label"].to_s.empty?
-  repo = repos[evidence["repo"]]
-  lines = repo && repo.file_lines(evidence["path"])
+  lines = repos[evidence["repo"]]&.file_lines(evidence["path"])
   return ng << "#{id}: ファイルが無い #{where}" if lines.nil?
 
   first, last = line_range(evidence["lines"].to_s)
@@ -141,7 +138,7 @@ def evidence_problems(id, evidence, repos)
 end
 
 def search_problems(id, search, repos)
-  hits = search["repos"].flat_map { |name| repos.fetch(name).grep(search["pattern"], search["pathspec"].to_a) }
+  hits = search["repos"].flat_map { repos.fetch(it).grep(search["pattern"], search["pathspec"].to_a) }
   ng = []
   ng << "#{id}: 検索「#{search['what']}」は count #{search['count']} と書いたが、いまは #{hits.size} 件" if hits.size != search["count"]
   search["notes"].to_h.each_key do |key|
@@ -157,45 +154,34 @@ def line_range(spec)
   [Integer(first), Integer(last.to_s.empty? ? first : last)]
 end
 
-def without_spaces(text)
-  text.gsub(/[[:space:]]+/, "")
-end
+def without_spaces(text) = text.gsub(/[[:space:]]+/, "")
 
 def report(sections)
   sections.each do |title, items|
     next if items.empty?
 
     puts "## #{title}"
-    puts items.map { |item| "- #{item}" }.join("\n")
+    puts items.map { "- #{it}" }.join("\n")
   end
 end
 
 class Fact
-  ABSENCE = /だけ|しか|無い|しない|できない|見ない|ない(?=\n?\z|[。、）)])/.freeze
-  HASHED = %w[claim method scope evidence searches sources].freeze
+  ABSENCE = /だけ|しか|無い|しない|できない|見ない|ない(?=\n?\z|[。、）)])/
+  HASHED = %w[claim method scope evidence searches sources]
 
   def initialize(hash)
     @hash = hash
   end
 
-  def [](key)
-    @hash[key]
-  end
-
-  def verdict
-    @hash.fetch("verdict", "")
-  end
-
-  def status
-    !verdict.to_s.empty? && @hash["verified_hash"] == content_hash ? verdict : ""
-  end
-
-  def stale?
-    !verdict.to_s.empty? && status.empty?
-  end
+  def [](key) = @hash[key]
+  def verdict = @hash.fetch("verdict", "")
+  def status = !verdict.to_s.empty? && @hash["verified_hash"] == content_hash ? verdict : ""
+  def stale? = !verdict.to_s.empty? && status.empty?
 
   def status_label
-    stale? ? "確認の後に変わった" : (status.empty? ? "まだ" : status)
+    return "確認の後に変わった" if stale?
+
+    status.empty? ? "まだ" : status
   end
 
   def why_unconfirmed
@@ -204,17 +190,9 @@ class Fact
     verdict.to_s.empty? ? "確認がまだ" : "確認が #{verdict}"
   end
 
-  def code_grounded?
-    !@hash["evidence"].to_a.empty? || !@hash["searches"].to_a.empty?
-  end
-
-  def grounded?
-    code_grounded? || !@hash["sources"].to_a.empty?
-  end
-
-  def absence?
-    ABSENCE.match?(@hash["claim"].to_s)
-  end
+  def code_grounded? = !@hash["evidence"].to_a.empty? || !@hash["searches"].to_a.empty?
+  def grounded? = code_grounded? || !@hash["sources"].to_a.empty?
+  def absence? = ABSENCE.match?(@hash["claim"].to_s)
 
   def record(verdict, reason)
     @hash["verdict"] = verdict
@@ -225,13 +203,13 @@ class Fact
   private
 
   def content_hash
-    Digest::SHA256.hexdigest(json_as_python_sort_keys_dumps(HASHED.map { |key| [key, @hash[key]] }.to_h))[0, 16]
+    Digest::SHA256.hexdigest(json_as_python_sort_keys_dumps(HASHED.to_h { [it, @hash[it]] }))[0, 16]
   end
 
   def json_as_python_sort_keys_dumps(value)
     case value
     when Hash then "{" + value.sort.map { |key, item| "#{key.to_json}: #{json_as_python_sort_keys_dumps(item)}" }.join(", ") + "}"
-    when Array then "[" + value.map { |item| json_as_python_sort_keys_dumps(item) }.join(", ") + "]"
+    when Array then "[" + value.map { json_as_python_sort_keys_dumps(it) }.join(", ") + "]"
     else value.to_json
     end
   end
@@ -248,9 +226,7 @@ class Repo
     @commit = commit
   end
 
-  def commit_exists?
-    git("cat-file", "-e", "#{@commit}^{commit}")[1].success?
-  end
+  def commit_exists? = git("cat-file", "-e", "#{@commit}^{commit}")[1].success?
 
   def file_lines(path)
     out, status = git("show", "#{@commit}:#{path}")
@@ -275,9 +251,7 @@ class Repo
   end
 end
 
-def read_json(file)
-  JSON.parse(File.read(file, encoding: "UTF-8"))
-end
+def read_json(file) = JSON.parse(File.read(file, encoding: "UTF-8"))
 
 begin
   main(ARGV)

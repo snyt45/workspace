@@ -10,43 +10,27 @@ class PortlessSwitchSandbox < Sandbox
     running
   end
 
-  def switch(*args)
-    run([PORTLESS_SWITCH, *args])
-  end
-
-  def running(*routes)
-    fake_command("portless", replies: { "list" => { "routes" => routes }.to_json })
-  end
-
-  def portless_fails
-    fake_command("portless", exit_code: 1)
-  end
-
-  def route(hostname)
-    { "hostname" => hostname, "port" => 4000, "url" => "http://#{hostname}" }
-  end
+  def switch(*args) = run([PORTLESS_SWITCH, *args])
+  def running(*routes) = fake_command("portless", replies: { "list" => { "routes" => routes }.to_json })
+  def portless_fails = fake_command("portless", exit_code: 1)
+  def route(hostname) = { "hostname" => hostname, "port" => 4000, "url" => "http://#{hostname}" }
 
   def api_pointing_at(hostname)
     { "hostname" => "api.localhost", "port" => 80, "url" => "http://api.localhost",
       "upstream" => { "tls" => false, "host" => hostname } }
   end
 
-  def fzf_picks(worktree_name)
-    fake_command("fzf", reads_input: true, picks: " #{worktree_name} ")
-  end
-
-  def fzf_is_closed
-    fake_command("fzf", reads_input: true)
-  end
+  def fzf_picks(worktree_name) = fake_command("fzf", reads_input: true, picks: " #{worktree_name} ")
+  def fzf_is_closed = fake_command("fzf", reads_input: true)
 
   def menu_shown_for(name)
     switch(name)
-    input("fzf").lines.map(&:chomp)
+    input("fzf").lines(chomp: true)
   end
 
   def header_shown_for(name)
     switch(name)
-    fzf_option("--header=").lines.map(&:chomp)
+    fzf_option("--header=").lines(chomp: true)
   end
 
   def prompt_shown_for(name)
@@ -54,13 +38,9 @@ class PortlessSwitchSandbox < Sandbox
     fzf_option("--prompt=")
   end
 
-  def aliases
-    calls("portless").select { |args| args.first == "alias" }
-  end
+  def aliases = calls("portless").select { it.first == "alias" }
 
   private
 
-  def fzf_option(prefix)
-    calls("fzf").first.find { |option| option.start_with?(prefix) }.sub(prefix, "")
-  end
+  def fzf_option(prefix) = calls("fzf").first.find { it.start_with?(prefix) }.delete_prefix(prefix)
 end

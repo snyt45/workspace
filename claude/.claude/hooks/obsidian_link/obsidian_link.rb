@@ -13,9 +13,9 @@ if ["-h", "--help"].include?(ARGV.first)
   exit
 end
 
-hook = JSON.parse(STDIN.read) rescue abort("obsidian_link: the input is not JSON")
-file = hook.dig("tool_input", "file_path").to_s
-exit unless file.start_with?("#{VAULT}/") && file.end_with?(".md") && hook.dig("tool_response", "type") == "create"
+hook = JSON.parse(STDIN.read, symbolize_names: true) rescue abort("obsidian_link: the input is not JSON")
+exit unless hook in { tool_input: { file_path: String => file }, tool_response: { type: "create" } }
+exit unless file.start_with?("#{VAULT}/") && file.end_with?(".md")
 
 system(File.expand_path("~/bin/obs"), file, out: File::NULL, err: File::NULL)
 reopen = %(! obs "#{file}")

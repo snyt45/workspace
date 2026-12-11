@@ -3,7 +3,7 @@ require_relative "sandbox"
 
 class GuardBashSandbox < Sandbox
   HOOK = File.join(DOTFILES, "claude/.claude/hooks/guard_bash/guard_bash.rb")
-  WORD = "example-production-cluster".freeze
+  WORD = "example-production-cluster"
   STOPPED = 2
   PASSED = 0
 
@@ -17,9 +17,7 @@ class GuardBashSandbox < Sandbox
     words ? write("production-words", words) : FileUtils.rm_f(path("production-words"))
   end
 
-  def guard(command)
-    run_ruby(path("guard_bash.rb"), input: { "tool_input" => { "command" => command } }.to_json)
-  end
+  def guard(command) = run_ruby(path("guard_bash.rb"), input: { "tool_input" => { "command" => command } }.to_json)
 end
 
 module GuardBashAssertions

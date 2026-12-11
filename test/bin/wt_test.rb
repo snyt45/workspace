@@ -119,7 +119,7 @@ describe "wt" do
   describe "ls と path" do
     it "ls は worktree を並べ、path はそのフォルダを返す" do
       sandbox.wt("new", "feat/x")
-      assert_equal ["feat/x"], sandbox.wt("ls").json.map { |worktree| worktree["branch"] }
+      assert_equal ["feat/x"], sandbox.wt("ls").json.map { it["branch"] }
       assert_equal "#{sandbox.worktree_folder('feat-x')}\n", sandbox.wt("path", "feat/x").stdout
     end
 
@@ -131,7 +131,7 @@ describe "wt" do
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("ls", cwd: sandbox.worktree_folder("feat-x"))
       assert result.success?, result.stderr
-      assert_equal ["feat/x"], result.json.map { |worktree| worktree["branch"] }
+      assert_equal ["feat/x"], result.json.map { it["branch"] }
     end
 
     it "path は main で開いているブランチなら main のフォルダを返す" do
@@ -151,12 +151,12 @@ describe "wt" do
     it "main はどこからでも main のフォルダを返す" do
       sandbox.wt("new", "feat/x")
       [sandbox.main, sandbox.worktree_folder("feat-x")].each do |cwd|
-        assert_equal "#{sandbox.main}\n", sandbox.wt("main", cwd: cwd).stdout
+        assert_equal "#{sandbox.main}\n", sandbox.wt("main", cwd:).stdout
       end
     end
 
     it "copy-from-main はファイルもフォルダも同じ場所へ写し、無い物はログに1行出して飛ばす" do
-      %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { |name| sandbox.touch(File.join(sandbox.main, name)) }
+      %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { sandbox.touch(File.join(sandbox.main, it)) }
       sandbox.recipe("wt_setup() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
       result = sandbox.wt("new", "feat/x")
       assert result.success?, result.stderr

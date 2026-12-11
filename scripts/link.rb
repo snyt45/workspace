@@ -14,8 +14,8 @@ USAGE = <<~TEXT
   $XDG_STATE_HOME/dotfiles/links.txt. DOTFILES_DIR (default ~/.dotfiles) and HOME choose both sides.
 TEXT
 
-NOT_PACKAGES = %w[docs scripts test].freeze
-NOT_LINKED = %w[__pycache__ .DS_Store].freeze
+NOT_PACKAGES = %w[docs scripts test]
+NOT_LINKED = %w[__pycache__ .DS_Store]
 
 def main
   return puts(USAGE) if ARGV == ["-h"] || ARGV == ["--help"]
@@ -24,11 +24,11 @@ def main
   dotfiles = ENV.fetch("DOTFILES_DIR", File.join(Dir.home, ".dotfiles"))
   manifest = File.join(ENV.fetch("XDG_STATE_HOME", File.join(Dir.home, ".local", "state")), "dotfiles", "links.txt")
   puts "linking dotfiles into #{shown(Dir.home)}..."
-  pruned = links_left_by_last_run(manifest, dotfiles).each { |dest| prune(dest) }
+  pruned = links_left_by_last_run(manifest, dotfiles).each { prune(it) }
   results = package_files(dotfiles).map { |source, dest| [dest, link(source, dest)] }
   made = results.select { |_, ok| ok }.map(&:first)
   FileUtils.mkdir_p(File.dirname(manifest))
-  File.write(manifest, made.map { |dest| "#{dest}\n" }.join)
+  File.write(manifest, made.map { "#{it}\n" }.join)
   report(made.size, results.size - made.size, pruned.size)
 end
 
@@ -49,14 +49,14 @@ end
 def package_files(dotfiles)
   return [] unless File.directory?(dotfiles)
 
-  packages = Dir.children(dotfiles).sort.reject { |name| name.start_with?(".") || NOT_PACKAGES.include?(name) }
-  packages.map { |name| File.join(dotfiles, name) }.select { |dir| File.directory?(dir) }.flat_map do |package|
-    files_under(package).map { |source| [source, File.join(Dir.home, source.delete_prefix("#{package}/"))] }
+  packages = Dir.children(dotfiles).sort.reject { it.start_with?(".") || NOT_PACKAGES.include?(it) }
+  packages.map { File.join(dotfiles, it) }.select { File.directory?(it) }.flat_map do |package|
+    files_under(package).map { [it, File.join(Dir.home, it.delete_prefix("#{package}/"))] }
   end
 end
 
 def files_under(dir)
-  names = Dir.children(dir).sort.reject { |name| NOT_LINKED.include?(name) || name.end_with?(".swp") }
+  names = Dir.children(dir).sort.reject { NOT_LINKED.include?(it) || it.end_with?(".swp") }
   names.flat_map do |name|
     path = File.join(dir, name)
     File.directory?(path) ? files_under(path) : [path]
@@ -81,8 +81,6 @@ def report(ok, ng, pruned)
   abort "link.rb: #{ng} files could not be linked (the NG lines above)" if ng > 0
 end
 
-def shown(path)
-  path.sub(/\A#{Regexp.escape(Dir.home)}/, "~")
-end
+def shown(path) = path.sub(/\A#{Regexp.escape(Dir.home)}/, "~")
 
 main

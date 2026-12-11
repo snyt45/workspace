@@ -10,20 +10,12 @@ class Sandbox
     "GIT_AUTHOR_EMAIL" => "t@example.com",
     "GIT_COMMITTER_NAME" => "t",
     "GIT_COMMITTER_EMAIL" => "t@example.com",
-  }.freeze
+  }
 
-  Run = Struct.new(:stdout, :stderr, :exit_code) do
-    def success?
-      exit_code.zero?
-    end
-
-    def output
-      stdout + stderr
-    end
-
-    def json
-      stdout.empty? ? nil : JSON.parse(stdout)
-    end
+  Run = Data.define(:stdout, :stderr, :exit_code) do
+    def success? = exit_code.zero?
+    def output = stdout + stderr
+    def json = stdout.empty? ? nil : JSON.parse(stdout)
   end
 
   FAKE_COMMAND = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
@@ -39,33 +31,19 @@ class Sandbox
     SCRIPT["replies"].fetch(words.join(" "), "")
   end
 
-  def switch_file(switch)
-    File.join(BIN, "..", "switches", switch)
-  end
+  def switch_file(switch) = File.join(BIN, "..", "switches", switch)
+  def switched_on?(switch) = File.exist?(switch_file(switch))
+  def switch_on(switch) = File.write(switch_file(switch), "")
+  def switch_off(switch) = File.delete(switch_file(switch))
+  def calls_so_far = File.readlines(CALLS_FILE).size
 
-  def switched_on?(switch)
-    File.exist?(switch_file(switch))
-  end
-
-  def switch_on(switch)
-    File.write(switch_file(switch), "")
-  end
-
-  def switch_off(switch)
-    File.delete(switch_file(switch))
-  end
-
-  def calls_so_far
-    File.readlines(CALLS_FILE).size
-  end
-
-  File.open(CALLS_FILE, "a") { |calls| calls.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
+  File.open(CALLS_FILE, "a") { it.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
   print reply_matching_the_most_leading_words(ARGV)
   if SCRIPT["reads_input"]
     input = STDIN.read
     File.write(File.join(BIN, "#{NAME}.input"), input)
     exit 130 unless SCRIPT["picks"]
-    print input.lines.find { |line| line.include?(SCRIPT["picks"]) }
+    print input.lines.find { it.include?(SCRIPT["picks"]) }
   end
 RUBY
 
@@ -76,13 +54,8 @@ RUBY
     FileUtils.mkdir_p([path("bin"), path("switches")])
   end
 
-  def cleanup
-    FileUtils.rm_rf(@root)
-  end
-
-  def path(*parts)
-    File.join(@root, *parts)
-  end
+  def cleanup = FileUtils.rm_rf(@root)
+  def path(*parts) = File.join(@root, *parts)
 
   def folder(*parts)
     FileUtils.mkdir_p(path(*parts))
@@ -97,30 +70,17 @@ RUBY
     file
   end
 
-  def read(relative)
-    File.read(path(relative))
-  end
+  def read(relative) = File.read(path(relative))
 
   def fake_command(name, replies: {}, exit_code: 0, reads_input: false, picks: nil, then_ruby: "")
     write("bin/#{name}", "#{FAKE_COMMAND}#{then_ruby}\nexit #{exit_code}\n", executable: true)
     write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)
   end
 
-  def switch_on(switch)
-    write("switches/#{switch}", "")
-  end
-
-  def calls(name)
-    recorded_calls(name).map { |call| call["argv"] }
-  end
-
-  def call_folders(name)
-    recorded_calls(name).map { |call| call["cwd"] }
-  end
-
-  def input(name)
-    File.exist?(path("bin/#{name}.input")) ? read("bin/#{name}.input") : ""
-  end
+  def switch_on(switch) = write("switches/#{switch}", "")
+  def calls(name) = recorded_calls(name).map { it["argv"] }
+  def call_folders(name) = recorded_calls(name).map { it["cwd"] }
+  def input(name) = File.exist?(path("bin/#{name}.input")) ? read("bin/#{name}.input") : ""
 
   def git(dir, *args, env: {})
     out, err, status = Open3.capture3(GIT_IDENTITY.merge(env), "git", *args, chdir: dir)
@@ -133,13 +93,11 @@ RUBY
     path(*parts)
   end
 
-  def run_ruby(file, *args, input: nil, env: {})
-    run([RbConfig.ruby, file, *args], input: input, env: env)
-  end
+  def run_ruby(file, *args, input: nil, env: {}) = run([RbConfig.ruby, file, *args], input:, env:)
 
   def run(command, env: {}, chdir: @root, input: nil)
     env = GIT_IDENTITY.merge("PATH" => "#{path('bin')}:#{ENV['PATH']}").merge(env)
-    out, err, status = Open3.capture3(env, *command, chdir: chdir, stdin_data: input.to_s)
+    out, err, status = Open3.capture3(env, *command, chdir:, stdin_data: input.to_s)
     Run.new(out, err, status.exitstatus)
   end
 
@@ -147,6 +105,6 @@ RUBY
 
   def recorded_calls(name)
     file = path("bin/#{name}.calls")
-    File.exist?(file) ? File.readlines(file).map { |line| JSON.parse(line) } : []
+    File.exist?(file) ? File.readlines(file).map { JSON.parse(it) } : []
   end
 end

@@ -12,9 +12,9 @@ USAGE = <<~TEXT
   New panes start their shell in the folder you typed ide in. The focus stays.
 TEXT
 
-def split(pane, direction, into:)
-  { pane: pane, direction: direction, new_pane: into }
-end
+Split = Data.define(:pane, :direction, :new_pane)
+
+def split(pane, direction, into:) = Split.new(pane:, direction:, new_pane: into)
 
 LAYOUTS = {
   "default" => {
@@ -65,7 +65,7 @@ LAYOUTS = {
         heights from the top: 1/4, 1/4, 1/2
     PICTURE
   },
-}.freeze
+}
 
 def main(args)
   case args.first
@@ -92,7 +92,7 @@ end
 def apply(layout, own_pane)
   panes = { 0 => own_pane }
   layout[:splits].each do |step|
-    panes[step[:new_pane]] = split_pane(panes.fetch(step[:pane]), step[:direction])
+    panes[step.new_pane] = split_pane(panes.fetch(step.pane), step.direction)
   end
 end
 
@@ -101,7 +101,7 @@ def own_pane
   abort "ide: run it inside a herdr-app pane ($HC_TERMINAL_ID is not set)" if terminal.empty?
 
   spaces = JSON.parse(herdr_app("ls"))["spaces"]
-  entry = spaces.flat_map { |space| space["tabs"] }.flat_map { |tab| tab["terminals"] }.find { |t| t["terminal"] == terminal }
+  entry = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
   abort "ide: terminal #{terminal} is not in herdr-app ls" if entry.nil?
   entry["pane"]
 end

@@ -2,9 +2,9 @@ require_relative "sandbox"
 
 class HerdrModsSandbox < Sandbox
   HERDR_MODS = File.join(DOTFILES, "scripts/herdr_mods.rb")
-  MOD_NAME = "sample-mod".freeze
+  MOD_NAME = "sample-mod"
 
-  INSTALL_NEEDING_HERDR = <<~SH.freeze
+  INSTALL_NEEDING_HERDR = <<~SH
     #!/bin/sh
     mkdir -p "$HERDR_APP_HOME/mods/own" && echo own > "$HERDR_APP_HOME/mods/own/main.js"
     echo run >> "$HERDR_APP_HOME/install-runs"
@@ -12,13 +12,13 @@ class HerdrModsSandbox < Sandbox
     mkdir -p "$HERDR_APP_HOME/mods/nvim" && echo nvim > "$HERDR_APP_HOME/mods/nvim/main.js"
   SH
 
-  INSTALL_REPLACING_KEYS_LINK = <<~SH.freeze
+  INSTALL_REPLACING_KEYS_LINK = <<~SH
     #!/bin/sh
     mkdir -p "$HERDR_APP_HOME"
     echo keys > "$HERDR_APP_HOME/keys.json"
   SH
 
-  BROKEN_INSTALL = "#!/bin/sh\necho broken >&2\nexit 1\n".freeze
+  BROKEN_INSTALL = "#!/bin/sh\necho broken >&2\nexit 1\n"
 
   def initialize
     super
@@ -28,21 +28,14 @@ class HerdrModsSandbox < Sandbox
     @app = path("app")
   end
 
-  def herdr_is_up
-    switch_on("herdr is up")
-  end
+  def herdr_is_up = switch_on("herdr is up")
 
   def install_into_the_default_app_home
     @app = path("home/.config/herdr-app")
   end
 
-  def keys_json_in_dotfiles
-    write("dotfiles/herdr-app/.config/herdr-app/keys.json", "keys\n")
-  end
-
-  def keys_json_is_a_link?
-    File.symlink?(File.join(@app, "keys.json"))
-  end
+  def keys_json_in_dotfiles = write("dotfiles/herdr-app/.config/herdr-app/keys.json", "keys\n")
+  def keys_json_is_a_link? = File.symlink?(File.join(@app, "keys.json"))
 
   def publish(install_script)
     write("mods-repo/install.sh", install_script, executable: true)
@@ -53,9 +46,7 @@ class HerdrModsSandbox < Sandbox
     commit
   end
 
-  def list(commit)
-    write("mods.txt", "# コメント\n\n#{MOD_NAME}  #{@repo}  #{commit}  ./install.sh\n")
-  end
+  def list(commit) = write("mods.txt", "# コメント\n\n#{MOD_NAME}  #{@repo}  #{commit}  ./install.sh\n")
 
   def run_herdr_mods(*args, open_starts_herdr: false)
     switch_on("open starts herdr") if open_starts_herdr
@@ -70,9 +61,7 @@ class HerdrModsSandbox < Sandbox
     })
   end
 
-  def installed?(part)
-    File.exist?(File.join(@app, "mods", part, "main.js"))
-  end
+  def installed?(part) = File.exist?(File.join(@app, "mods", part, "main.js"))
 
   def recorded_commit
     stamp = File.join(@app, ".herdr-mods", MOD_NAME)
@@ -84,7 +73,5 @@ class HerdrModsSandbox < Sandbox
     File.exist?(runs) ? File.readlines(runs).size : 0
   end
 
-  def herdr_was_opened?
-    !calls("open").empty?
-  end
+  def herdr_was_opened? = !calls("open").empty?
 end

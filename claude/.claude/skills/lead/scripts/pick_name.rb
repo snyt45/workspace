@@ -2,7 +2,7 @@
 require "json"
 require "open3"
 
-USAGE = <<~TEXT.freeze
+USAGE = <<~TEXT
   pick_name - print a random character name of the role that no live hc terminal has as its name label
   usage: pick_name.rb lead|worker   (names: ~/.config/herdr-app/mods/agent-cards/characters.json; none free: exit 1)
 TEXT
@@ -20,7 +20,7 @@ def used?(name)
   !JSON.parse(terminals)["terminals"].empty?
 end
 
-characters = JSON.parse(File.read(CHARACTERS))["characters"].select { |character| character["role"] == ARGV.first }
-free_name = characters.map { |character| character["name"] }.shuffle.find { |name| !used?(name) }
+characters = JSON.parse(File.read(CHARACTERS))["characters"].select { it["role"] == ARGV.first }
+free_name = characters.map { it["name"] }.shuffle.find { !used?(it) }
 exit 1 unless free_name
 puts free_name

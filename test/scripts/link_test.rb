@@ -51,15 +51,15 @@ describe "link.rb" do
   end
 
   it "__pycache__・.DS_Store・*.swp はリンクしない" do
-    %w[__pycache__/x.pyc .DS_Store .tool.py.swp tool.py].each { |name| sandbox.dotfiles_file("pkg/bin/tool/#{name}") }
+    %w[__pycache__/x.pyc .DS_Store .tool.py.swp tool.py].each { sandbox.dotfiles_file("pkg/bin/tool/#{it}") }
     assert_equal 0, sandbox.link.exit_code
     assert_equal ["tool.py"], sandbox.home_children("bin/tool")
   end
 
   it "docs・scripts・test・隠しフォルダはパッケージにしない" do
-    %w[docs/note.md scripts/tool.rb test/tool_test.rb .git/config].each { |path| sandbox.dotfiles_file(path) }
+    %w[docs/note.md scripts/tool.rb test/tool_test.rb .git/config].each { sandbox.dotfiles_file(it) }
     assert_equal 0, sandbox.link.exit_code
-    %w[note.md tool.rb tool_test.rb config].each { |name| refute sandbox.home_has?(name) }
+    %w[note.md tool.rb tool_test.rb config].each { refute sandbox.home_has?(it) }
   end
 
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do

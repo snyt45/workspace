@@ -12,13 +12,8 @@ class CommentCheckSandbox < Sandbox
     hook("s1", "Write", { "file_path" => file, "content" => content }, { "originalFile" => original })
   end
 
-  def script(name, content)
-    write(name, content)
-  end
-
-  def help_text
-    run_ruby(HOOK, "--help").stdout
-  end
+  def script(name, content) = write(name, content)
+  def help_text = run_ruby(HOOK, "--help").stdout
 
   private
 
@@ -36,7 +31,5 @@ module CommentCheckAssertions
     assert_equal "block", out["decision"], message
   end
 
-  def assert_passed(out, message = nil)
-    assert_nil out, message
-  end
+  def assert_passed(out, message = nil) = assert_nil(out, message)
 end

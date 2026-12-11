@@ -3,18 +3,13 @@ require_relative "sandbox"
 
 class StatuslineSandbox < Sandbox
   STATUSLINE = File.join(DOTFILES, "claude/.claude/statusline.rb")
-  TERMINAL = "T1".freeze
+  TERMINAL = "T1"
 
-  def line(model: "Opus 5.5", **percents)
-    run_ruby(STATUSLINE, input: status_json(model, percents).to_json).stdout
-  end
-
-  def screen_line(**percents)
-    line(**percents).gsub(/\e\[[0-9;]*m/, "")
-  end
+  def line(model: "Opus 5.5", **percents) = run_ruby(STATUSLINE, input: status_json(model, percents).to_json).stdout
+  def screen_line(**percents) = line(**percents).gsub(/\e\[[0-9;]*m/, "")
 
   def usage(*screen_lines)
-    fake_command("hc", replies: { "read --lines 0 #{TERMINAL}" => screen_lines.map { |text| "#{text}\n" }.join })
+    fake_command("hc", replies: { "read --lines 0 #{TERMINAL}" => screen_lines.map { "#{it}\n" }.join })
     run_ruby(STATUSLINE, "usage", env: { "HC_TERMINAL_ID" => TERMINAL })
   end
 

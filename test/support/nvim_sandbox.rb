@@ -2,10 +2,10 @@ require "json"
 require_relative "sandbox"
 
 class NvimSandbox < Sandbox
-  Keymap = Struct.new(:mode, :lhs, :scope)
+  Keymap = Data.define(:mode, :lhs, :scope)
 
   # 理由: gitsigns は開いた後でバッファにキー（]c など）を付けるので、vim.wait で待つ
-  READ_KEYMAPS = <<~LUA.freeze
+  READ_KEYMAPS = <<~LUA
     local buf = vim.api.nvim_get_current_buf()
     vim.wait(5000, function() return vim.fn.maparg("]c", "n", false, true).buffer == 1 end, 50)
     vim.api.nvim_exec_autocmds("LspAttach", { buffer = buf, data = { client_id = -1 } })
@@ -23,6 +23,6 @@ class NvimSandbox < Sandbox
 
   def keymaps_on_a_tracked_file
     result = run(["nvim", "--headless", File.join(DOTFILES, "README.md"), "-c", "lua #{READ_KEYMAPS.tr("\n", ' ')}", "+qa"], chdir: DOTFILES)
-    JSON.parse(result.stdout).map { |key| Keymap.new(key["mode"], key["lhs"], key["scope"]) }
+    JSON.parse(result.stdout, symbolize_names: true).map { Keymap.new(**it) }
   end
 end

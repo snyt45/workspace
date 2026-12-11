@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "cgi"
 
-USAGE = <<~TEXT.freeze
+USAGE = <<~TEXT
   page_check.rb - ユーザーが読むページ（Artifact の HTML）を、書いた後に数で調べる。判断はしない
   usage: page_check.rb <page.html>
 
@@ -15,9 +15,9 @@ USAGE = <<~TEXT.freeze
   検査ごとに1行「ok／ng 名前 実測 ≤ 上限 ms 見た物」。ng が1つでもあれば exit 1
 TEXT
 
-LIMITS = { "最初の文の読点" => 1, "結論の数字" => 2, "本文の字数" => 7677 }.freeze
-BLOCK_TAGS = %w[h1 h2 h3 h4 p li td th pre dt dd summary].freeze
-SKIP_TAGS = %w[head style script title].freeze
+LIMITS = { "最初の文の読点" => 1, "結論の数字" => 2, "本文の字数" => 7677 }
+BLOCK_TAGS = %w[h1 h2 h3 h4 p li td th pre dt dd summary]
+SKIP_TAGS = %w[head style script title]
 BODY_TAGS = BLOCK_TAGS - %w[h1 summary]
 OPENING, CLOSING, SENTENCE_END = "（「(『", "）」)』", "。！？"
 
@@ -60,23 +60,21 @@ class Page
   Block = Struct.new(:tag, :text)
 
   def initialize(html)
-    found = Page.blocks_of(html).map { |block| Block.new(block.tag, block.text.gsub(/[[:space:]]+/, " ").strip) }
-    found = found.reject { |block| block.text.empty? }
-    first_h1 = found.index { |block| block.tag == "h1" }
-    @blocks = first_h1 ? found[first_h1..-1] : found
+    found = Page.blocks_of(html).map { Block.new(it.tag, it.text.gsub(/[[:space:]]+/, " ").strip) }
+    found = found.reject { it.text.empty? }
+    first_h1 = found.index { it.tag == "h1" }
+    @blocks = first_h1 ? found[first_h1..] : found
   end
 
   def first_sentence
-    paragraph = after_title.find { |block| block.tag == "p" }
-    Page.sentences(paragraph ? paragraph.text : "").first || ""
+    paragraph = after_title.find { it.tag == "p" }
+    Page.sentences(paragraph&.text || "").first || ""
   end
 
-  def numbers_in_conclusion
-    conclusion.scan(/(?<![A-Za-z0-9０-９])[0-9０-９]+(?![A-Za-z0-9０-９])/)
-  end
+  def numbers_in_conclusion = conclusion.scan(/(?<![A-Za-z0-9０-９])[0-9０-９]+(?![A-Za-z0-9０-９])/)
 
   def body_chars
-    after_title.select { |block| BODY_TAGS.include?(block.tag) }.map(&:text).join.gsub(/[[:space:]]/, "").length
+    after_title.select { BODY_TAGS.include?(it.tag) }.map(&:text).join.gsub(/[[:space:]]/, "").length
   end
 
   def self.sentences(text)
@@ -103,7 +101,7 @@ class Page
     open = []
     skipping = 0
     html.gsub(/<!--.*?-->/m, "").gsub(%r{<(script|style)\b[^>]*>.*?</\1\s*>}im, "").scan(TOKEN) do |closing, tag, text|
-      tag = tag && tag.downcase
+      tag = tag&.downcase
       if text
         blocks[open.last].text += CGI.unescapeHTML(text) if skipping.zero? && !open.empty?
       elsif SKIP_TAGS.include?(tag)
@@ -118,24 +116,20 @@ class Page
     blocks
   end
 
-  TOKEN = %r{<(/?)([A-Za-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^'">])*>|<![^>]*>|([^<]+|<)}.freeze
+  TOKEN = %r{<(/?)([A-Za-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^'">])*>|<![^>]*>|([^<]+|<)}
 
   private
 
-  def after_title
-    @blocks.drop(1)
-  end
+  def after_title = @blocks.drop(1)
 
   def conclusion
-    heading = @blocks.index { |block| %w[h2 h3].include?(block.tag) && block.text.include?("結論") }
-    return (after_title.find { |block| block.tag == "p" && block.text.length >= 100 } || Block.new("p", "")).text unless heading
+    heading = @blocks.index { %w[h2 h3].include?(it.tag) && it.text.include?("結論") }
+    return after_title.find { it.tag == "p" && it.text.length >= 100 }&.text || "" unless heading
 
-    @blocks.drop(heading + 1).take_while { |block| block.tag != "h2" }.map(&:text).join(" ")
+    @blocks.drop(heading + 1).take_while { it.tag != "h2" }.map(&:text).join(" ")
   end
 end
 
-def clock
-  Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1000
-end
+def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1000
 
 main

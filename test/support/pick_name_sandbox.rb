@@ -7,7 +7,7 @@ class PickNameSandbox < Sandbox
     { "name" => "ace", "role" => "lead" },
     { "name" => "moss", "role" => "worker" },
     { "name" => "fern", "role" => "worker" },
-  ].freeze
+  ]
 
   def initialize
     super
@@ -16,14 +16,12 @@ class PickNameSandbox < Sandbox
 
   def pick(role, used: [])
     replies = { "ls" => terminals([]) }
-    used.each { |name| replies["ls --json --label name=#{name}"] = terminals([name]) }
-    fake_command("hc", replies: replies)
+    used.each { replies["ls --json --label name=#{it}"] = terminals([it]) }
+    fake_command("hc", replies:)
     run_ruby(PICK_NAME, role, env: { "HOME" => root })
   end
 
   private
 
-  def terminals(names)
-    { "terminals" => names.map { |name| { "labels" => { "name" => name } } } }.to_json
-  end
+  def terminals(names) = { "terminals" => names.map { { "labels" => { "name" => it } } } }.to_json
 end

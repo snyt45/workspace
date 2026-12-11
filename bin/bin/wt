@@ -74,13 +74,11 @@ def cmd_rm(repository, args)
   torn_down = Recipe.new(repository).tear_down(worktree)
   raise Failure, teardown_failed(worktree) unless torn_down || force
   announce "removing worktree: #{worktree.path}"
-  repository.remove(worktree, force: force)
-  repository.delete_branch(branch, force: force)
+  repository.remove(worktree, force:)
+  repository.delete_branch(branch, force:)
 end
 
-def cmd_ls(repository)
-  puts JSON.pretty_generate(repository.worktrees.map(&:description))
-end
+def cmd_ls(repository) = puts(JSON.pretty_generate(repository.worktrees.map(&:description)))
 
 def cmd_path(repository, args)
   branch = only_argument(args, "usage: wt path <branch>")
@@ -100,15 +98,13 @@ def cmd_copy_from_main(repository, paths)
   end
 end
 
-def cmd_name(repository)
-  puts repository.current_worktree.url_name
-end
+def cmd_name(repository) = puts(repository.current_worktree.url_name)
 
 def cmd_free_port(repository, args)
   usage = "usage: wt free-port <port>"
   first_port = Integer(only_argument(args, usage), exception: false) || raise(Failure, usage)
   taken = repository.worktrees.flat_map(&:local_ports)
-  free_port = (first_port..65535).find { |port| !taken.include?(port) && !listening?(port) }
+  free_port = (first_port..65535).find { !taken.include?(it) && !listening?(it) }
   puts free_port
 end
 
@@ -141,7 +137,7 @@ def only_argument(args, usage)
   args.first
 end
 
-class Repository < Struct.new(:main_checkout)
+class Repository < Data.define(:main_checkout)
   def self.locate
     git_common_dir = git_output(Dir.pwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     raise Failure, "run this inside a git repository" unless git_common_dir
@@ -150,13 +146,11 @@ class Repository < Struct.new(:main_checkout)
 
   def worktrees
     blocks = git_output(main_checkout, "worktree", "list", "--porcelain").split("\n\n")
-    blocks.map { |block| Worktree.new(block[/^worktree (.*)$/, 1], block[%r{^branch refs/heads/(.*)$}, 1]) }
-          .select { |worktree| worktree.branch && worktree.path != main_checkout }
+    blocks.map { Worktree.new(it[/^worktree (.*)$/, 1], it[%r{^branch refs/heads/(.*)$}, 1]) }
+          .select { it.branch && it.path != main_checkout }
   end
 
-  def worktree_of(branch)
-    worktrees.find { |worktree| worktree.branch == branch }
-  end
+  def worktree_of(branch) = worktrees.find { it.branch == branch }
 
   def current_worktree
     path = git_output(Dir.pwd, "rev-parse", "--show-toplevel")
@@ -164,13 +158,8 @@ class Repository < Struct.new(:main_checkout)
     Worktree.new(path, nil)
   end
 
-  def main_branch
-    git_output(main_checkout, "branch", "--show-current")
-  end
-
-  def default_base
-    git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
-  end
+  def main_branch = git_output(main_checkout, "branch", "--show-current")
+  def default_base = git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
 
   def choose_place_for(branch)
     existing = worktree_of(branch)
@@ -204,9 +193,7 @@ class Repository < Struct.new(:main_checkout)
 
   private
 
-  def branch_exists?(branch)
-    !git_output(main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
-  end
+  def branch_exists?(branch) = !git_output(main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
 
   def commits_exist_elsewhere?(branch)
     refs = git_output(main_checkout, "for-each-ref", "--contains", "refs/heads/#{branch}",
@@ -215,55 +202,34 @@ class Repository < Struct.new(:main_checkout)
   end
 end
 
-class Worktree < Struct.new(:path, :branch)
-  def self.folder_name_for(branch)
-    branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
-  end
+class Worktree < Data.define(:path, :branch)
+  def self.folder_name_for(branch) = branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
 
-  def url_name
-    File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")[0, 24]
-  end
-
-  def description
-    { "branch" => branch, "path" => path }.merge(info)
-  end
+  def url_name = File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")[0, 24]
+  def description = { "branch" => branch, "path" => path }.merge(info)
 
   # 例: local=http://localhost:22000 と db=localhost:20000 → [22000, 20000]
-  def local_ports
-    info.values.flat_map { |value| value.scan(/localhost:(\d+)/).flatten.map(&:to_i) }
-  end
+  def local_ports = info.values.flat_map { it.scan(/localhost:(\d+)/).flatten.map(&:to_i) }
 
-  def uncommitted_changes?
-    !git_output(path, "status", "--porcelain").to_s.empty?
-  end
-
-  def log_file
-    File.join(admin_folder, "wt.log")
-  end
-
-  def log_lines
-    File.exist?(log_file) ? File.readlines(log_file, chomp: true) : []
-  end
+  def uncommitted_changes? = !git_output(path, "status", "--porcelain").to_s.empty?
+  def log_file = File.join(admin_folder, "wt.log")
+  def log_lines = File.exist?(log_file) ? File.readlines(log_file, chomp: true) : []
 
   def save_info_from_log
-    File.write(info_file, log_lines.grep(/\Awt-info: /).map { |line| "#{line.sub('wt-info: ', '')}\n" }.join)
+    File.write(info_file, log_lines.grep(/\Awt-info: /).map { "#{it.sub('wt-info: ', '')}\n" }.join)
   end
 
   private
 
   def info
     return {} unless File.exist?(info_file)
-    File.readlines(info_file, chomp: true).select { |line| line.include?("=") }.map { |line| line.split("=", 2) }.to_h
+    File.readlines(info_file, chomp: true).select { it.include?("=") }.to_h { it.split("=", 2) }
   end
 
-  def info_file
-    File.join(admin_folder, "wt-info")
-  end
+  def info_file = File.join(admin_folder, "wt-info")
 
   # 例: ~/work/repo/.git/worktrees/feat-x
-  def admin_folder
-    git_output(path, "rev-parse", "--absolute-git-dir")
-  end
+  def admin_folder = git_output(path, "rev-parse", "--absolute-git-dir")
 end
 
 class Recipe
@@ -271,13 +237,8 @@ class Recipe
     @file = File.join(repository.main_checkout, ".wt.sh")
   end
 
-  def set_up(worktree)
-    run("wt_setup", worktree)
-  end
-
-  def tear_down(worktree)
-    run("wt_teardown", worktree)
-  end
+  def set_up(worktree) = run("wt_setup", worktree)
+  def tear_down(worktree) = run("wt_teardown", worktree)
 
   private
 
@@ -335,9 +296,7 @@ def draw_progress(elapsed, last_line)
   $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line.to_s.gsub(/[[:cntrl:]]/, '')[0, 60]}")
 end
 
-def announce(message)
-  $stderr.puts("wt: #{message}")
-end
+def announce(message) = $stderr.puts("wt: #{message}")
 
 begin
   main(ARGV.dup)

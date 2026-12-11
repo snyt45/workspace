@@ -14,7 +14,7 @@ describe "nvim のキーマップ" do
   end
 
   it "leader のキーどうしと、バッファのキーを含む組で、あるキーが別のキーの頭になっていない（短い方で timeoutlen 待たされる）" do
-    assert_operator keys.count { |key| key.lhs.start_with?(leader) }, :>, 5, "leader のキーを読めていない"
+    assert_operator keys.count { it.lhs.start_with?(leader) }, :>, 5, "leader のキーを読めていない"
 
     clashes = keys.product(keys).select do |short, long|
       short.mode == long.mode && long.lhs.length > short.lhs.length && long.lhs.start_with?(short.lhs) &&

@@ -10,10 +10,10 @@ USAGE = <<~TEXT
   鍵の無い問いは何もしない。選択肢に無い自由回答は Claude に採点を任せる。
 TEXT
 
-KEY_PREFIX = "quiz:".freeze
-UNSURE = "わからない".freeze
+KEY_PREFIX = "quiz:"
+UNSURE = "わからない"
 NEXT_STEP = "quiz は hook が採点し、正誤と解説をユーザーに表示済み。採点を繰り返さず、" \
-            "誤答から見える誤解の深掘りと次の問い・説明に進む。自由回答だけは Claude が採点する。".freeze
+            "誤答から見える誤解の深掘りと次の問い・説明に進む。自由回答だけは Claude が採点する。"
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
@@ -31,39 +31,32 @@ def answer_keys(tool_input)
 end
 
 def grades(tool_input, answers, keys)
-  questions = tool_input.fetch("questions", []).select { |question| keys.key?(question["question"]) }
-  questions.map { |question| Grade.new(question, answers.fetch(question["question"], ""), keys[question["question"]]).to_s }
+  questions = tool_input.fetch("questions", []).select { keys.key?(it["question"]) }
+  questions.map { Grade.of(it, answers.fetch(it["question"], ""), keys[it["question"]]).to_s }
 end
 
-class Grade
-  def initialize(question, answer, key)
-    @labels = question.fetch("options", []).map { |option| option["label"] }
-    @answer = answer
-    @correct = key.fetch("answer")
-    @why = key.fetch("why")
+Grade = Data.define(:labels, :answer, :correct, :why) do
+  def self.of(question, answer, key)
+    new(labels: question.fetch("options", []).map { it["label"] }, answer:, correct: key.fetch("answer"), why: key.fetch("why"))
   end
 
   # 例: "✅ 正解\n→ B\n\n・A は古い。\n・B は新しい。"
   def to_s
     return "📝 自由回答なので Claude が採点します" if free_answer?
-    "#{verdict}\n→ #{@correct}\n\n#{reasons}"
+    "#{verdict}\n→ #{correct}\n\n#{reasons}"
   end
 
   private
 
-  def free_answer?
-    ![@correct, UNSURE, *@labels].include?(@answer)
-  end
+  def free_answer? = ![correct, UNSURE, *labels].include?(answer)
 
   def verdict
-    return "✅ 正解" if @answer == @correct
-    return "🤔 わからない" if @answer == UNSURE
-    "❌ 不正解（あなたの回答: #{@answer}）"
+    return "✅ 正解" if answer == correct
+    return "🤔 わからない" if answer == UNSURE
+    "❌ 不正解（あなたの回答: #{answer}）"
   end
 
-  def reasons
-    @why.split("。").reject { |sentence| sentence.strip.empty? }.map { |sentence| "・#{sentence}。" }.join("\n")
-  end
+  def reasons = why.split("。").reject { it.strip.empty? }.map { "・#{it}。" }.join("\n")
 end
 
 def print_for_user_and_claude(message)

@@ -10,7 +10,7 @@ USAGE = <<~TEXT
   the header says where. Closing fzf changes nothing.
 TEXT
 
-FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"].freeze
+FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"]
 
 def main(args)
   if ["-h", "--help"].include?(args.first)
@@ -21,9 +21,9 @@ def main(args)
   name = args.first
   host = "#{name}.localhost"
   routes = JSON.parse(run("portless", "list", "--json")).fetch("routes")
-  worktrees = routes.select { |route| worktree_of?(route, host) }.sort_by { |route| route["hostname"] }
+  worktrees = routes.select { worktree_of?(it, host) }.sort_by { it["hostname"] }
   abort "portless-switch: no running worktree of http://#{host}" if worktrees.empty?
-  current_target = target_of(routes.find { |route| route["hostname"] == host })
+  current_target = target_of(routes.find { it["hostname"] == host })
   picked = pick(name, worktrees, current_target, header(host, current_target, worktrees))
   run("portless", "alias", name, "80", "--upstream", url_of(picked))
   puts "http://#{host} -> #{url_of(picked)}"
@@ -38,9 +38,9 @@ end
 
 # 例: {"● b   http://b.api.localhost" => route, "  a   http://a.api.localhost" => route}
 def menu_lines(worktrees, current_target)
-  current, others = worktrees.partition { |route| url_of(route) == current_target }
-  name_width = worktrees.map { |route| worktree_name(route).size }.max
-  url_width = worktrees.map { |route| url_of(route).size }.max
+  current, others = worktrees.partition { url_of(it) == current_target }
+  name_width = worktrees.map { worktree_name(it).size }.max
+  url_width = worktrees.map { url_of(it).size }.max
   (current + others).map do |route|
     mark = current.include?(route) ? "●" : " "
     ["#{mark} #{worktree_name(route).ljust(name_width)}   #{url_of(route).ljust(url_width)}".rstrip, route]
@@ -49,29 +49,21 @@ end
 
 def header(host, current_target, worktrees)
   lines = ["Point http://#{host} at:"]
-  if current_target && worktrees.none? { |route| url_of(route) == current_target }
+  if current_target && worktrees.none? { url_of(it) == current_target }
     lines << "(now: #{current_target}, which is not listed)"
   end
   lines.join("\n")
 end
 
 # 例: a.api.localhost は、worktree "a" の "api.localhost"
-def worktree_of?(route, host)
-  route["hostname"].split(".", 2).last == host
-end
-
-def worktree_name(route)
-  route["hostname"].split(".", 2).first
-end
-
-def url_of(route)
-  "http://#{route['hostname']}"
-end
+def worktree_of?(route, host) = route["hostname"].split(".", 2).last == host
+def worktree_name(route) = route["hostname"].split(".", 2).first
+def url_of(route) = "http://#{route['hostname']}"
 
 def target_of(route)
   return nil unless route
-  return "http://localhost:#{route['port']}" unless route["upstream"]
-  "http://#{route['upstream']['host'].split(':').first}"
+  upstream = route.dig("upstream", "host")
+  upstream ? "http://#{upstream.split(':').first}" : "http://localhost:#{route['port']}"
 end
 
 def run(*command)

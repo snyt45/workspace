@@ -23,7 +23,7 @@ describe "evidence.rb" do
 
     assert_equal 1, result.exit_code
     ["F1: 抜き出し「created_at」が api:coupon.rb:2-4 に無い", "F1: 行が範囲外 api:coupon.rb:9（5 行）",
-     "F1: ファイルが無い api:missing.rb:2-4", "F1: api:coupon.rb:2-4 に label が無い"].each { |line| assert_includes result.stdout, line }
+     "F1: ファイルが無い api:missing.rb:2-4", "F1: api:coupon.rb:2-4 に label が無い"].each { assert_includes result.stdout, it }
   end
 
   it "検索のヒットの数が count と違うときと、notes のキーがヒットに無いときは NG" do

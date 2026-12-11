@@ -4,7 +4,7 @@ require_relative "sandbox"
 
 class HcBgSandbox < Sandbox
   HC_BG = File.join(DOTFILES, "bin/bin/hc-bg")
-  NOBODY_ANSWERS = "http://127.0.0.1:9/".freeze
+  NOBODY_ANSWERS = "http://127.0.0.1:9/"
 
   attr_reader :project
 
@@ -29,21 +29,10 @@ class HcBgSandbox < Sandbox
     "http://127.0.0.1:#{@server.addr[1]}/"
   end
 
-  def hc_bg(*args, cwd: @project, env: {})
-    run([HC_BG, *args], env: env, chdir: cwd)
-  end
-
-  def hc_calls
-    calls("hc")
-  end
-
-  def hc_fails
-    fake_command("hc", exit_code: 1)
-  end
-
-  def hc_prints_on_read(output)
-    fake_command("hc", replies: { "read" => output })
-  end
+  def hc_bg(*args, cwd: @project, env: {}) = run([HC_BG, *args], env:, chdir: cwd)
+  def hc_calls = calls("hc")
+  def hc_fails = fake_command("hc", exit_code: 1)
+  def hc_prints_on_read(output) = fake_command("hc", replies: { "read" => output })
 
   def run_call(name, cwd, *command, label: "hc-bg=#{@project}")
     ["run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", cwd, "--label", label, "--", *command]
@@ -56,8 +45,8 @@ class HcBgSandbox < Sandbox
 
   def hc_knows(*terminals)
     replies = { "ls" => { "terminals" => terminals }.to_json }
-    terminals.each { |t| replies["get #{t['address']}"] = t.to_json }
-    fake_command("hc", replies: replies)
+    terminals.each { replies["get #{it['address']}"] = it.to_json }
+    fake_command("hc", replies:)
   end
 
   def hc_lists(live:, all:)
@@ -66,9 +55,7 @@ class HcBgSandbox < Sandbox
 
   private
 
-  def listing(addresses)
-    { "terminals" => addresses.map { |address| { "address" => address } } }.to_json
-  end
+  def listing(addresses) = { "terminals" => addresses.map { { "address" => it } } }.to_json
 
   def answer_ok(client)
     client.gets

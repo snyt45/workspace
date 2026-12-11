@@ -40,3 +40,28 @@ test/
 - evidence.rb は、確認済みのハッシュを今の evidence.json と合わせるため、Python の `json.dumps(sort_keys=True)` と同じ文字列を作る（`json_as_python_sort_keys_dumps`）。evidence が 211 → 286 に増えたのは、それと `--help` の USAGE（元は docstring）、引数の検査を自前で持つため
 - 新旧を並べて確かめた: statusline は 26 通りの JSON で出力が一致、`usage` は本物の画面で一致。pick_name は本物の hc で両方が名前を返す。evidence は toypo-api の evidence.json 3本で出力と終了コードが一致。lint は 236 通りで一致。brief_check・page_check は例の 12 本で一致
 - 名前を変えた物（リードへ報告済み）: `~/.claude/statusline-usage.py` → `~/.claude/statusline.rb usage`、`pick_name.py` → `pick_name.rb`、settings.json の statusLine → `~/.claude/statusline.rb`
+
+## 10 Homebrew の Ruby へ（b04d14b）
+
+入ったのは ruby 4.0.10（minitest 6.0.0）。
+
+決めたこと:
+- 「どの Ruby で動かすか」を書くのは、道具の1行目 `#!/opt/homebrew/opt/ruby/bin/ruby` だけ。hook も実行できるファイルにして、settings.json の登録は `~/.claude/hooks/<名前>/<名前>.rb` だけ
+- テストは run_tests.rb を動かしている Ruby（`RbConfig.ruby`）で流し、Sandbox の `run_ruby` と偽のコマンドの1行目も同じ物を使う。テストの側に Ruby の場所を書かない
+- 1行目がそろっていて実行できること、settings.json に Ruby の場所が無いことは、`test/ruby_tools_test.rb` が見張る（文の決まりでなく検査で守る）
+- Python のテストは無くなったので、run_tests.rb の Python の分岐を外した
+- 4.0 には webrick が無いので、hc-bg のテストの「答える URL」は TCPServer で立てる
+- wt の 2.6 の回り道（`Socket.tcp` を避ける理由のコメント、空の配列の整形）を外した。4.0 の `JSON.pretty_generate([])` は `[]` を返す
+- `mise.toml` の link は packages の後（link.rb が Homebrew の Ruby で動くため）。Brewfile に `ruby`
+
+### 4.0 の書き方へ（持ち主の念押し「最新の書き方でクリーンに」）
+
+道具・hook・scripts・skills・テストと support を一通り直した。振る舞いは変えず、テストは 24 本とも通る。
+- 値を変えない Struct は Data.define（wt の Repository・Worktree、Sandbox::Run、comment_check の Finding など）。中身を書き換える物（page_check の Block、evidence の Fact）は Struct・class のまま
+- 1行で済むメソッドは `def name = …`、1引数の短いブロックは `it`、キーワード引数は省略形（`force:`）、定数の `.freeze` は外す
+- hook の入力の JSON は、パターンマッチで形を確かめて読む（comment_check・reply_check・obsidian_link）
+- 入れ子のブロック、2つ以上のことをするメソッド、JSON のキーが文字列で Hash パターンにならない所は、元の書き方のまま
+- 新旧を並べて確かめた: lint は 208 通り、evidence は evidence.json 5本で出力が一致
+
+残したこと:
+- `mise.toml` の ruby 3.3.14（nvim の ruby-lsp 用）はそのまま。4.0 の書き方（ブロックの `it` など）を ruby-lsp が読めないなら、持ち主が版を上げるか、ruby-lsp を Homebrew の Ruby に入れる

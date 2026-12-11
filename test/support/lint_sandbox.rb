@@ -17,7 +17,5 @@ class LintSandbox < Sandbox
 
   private
 
-  def findings
-    @result.stdout.force_encoding("UTF-8").lines(chomp: true).map { |line| line.sub(/\A.*?draft\.md|\A-/, "") }
-  end
+  def findings = @result.stdout.force_encoding("UTF-8").lines(chomp: true).map { it.sub(/\A.*?draft\.md|\A-/, "") }
 end

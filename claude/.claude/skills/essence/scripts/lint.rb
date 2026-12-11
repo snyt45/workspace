@@ -1,6 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 
-USAGE = <<~TEXT.freeze
+USAGE = <<~TEXT
   lint.rb - essence の検査。外に出す日本語の文章（Markdown）から、くり返し指摘されたことを機械で拾う。直さない
   usage: lint.rb [--type <型>] <file.md>...   （- か、ファイル無しで標準入力）
 
@@ -20,13 +20,13 @@ PROCESS = %w[
   前の案 前の版 今の実装 現在の実装 決定済み に変えた に変更した に直した
   ご要望 ご指摘 要望に 指摘を受け 前回 先ほど さきほど 引き継いだ 読み直して
   プロトタイプでは このセクションは 整理中
-].freeze
-SOURCE_NOTE = /（[^（）]*(?:調査|時点|確認済み)[^（）]*）/.freeze
-ELSEWHERE = /(?:付録|[0-9０-９]+ ?章|別紙|後述|前述|上記|下記)[^。]{0,24}(?:印|表|一覧)(?:を付けた|の|に)/.freeze
-LEGEND = /「[^」]{1,30}」(?:が付いた|の付いた|のある|が付く)/.freeze
-NOTE_IN_CELL = /（[^（）]{1,20}）/.freeze
-LIST_ITEM = /\A[[:space:]]*(?:[-*]|[[:digit:]]+\.)[[:space:]]+/.freeze
-HEADING = /\A[[:space:]]*(#|\*\*|<b>)/.freeze
+]
+SOURCE_NOTE = /（[^（）]*(?:調査|時点|確認済み)[^（）]*）/
+ELSEWHERE = /(?:付録|[0-9０-９]+ ?章|別紙|後述|前述|上記|下記)[^。]{0,24}(?:印|表|一覧)(?:を付けた|の|に)/
+LEGEND = /「[^」]{1,30}」(?:が付いた|の付いた|のある|が付く)/
+NOTE_IN_CELL = /（[^（）]{1,20}）/
+LIST_ITEM = /\A[[:space:]]*(?:[-*]|[[:digit:]]+\.)[[:space:]]+/
+HEADING = /\A[[:space:]]*(#|\*\*|<b>)/
 REPEAT = 3
 LONG = 80
 COMMAS = 4
@@ -63,12 +63,12 @@ def check(name, text)
     next if in_code || blank?(line) || lstripped(line).start_with?("#")
 
     plain = strip_inline(line)
-    found.concat(word_findings(plain).map { |message| [n, message] })
+    found.concat(word_findings(plain).map { [n, it] })
     if lstripped(plain).start_with?("|")
       plain.scan(NOTE_IN_CELL) { notes[Regexp.last_match(0)] << n }
-      found.concat(cell_findings(plain).map { |message| [n, message] })
+      found.concat(cell_findings(plain).map { [n, it] })
     else
-      found.concat(sentence_findings(plain).map { |message| [n, message] })
+      found.concat(sentence_findings(plain).map { [n, it] })
     end
   end
   found.concat(list_followed_by_text(text))
@@ -80,17 +80,17 @@ def check(name, text)
 end
 
 def word_findings(plain)
-  PROCESS.select { |word| plain.include?(word) }.map { |word| "経緯の言葉「#{word}」: 読み手は経緯を知らない。今の設計として書く" } +
-    matches(plain, SOURCE_NOTE).map { |note| "出どころの注記「#{note}」: 要るなら本文の 1 文に、要らないなら消す" } +
-    matches(plain, LEGEND).map { |legend| "印の説明「#{legend}」: 印と凡例をやめ、表の列にする" } +
-    matches(plain, ELSEWHERE).map { |words| "よそを探させる「#{words}」: 読み手が要るものは、使う場所に置く" }
+  PROCESS.select { plain.include?(it) }.map { "経緯の言葉「#{it}」: 読み手は経緯を知らない。今の設計として書く" } +
+    matches(plain, SOURCE_NOTE).map { "出どころの注記「#{it}」: 要るなら本文の 1 文に、要らないなら消す" } +
+    matches(plain, LEGEND).map { "印の説明「#{it}」: 印と凡例をやめ、表の列にする" } +
+    matches(plain, ELSEWHERE).map { "よそを探させる「#{it}」: 読み手が要るものは、使う場所に置く" }
 end
 
 def cell_findings(plain)
   cells = plain.strip.gsub(/\A\|+|\|+\z/, "").split("|", -1)
-  return [] if cells.all? { |cell| cell.strip.match?(/\A[-: ]*\z/) }
+  return [] if cells.all? { it.strip.match?(/\A[-: ]*\z/) }
 
-  cells.select { |cell| cell.count("、") >= COMMAS }.map { |cell| "1 マスに「、」が #{cell.count('、')} つ: 行を分けるか、短くする" }
+  cells.select { it.count("、") >= COMMAS }.map { "1 マスに「、」が #{it.count('、')} つ: 行を分けるか、短くする" }
 end
 
 def sentence_findings(plain)
@@ -116,49 +116,36 @@ def list_followed_by_text(text)
 end
 
 def check_type(name, text, kind)
-  labels = lines(text).select { |line| line.match?(HEADING) }.map { |line| label(line) }
-  missing = required_headings(kind).reject { |word| labels.any? { |found| found.include?(word) } }
-  missing.each { |word| puts "#{name}: 型 #{kind} の見出し「#{word}」が無い" }
+  labels = lines(text).select { it.match?(HEADING) }.map { label(it) }
+  missing = required_headings(kind).reject { |word| labels.any? { it.include?(word) } }
+  missing.each { puts "#{name}: 型 #{kind} の見出し「#{it}」が無い" }
   bad = !missing.empty?
   bad = check_problem_tables(name, text) || bad if kind == "agenda"
   bad
 end
 
 def required_headings(kind)
-  line = File.readlines(File.join(TYPES, "#{kind}.md"), encoding: "UTF-8").find { |each| each.start_with?("必ず要る見出し:") }
+  line = File.readlines(File.join(TYPES, "#{kind}.md"), encoding: "UTF-8").find { it.start_with?("必ず要る見出し:") }
   line ? line.split(":", 2)[1].split(",").map(&:strip).reject(&:empty?) : []
 end
 
 def check_problem_tables(name, text)
   all = lines(text)
-  problems = all.each_index.select { |i| label(all[i]) == "問題" && all[i].match?(HEADING) }
-  problems.reject { |i| all.drop(i + 1).take_while { |line| !line.match?(HEADING) }.any? { |line| line.match?(/\A[[:space:]]*(\||<table)/) } }.each do |i|
-    puts "#{name}:#{i + 1}: 問題に表が無い: 今の設定か、具体の 1 人で起きることを表にする"
-  end.any?
+  problems = all.each_index.select { label(all[it]) == "問題" && all[it].match?(HEADING) }
+  without_table = problems.reject do |i|
+    all.drop(i + 1).take_while { !it.match?(HEADING) }.any? { it.match?(/\A[[:space:]]*(\||<table)/) }
+  end
+  without_table.each { puts "#{name}:#{it + 1}: 問題に表が無い: 今の設定か、具体の 1 人で起きることを表にする" }.any?
 end
 
 def strip_inline(line)
   line.gsub(/<[^>]+>/, "").gsub(/`[^`]*`/, "X").gsub(/\[([^\]]*)\]\([^)]*\)/, '\1').gsub(%r{https?://[^[:space:]]+}, "URL")
 end
 
-def label(line)
-  line.gsub(%r{[#*<>/b[:space:]]}, "")
-end
-
-def matches(text, pattern)
-  text.to_enum(:scan, pattern).map { Regexp.last_match(0) }
-end
-
-def lines(text)
-  text.split(/\r\n|\r|\n/)
-end
-
-def lstripped(line)
-  line.sub(/\A[[:space:]]+/, "")
-end
-
-def blank?(line)
-  line.match?(/\A[[:space:]]*\z/)
-end
+def label(line) = line.gsub(%r{[#*<>/b[:space:]]}, "")
+def matches(text, pattern) = text.to_enum(:scan, pattern).map { Regexp.last_match(0) }
+def lines(text) = text.split(/\r\n|\r|\n/)
+def lstripped(line) = line.sub(/\A[[:space:]]+/, "")
+def blank?(line) = line.match?(/\A[[:space:]]*\z/)
 
 main(ARGV)

@@ -6,7 +6,7 @@ require_relative "sandbox"
 class WtSandbox < Sandbox
   WT = File.join(DOTFILES, "bin/bin/wt")
   WT_ZSH = File.join(DOTFILES, "zsh/.zshrc.d/wt.zsh")
-  NOT_IN_HERDR = { "HC_TERMINAL_ID" => nil }.freeze
+  NOT_IN_HERDR = { "HC_TERMINAL_ID" => nil }
 
   attr_reader :main
 
@@ -17,13 +17,8 @@ class WtSandbox < Sandbox
     git(main, "commit", "-q", "--allow-empty", "-m", "first")
   end
 
-  def repo_git(*args, cwd: main)
-    git(cwd, *args)
-  end
-
-  def wt(*args, cwd: main)
-    run([WT, *args], env: NOT_IN_HERDR, chdir: cwd)
-  end
+  def repo_git(*args, cwd: main) = git(cwd, *args)
+  def wt(*args, cwd: main) = run([WT, *args], env: NOT_IN_HERDR, chdir: cwd)
 
   def wt_on_a_terminal(*args)
     PTY.open do |screen, wt_stderr|
@@ -35,20 +30,12 @@ class WtSandbox < Sandbox
 
   def zsh(script, cwd: main, in_herdr: false)
     env = in_herdr ? { "HC_TERMINAL_ID" => "t1" } : NOT_IN_HERDR
-    run(["zsh", "-f", "-c", "compdef() {}; source #{WT_ZSH}; #{script}"], env: env, chdir: cwd)
+    run(["zsh", "-f", "-c", "compdef() {}; source #{WT_ZSH}; #{script}"], env:, chdir: cwd)
   end
 
-  def recipe(text)
-    write("repo/.wt.sh", text)
-  end
-
-  def worktree_folder(name)
-    path("worktrees", "repo", name)
-  end
-
-  def log_of(name)
-    File.join(git(worktree_folder(name), "rev-parse", "--absolute-git-dir"), "wt.log")
-  end
+  def recipe(text) = write("repo/.wt.sh", text)
+  def worktree_folder(name) = path("worktrees", "repo", name)
+  def log_of(name) = File.join(git(worktree_folder(name), "rev-parse", "--absolute-git-dir"), "wt.log")
 
   def touch(file)
     FileUtils.mkdir_p(File.dirname(file))
@@ -64,7 +51,5 @@ class WtSandbox < Sandbox
     fake_command("herdr-app", replies: { "ls" => JSON.generate("spaces" => spaces) })
   end
 
-  def herdr_actions
-    calls("herdr-app").reject { |argv| argv == ["ls"] }.map { |argv| argv.join(" ") }
-  end
+  def herdr_actions = calls("herdr-app").reject { it == ["ls"] }.map { it.join(" ") }
 end

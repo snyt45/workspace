@@ -9,13 +9,13 @@ USAGE = <<~TEXT
                                             (default $HC_TERMINAL_ID; a missing 5h or 7d field reads as 0%)
 TEXT
 
-BLOCKS = " ▏▎▍▌▋▊▉█".freeze
-EMPTY = "░".freeze
-SEP = "│".freeze
-RESET = "\e[0m".freeze
-DIM = "\e[2m".freeze
-FIELDS = { "ctx" => %w[context_window], "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }.freeze
-USAGE_LABELS = %w[5h 7d].freeze
+BLOCKS = " ▏▎▍▌▋▊▉█"
+EMPTY = "░"
+SEP = "│"
+RESET = "\e[0m"
+DIM = "\e[2m"
+FIELDS = { "ctx" => %w[context_window], "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
+USAGE_LABELS = %w[5h 7d]
 
 def main(argv)
   if argv.empty?
@@ -35,7 +35,7 @@ def cmd_line(status)
     percent = status.dig(*place, "used_percentage")
     parts << field(label, percent) unless percent.nil?
   end
-  print parts.map { |part| " #{part} " }.join("#{DIM}#{SEP}#{RESET}")
+  print parts.map { " #{it} " }.join("#{DIM}#{SEP}#{RESET}")
 end
 
 def cmd_usage(terminal)
@@ -46,9 +46,7 @@ def cmd_usage(terminal)
   puts percents.map { |label, percent| "#{label} #{percent}%" }.join(" ")
 end
 
-def field(label, percent)
-  "#{label} #{color(percent)}#{bar(percent)} #{percent.round(half: :even)}%#{RESET}"
-end
+def field(label, percent) = "#{label} #{color(percent)}#{bar(percent)} #{percent.round(half: :even)}%#{RESET}"
 
 def color(percent)
   if percent < 50
@@ -68,14 +66,12 @@ end
 
 def usage_on(lines)
   lines.reverse_each do |line|
-    found = USAGE_LABELS.map { |label| [label, line[usage_pattern(label), 1]] }.to_h
-    return found.transform_values { |percent| percent || "0" } if found.values.any?
+    found = USAGE_LABELS.to_h { [it, line[usage_pattern(it), 1]] }
+    return found.transform_values { it || "0" } if found.values.any?
   end
   nil
 end
 
-def usage_pattern(label)
-  /#{SEP} #{Regexp.escape(label)} [#{Regexp.escape(BLOCKS + EMPTY)}]+ (\d+)%/
-end
+def usage_pattern(label) = /#{SEP} #{Regexp.escape(label)} [#{Regexp.escape(BLOCKS + EMPTY)}]+ (\d+)%/
 
 main(ARGV)

@@ -4,8 +4,8 @@ require_relative "sandbox"
 class BinToolSandbox < Sandbox
   BIN = File.join(DOTFILES, "bin/bin")
 
-  HERDR_TERMINALS = [{ "terminal" => "T-other", "pane" => "P-other" }, { "terminal" => "T-own", "pane" => "P0" }].freeze
-  HERDR_NEXT_PANE = <<~'RUBY'.freeze
+  HERDR_TERMINALS = [{ "terminal" => "T-other", "pane" => "P-other" }, { "terminal" => "T-own", "pane" => "P0" }]
+  HERDR_NEXT_PANE = <<~'RUBY'
     unless ARGV.first == "ls"
       count = calls_so_far - 1
       puts({ "pane" => "P#{count}" }.to_json)
@@ -18,40 +18,25 @@ class BinToolSandbox < Sandbox
     fake_command("open")
   end
 
-  def fake_fzf
-    fake_command("fzf", reads_input: true)
-  end
+  def fake_fzf = fake_command("fzf", reads_input: true)
 
   def fake_herdr_app
     listing = { "spaces" => [{ "tabs" => [{ "terminals" => HERDR_TERMINALS }] }] }.to_json
     fake_command("herdr-app", replies: { "ls" => "#{listing}\n" }, then_ruby: HERDR_NEXT_PANE)
   end
 
-  def herdr_splits
-    herdr_actions.map { |call| [option(call, "--pane"), option(call, "--direction")] }
-  end
-
-  def herdr_split_start_folders
-    herdr_actions.map { |call| JSON.parse(option(call, "--argv")).last }
-  end
-
-  def fzf_input
-    input("fzf")
-  end
-
-  def work_dir
-    path("work")
-  end
+  def herdr_splits = herdr_actions.map { [option(it, "--pane"), option(it, "--direction")] }
+  def herdr_split_start_folders = herdr_actions.map { JSON.parse(option(it, "--argv")).last }
+  def fzf_input = input("fzf")
+  def work_dir = path("work")
 
   def run_tool(tool, *args, fzf_picks: nil, in_a_herdr_pane: false)
     fake_command("fzf", reads_input: true, picks: fzf_picks) if fzf_picks
     env = { "HC_TERMINAL_ID" => in_a_herdr_pane ? "T-own" : nil }
-    run([File.join(BIN, tool), *args], env: env, chdir: work_dir)
+    run([File.join(BIN, tool), *args], env:, chdir: work_dir)
   end
 
-  def work_git(*args)
-    git(work_dir, *args)
-  end
+  def work_git(*args) = git(work_dir, *args)
 
   def commit(subject)
     write("work/#{subject}.txt", subject)
@@ -83,11 +68,6 @@ class BinToolSandbox < Sandbox
 
   private
 
-  def herdr_actions
-    calls("herdr-app").select { |call| call[0] == "do" }
-  end
-
-  def option(call, name)
-    call[call.index(name) + 1]
-  end
+  def herdr_actions = calls("herdr-app").select { it.first == "do" }
+  def option(call, name) = call[call.index(name) + 1]
 end

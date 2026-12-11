@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "open3"
 
-USAGE = "git-fixup - choose one of the last 50 commits with fzf and make a fixup commit for it\nusage: git fixup".freeze
+USAGE = "git-fixup - choose one of the last 50 commits with fzf and make a fixup commit for it\nusage: git fixup"
 if ARGV == ["-h"] || ARGV == ["--help"]
   puts USAGE
   exit

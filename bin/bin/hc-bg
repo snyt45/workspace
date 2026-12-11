@@ -16,7 +16,7 @@ USAGE = <<~TEXT
     hc-bg stop                        kill the terminals hc-bg started for this project and remove them from hc
 TEXT
 
-LABEL_KEY = "hc-bg".freeze
+LABEL_KEY = "hc-bg"
 WAIT_SECONDS = Integer(ENV.fetch("HC_BG_WAIT_SECONDS", "90"))
 
 def main(args)
@@ -59,8 +59,8 @@ end
 
 def cmd_stop
   label = label_of(project_folder)
-  hc_terminals("ls", "--json", "--label", label).each { |terminal| hc("kill", terminal["address"]) }
-  hc_terminals("ls", "--all", "--json", "--label", label).each { |terminal| hc("rm", terminal["address"]) }
+  hc_terminals("ls", "--json", "--label", label).each { hc("kill", it["address"]) }
+  hc_terminals("ls", "--all", "--json", "--label", label).each { hc("rm", it["address"]) }
 end
 
 def project_folder
@@ -68,15 +68,13 @@ def project_folder
   status.success? ? top.chomp : Dir.pwd
 end
 
-def label_of(folder)
-  "#{LABEL_KEY}=#{folder}"
-end
+def label_of(folder) = "#{LABEL_KEY}=#{folder}"
 
 def newest_terminal_started_by_hc_bg(name)
-  named = hc_terminals("ls", "--all", "--json").select { |terminal| terminal["name"] == name }
+  named = hc_terminals("ls", "--all", "--json").select { it["name"] == name }
   # 理由: hc ls の要約にはコマンド（argv）と札（labels）が無いので、1つずつ hc get で読む
-  details = named.map { |terminal| JSON.parse(hc("get", terminal["address"])) }
-  details.select { |terminal| terminal["labels"].key?(LABEL_KEY) }.max_by { |terminal| terminal["created_ms"] }
+  details = named.map { JSON.parse(hc("get", it["address"])) }
+  details.select { it["labels"].key?(LABEL_KEY) }.max_by { it["created_ms"] }
 end
 
 def answers_within?(url, seconds)
@@ -100,9 +98,7 @@ def hc_run(name, command, cwd:, project:)
   hc("run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", cwd, "--label", label_of(project), "--", *command)
 end
 
-def hc_terminals(*args)
-  JSON.parse(hc(*args)).fetch("terminals")
-end
+def hc_terminals(*args) = JSON.parse(hc(*args)).fetch("terminals")
 
 def hc(*args)
   output, status = Open3.capture2("hc", *args)

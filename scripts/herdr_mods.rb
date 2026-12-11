@@ -22,7 +22,7 @@ def main
   default_app_home = File.join(Dir.home, ".config", "herdr-app")
   app_home = ENV.fetch("HERDR_APP_HOME", default_app_home)
   list = ENV.fetch("HERDR_MODS_LIST", File.expand_path("../herdr-mods.txt", __dir__))
-  outcomes = mod_lines(list).map { |line| install(line, app_home) }
+  outcomes = mod_lines(list).map { install(it, app_home) }
   relink_dotfiles if app_home == default_app_home
   return unless outcomes.include?(:skipped)
 
@@ -30,7 +30,7 @@ def main
 end
 
 def mod_lines(list)
-  File.readlines(list, chomp: true).reject { |line| line.start_with?("#") || line.strip.empty? }
+  File.readlines(list, chomp: true).reject { it.start_with?("#") || it.strip.empty? }
 end
 
 def install(line, app_home)
@@ -74,9 +74,7 @@ def start_herdr
   end
 end
 
-def herdr_ready?
-  system("herdr-app status > /dev/null 2>&1")
-end
+def herdr_ready? = system("herdr-app status > /dev/null 2>&1")
 
 def relink_dotfiles
   system(File.join(__dir__, "link.rb"), out: File::NULL) || abort("herdr_mods.rb: link.rb failed. Run mise run link to see why")

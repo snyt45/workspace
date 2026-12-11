@@ -3,7 +3,7 @@ require_relative "sandbox"
 
 class EvidenceSandbox < Sandbox
   EVIDENCE = File.join(DOTFILES, "claude/.claude/skills/code-evidence/scripts/evidence.rb")
-  CODE = "class Coupon\n  def expired?\n    expires_at < Time.current\n  end\nend\n".freeze
+  CODE = "class Coupon\n  def expired?\n    expires_at < Time.current\n  end\nend\n"
 
   attr_reader :commit
 
@@ -25,29 +25,25 @@ class EvidenceSandbox < Sandbox
   end
 
   def fact(id, claim, **parts)
-    { "id" => id, "claim" => claim, "method" => "coupon.rb を読む", "scope" => ["api"] }.merge(parts.map { |key, value| [key.to_s, value] }.to_h)
+    { "id" => id, "claim" => claim, "method" => "coupon.rb を読む", "scope" => ["api"] }.merge(parts.transform_keys(&:to_s))
   end
 
   def write_evidence(*facts, commit: @commit)
     write("evidence.json", JSON.pretty_generate("title" => "t", "repos" => { "api" => { "path" => path("api"), "commit" => commit } }, "facts" => facts))
   end
 
-  def check(*options)
-    run_ruby(EVIDENCE, "evidence.json", *options)
-  end
+  def check(*options) = run_ruby(EVIDENCE, "evidence.json", *options)
 
   def record(results)
     write("result.json", results.to_json)
     check("--record", "result.json")
   end
 
-  def fact_in_file(id)
-    JSON.parse(read("evidence.json"))["facts"].find { |fact| fact["id"] == id }
-  end
+  def fact_in_file(id) = JSON.parse(read("evidence.json"))["facts"].find { it["id"] == id }
 
   def change_claim(id, claim)
     facts = JSON.parse(read("evidence.json"))["facts"]
-    facts.find { |fact| fact["id"] == id }["claim"] = claim
+    facts.find { it["id"] == id }["claim"] = claim
     write_evidence(*facts)
   end
 end

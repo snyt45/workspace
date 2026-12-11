@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "erb"
 
-USAGE = "obs - open the file in Obsidian, in the vault that holds it\nusage: obs <file>".freeze
+USAGE = "obs - open the file in Obsidian, in the vault that holds it\nusage: obs <file>"
 if ARGV == ["-h"] || ARGV == ["--help"]
   puts USAGE
   exit
@@ -9,5 +9,5 @@ end
 abort "obs: usage: obs <file>" unless ARGV.size == 1
 
 path = File.absolute_path(ARGV.first)
-url = "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
+url = "obsidian://open?path=" + path.split("/", -1).map { ERB::Util.url_encode(it) }.join("/")
 system("open", url) || abort("obs: open #{url} failed")

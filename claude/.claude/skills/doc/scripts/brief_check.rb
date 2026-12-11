@@ -1,6 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 
-USAGE = <<~TEXT.freeze
+USAGE = <<~TEXT
   brief_check.rb - ページを書かせる依頼文（Markdown）を、作業者に渡す前に数で調べる。判断はしない
   usage: brief_check.rb <brief.md>
 
@@ -12,8 +12,8 @@ USAGE = <<~TEXT.freeze
   検査ごとに1行「ok／ng 名前 実測 ≤ 上限 ms 見た物」。ng が1つでもあれば exit 1
 TEXT
 
-LIMITS = { "問いの数" => 5, "見立ての無い問い" => 0, "品質の指示の欠け" => 0 }.freeze
-QUALITY = ["不要な情報を削ぎ落とし", "用語は初出で一言説明"].freeze
+LIMITS = { "問いの数" => 5, "見立ての無い問い" => 0, "品質の指示の欠け" => 0 }
+QUALITY = ["不要な情報を削ぎ落とし", "用語は初出で一言説明"]
 
 if ARGV == ["-h"] || ARGV == ["--help"]
   puts USAGE
@@ -33,11 +33,11 @@ questions = brief.scan(/^[[:space:]]*[[:digit:]]+\.[[:space:]]+(.*)$/).flatten
 results = {
   "問いの数" => measure { [questions.size, ""] },
   "見立ての無い問い" => measure do
-    bare = questions.reject { |question| question.include?("（") || question.include?("(") || question.include?("例") }
-    [bare.size, bare.map { |question| question[0, 30] }.join(" / ")]
+    bare = questions.reject { it.include?("（") || it.include?("(") || it.include?("例") }
+    [bare.size, bare.map { it[0, 30] }.join(" / ")]
   end,
   "品質の指示の欠け" => measure do
-    missing = QUALITY.reject { |words| brief.include?(words) }
+    missing = QUALITY.reject { brief.include?(it) }
     [missing.size, missing.join(" / ")]
   end,
 }

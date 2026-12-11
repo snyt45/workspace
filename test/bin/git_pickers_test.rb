@@ -44,14 +44,14 @@ describe "git-fixup" do
   before do
     sandbox.fake_fzf
     sandbox.work_git("init", "-q", "-b", "main")
-    %w[first second third].each { |subject| sandbox.commit(subject) }
+    %w[first second third].each { sandbox.commit(it) }
   end
 
   after { sandbox.cleanup }
 
   it "直近のコミットを、新しい順に「短い hash 件名」で fzf へ並べる" do
     sandbox.run_tool("git-fixup", fzf_picks: "second")
-    assert_equal %w[third second first], sandbox.fzf_input.lines.map { |line| line.split.last }
+    assert_equal %w[third second first], sandbox.fzf_input.lines.map { it.split.last }
     assert_match(/\A\h{7} third\n/, sandbox.fzf_input)
   end
 
