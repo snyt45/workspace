@@ -30,20 +30,17 @@ class Failure < StandardError; end
 def main(args)
   command, *rest = args
   case command
-  when "start" then start(rest)
-  when "wait" then wait(rest)
-  when "restart" then restart(rest)
-  when "stop" then stop
+  when "start" then cmd_start(rest)
+  when "wait" then cmd_wait(rest)
+  when "restart" then cmd_restart(rest)
+  when "stop" then cmd_stop
   else
     warn USAGE
     exit 1
   end
-rescue Failure => e
-  warn "hc-bg: #{e.message}"
-  exit 1
 end
 
-def start(args)
+def cmd_start(args)
   raise Failure, "usage: hc-bg start <role> <command>..." if args.size < 2
   role, *command = args
   project = Project.current
@@ -52,14 +49,14 @@ def start(args)
   puts name
 end
 
-def wait(args)
+def cmd_wait(args)
   raise Failure, "usage: hc-bg wait <name> <url>" unless args.size == 2
   name, url = args
   return if Http.answers_within?(url, WAIT_SECONDS)
   raise Failure, "no answer at #{url}. last output of its terminal (#{name}):\n#{Hc.last_lines(name, LAST_OUTPUT_LINES)}"
 end
 
-def restart(args)
+def cmd_restart(args)
   raise Failure, "usage: hc-bg restart <name>" unless args.size == 1
   name = args.first
   terminal = Hc.newest_started_by_hc_bg(name)
@@ -69,7 +66,7 @@ def restart(args)
   puts name
 end
 
-def stop
+def cmd_stop
   label = Project.current.label
   Hc.live_addresses(label).each { |address| Hc.kill(address) }
   Hc.all_addresses(label).each { |address| Hc.rm(address) }
@@ -201,4 +198,9 @@ module Http
   end
 end
 
-main(ARGV)
+begin
+  main(ARGV)
+rescue Failure => e
+  warn "hc-bg: #{e.message}"
+  exit 1
+end

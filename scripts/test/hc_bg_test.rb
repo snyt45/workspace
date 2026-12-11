@@ -9,8 +9,8 @@ describe "hc-bg" do
     it "プロジェクトのフォルダ名と役から端末の名前を作り、札を付けて裏で起動し、名前を返す" do
       result = @s.hc_bg("start", "web", "yarn", "start")
 
-      _(result.stdout).must_equal "feat-foo-bar-web\n"
-      _(@s.hc_calls).must_equal [@s.run_call("feat-foo-bar-web", @s.project, "yarn", "start")]
+      assert_equal "feat-foo-bar-web\n", result.stdout
+      assert_equal [@s.run_call("feat-foo-bar-web", @s.project, "yarn", "start")], @s.hc_calls
     end
 
     it "下のフォルダで打つと、名前と札はプロジェクトのまま、そのフォルダで動かす" do
@@ -18,8 +18,8 @@ describe "hc-bg" do
 
       result = @s.hc_bg("start", "web", "vite", cwd: subfolder)
 
-      _(result.stdout).must_equal "feat-foo-bar-web\n"
-      _(@s.hc_calls).must_equal [@s.run_call("feat-foo-bar-web", subfolder, "vite")]
+      assert_equal "feat-foo-bar-web\n", result.stdout
+      assert_equal [@s.run_call("feat-foo-bar-web", subfolder, "vite")], @s.hc_calls
     end
 
     it "git の外では、いまのフォルダがプロジェクトになる" do
@@ -27,8 +27,8 @@ describe "hc-bg" do
 
       result = @s.hc_bg("start", "web", "x", cwd: plain)
 
-      _(result.stdout).must_equal "plain-web\n"
-      _(@s.hc_calls).must_equal [@s.run_call("plain-web", plain, "x", label: "hc-bg=#{plain}")]
+      assert_equal "plain-web\n", result.stdout
+      assert_equal [@s.run_call("plain-web", plain, "x", label: "hc-bg=#{plain}")], @s.hc_calls
     end
 
     it "長いフォルダ名は、端末の名前が32文字に収まるように切る" do
@@ -36,13 +36,13 @@ describe "hc-bg" do
 
       result = @s.hc_bg("start", "sidekiq", "x", cwd: long)
 
-      _(result.stdout).must_equal "feat-code-scan-diagnosti-sidekiq\n"
+      assert_equal "feat-code-scan-diagnosti-sidekiq\n", result.stdout
     end
 
     it "端末を開けないと失敗する" do
       @s.hc_fails
 
-      _(@s.hc_bg("start", "web", "yarn").status).must_equal 1
+      assert_equal 1, @s.hc_bg("start", "web", "yarn").status
     end
   end
 
@@ -50,7 +50,7 @@ describe "hc-bg" do
     it "URL が成功の状態で答えれば、そのまま終わる" do
       result = @s.hc_bg("wait", "feat-foo-bar-web", @s.answering_url)
 
-      _(result.status).must_equal 0
+      assert_equal 0, result.status
     end
 
     it "URL が HC_BG_WAIT_SECONDS 秒のうちに答えなければ、端末の最後の出力を見せて失敗する" do
@@ -58,10 +58,10 @@ describe "hc-bg" do
 
       result = @s.hc_bg("wait", "feat-foo-bar-web", HcBgSandbox::NOBODY_ANSWERS, env: { "HC_BG_WAIT_SECONDS" => "1" })
 
-      _(result.status).must_equal 1
-      _(result.stderr).must_include "no answer at #{HcBgSandbox::NOBODY_ANSWERS}"
-      _(result.stderr).must_include "Failed to start proxy."
-      _(@s.hc_calls).must_equal [%w[read --lines 20 feat-foo-bar-web]]
+      assert_equal 1, result.status
+      assert_includes result.stderr, "no answer at #{HcBgSandbox::NOBODY_ANSWERS}"
+      assert_includes result.stderr, "Failed to start proxy."
+      assert_equal [%w[read --lines 20 feat-foo-bar-web]], @s.hc_calls
     end
   end
 
@@ -72,8 +72,8 @@ describe "hc-bg" do
 
       result = @s.hc_bg("restart", "feat-foo-bar-web")
 
-      _(result.stdout).must_equal "feat-foo-bar-web\n"
-      _(@s.hc_calls.last(2)).must_equal [%w[kill t2], @s.run_call("feat-foo-bar-web", @s.project, *argv)]
+      assert_equal "feat-foo-bar-web\n", result.stdout
+      assert_equal [%w[kill t2], @s.run_call("feat-foo-bar-web", @s.project, *argv)], @s.hc_calls.last(2)
     end
 
     it "終わった端末は止めずに、アドレスの順でなく作った時刻がいちばん新しい物を起動し直す" do
@@ -83,8 +83,8 @@ describe "hc-bg" do
 
       @s.hc_bg("restart", "feat-foo-bar-web")
 
-      _(@s.hc_calls.map(&:first)).wont_include "kill"
-      _(@s.hc_calls.last).must_equal @s.run_call("feat-foo-bar-web", @s.project, "new")
+      refute_includes @s.hc_calls.map(&:first), "kill"
+      assert_equal @s.run_call("feat-foo-bar-web", @s.project, "new"), @s.hc_calls.last
     end
 
     it "どのフォルダで打っても、名前で見つける" do
@@ -92,8 +92,8 @@ describe "hc-bg" do
 
       result = @s.hc_bg("restart", "feat-foo-bar-web", cwd: @s.folder("elsewhere"))
 
-      _(result.status).must_equal 0
-      _(@s.hc_calls.last).must_equal @s.run_call("feat-foo-bar-web", @s.project, "yarn")
+      assert_equal 0, result.status
+      assert_equal @s.run_call("feat-foo-bar-web", @s.project, "yarn"), @s.hc_calls.last
     end
 
     it "引き継ぐ札は hc-bg の札だけ" do
@@ -101,7 +101,7 @@ describe "hc-bg" do
 
       @s.hc_bg("restart", "feat-foo-bar-web")
 
-      _(@s.hc_calls.last).must_equal @s.run_call("feat-foo-bar-web", @s.project, "yarn")
+      assert_equal @s.run_call("feat-foo-bar-web", @s.project, "yarn"), @s.hc_calls.last
     end
 
     it "hc-bg が起動していない端末は起動し直さない" do
@@ -109,9 +109,9 @@ describe "hc-bg" do
 
       result = @s.hc_bg("restart", "feat-foo-bar-web")
 
-      _(result.status).must_equal 1
-      _(result.stderr).must_include "nothing to restart"
-      _(@s.hc_calls.map(&:first)).wont_include "run"
+      assert_equal 1, result.status
+      assert_includes result.stderr, "nothing to restart"
+      refute_includes @s.hc_calls.map(&:first), "run"
     end
   end
 
@@ -121,11 +121,10 @@ describe "hc-bg" do
 
       result = @s.hc_bg("stop", cwd: @s.folder("Feat-Foo_bar", "apps"))
 
-      _(result.status).must_equal 0
-      _(@s.hc_calls).must_equal [
-        ["ls", "--json", "--label", "hc-bg=#{@s.project}"], %w[kill t1],
-        ["ls", "--all", "--json", "--label", "hc-bg=#{@s.project}"], %w[rm t1], %w[rm t0]
-      ]
+      assert_equal 0, result.status
+      label = "hc-bg=#{@s.project}"
+      assert_equal [["ls", "--json", "--label", label], %w[kill t1],
+                    ["ls", "--all", "--json", "--label", label], %w[rm t1], %w[rm t0]], @s.hc_calls
     end
   end
 
@@ -133,8 +132,8 @@ describe "hc-bg" do
     [[], ["start"], ["start", "web"], ["wait", "name"], ["restart"], ["nonsense"]].each do |args|
       result = @s.hc_bg(*args)
 
-      _(result.status).must_equal 1, args.inspect
-      _(result.stderr).must_include "hc-bg", args.inspect
+      assert_equal 1, result.status, args.inspect
+      assert_includes result.stderr, "hc-bg", args.inspect
     end
   end
 end

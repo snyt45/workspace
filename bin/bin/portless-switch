@@ -17,15 +17,10 @@ def main(args)
     warn USAGE
     exit 2
   end
-  switch(args.first)
-rescue Failure => e
-  warn "portless-switch: #{e.message}"
-  exit 1
-rescue CommandStopped => stopped
-  exit stopped.exit_status
+  cmd_switch(args.first)
 end
 
-def switch(name)
+def cmd_switch(name)
   host = "#{name}.localhost"
   routes = Portless.routes
   worktrees = routes.select { |route| route.worktree_of?(host) }.sort_by(&:hostname)
@@ -132,4 +127,11 @@ module Fzf
   end
 end
 
-main(ARGV)
+begin
+  main(ARGV)
+rescue Failure => e
+  warn "portless-switch: #{e.message}"
+  exit 1
+rescue CommandStopped => stopped
+  exit stopped.exit_status
+end
