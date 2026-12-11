@@ -8,20 +8,21 @@ main() {
     start) cmd_start "$@" ;;
     wait)  cmd_wait "$@" ;;
     stop)  cmd_stop ;;
-    label) terminal_label ;;
     *)     print_usage; exit 1 ;;
   esac
 }
 
 cmd_start() {
-  [ $# -ge 1 ] || die "usage: wt-bg start <command>..."
+  [ $# -ge 2 ] || die "usage: wt-bg start <role> <command>..."
+  name=$(terminal_name "$1")
+  shift
   label=$(terminal_label)
-  started=$(hc run --bg --json --no-parent --cwd "$PWD" --label "$label" -- "$@")
-  echo "$started" | jq -r .address
+  hc run --bg --json --no-parent --name "$name" --cwd "$PWD" --label "$label" -- "$@" > /dev/null
+  echo "$name"
 }
 
 cmd_wait() {
-  [ $# -eq 2 ] || die "usage: wt-bg wait <url> <id>"
+  [ $# -eq 2 ] || die "usage: wt-bg wait <url> <name>"
   for _ in $(seq 90); do
     if curl -sf -o /dev/null --max-time 30 "$1"; then return 0; fi
     sleep 1
@@ -36,6 +37,13 @@ cmd_stop() {
   hc ls --json --label "$label" | jq -r '.terminals[].address' | xargs -n1 hc kill
 }
 
+# 例: terminal_name rails → feat-a-rails
+terminal_name() { # <role>
+  work_name=$(wt name)
+  # 理由: hc の名前は 32 文字まで
+  echo "$(echo "$work_name" | cut -c "1-$((31 - ${#1}))")-$1"
+}
+
 terminal_label() {
   work_name=$(wt name)
   main_checkout=$(wt main)
@@ -46,11 +54,11 @@ print_usage() {
   cat >&2 << 'EOF'
 wt-bg - run the background programs of a worktree in hc terminals
 
-  wt-bg start <command>...        run a command in a background terminal of this worktree and print its id
-  wt-bg wait <url> <id>           wait for the URL to answer with a success status,
-                                  or show the last output of terminal <id> and fail
-  wt-bg stop                      kill the terminals that wt-bg start opened for this worktree
-  wt-bg label                     print the hc label of those terminals
+  wt-bg start <role> <command>...   run a command in a background terminal named <worktree>-<role>
+                                    and print that name (role rails in worktree feat-a: feat-a-rails)
+  wt-bg wait <url> <name>           wait for the URL to answer with a success status,
+                                    or show the last output of terminal <name> and fail
+  wt-bg stop                        kill the terminals that wt-bg start opened for this worktree
 EOF
 }
 

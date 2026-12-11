@@ -139,33 +139,40 @@ class WtTest(unittest.TestCase):
         (self.root / "bin" / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
         (self.root / "bin" / name).chmod(0o755)
 
-    def test_name_and_label_come_from_the_current_worktree(self) -> None:
+    def test_name_comes_from_the_current_worktree(self) -> None:
         self.wt("new", "feat/Foo_bar")
         subfolder = self.folder("feat-Foo_bar") / "sub"
         subfolder.mkdir()
         self.assertEqual(self.wt("name", cwd=subfolder).stdout, "feat-foo-bar\n")
-        self.assertEqual(self.wt_bg("label", cwd=subfolder).stdout, "wt=wt-repo-feat-foo-bar\n")
 
-    def test_start_runs_a_labeled_background_terminal_and_prints_its_id(self) -> None:
+    def test_start_runs_a_terminal_named_after_the_worktree_and_role_and_prints_the_name(self) -> None:
         calls = self.root / "hc-calls"
         self.fake("hc", f"""echo "$*" >> '{calls}'; echo '{{"address": "t9"}}'""")
         self.wt("new", "feat/x")
-        r = self.wt_bg("start", "yarn", "start", cwd=self.folder("feat-x"))
-        self.assertEqual(r.stdout, "t9\n", r.stderr)
+        r = self.wt_bg("start", "web", "yarn", "start", cwd=self.folder("feat-x"))
+        self.assertEqual(r.stdout, "feat-x-web\n", r.stderr)
         self.assertEqual(
             calls.read_text(encoding="utf-8"),
-            f"run --bg --json --no-parent --cwd {self.folder('feat-x')} --label wt=wt-repo-feat-x -- yarn start\n",
+            f"run --bg --json --no-parent --name feat-x-web --cwd {self.folder('feat-x')}"
+            " --label wt=wt-repo-feat-x -- yarn start\n",
         )
+
+    def test_start_shortens_a_long_worktree_name_to_fit_a_terminal_name(self) -> None:
+        self.fake("hc", ":")
+        self.wt("new", "feat/code-scan-diagnostics-again")
+        r = self.wt_bg("start", "sidekiq", "x", cwd=self.folder("feat-code-scan-diagnostics-again"))
+        self.assertEqual(r.stdout, "feat-code-scan-diagnosti-sidekiq\n", r.stderr)
+        self.assertEqual(len(r.stdout.strip()), 32)
 
     def test_start_fails_when_the_terminal_cannot_be_opened(self) -> None:
         self.fake("hc", "exit 1")
         self.wt("new", "feat/x")
-        self.assertEqual(self.wt_bg("start", "yarn", cwd=self.folder("feat-x")).returncode, 1)
+        self.assertEqual(self.wt_bg("start", "web", "yarn", cwd=self.folder("feat-x")).returncode, 1)
 
     def test_start_and_stop_refuse_the_main_checkout_without_calling_hc(self) -> None:
         calls = self.root / "hc-calls"
         self.fake("hc", f"""echo "$*" >> '{calls}'""")
-        for args in (("start", "yarn"), ("stop",)):
+        for args in (("start", "web", "yarn"), ("stop",)):
             r = self.wt_bg(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertIn("inside a worktree other than the main checkout", r.stderr)
@@ -213,7 +220,7 @@ class WtTest(unittest.TestCase):
             r = self.wt(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)
-        for args in (("start",), ("wait", "url"), ("nonsense",)):
+        for args in (("start",), ("start", "web"), ("wait", "url"), ("nonsense",)):
             r = self.wt_bg(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)

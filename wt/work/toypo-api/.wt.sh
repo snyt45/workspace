@@ -63,17 +63,20 @@ start_containers() {
 
 start_rails_and_sidekiq() {
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
-  rails_terminal=$(wt-bg start env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
+  # 理由: LMA の開発サーバーを経由した呼び出しは、LMA のホスト名が X-Forwarded-Host として Rails に届く
+  rails_terminal=$(wt-bg start rails env RAILS_DEVELOPMENT_HOSTS=".$app.localhost,.toypo-lma-builder.localhost" \
     mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s)
-  wt-bg start mise exec -- bundle exec sidekiq -C config/sidekiq.yml
+  sidekiq_terminal=$(wt-bg start sidekiq mise exec -- bundle exec sidekiq -C config/sidekiq.yml)
 }
 
 report_addresses() {
   cat << EOF
 wt-info: url=http://$work_name.$app.localhost
+wt-info: rails=hc attach $rails_terminal
+wt-info: sidekiq=hc attach $sidekiq_terminal
+wt-info: log=$PWD/log/development.log
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port
 wt-info: redis=localhost:$redis_port
-wt-info: logs=hc ls --label $(wt-bg label)
 EOF
 }
