@@ -2,7 +2,6 @@
 tap "anomalyco/tap"
 
 # CLI ツール
-brew "cymbal"
 brew "fd"
 brew "fzf"
 brew "gh"
