@@ -7,13 +7,22 @@ USAGE = """usage: portless-switch <name> <main-port>
 Point http://<name>.localhost at a running <worktree>.<name>.localhost, or at localhost:<main-port>."""
 
 
-def current_target(route, running):
+def current_url(route):
     if route is None:
-        return "none"
+        return None
     if "upstream" not in route:
-        return f"localhost:{route['port']}"
-    host = route["upstream"]["host"]
-    return host if host.split(":")[0] in running else f"{host} (not running)"
+        return f"http://localhost:{route['port']}"
+    return f"http://{route['upstream']['host'].split(':')[0]}"
+
+
+def menu(targets, now):
+    name_width = max(len(name) for name, _, _ in targets)
+    url_width = max(len(url) for _, url, _ in targets)
+    lines = {}
+    for name, url, args in sorted(targets, key=lambda t: t[1] != now):
+        mark, note = ("●", "now") if url == now else (" ", "")
+        lines[f"{mark} {name:<{name_width}}   {url:<{url_width}}   {note}".rstrip()] = (url, args)
+    return lines
 
 
 def main(argv):
@@ -29,24 +38,37 @@ def main(argv):
     routes = {r["hostname"]: r for r in json.loads(listed.stdout)["routes"]}
     worktrees = sorted(h for h in routes if h.partition(".")[2] == host)
 
-    choices = {f"main  localhost:{main_port}": (f"localhost:{main_port}", [main_port])}
-    for h in worktrees:
-        choices[f"{h.partition('.')[0]}  {h}"] = (h, ["80", "--upstream", routes[h]["url"]])
+    targets = [("main", f"http://localhost:{main_port}", [main_port])]
+    targets += [(h.partition(".")[0], f"http://{h}", ["80", "--upstream", routes[h]["url"]]) for h in worktrees]
+    now = current_url(routes.get(host))
+    choices = menu(targets, now)
+    header = f"Point http://{host} at:"
+    if now and now not in (url for _, url, _ in targets):
+        header += f"\n(now: {now}, which is not listed)"
 
     picked = subprocess.run(
-        ["fzf", "--height=~50%", "--reverse", f"--header={host} -> {current_target(routes.get(host), worktrees)}"],
+        [
+            "fzf",
+            "--height=~50%",
+            "--reverse",
+            "--header-first",
+            "--info=hidden",
+            "--no-separator",
+            f"--prompt={name}> ",
+            f"--header={header}",
+        ],
         input="\n".join(choices),
         stdout=subprocess.PIPE,
         text=True,
     )
     if picked.returncode != 0:
         return picked.returncode
-    target, args = choices[picked.stdout.rstrip("\n")]
+    url, args = choices[picked.stdout.rstrip("\n")]
 
     aliased = subprocess.run(["portless", "alias", name, *args], stdout=subprocess.DEVNULL)
     if aliased.returncode != 0:
         return aliased.returncode
-    print(f"{host} -> {target}")
+    print(f"http://{host} -> {url}")
     return 0
 
 

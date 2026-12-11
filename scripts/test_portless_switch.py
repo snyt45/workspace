@@ -16,7 +16,7 @@ FAKE_FZF = """#!/bin/sh
 printf '%s\\n' "$@" > "$FAKE/fzf_args"
 cat > "$FAKE/fzf_input"
 [ -n "$PICK" ] || exit 130
-grep "^$PICK " "$FAKE/fzf_input"
+grep " $PICK " "$FAKE/fzf_input"
 """
 
 
@@ -50,7 +50,11 @@ class PortlessSwitchTest(unittest.TestCase):
         self.switch("api", "3000")
         self.assertEqual(
             self.read("fzf_input").splitlines(),
-            ["main  localhost:3000", "a  a.api.localhost", "b  b.api.localhost"],
+            [
+                "  main   http://localhost:3000",
+                "  a      http://a.api.localhost",
+                "  b      http://b.api.localhost",
+            ],
         )
 
     def test_picking_a_worktree_aliases_by_hostname_through_the_proxy(self) -> None:
@@ -58,25 +62,47 @@ class PortlessSwitchTest(unittest.TestCase):
         r = self.switch("api", "3000", pick="a")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.read("calls"), "alias api 80 --upstream http://a.api.localhost\n")
-        self.assertEqual(r.stdout, "api.localhost -> a.api.localhost\n")
+        self.assertEqual(r.stdout, "http://api.localhost -> http://a.api.localhost\n")
 
     def test_picking_main_aliases_the_given_port(self) -> None:
         self.switch("api", "8080", pick="main")
         self.assertEqual(self.read("calls"), "alias api 8080\n")
 
-    def header(self) -> str:
+    def screen(self) -> tuple[list[str], list[str]]:
         self.switch("api", "3000")
-        return next(a for a in self.read("fzf_args").splitlines() if a.startswith("--header="))
+        args = self.read("fzf_args")
+        header = args[args.index("--header=") + len("--header=") :].splitlines()
+        return header, self.read("fzf_input").splitlines()
 
-    def test_header_shows_where_the_name_points_now(self) -> None:
-        self.assertEqual(self.header(), "--header=api.localhost -> none")
-        self.routes(route("api.localhost", port=3000))
-        self.assertEqual(self.header(), "--header=api.localhost -> localhost:3000")
-        alias = route("api.localhost", port=80, upstream={"tls": False, "host": "a.api.localhost"})
-        self.routes(alias, route("a.api.localhost"))
-        self.assertEqual(self.header(), "--header=api.localhost -> a.api.localhost")
-        self.routes(alias)
-        self.assertEqual(self.header(), "--header=api.localhost -> a.api.localhost (not running)")
+    def test_asks_where_to_point_and_marks_nothing_when_the_name_is_new(self) -> None:
+        self.assertEqual(self.screen(), (["Point http://api.localhost at:"], ["  main   http://localhost:3000"]))
+        self.assertIn("--prompt=api> \n", self.read("fzf_args"))
+
+    def test_the_current_target_comes_first_and_is_marked(self) -> None:
+        alias = route("api.localhost", port=80, upstream={"tls": False, "host": "feat-a.api.localhost"})
+        self.routes(alias, route("feat-a.api.localhost"))
+        self.assertEqual(
+            self.screen()[1],
+            [
+                "● feat-a   http://feat-a.api.localhost   now",
+                "  main     http://localhost:3000",
+            ],
+        )
+        self.routes(route("api.localhost", port=3000), route("feat-a.api.localhost"))
+        self.assertEqual(
+            self.screen()[1],
+            [
+                "● main     http://localhost:3000         now",
+                "  feat-a   http://feat-a.api.localhost",
+            ],
+        )
+
+    def test_says_where_the_name_points_when_that_is_not_in_the_list(self) -> None:
+        self.routes(route("api.localhost", port=80, upstream={"tls": False, "host": "gone.api.localhost"}))
+        self.assertEqual(
+            self.screen()[0],
+            ["Point http://api.localhost at:", "(now: http://gone.api.localhost, which is not listed)"],
+        )
 
     def test_closing_fzf_changes_nothing(self) -> None:
         r = self.switch("api", "3000")
