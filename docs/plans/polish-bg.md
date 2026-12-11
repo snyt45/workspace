@@ -38,6 +38,19 @@
 - da850c8 読み手の目（新しいエージェントに Rails の開発者として読ませた）で止まった所を直す: 名前（started_by_hc_bg?・live_addresses/all_addresses・pointed_at・proxy_url・worktree_name・ExitLikeCommand）、wait を締め切りの時刻で待つ、使い方にテストの各行を載せる、テストの偽物の名前（replies_by_leading_words・fake_closed_chooser）
 - `.wt.sh` の書き換え（wait の引数の順、restart に端末の名前）は silk（wt）が担当
 
+### 二巡目（大きさは仕事に比例させる）
+
+- dfbcb6e 儀式を削る。hc-bg は状態の無い Project・Terminal と、1つだけの Hc・Http のモジュール、Failure を畳み、失敗は abort に。portless-switch は入口が1つなので骨組みをやめ、上から下への手順に（Route・Menu のクラス、Portless・Fzf のモジュール、例外の2クラスを畳む）
+- 00f59c1 まで（一巡目の最後）: 骨組みを道具の間でそろえる（cmd_<名前>・最後の rescue・テストは assert 系）、テストの配管を support へ（hc_bg_sandbox.rb・portless_switch_sandbox.rb）
+
+| 道具 | 元 | 一巡目 | 今 |
+|---|---|---|---|
+| hc-bg | 100 | 206 | 122 |
+| portless-switch | 78 | 137 | 78 |
+
+どちらも 1.5倍以内。hc-bg の増えた分は、stop の hc rm、restart を名前でどのフォルダからでも引く探し方、wait を curl でなく Net::HTTP で締め切りまで待つ所
+
+
 ## 確かめたこと
 
 - `/usr/bin/ruby scripts/test/hc_bg_test.rb` → 14 runs, 0 failures。`portless_switch_test.rb` → 9 runs, 0 failures
