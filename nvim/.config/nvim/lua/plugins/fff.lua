@@ -7,7 +7,7 @@ return {
 	opts = {},
 	keys = {
 		{ "<leader><leader>", function() require("fff").find_files() end, desc = "[FFF] ファイル検索" },
-		{ "<leader>rg", function() require("fff").live_grep() end, desc = "[FFF] grep検索" },
-		{ "<leader>rw", function() require("fff").live_grep_under_cursor() end, desc = "[FFF] カーソル下の単語でgrep" },
+		{ "<leader>r", function() require("fff").live_grep() end, desc = "[FFF] grep検索" },
+		{ "<leader>R", function() require("fff").live_grep_under_cursor() end, desc = "[FFF] カーソル下の単語でgrep" },
 	},
 }
