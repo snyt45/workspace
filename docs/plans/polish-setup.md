@@ -57,7 +57,9 @@
 - 失敗の文は `道具名: 文` で、終了コードは 1（リードの決め）。herdr-mods の「入れ方が失敗しました」は `herdr_mods.rb: <名前>: 入れ方が失敗しました` に変わった。ほかの出力・ファイルの形は今のまま
 - herdr_mods.rb は、PATH に herdr-app が無ければ Herdr を待たない（前の sh と同じ。書き直しで一度抜けていた）
 - link.rb の OK の行と links.txt は、名前順に並ぶ（前は find の順で決まっていなかった）
-- `system.sh` の `gh auth status || gh auth login` などの `||` は、「済んでいれば飛ばす」の2か所だけなので、シェルのまま残す。`${0:h}` も残す（mise 以外から打っても動くように）
+- `system.sh` の `gh auth status || gh auth login` などの `||` は、「済んでいれば飛ばす」の2か所だけなので、シェルのまま残す
+- （リードの指示で改める）`system.sh` の `${0:h}/…` は `./scripts/…` にした。mise のタスクは、サブフォルダから打ってもリポジトリの直下で動く（一時の mise.toml に `pwd` のタスクを置き、サブフォルダから `mise run` → 直下が出た）。macos.sh は説明のコメントを手順を言う echo にし、ホットコーナーの for はほどいた（6eab6a2）
+- mise.toml の順番の理由のコメント2行は、`mise tasks` に出る description へ移した
 - `scripts/test_nvim_keys.py` は nvim と Lua を相手にするテストで、Python のまま run_tests.rb から流す
 
 ## 残したこと
