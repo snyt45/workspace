@@ -2,12 +2,8 @@ require "minitest/autorun"
 require_relative "support/wt_sandbox"
 
 describe "wt" do
-  before { @sandbox = WtSandbox.new }
-  after { @sandbox.clean_up }
-
-  def sandbox
-    @sandbox
-  end
+  let(:sandbox) { WtSandbox.new }
+  after { sandbox.clean_up }
 
   describe "new" do
     it "worktree を作り、ブランチとフォルダを JSON で返す" do
@@ -102,7 +98,7 @@ describe "wt" do
 
     it "未コミットの変更があれば止まり、-f なら消す" do
       sandbox.wt("new", "feat/x")
-      sandbox.write(File.join(sandbox.folder("feat-x"), "dirty.txt"))
+      sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
       result = sandbox.wt("rm", "feat/x")
       assert_equal 1, result.status.exitstatus
       assert_includes result.stderr, "uncommitted changes"
@@ -160,7 +156,7 @@ describe "wt" do
     end
 
     it "copy-from-main はファイルもフォルダも同じ場所へ写し、無い物はログに1行出して飛ばす" do
-      %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { |name| sandbox.write(File.join(sandbox.main, name)) }
+      %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { |name| sandbox.touch(File.join(sandbox.main, name)) }
       sandbox.recipe("wt_setup() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
       result = sandbox.wt("new", "feat/x")
       assert result.status.success?, result.stderr
@@ -171,10 +167,10 @@ describe "wt" do
     end
 
     it "copy-from-main は追跡中のファイルがあるフォルダにも入れ子を作らない" do
-      sandbox.write(File.join(sandbox.main, ".claude/tracked"))
+      sandbox.touch(File.join(sandbox.main, ".claude/tracked"))
       sandbox.git("add", ".claude/tracked")
       sandbox.git("commit", "-q", "-m", "tracked")
-      sandbox.write(File.join(sandbox.main, ".claude/local"))
+      sandbox.touch(File.join(sandbox.main, ".claude/local"))
       sandbox.recipe("wt_setup() { wt copy-from-main .claude; }\n")
       sandbox.wt("new", "feat/x")
       assert File.file?(File.join(sandbox.folder("feat-x"), ".claude/local"))
@@ -237,12 +233,8 @@ describe "wt" do
 end
 
 describe "wt（zsh の関数）" do
-  before { @sandbox = WtSandbox.new }
-  after { @sandbox.clean_up }
-
-  def sandbox
-    @sandbox
-  end
+  let(:sandbox) { WtSandbox.new }
+  after { sandbox.clean_up }
 
   def rm_from(start, *args)
     result = sandbox.zsh(%(wt rm #{args.join(' ')} > /dev/null 2>&1; echo $?; pwd), cwd: start)
@@ -266,7 +258,7 @@ describe "wt（zsh の関数）" do
   it "失敗した rm は space を残す" do
     calls = sandbox.fake_herdr_with_spaces
     sandbox.wt("new", "feat/x")
-    sandbox.write(File.join(sandbox.folder("feat-x"), "dirty.txt"))
+    sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
     sandbox.zsh("wt rm feat/x", in_herdr: true)
     refute File.exist?(calls)
   end
@@ -287,7 +279,7 @@ describe "wt（zsh の関数）" do
 
   it "失敗した rm は、元のフォルダに残る" do
     sandbox.wt("new", "feat/x")
-    sandbox.write(File.join(sandbox.folder("feat-x"), "dirty.txt"))
+    sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
     assert_equal ["1", sandbox.folder("feat-x")], rm_from(sandbox.folder("feat-x"), "feat/x")
   end
 

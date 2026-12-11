@@ -50,30 +50,26 @@ def main(args)
 end
 
 def cmd_new(repository, args)
-  base = args.first == "-b" ? args.shift(2).last : repository.default_base
+  base = take_option(args, "-b") || repository.default_base
   branch = only_argument(args, "usage: wt new [-b <base>] <branch>")
-  repository.check_new_worktree(branch)
-  worktree = Worktree.new(repository.path_for_new_worktree(branch), branch)
+  worktree = repository.new_worktree(branch)
   announce "creating worktree: #{worktree.path}"
   repository.add_worktree(worktree, base)
-  unless Recipe.new(repository).run("wt_setup", worktree)
-    raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
-  end
+  set_up = Recipe.new(repository).run("wt_setup", worktree)
+  raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}" unless set_up
   worktree.save_info_from_log
   print_json(worktree.description)
 end
 
 def cmd_rm(repository, args)
-  force = args.first == "-f"
-  args.shift if force
+  force = take_flag(args, "-f")
   branch = only_argument(args, "usage: wt rm [-f] <branch>")
   worktree = repository.worktree_of(branch) || raise(Failure, "no worktree for branch #{branch}")
   if !force && worktree.uncommitted_changes?
     raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
   end
-  if !Recipe.new(repository).run("wt_teardown", worktree) && !force
-    raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
-  end
+  torn_down = Recipe.new(repository).run("wt_teardown", worktree)
+  raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}" unless torn_down || force
   announce "removing worktree: #{worktree.path}"
   repository.remove_worktree(worktree, force)
   repository.delete_branch(branch, force)
@@ -95,16 +91,14 @@ def cmd_copy_from_main(repository, paths)
   raise Failure, "usage: wt copy-from-main <path>..." if paths.empty?
   worktree = repository.current_worktree
   paths.each do |path|
-    if File.exist?(File.join(repository.main_checkout, path))
-      copy_with_clones(File.join(repository.main_checkout, path), File.dirname(File.join(worktree.path, path)))
-    else
-      announce "skipped #{path}: not in the main checkout"
-    end
+    source = File.join(repository.main_checkout, path)
+    next announce("skipped #{path}: not in the main checkout") unless File.exist?(source)
+    copy_with_clones(source, File.join(worktree.path, path))
   end
 end
 
 def cmd_name(repository)
-  puts repository.current_worktree.name
+  puts repository.current_worktree.url_name
 end
 
 def cmd_free_port(repository, args)
@@ -113,6 +107,19 @@ def cmd_free_port(repository, args)
   taken = repository.worktrees.flat_map(&:local_ports)
   free_port = (first_port..65535).find { |port| !taken.include?(port) && !listening?(port) }
   puts free_port
+end
+
+def take_option(args, option)
+  return nil unless args.first == option
+  raise UsageError if args.size < 2
+  args.shift
+  args.shift
+end
+
+def take_flag(args, flag)
+  return false unless args.first == flag
+  args.shift
+  true
 end
 
 def only_argument(args, usage)
@@ -124,7 +131,7 @@ class Repository
   attr_reader :main_checkout
 
   def self.locate
-    git_common_dir = git_output("rev-parse", "--path-format=absolute", "--git-common-dir")
+    git_common_dir = git_output(Dir.pwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     raise Failure, "run this inside a git repository" unless git_common_dir
     new(File.dirname(git_common_dir))
   end
@@ -142,48 +149,44 @@ class Repository
   end
 
   def current_worktree
-    path = git_output("rev-parse", "--show-toplevel")
+    path = git_output(Dir.pwd, "rev-parse", "--show-toplevel")
     raise Failure, "run this inside a worktree other than the main checkout" if path == main_checkout
     worktrees.find { |worktree| worktree.path == path } || Worktree.new(path, nil)
   end
 
   def main_branch
-    git_output("-C", main_checkout, "branch", "--show-current")
+    git_output(main_checkout, "branch", "--show-current")
   end
 
   def default_base
-    git_output("-C", main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
+    git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
   end
 
-  def check_new_worktree(branch)
+  def new_worktree(branch)
     existing = worktree_of(branch)
     raise Failure, "branch #{branch} already has a worktree: #{existing.path}" if existing
-    path = path_for_new_worktree(branch)
+    path = File.join(File.dirname(main_checkout), "worktrees", File.basename(main_checkout), Worktree.folder_name_for(branch))
     raise Failure, "#{path} already exists (a leftover folder, or another branch with the same folder name as #{branch})" if File.exist?(path)
-  end
-
-  def path_for_new_worktree(branch)
-    folder_name = branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
-    File.join(File.dirname(main_checkout), "worktrees", File.basename(main_checkout), folder_name)
+    Worktree.new(path, branch)
   end
 
   def add_worktree(worktree, base)
     FileUtils.mkdir_p(File.dirname(worktree.path))
     if branch_exists?(worktree.branch)
-      git_to_stderr("-C", main_checkout, "worktree", "add", worktree.path, worktree.branch)
+      run_git(main_checkout, "worktree", "add", worktree.path, worktree.branch)
     else
       # 理由: --no-track が無いと、git は派生元を push 先にする
-      git_to_stderr("-C", main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, base)
+      run_git(main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, base)
     end
   end
 
   def remove_worktree(worktree, force)
-    git_to_stderr("-C", main_checkout, "worktree", "remove", *(force ? ["--force"] : []), worktree.path)
+    run_git(main_checkout, "worktree", "remove", *(force ? ["--force"] : []), worktree.path)
   end
 
   def delete_branch(branch, force)
     if force || commits_exist_elsewhere?(branch)
-      git_to_stderr("-C", main_checkout, "branch", "-D", branch)
+      run_git(main_checkout, "branch", "-D", branch)
     else
       announce "kept branch #{branch}: it has commits that exist nowhere else (delete it with: git branch -D #{branch})"
     end
@@ -192,11 +195,11 @@ class Repository
   private
 
   def branch_exists?(branch)
-    !git_output("-C", main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
+    !git_output(main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
   end
 
   def commits_exist_elsewhere?(branch)
-    refs = git_output("-C", main_checkout, "for-each-ref", "--contains", "refs/heads/#{branch}",
+    refs = git_output(main_checkout, "for-each-ref", "--contains", "refs/heads/#{branch}",
                       "--format=%(refname)", "refs/heads", "refs/remotes").to_s.lines.map(&:chomp)
     (refs - ["refs/heads/#{branch}"]).any?
   end
@@ -205,12 +208,16 @@ end
 class Worktree
   attr_reader :path, :branch
 
+  def self.folder_name_for(branch)
+    branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
+  end
+
   def initialize(path, branch)
     @path = path
     @branch = branch
   end
 
-  def name
+  def url_name
     File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")
   end
 
@@ -224,23 +231,27 @@ class Worktree
   end
 
   def uncommitted_changes?
-    !git_output("-C", path, "status", "--porcelain").to_s.empty?
+    !git_output(path, "status", "--porcelain").to_s.empty?
   end
 
   def log_file
     File.join(admin_folder, "wt.log")
   end
 
+  def log_lines
+    File.exist?(log_file) ? File.readlines(log_file, chomp: true) : []
+  end
+
   def save_info_from_log
-    lines = File.readlines(log_file).grep(/\Awt-info: /).map { |line| line.sub("wt-info: ", "") }
-    File.write(info_file, lines.join)
+    info_lines = log_lines.grep(/\Awt-info: /).map { |line| line.sub("wt-info: ", "") }
+    File.write(info_file, info_lines.map { |line| "#{line}\n" }.join)
   end
 
   private
 
   def info
     return {} unless File.exist?(info_file)
-    File.readlines(info_file, chomp: true).map { |line| line.match(/\A([^=]+)=(.*)\z/) }.compact.map(&:captures).to_h
+    File.readlines(info_file, chomp: true).select { |line| line.include?("=") }.map { |line| line.split("=", 2) }.to_h
   end
 
   def info_file
@@ -249,7 +260,7 @@ class Worktree
 
   # 例: ~/work/repo/.git/worktrees/feat-x
   def admin_folder
-    git_output("-C", path, "rev-parse", "--absolute-git-dir")
+    git_output(path, "rev-parse", "--absolute-git-dir")
   end
 end
 
@@ -259,27 +270,27 @@ class Recipe
   end
 
   def run(function, worktree)
-    File.write(worktree.log_file, "")
     return true unless File.exist?(@file)
     announce "running #{function} (log: #{worktree.log_file})"
-    succeeded = ProgressLine.show(worktree.log_file) { run_in_shell(function, worktree) }
-    $stderr.puts(File.readlines(worktree.log_file).last(5).join) unless succeeded
+    succeeded = ProgressLine.show(worktree) { run_in_shell(function, worktree) }
+    $stderr.puts(worktree.log_lines.last(5)) unless succeeded
     succeeded
   end
 
   private
 
   def run_in_shell(function, worktree)
-    script = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
-    system("sh", "-ec", script, @file, function, chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
+    script = '. "$WT_RECIPE"; if command -v "$WT_FUNCTION" > /dev/null; then "$WT_FUNCTION"; fi'
+    env = { "WT_RECIPE" => @file, "WT_FUNCTION" => function }
+    system(env, "sh", "-ec", script, chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
   end
 end
 
 class ProgressLine
-  def self.show(log_file)
+  def self.show(worktree)
     return yield unless $stderr.tty?
     started_at = Time.now
-    drawer = Thread.new { loop { draw(Time.now - started_at, log_file) || sleep(1) } }
+    drawer = Thread.new { loop { draw(Time.now - started_at, worktree.log_lines.last); sleep 1 } }
     yield
   ensure
     drawer&.kill
@@ -287,31 +298,29 @@ class ProgressLine
   end
 
   # 例: "  12s Installing rails 7.1.3"
-  def self.draw(elapsed, log_file)
-    last_line = File.readlines(log_file).last.to_s.gsub(/[[:cntrl:]]/, "")[0, 60]
-    $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line}")
-    nil
+  def self.draw(elapsed, last_line)
+    $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line.to_s.gsub(/[[:cntrl:]]/, '')[0, 60]}")
   end
 end
 
 def git_worktree_list(main_checkout)
-  blocks = git_output("-C", main_checkout, "worktree", "list", "--porcelain").split("\n\n")
+  blocks = git_output(main_checkout, "worktree", "list", "--porcelain").split("\n\n")
   blocks.map { |block| [block[/^worktree (.*)$/, 1], block[%r{^branch refs/heads/(.*)$}, 1]] }
         .select { |_path, branch| branch }
 end
 
-def git_output(*args)
-  output, status = Open3.capture2("git", *args, err: File::NULL)
+def git_output(folder, *args)
+  output, status = Open3.capture2("git", "-C", folder, *args, err: File::NULL)
   status.success? ? output.chomp : nil
 end
 
-def git_to_stderr(*args)
-  system("git", *args, out: :err) || raise(Failure, "git #{args.drop(2).join(' ')} failed")
+def run_git(folder, *args)
+  system("git", "-C", folder, *args, out: :err) || raise(Failure, "git #{args.join(' ')} failed")
 end
 
-def copy_with_clones(source, destination_folder)
-  FileUtils.mkdir_p(destination_folder)
-  system("cp", "-cR", source, "#{destination_folder}/") || raise(Failure, "could not copy #{source}")
+def copy_with_clones(source, destination)
+  FileUtils.mkdir_p(File.dirname(destination))
+  system("cp", "-cR", source, "#{File.dirname(destination)}/") || raise(Failure, "could not copy #{source}")
 end
 
 def listening?(port)

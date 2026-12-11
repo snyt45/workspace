@@ -52,9 +52,9 @@ class WtSandbox
   end
 
   def wt_on_a_terminal(*args)
-    PTY.open do |terminal, stderr|
-      stdout, status = Open3.capture2(env, WT, *args, chdir: main, err: stderr)
-      Result.new(stdout, terminal.read_nonblock(65_536), status)
+    PTY.open do |screen, wt_stderr|
+      stdout, status = Open3.capture2(env, WT, *args, chdir: main, err: wt_stderr)
+      Result.new(stdout, screen.read_nonblock(65_536), status)
     end
   end
 
@@ -75,7 +75,11 @@ class WtSandbox
     File.join(git("rev-parse", "--absolute-git-dir", cwd: folder(name)).chomp, "wt.log")
   end
 
-  def write(path, text = path)
+  def touch(path)
+    write(path, "")
+  end
+
+  def write(path, text)
     FileUtils.mkdir_p(File.dirname(path))
     File.write(path, text)
   end

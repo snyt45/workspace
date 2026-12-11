@@ -6,12 +6,13 @@ class WtRecipeSandbox
   RECIPES = File.expand_path("../../../wt/work", __dir__)
   FAKE_COMMANDS = {
     "wt" => 'case $1 in name) echo feat-a ;; free-port) echo "$2" ;; esac',
-    "hc-bg" => 'echo "$(basename "$PWD") $*" >> "$CALLS"; if [ "$1" = start ]; then echo "feat-a-$2"; fi',
+    "hc-bg" => 'printf "%s\t%s\n" "$(basename "$PWD")" "$*" >> "$CALLS"; if [ "$1" = start ]; then echo "feat-a-$2"; fi',
     "mise" => ":",
     "docker" => ":",
   }.freeze
 
   Result = Struct.new(:info, :hc_bg_calls, :status)
+  HcBgCall = Struct.new(:folder, :args)
 
   def initialize(repository)
     @recipe = File.join(RECIPES, repository, ".wt.sh")
@@ -26,12 +27,13 @@ class WtRecipeSandbox
     FileUtils.rm_rf(@root)
   end
 
-  def setup
+  def run_wt_setup
     calls = File.join(@root, "hc-bg-calls")
     env = { "PATH" => "#{@commands}:#{ENV['PATH']}", "CALLS" => calls }
     stdout, status = Open3.capture2(env, "sh", "-ec", '. "$0"; wt_setup', @recipe, chdir: @worktree)
     info = stdout.lines.grep(/\Awt-info: /).map { |line| line.chomp.sub("wt-info: ", "").split("=", 2) }.to_h
-    Result.new(info, File.readlines(calls, chomp: true), status)
+    hc_bg_calls = File.readlines(calls, chomp: true).map { |line| HcBgCall.new(*line.split("\t", 2)) }
+    Result.new(info, hc_bg_calls, status)
   end
 
   private
