@@ -47,7 +47,7 @@ class PortlessSwitchTest(unittest.TestCase):
 
     def test_lists_main_and_the_worktrees_of_that_name_only(self) -> None:
         self.routes(route("b.api.localhost"), route("a.api.localhost"), route("a.web.localhost"), route("api.localhost"))
-        self.switch("api")
+        self.switch("api", "3000")
         self.assertEqual(
             self.read("fzf_input").splitlines(),
             ["main  localhost:3000", "a  a.api.localhost", "b  b.api.localhost"],
@@ -55,26 +55,17 @@ class PortlessSwitchTest(unittest.TestCase):
 
     def test_picking_a_worktree_aliases_by_hostname_through_the_proxy(self) -> None:
         self.routes(route("a.api.localhost"))
-        r = self.switch("api", pick="a")
+        r = self.switch("api", "3000", pick="a")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.read("calls"), "alias api 80 --upstream http://a.api.localhost\n")
         self.assertEqual(r.stdout, "api.localhost -> a.api.localhost\n")
 
-    def test_uses_the_port_of_the_proxy_when_it_is_not_80(self) -> None:
-        self.routes(route("a.api.localhost", url="http://a.api.localhost:1355"))
-        self.switch("api", pick="a")
-        self.assertEqual(self.read("calls"), "alias api 1355 --upstream http://a.api.localhost:1355\n")
-
-    def test_picking_main_aliases_the_port(self) -> None:
-        self.switch("api", pick="main")
-        self.assertEqual(self.read("calls"), "alias api 3000\n")
-
-    def test_main_port_can_be_given(self) -> None:
+    def test_picking_main_aliases_the_given_port(self) -> None:
         self.switch("api", "8080", pick="main")
         self.assertEqual(self.read("calls"), "alias api 8080\n")
 
     def header(self) -> str:
-        self.switch("api")
+        self.switch("api", "3000")
         return next(a for a in self.read("fzf_args").splitlines() if a.startswith("--header="))
 
     def test_header_shows_where_the_name_points_now(self) -> None:
@@ -88,14 +79,15 @@ class PortlessSwitchTest(unittest.TestCase):
         self.assertEqual(self.header(), "--header=api.localhost -> a.api.localhost (not running)")
 
     def test_closing_fzf_changes_nothing(self) -> None:
-        r = self.switch("api")
+        r = self.switch("api", "3000")
         self.assertEqual(r.returncode, 130)
         self.assertEqual(self.read("calls"), "")
 
-    def test_without_a_name_prints_usage(self) -> None:
-        r = self.switch()
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("usage: portless-switch <name>", r.stderr)
+    def test_without_a_name_and_a_port_prints_usage(self) -> None:
+        for args in ((), ("api",)):
+            r = self.switch(*args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertIn("usage: portless-switch <name> <main-port>", r.stderr)
 
 
 if __name__ == "__main__":
