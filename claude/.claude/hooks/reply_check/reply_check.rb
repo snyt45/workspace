@@ -18,11 +18,12 @@ HOOK_LABEL = "【hook reply_check】".freeze
 OK = "ok".freeze
 NO_EVIDENCE = "根拠なし".freeze
 MISMATCH = "照合できない".freeze
+SPACE = /[[:space:]]/.freeze
 REWRITE_REQUEST = "実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。\n" \
                   "直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。".freeze
 
-def main(args)
-  return puts(PURPOSE) if args.include?("--help")
+def main
+  return puts(PURPOSE) if ARGV.include?("--help")
   hook = JSON.parse(STDIN.read)
   verdicts, elapsed_ms = measure_ms { check(hook["last_assistant_message"] || "", hook.fetch("transcript_path")) }
   output = report(verdicts, elapsed_ms, hook["stop_hook_active"])
@@ -47,27 +48,23 @@ def judge(line, transcript)
   line.evidence.all? { |evidence| transcript.shows?(evidence) } ? OK : MISMATCH
 end
 
-def report(verdicts, elapsed_ms, second_try)
+def report(verdicts, elapsed_ms, stop_hook_active)
   return nil if verdicts.empty?
   failed = verdicts.reject(&:ok?)
   summary = format("%scheck %d/%d (%.0fms)", HOOK_LABEL, verdicts.size - failed.size, verdicts.size, elapsed_ms)
   return { "systemMessage" => "#{summary} ✓" } if failed.empty?
   failures = failed.map(&:to_s).join("\n")
-  return { "systemMessage" => "#{summary} ✗\n#{failures}" } if second_try
+  return { "systemMessage" => "#{summary} ✗\n#{failures}" } if stop_hook_active
   # 理由: Claude Code は block の reason を画面にも出すので、systemMessage は1行だけにする
   { "systemMessage" => "#{summary} ✗", "decision" => "block",
-    "reason" => "#{HOOK_LABEL}No evidence for lines that say you checked:\n#{failures}\n#{REWRITE_REQUEST}" }
-end
-
-SPACE = /[[:space:]]/.freeze
-
-def without_spaces(text)
-  text.gsub(/#{SPACE}+/, "")
+    "reason" => "#{HOOK_LABEL}確かめたと書いた行に根拠が無い:\n#{failures}\n#{REWRITE_REQUEST}" }
 end
 
 class ReplyLine
   LINE_BREAK = /\r\n|\n|\r/.freeze
-  CLAIM = /(確かめました|確認しました|確認済み)|(確かめた|確認した)(?=[。、）)]|#{SPACE}|\z|ところ)/.freeze
+  CLAIM_POLITE = /確かめました|確認しました|確認済み/.freeze
+  # 例: 確かめた。→ 当たる、確かめたこと → 当たらない
+  CLAIM_PLAIN = /(?:確かめた|確認した)(?=[。、）)]|#{SPACE}|\z|ところ)/.freeze
   QUOTE = /「[^」]*」/.freeze
   EVIDENCE = /`([^`]+)`#{SPACE}*→#{SPACE}*`([^`]+)`/.freeze
   FENCE = "```".freeze
@@ -85,7 +82,8 @@ class ReplyLine
   end
 
   def claim?
-    CLAIM.match?(@text.gsub(QUOTE, ""))
+    text = @text.gsub(QUOTE, "")
+    CLAIM_POLITE.match?(text) || CLAIM_PLAIN.match?(text)
   end
 
   def evidence
@@ -124,8 +122,8 @@ class Transcript
   private
 
   def parts_of(record)
-    message = record.fetch("message", nil) || {}
-    content = message.fetch("content", nil) || []
+    message = record["message"] || {}
+    content = message["content"] || []
     content.is_a?(Array) ? content.select { |part| part.is_a?(Hash) } : []
   end
 
@@ -169,4 +167,12 @@ def print_json(object)
   puts JSON.generate(object)
 end
 
-main(ARGV)
+def without_spaces(text)
+  text.gsub(/#{SPACE}+/, "")
+end
+
+begin
+  main
+rescue => e
+  warn "reply_check: #{e.message}"
+end

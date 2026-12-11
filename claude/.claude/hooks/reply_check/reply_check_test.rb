@@ -4,8 +4,6 @@ require_relative "../support/reply_check_sandbox"
 describe "reply_check" do
   GOOD = "確かめました（`mise run check:wt` → `ok wt 5/5`）。".freeze
   BAD = "確かめました（`mise run check:wt` → `ok wt 9/9`）。".freeze
-  REWRITE_REQUEST = "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。" \
-                    "\n直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。".freeze
 
   before do
     @s = ReplyCheckSandbox.new
@@ -93,16 +91,18 @@ describe "reply_check" do
       assert_equal "照合できない", half.failures.first.first
     end
 
-    it "根拠になるのは Bash の実行だけで、出力の文字の部分は空白を除いてつなげる" do
-      text_pieces = [{ "type" => "text", "text" => "ok  n\n 4/4" }, "文字列", { "type" => "text" }, { "type" => "text", "text" => "!" }]
-      @s.records(@s.tool_use("R", "Read", { "command" => "mise run check:r" }), @s.tool_result("R", "ok r 3/3"),
-                 *@s.bash_run("N", "ignored", text_pieces),
-                 { "type" => "user", "message" => { "content" => nil } }, { "type" => "user", "message" => nil },
-                 { "type" => "system" }, @s.user_says("文字列だけの発話"))
+    it "根拠になるのは Bash の実行だけで、ほかの道具の実行は合わない" do
+      @s.records(@s.tool_use("R", "Read", { "command" => "mise run check:r" }), @s.tool_result("R", "ok r 3/3"))
 
-      assert_equal "1/1", @s.verdicts("確かめました（`ignored` → `okn4/4!`）。").score
       assert_equal [["照合できない", "確かめました（`mise run check:r` → `ok r 3/3`）。"]],
                    @s.verdicts("確かめました（`mise run check:r` → `ok r 3/3`）。").failures
+    end
+
+    it "出力の文字の切れ端は、空白を除いてつなげる" do
+      text_pieces = [{ "type" => "text", "text" => "ok  n\n 4/4" }, "文字列", { "type" => "text" }, { "type" => "text", "text" => "!" }]
+      @s.records(*@s.bash_run("N", "mise run check:n", text_pieces))
+
+      assert_equal "1/1", @s.verdicts("確かめました（`mise run check:n` → `okn4/4!`）。").score
     end
 
     it "コマンドの無い Bash の実行は、どのコマンドの引用とも合わない" do
@@ -114,19 +114,34 @@ describe "reply_check" do
       assert_includes result.json["reason"], "- 照合できない: 確かめました（`X` → `ok e`）。"
     end
 
-    it "結果の中身が null の実行は出力が空になり、後ろの正しい記録も落とさない" do
-      odd = { "type" => "assistant", "message" => { "content" => ["文字列の要素", { "type" => "tool_use", "id" => "N", "name" => "Bash", "input" => { "command" => "ls" } }] } }
-      @s.records(odd, @s.tool_result("N", nil), *@s.bash_run("M", "mise run check:wt", "ok wt 5/5"))
+    it "結果の中身が null の実行は、出力が空になる" do
+      @s.records(*@s.bash_run("N", "ls", nil))
 
       assert_equal "0/1", @s.verdicts("確かめました（`ls` → `x`）。").score
       assert_equal "1/1", @s.verdicts("確かめました（`ls` → ` `）。").score
+    end
+
+    it "形の崩れた記録は読み飛ばし、後ろの正しい記録は使う" do
+      odd = { "type" => "assistant", "message" => { "content" => ["文字列の要素"] } }
+      @s.records(odd, { "type" => "user", "message" => { "content" => nil } }, { "type" => "user", "message" => nil },
+                 { "type" => "system" }, @s.user_says("文字列だけの発話"), *@s.bash_run("M", "mise run check:wt", "ok wt 5/5"))
+
       assert_equal "1/1", @s.verdicts(GOOD).score
     end
   end
 
   describe "出力" do
+    it "壊れた入力は、stderr に1行出して会話を止めずに終わる" do
+      result = @s.run_with_stdin("JSON ではない")
+
+      assert_equal 0, result.status
+      assert_equal "", result.stdout
+      assert result.stderr.start_with?("reply_check: "), result.stderr
+      assert_equal 1, result.stderr.count("\n"), result.stderr
+    end
+
     it "主張の行が無ければ、何も出さずに終わる" do
-      [@s.reply_check("入口は4つです。"), @s.reply_check(nil), @s.run("transcript_path" => @s.transcript_path)].each do |result|
+      [@s.reply_check("入口は4つです。"), @s.reply_check(nil), @s.reply_check_without_reply].each do |result|
         assert_equal 0, result.status
         assert_equal "", result.stdout
       end
@@ -143,10 +158,13 @@ describe "reply_check" do
     it "通らない行があれば、止めて、その行と理由と書き直し方をモデルに返す" do
       result = @s.reply_check(BAD)
 
-      expected = { "systemMessage" => "【hook reply_check】check 0/1 (NNms) ✗", "decision" => "block",
-                   "reason" => "【hook reply_check】No evidence for lines that say you checked:\n- 照合できない: #{BAD}#{REWRITE_REQUEST}" }
+      json = @s.json_without_time(result)
       assert_equal 0, result.status
-      assert_equal expected, @s.json_without_time(result)
+      assert_equal %w[systemMessage decision reason], json.keys
+      assert_equal ["【hook reply_check】check 0/1 (NNms) ✗", "block"], json.values_at("systemMessage", "decision")
+      assert json["reason"].start_with?("【hook reply_check】確かめたと書いた行に根拠が無い:\n- 照合できない: #{BAD}\n"), json["reason"]
+      assert_includes json["reason"], "`コマンド` → `出力の一部`"
+      assert_includes json["reason"], "（hook reply_check の指摘で直す）"
     end
 
     it "続けて2回目は止めず、通らない行を画面にだけ出す" do
@@ -173,7 +191,7 @@ describe "reply_check" do
     end
 
     it "--help で、根拠の形・合格の条件・対象・結果を出す" do
-      result = @s.run_with_args("--help")
+      result = @s.run_with_stdin("", "--help")
 
       assert_equal 0, result.status
       %w[根拠の形 合格の条件 対象 結果].each { |word| assert_includes result.stdout, word }

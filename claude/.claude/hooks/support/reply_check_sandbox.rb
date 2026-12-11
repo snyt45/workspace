@@ -42,16 +42,16 @@ class ReplyCheckSandbox
   end
 
   def reply_check(reply, **extra)
-    run({ "transcript_path" => @transcript_path, "last_assistant_message" => reply }.merge(stringify(extra)))
+    HookRunner.run(HOOK, { "transcript_path" => @transcript_path, "last_assistant_message" => reply }.merge(stringify(extra)))
   end
 
-  def run(input)
-    HookRunner.run(HOOK, input)
+  def reply_check_without_reply
+    HookRunner.run(HOOK, "transcript_path" => @transcript_path)
   end
 
-  def run_with_args(*args)
-    stdout, status = Open3.capture2(HookRunner::RUBY, HOOK, *args, stdin_data: "")
-    HookRunner::Result.new(stdout, "", status.exitstatus)
+  def run_with_stdin(stdin, *args)
+    stdout, stderr, status = Open3.capture3(HookRunner::RUBY, HOOK, *args, stdin_data: stdin)
+    HookRunner::Result.new(stdout, stderr, status.exitstatus)
   end
 
   # 例: "【hook reply_check】check 1/1 (12ms) ✓" → "【hook reply_check】check 1/1 (NNms) ✓"
