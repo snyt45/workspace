@@ -261,7 +261,7 @@ leader = `,`
 | キー | モード | 説明 |
 |------|------|------|
 | `,,` | n | ファイル検索 |
-| `,r` | n | grep検索 |
+| `,rg` | n | grep検索 |
 | `,rw` | n | カーソル下の単語でgrep |
 
 ### その他の検索 (snacks.picker)
@@ -308,17 +308,6 @@ LSP管理は組み込みコマンドを使う
 | `Ctrl + e` | i | 候補を閉じる |
 | `Ctrl + Space` | i | LSP の候補を出す |
 | `Ctrl + x` `Ctrl + f` | i | ファイルパスを補完 |
-
-### cursortab.nvim (Mercury API)
-
-| キー | モード | 説明 |
-|------|------|------|
-| `<Tab>` | i | 提案を承認 / 次の編集位置へジャンプ |
-| `<S-Tab>` | i | 単語単位で承認 |
-
-`MERCURY_AI_TOKEN` は1Password (`op://Development/inception/credential`) から遅延読み込み。キー変更時は `:CursortabRestart`。
-
-デフォルト無効（節約のため）。使うセッションで `:CursortabToggle` で有効化（セッション毎に必要）。
 
 ### Git (gitsigns)
 

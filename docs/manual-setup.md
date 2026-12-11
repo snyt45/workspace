@@ -148,8 +148,6 @@ op read "op://Development/anthropic/credential"
 
 参照URIは `op://Vault名/アイテム名/フィールド名` の形式。URIはシークレットではないのでgitにコミットして問題ない。
 
-.zshrcでは遅延読み込みで設定済み。初回使用時にTouch IDで認証される。
-
 ## 🖥️ 開発環境
 
 ### herdr-app の mod
