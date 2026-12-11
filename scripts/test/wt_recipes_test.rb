@@ -1,0 +1,58 @@
+require "minitest/autorun"
+require_relative "support/wt_recipe_sandbox"
+
+describe ".wt.sh" do
+  after { @sandbox.clean_up }
+
+  def setup_of(repository)
+    @sandbox = WtRecipeSandbox.new(repository)
+    @sandbox.setup
+  end
+
+  describe "toypo4store-web" do
+    it "開いて使える URL と、そこへ向けるコマンドを出す" do
+      result = setup_of("toypo4store-web")
+      assert result.status.success?
+      assert_equal "http://web.toypo.localhost", result.info["url"]
+      assert_equal "portless-switch web.toypo", result.info["switch"]
+    end
+
+    it "作業名つきの URL が応えるまで待ち、起動し直しは端末の名前で出す" do
+      result = setup_of("toypo4store-web")
+      assert_includes result.hc_bg_calls, "feat-a wait feat-a-store http://feat-a.web.toypo.localhost"
+      assert_equal "hc-bg restart feat-a-store", result.info["restart"]
+    end
+  end
+
+  describe "toypo-api" do
+    it "開いて使える URL と、そこへ向けるコマンドを出す" do
+      result = setup_of("toypo-api")
+      assert result.status.success?
+      assert_equal "http://api.toypo.localhost", result.info["url"]
+      assert_equal "portless-switch api.toypo", result.info["switch"]
+    end
+
+    it "ポートは wt free-port で 20000・21000・22000 から選ぶ" do
+      result = setup_of("toypo-api")
+      assert_equal "localhost:20000", result.info["db"]
+      assert_equal "localhost:21000", result.info["redis"]
+      assert_equal "http://localhost:22000", result.info["local"]
+    end
+
+    it "Rails が応えるまで待ち、起動し直しは端末の名前で出す" do
+      result = setup_of("toypo-api")
+      assert_includes result.hc_bg_calls, "feat-a wait feat-a-rails http://localhost:22000"
+      assert_equal "hc-bg restart feat-a-rails", result.info["restart"]
+    end
+  end
+
+  describe "toypo-lma-builder" do
+    it "開発サーバーは apps/core-spa で起動し、作業名つきの URL が応えるまで待つ" do
+      result = setup_of("toypo-lma-builder")
+      assert result.status.success?
+      assert_match(/\Acore-spa start lma /, result.hc_bg_calls.first)
+      assert_includes result.hc_bg_calls, "feat-a wait feat-a-lma http://feat-a.lma.toypo.localhost"
+      assert_equal "hc-bg restart feat-a-lma", result.info["restart"]
+    end
+  end
+end

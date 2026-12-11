@@ -27,27 +27,12 @@ _wt_new() {
 }
 
 _wt_rm() {
-  local branch=${@[-1]} target
-  target=$(command wt path "$branch" 2> /dev/null)
-  _wt_rm_from_outside "$target" "$@" || return
+  local main_checkout target
+  main_checkout=$(command wt main) || return
+  target=$(command wt path "${@[-1]}" 2> /dev/null)
+  command wt "$@" || return
+  [[ -d $PWD ]] || cd "$main_checkout"
   [[ -z $target ]] || _wt_close_spaces_of "$target"
-}
-
-_wt_rm_from_outside() {
-  local target=$1
-  shift
-  if [[ -z $target || ${PWD:A}/ != "${target:A}"/* ]]; then
-    command wt "$@"
-    return
-  fi
-  local previous_dir=$PWD main_checkout
-  main_checkout=$(command wt main)
-  cd "$main_checkout" || return
-  command wt "$@" || {
-    local exit_status=$?
-    cd "$previous_dir"
-    return $exit_status
-  }
 }
 
 _wt_close_spaces_of() {

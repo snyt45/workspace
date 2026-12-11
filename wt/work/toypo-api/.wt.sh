@@ -10,7 +10,7 @@ wt_setup() {
   mise trust -q
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   start_rails_and_sidekiq
-  hc-bg wait "$rails_url" "$rails_terminal"
+  hc-bg wait "$rails_terminal" "$rails_url"
   report_addresses
 }
 
@@ -19,22 +19,11 @@ wt_teardown() {
   docker compose -p "$compose_project" down -v
 }
 
-# 例: 1つ目の worktree → postgis_port=20000 redis_port=21000 rails_port=22000
 choose_free_ports() {
-  rails_ports_of_other_worktrees=$(wt ls | jq -r '.[].local // empty | split(":") | last')
-  offset=0
-  while echo "$rails_ports_of_other_worktrees" | grep -qx $((22000 + offset)) ||
-    is_listening $((20000 + offset)) || is_listening $((21000 + offset)) || is_listening $((22000 + offset)); do
-    offset=$((offset + 1))
-  done
-  postgis_port=$((20000 + offset))
-  redis_port=$((21000 + offset))
-  rails_port=$((22000 + offset))
+  postgis_port=$(wt free-port 20000)
+  redis_port=$(wt free-port 21000)
+  rails_port=$(wt free-port 22000)
   rails_url="http://localhost:$rails_port"
-}
-
-is_listening() {
-  nc -z localhost "$1" 2> /dev/null
 }
 
 # 例: Rails → localhost:20000 → db-postgis:5432
@@ -72,10 +61,11 @@ start_rails_and_sidekiq() {
 
 report_addresses() {
   cat << EOF
-wt-info: url=http://$work_name.$app.localhost
+wt-info: url=http://$app.localhost
+wt-info: switch=portless-switch $app
 wt-info: rails=hc attach $rails_terminal
 wt-info: sidekiq=hc attach $sidekiq_terminal
-wt-info: restart=hc-bg restart rails
+wt-info: restart=hc-bg restart $rails_terminal
 wt-info: log=$PWD/log/development.log
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port

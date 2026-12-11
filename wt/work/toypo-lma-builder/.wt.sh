@@ -7,11 +7,11 @@ wt_setup() {
   mise trust -q
   mise exec -- pnpm install
   start_dev_server
-  hc-bg wait "$dev_url" "$lma_terminal"
+  hc-bg wait "$lma_terminal" "$dev_url"
   cat << EOF
 wt-info: url=$dev_url
 wt-info: lma=hc attach $lma_terminal
-wt-info: restart=hc-bg restart lma
+wt-info: restart=hc-bg restart $lma_terminal
 EOF
 }
 
@@ -19,11 +19,9 @@ wt_teardown() {
   hc-bg stop
 }
 
+# 理由: vite.config.ts は PROXY_TARGET を .env から読まないので、起動するときに渡す
+# 理由: pnpm dev だと portless がポートを渡せず、vite が 5173 で立つ
 start_dev_server() {
-  cd apps/core-spa
-  # 理由: vite.config.ts は PROXY_TARGET を .env から読まないので、起動するときに渡す
-  # 理由: pnpm dev だと portless がポートを渡せず、vite が 5173 で立つ
-  lma_terminal=$(hc-bg start lma env PROXY_TARGET=http://api.toypo.localhost \
+  lma_terminal=$(cd apps/core-spa && hc-bg start lma env PROXY_TARGET=http://api.toypo.localhost \
     mise exec -- portless run --name "$app" --prefix "$work_name" pnpm exec vite)
-  cd ../..
 }
