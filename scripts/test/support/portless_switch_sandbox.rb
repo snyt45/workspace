@@ -22,6 +22,10 @@ class PortlessSwitchSandbox
     @fakes.fake("portless", replies_by_leading_words: { "list" => { "routes" => routes }.to_json })
   end
 
+  def portless_fails
+    @fakes.fake("portless", status: 1)
+  end
+
   def route(hostname)
     { "hostname" => hostname, "port" => 4000, "url" => "http://#{hostname}" }
   end

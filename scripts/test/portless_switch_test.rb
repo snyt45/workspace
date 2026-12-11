@@ -64,22 +64,41 @@ describe "portless-switch <name>" do
     assert_empty @s.aliases
   end
 
-  it "fzf を閉じれば、fzf と同じ終了コードで終わり、何も変えない" do
+  it "fzf を閉じれば、何も出さず exit 1 で終わり、何も変えない" do
     @s.running(@s.route("a.api.localhost"))
     @s.fzf_is_closed
 
     result = @s.switch("api")
 
-    assert_equal 130, result.status
+    assert_equal 1, result.status
+    assert_equal "", result.stderr
     assert_empty @s.aliases
   end
 
-  it "引数が違えば、使い方を出して失敗する" do
-    [[], ["api", "3000"], ["--help"]].each do |args|
+  it "portless が失敗したら、そう言って exit 1" do
+    @s.portless_fails
+
+    result = @s.switch("api")
+
+    assert_equal 1, result.status
+    assert_includes result.stderr, "portless-switch: portless list failed"
+  end
+
+  it "-h と --help は、使い方を stdout に出して exit 0" do
+    ["-h", "--help"].each do |option|
+      result = @s.switch(option)
+
+      assert_equal 0, result.status, option
+      assert_includes result.stdout, "usage: portless-switch <name>", option
+    end
+  end
+
+  it "引数が違えば、使い方を stderr に出して exit 1" do
+    [[], ["api", "3000"], ["--verbose"]].each do |args|
       result = @s.switch(*args)
 
-      assert_equal 2, result.status, args.inspect
-      assert_includes result.stderr, "usage: portless-switch <name>", args.inspect
+      assert_equal 1, result.status, args.inspect
+      assert_includes result.stderr, "portless-switch: usage: portless-switch <name>", args.inspect
     end
   end
 end

@@ -12,30 +12,32 @@ TEXT
 FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"].freeze
 
 def main(args)
-  if args.size != 1 || args.first.start_with?("-")
-    warn USAGE
-    exit 2
+  if ["-h", "--help"].include?(args.first)
+    puts USAGE
+    exit
   end
+  abort "portless-switch: usage: portless-switch <name>" if args.size != 1 || args.first.start_with?("-")
   name = args.first
   host = "#{name}.localhost"
-  routes = JSON.parse(run_or_exit("portless", "list", "--json")).fetch("routes")
+  routes = JSON.parse(run("portless", "list", "--json")).fetch("routes")
   worktrees = routes.select { |route| worktree_of?(route, host) }.sort_by { |route| route["hostname"] }
   abort "portless-switch: no running worktree of http://#{host}" if worktrees.empty?
-  pointed_at = pointed_at(routes.find { |route| route["hostname"] == host })
-  picked = pick(name, worktrees, pointed_at, header(host, pointed_at, worktrees))
-  run_or_exit("portless", "alias", name, "80", "--upstream", picked["url"])
-  puts "http://#{host} -> #{url_of(picked)}"
+  current_target = target_of(routes.find { |route| route["hostname"] == host })
+  picked = pick(name, worktrees, current_target, header(host, current_target, worktrees))
+  run("portless", "alias", name, "80", "--upstream", picked["url"])
+  puts "http://#{host} -> #{picked['url']}"
 end
 
-def pick(name, worktrees, pointed_at, header)
-  menu = menu(worktrees, pointed_at)
-  line = run_or_exit("fzf", *FZF_OPTIONS, "--prompt=#{name}> ", "--header=#{header}", input: menu.keys.join("\n"))
-  menu.fetch(line.chomp)
+def pick(name, worktrees, current_target, header)
+  choices = menu_lines(worktrees, current_target)
+  line, status = Open3.capture2("fzf", *FZF_OPTIONS, "--prompt=#{name}> ", "--header=#{header}", stdin_data: choices.keys.join("\n"))
+  exit 1 unless status.success?
+  choices.fetch(line.chomp)
 end
 
 # 例: {"● b   http://b.api.localhost" => route, "  a   http://a.api.localhost" => route}
-def menu(worktrees, pointed_at)
-  current, others = worktrees.partition { |route| url_of(route) == pointed_at }
+def menu_lines(worktrees, current_target)
+  current, others = worktrees.partition { |route| url_of(route) == current_target }
   name_width = worktrees.map { |route| worktree_name(route).size }.max
   url_width = worktrees.map { |route| url_of(route).size }.max
   (current + others).map do |route|
@@ -44,9 +46,11 @@ def menu(worktrees, pointed_at)
   end.to_h
 end
 
-def header(host, pointed_at, worktrees)
+def header(host, current_target, worktrees)
   lines = ["Point http://#{host} at:"]
-  lines << "(now: #{pointed_at}, which is not listed)" if pointed_at && worktrees.none? { |route| url_of(route) == pointed_at }
+  if current_target && worktrees.none? { |route| url_of(route) == current_target }
+    lines << "(now: #{current_target}, which is not listed)"
+  end
   lines.join("\n")
 end
 
@@ -63,15 +67,15 @@ def url_of(route)
   "http://#{route['hostname']}"
 end
 
-def pointed_at(route)
+def target_of(route)
   return nil unless route
   return "http://localhost:#{route['port']}" unless route["upstream"]
   "http://#{route['upstream']['host'].split(':').first}"
 end
 
-def run_or_exit(*command, input: "")
-  output, status = Open3.capture2(*command, stdin_data: input)
-  exit status.exitstatus unless status.success?
+def run(*command)
+  output, status = Open3.capture2(*command)
+  abort "portless-switch: #{command.first(2).join(' ')} failed" unless status.success?
   output
 end
 
