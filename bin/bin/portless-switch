@@ -24,8 +24,8 @@ def main(args)
   abort "portless-switch: no running worktree of http://#{host}" if worktrees.empty?
   current_target = target_of(routes.find { |route| route["hostname"] == host })
   picked = pick(name, worktrees, current_target, header(host, current_target, worktrees))
-  run("portless", "alias", name, "80", "--upstream", picked["url"])
-  puts "http://#{host} -> #{picked['url']}"
+  run("portless", "alias", name, "80", "--upstream", url_of(picked))
+  puts "http://#{host} -> #{url_of(picked)}"
 end
 
 def pick(name, worktrees, current_target, header)
