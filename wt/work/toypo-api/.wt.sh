@@ -42,6 +42,8 @@ any_port_assigned_or_listening() {
   return 1
 }
 
+# 例: Rails → localhost:20290 → db-postgis:5432
+# 例: Rails → localhost:21290 → redis:6379
 use_own_ports() {
   cat > docker-compose.override.yml << EOF
 services:
