@@ -36,7 +36,7 @@ cmd_new() {
   [ ! -e "$path" ] || die "$path はもう使われています（${branch} と同じフォルダ名になる別のブランチか、残ったフォルダ）"
 
   select_worktree "$path" "$branch"
-  announce "worktree を作っています: $path"
+  announce "creating worktree: $path"
   create_worktree "$base"
   if ! run_recipe wt_setup; then
     tail -5 "$(log_file)" >&2
@@ -64,7 +64,7 @@ cmd_rm() {
     tail -5 "$(log_file)" >&2
     [ "$force" = yes ] || die "後始末に失敗しました。worktree は残しています（それでも消すなら wt rm -f ${branch}）。全文: $(log_file)"
   fi
-  announce "worktree を消しています: $path"
+  announce "removing worktree: $path"
   remove_worktree "$force"
   delete_branch "$force"
 }
@@ -120,7 +120,7 @@ run_recipe() { # <関数名>
   log=$(log_file)
   : > "$log"
   [ -f "$main_checkout/.wt.sh" ] || return 0
-  announce "$1 を実行しています（ログ: ${log}）"
+  announce "running $1 (log: $log)"
   start_progress_line "$log"
   recipe_status=0
   (
@@ -142,7 +142,7 @@ redraw_progress_line_every_second() { # <log>
   started_at=$(date +%s)
   while kill -0 $$ 2> /dev/null; do
     last_line=$(tail -n 1 "$1" | tr -d '[:cntrl:]' | cut -c 1-60)
-    printf '\r\033[K  %s秒 %s' "$(($(date +%s) - started_at))" "$last_line" >&2
+    printf '\r\033[K  %ss %s' "$(($(date +%s) - started_at))" "$last_line" >&2
     sleep 1
   done
 }

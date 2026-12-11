@@ -168,12 +168,12 @@ class WtTest(unittest.TestCase):
         self.recipe("wt_setup() { echo installing; }\nwt_teardown() { :; }\n")
         new = self.wt("new", "feat/x")
         json.loads(new.stdout)
-        self.assertIn("wt: worktree を作っています", new.stderr)
-        self.assertIn("wt: wt_setup を実行しています", new.stderr)
+        self.assertIn("wt: creating worktree: ", new.stderr)
+        self.assertIn("wt: running wt_setup (log: ", new.stderr)
         self.assertNotIn("installing", new.stderr)
         rm = self.wt("rm", "feat/x")
-        self.assertIn("wt: wt_teardown を実行しています", rm.stderr)
-        self.assertIn("wt: worktree を消しています", rm.stderr)
+        self.assertIn("wt: running wt_teardown (log: ", rm.stderr)
+        self.assertIn("wt: removing worktree: ", rm.stderr)
 
     def test_on_a_terminal_the_last_log_line_is_shown_while_setup_runs(self) -> None:
         self.recipe("wt_setup() { echo downloading-gems; sleep 2; }\n")
@@ -194,7 +194,7 @@ class WtTest(unittest.TestCase):
         shown = os.read(terminal, 65536)
         self.assertEqual(r.returncode, 0, shown.decode())
         self.assertEqual(json.loads(r.stdout)["branch"], "feat/x")
-        self.assertIn("秒 downloading-gems", shown.decode())
+        self.assertRegex(shown.decode(), r"\d+s downloading-gems")
 
     def test_failing_setup_stops_and_keeps_the_worktree(self) -> None:
         self.recipe("wt_setup() { echo boom >&2; return 1; }\n")
