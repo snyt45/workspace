@@ -395,5 +395,4 @@ PR/Issue buffer内のキーマップ:
 | `g ds` | git diff --staged (ステージ済みの差分表示) |
 | `g l` | ログ (50件、カラー付き) |
 | `g bc` | fzfでブランチを選んでcheckout |
-| `g ls` | fzfでコミットを選んでshow (プレビュー付き) |
 | `g fixup` | fzfでコミットを選んでfixupコミット作成 |
