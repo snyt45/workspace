@@ -1,5 +1,3 @@
-# comment_check のテスト。偽の hook 入力を JSON で流して、本物の comment_check.py を動かす。
-# 実行は python3 -B -m unittest discover -s ~/.dotfiles/claude/.claude/hooks/comment_check -v です。
 from __future__ import annotations
 
 import json
@@ -30,7 +28,6 @@ def write(path: str, content: str, original: str | None = None) -> dict | None:
 
 
 class CommentCheckTest(unittest.TestCase):
-    # --- 止める ---
     def test_edit_that_adds_a_comment_is_blocked_and_names_the_line(self) -> None:
         out = edit("/x/a.py", "x = 1", "# 一時的な回避策\nx = 1")
         self.assertEqual(out["decision"], "block")
@@ -67,7 +64,6 @@ class CommentCheckTest(unittest.TestCase):
             script.write_text("#!/usr/bin/env zsh\n", encoding="utf-8")
             self.assertIsNotNone(edit(str(script), "", "# 説明"))
 
-    # --- 通す ---
     def test_code_without_comments_passes(self) -> None:
         self.assertIsNone(edit("/x/a.py", "x = 1", "x = 2  \nurl = 'http://example.com'"))
 
