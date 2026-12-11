@@ -1,12 +1,17 @@
 #!/usr/bin/ruby
 require "open3"
 
-abort "usage: git fixup  (choose one of the last 50 commits in fzf and make a fixup commit for it)" unless ARGV.empty?
-abort "git-fixup: git のリポジトリの中で打ってください" unless system("git rev-parse --git-dir > /dev/null 2>&1")
+USAGE = "usage: git fixup   choose one of the last 50 commits with fzf and make a fixup commit for it".freeze
+if ARGV == ["-h"] || ARGV == ["--help"]
+  puts USAGE
+  exit
+end
+abort "git-fixup: #{USAGE}" unless ARGV.empty?
+abort "git-fixup: not inside a git repository" unless system("git rev-parse --git-dir > /dev/null 2>&1")
 
 commits = `git log -n 50 --pretty=format:'%h %s' --no-merges`
 chosen, = Open3.capture2("fzf", stdin_data: commits)
-abort if chosen.strip.empty?
+exit 1 if chosen.strip.empty?
 
 short_hash = chosen.split.first
 exec "git", "commit", "--fixup", short_hash

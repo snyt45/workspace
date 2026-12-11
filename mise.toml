@@ -25,7 +25,7 @@ description = "シンボリックリンク作成"
 run = './scripts/link.rb'
 
 [tasks.herdr-mods]
-description = "herdr-app に外から入れる mod を、herdr-mods.txt の版どおりに入れる（herdr-app は packages で入る。dotfiles の設定を link で張ってから入れ、最後にもう一度張り直す）"
+description = "herdr-app の mod を herdr-mods.txt の版どおりに入れる"
 depends = ["packages", "link"]
 run = './scripts/herdr_mods.rb'
 

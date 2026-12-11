@@ -62,7 +62,7 @@ LAYOUTS = {
       │    term 4    │term 5 │term 6│
       │              │       │      │
       └──────────────┴───────┴──────┘
-        高さは上から 1/4・1/4・1/2
+        heights from the top: 1/4, 1/4, 1/2
     PICTURE
   },
 }.freeze
@@ -79,14 +79,14 @@ end
 def cmd_choose
   pane = own_pane
   options = ["--height=40%", "--layout=reverse", "--preview=#{__FILE__} --preview {1}",
-             "--preview-window=right:40%", "--header=レイアウトを選択", "--no-info"]
+             "--preview-window=right:40%", "--header=choose a layout", "--no-info"]
   chosen, status = Open3.capture2("fzf", *options, stdin_data: LAYOUTS.keys.join("\n") + "\n")
   exit 1 unless status.success? && !chosen.strip.empty?
   apply(layout(chosen.strip), pane)
 end
 
 def layout(name)
-  LAYOUTS.fetch(name) { abort "ide: 知らないレイアウト: #{name}（使えるのは #{LAYOUTS.keys.join(' ')}）" }
+  LAYOUTS.fetch(name) { abort "ide: unknown layout: #{name} (layouts: #{LAYOUTS.keys.join(' ')})" }
 end
 
 def apply(layout, own_pane)
@@ -98,11 +98,11 @@ end
 
 def own_pane
   terminal = ENV["HC_TERMINAL_ID"].to_s
-  abort "ide: herdr-app のペインの中で実行してください" if terminal.empty?
+  abort "ide: run it inside a herdr-app pane ($HC_TERMINAL_ID is not set)" if terminal.empty?
 
   spaces = JSON.parse(herdr_app("ls"))["spaces"]
   entry = spaces.flat_map { |space| space["tabs"] }.flat_map { |tab| tab["terminals"] }.find { |t| t["terminal"] == terminal }
-  abort "ide: herdr-app ls に端末 #{terminal} が見つかりません" if entry.nil?
+  abort "ide: terminal #{terminal} is not in herdr-app ls" if entry.nil?
   entry["pane"]
 end
 
@@ -114,7 +114,7 @@ end
 
 def herdr_app(*args)
   out, err, status = Open3.capture3("herdr-app", *args)
-  abort "ide: herdr-app #{args.first} が失敗しました: #{err.strip}" unless status.success?
+  abort "ide: herdr-app #{args.first} failed: #{err.strip}" unless status.success?
   out
 end
 

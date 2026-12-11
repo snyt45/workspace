@@ -12,7 +12,7 @@ TEXT
 
 def main
   return puts(USAGE) if ARGV == ["-h"] || ARGV == ["--help"]
-  abort "run_tests.rb: unknown argument: #{ARGV.first}" unless ARGV.empty?
+  abort "run_tests.rb: usage: run_tests.rb" unless ARGV.empty?
 
   top, status = Open3.capture2("git", "rev-parse", "--show-toplevel")
   abort "run_tests.rb: not inside a git repository" unless status.success?

@@ -74,7 +74,21 @@ describe "git のリポジトリの外" do
     %w[git-bc git-fixup].each do |tool|
       result = @world.run(tool)
       assert_equal 1, result.exit_code
-      assert_equal "#{tool}: git のリポジトリの中で打ってください\n", result.stderr
+      assert_equal "#{tool}: not inside a git repository\n", result.stderr
+    end
+  end
+end
+
+describe "git-bc と git-fixup の使い方" do
+  before { @world = BinToolWorld.new }
+  after { @world.cleanup }
+
+  it "--help は使い方を stdout に出して 0、知らない引数は「道具: usage:」で 1 で終わる" do
+    %w[git-bc git-fixup].each do |tool|
+      assert_match(/\Ausage: git /, @world.run(tool, "--help").stdout)
+      wrong = @world.run(tool, "extra")
+      assert_equal 1, wrong.exit_code
+      assert_match(/\A#{tool}: usage: git /, wrong.stderr)
     end
   end
 end

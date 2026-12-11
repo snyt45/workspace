@@ -18,11 +18,11 @@ NOT_LINKED = %w[__pycache__ .DS_Store].freeze
 
 def main
   return puts(USAGE) if ARGV == ["-h"] || ARGV == ["--help"]
-  abort "link.rb: unknown argument: #{ARGV.first}" unless ARGV.empty?
+  abort "link.rb: usage: link.rb" unless ARGV.empty?
 
   dotfiles = ENV.fetch("DOTFILES_DIR", File.join(Dir.home, ".dotfiles"))
   manifest = File.join(ENV.fetch("XDG_STATE_HOME", File.join(Dir.home, ".local", "state")), "dotfiles", "links.txt")
-  puts "dotfilesのシンボリックリンクを作成中..."
+  puts "linking dotfiles into #{shown(Dir.home)}..."
   pruned = links_left_by_last_run(manifest, dotfiles).each { |dest| prune(dest) }
   results = package_files(dotfiles).map { |source, dest| [dest, link(source, dest)] }
   made = results.select { |_, ok| ok }.map(&:first)
@@ -64,7 +64,7 @@ end
 
 def link(source, dest)
   if File.file?(dest) && !File.symlink?(dest) && !FileUtils.identical?(source, dest)
-    puts "  NG(実ファイルの中身が違う。先に dotfiles へ取り込む): #{shown(dest)}"
+    puts "  NG: #{shown(dest)} (a real file with different content; take it into the dotfiles first)"
     return false
   end
   FileUtils.mkdir_p(File.dirname(dest))
@@ -76,12 +76,8 @@ end
 
 def report(ok, ng, pruned)
   puts
-  puts "合計: OK=#{ok} NG=#{ng} PRUNED=#{pruned}"
-  if ng > 0
-    puts "一部リンクに失敗しています。確認してください。"
-    exit 1
-  end
-  puts "すべてのリンクが正常に作成されました。"
+  puts "total: OK=#{ok} NG=#{ng} PRUNED=#{pruned}"
+  abort "link.rb: #{ng} files could not be linked (the NG lines above)" if ng > 0
 end
 
 def shown(path)

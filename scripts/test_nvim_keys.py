@@ -1,5 +1,4 @@
 # nvim のキーマップのテスト。nvim を本物で起動して確かめる。
-# 実行は python3 -B -m unittest discover -s ~/.dotfiles/scripts -v です。
 from __future__ import annotations
 
 import json

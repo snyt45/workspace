@@ -1,8 +1,13 @@
 #!/usr/bin/ruby
 require "erb"
 
-abort "obs: usage: obs <file>" if ARGV.empty?
+USAGE = "usage: obs <file>   open the file in Obsidian, in the vault that holds it".freeze
+if ARGV == ["-h"] || ARGV == ["--help"]
+  puts USAGE
+  exit
+end
+abort "obs: #{USAGE}" unless ARGV.size == 1
 
 path = File.absolute_path(ARGV.first)
 url = "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
-system("open", url) || abort("obs: open #{url} が失敗しました")
+system("open", url) || abort("obs: open #{url} failed")

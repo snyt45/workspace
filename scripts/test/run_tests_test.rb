@@ -51,6 +51,6 @@ describe "run_tests.rb" do
     assert_includes @world.run("--help").stdout, "usage: run_tests.rb"
     result = @world.run("--what")
     assert_equal 1, result.exit_code
-    assert_equal "run_tests.rb: unknown argument: --what\n", result.stderr
+    assert_equal "run_tests.rb: usage: run_tests.rb\n", result.stderr
   end
 end

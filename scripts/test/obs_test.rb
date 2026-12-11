@@ -20,7 +20,13 @@ describe "obs" do
   it "ファイルを渡さなければ、使い方の1行を出して 1 で終わる" do
     result = @world.run("obs")
     assert_equal 1, result.exit_code
-    assert_equal "obs: usage: obs <file>\n", result.stderr
+    assert_match(/\Aobs: usage: obs <file>/, result.stderr)
     assert_empty @world.calls("open")
+  end
+
+  it "--help は使い方を stdout に出して 0 で終わる" do
+    result = @world.run("obs", "--help")
+    assert_equal 0, result.exit_code
+    assert_match(/\Ausage: obs <file>/, result.stdout)
   end
 end

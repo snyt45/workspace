@@ -16,16 +16,16 @@ TEXT
 
 def main
   return puts(USAGE) if ARGV == ["-h"] || ARGV == ["--help"]
-  abort "herdr_mods.rb: unknown argument: #{ARGV.first}" unless ARGV.empty?
+  abort "herdr_mods.rb: usage: herdr_mods.rb" unless ARGV.empty?
 
   default_app_home = File.join(Dir.home, ".config", "herdr-app")
   app_home = ENV.fetch("HERDR_APP_HOME", default_app_home)
   list = ENV.fetch("HERDR_MODS_LIST", File.expand_path("../herdr-mods.txt", __dir__))
-  skipped = mod_lines(list).reject { |line| install(line, app_home) }
+  outcomes = mod_lines(list).map { |line| install(line, app_home) }
   relink_dotfiles if app_home == default_app_home
-  return if skipped.empty?
+  return unless outcomes.include?(:skipped)
 
-  puts "Herdr が動いていないため、入っていない物があります。Herdr を開いてから mise run herdr-mods を打ってください"
+  puts "Herdr is not running, so some parts were skipped. Open Herdr, then run mise run herdr-mods again"
 end
 
 def mod_lines(list)
@@ -36,8 +36,8 @@ def install(line, app_home)
   name, repo, commit, how = line.strip.split(/\s+/, 4)
   stamp = File.join(app_home, ".herdr-mods", name)
   if File.file?(stamp) && File.read(stamp).strip == commit
-    puts "== #{name} 入れ済み"
-    return true
+    puts "== #{name} already installed"
+    return :already_installed
   end
 
   dir = checkout(name, repo, commit)
@@ -45,12 +45,12 @@ def install(line, app_home)
   if system({ "HERDR_APP_HOME" => app_home }, "sh", "-c", how, chdir: dir)
     FileUtils.mkdir_p(File.dirname(stamp))
     File.write(stamp, "#{commit}\n")
-    return true
+    return :installed
   end
-  abort "herdr_mods.rb: #{name}: 入れ方が失敗しました" if herdr_ready?
+  abort "herdr_mods.rb: #{name}: install failed" if herdr_ready?
 
-  warn "== #{name}: Herdr が動いていないので、一部は入っていません。Herdr を開いてから mise run herdr-mods"
-  false
+  puts "== #{name} skipped (it needs Herdr running)"
+  :skipped
 end
 
 def checkout(name, repo, commit)

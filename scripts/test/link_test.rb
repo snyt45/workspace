@@ -26,8 +26,9 @@ describe "link.rb" do
     @world.home_file(".config/app/conf", "取り込む前の変更\n")
     result = @world.run
     assert_equal 1, result.exit_code
-    assert_includes result.stdout, "NG(実ファイルの中身が違う。先に dotfiles へ取り込む): ~/.config/app/conf"
+    assert_includes result.stdout, "NG: ~/.config/app/conf (a real file with different content"
     assert_includes result.stdout, "OK=0 NG=1"
+    assert_equal "link.rb: 1 files could not be linked (the NG lines above)\n", result.stderr
     assert_equal "取り込む前の変更\n", @world.home_text(".config/app/conf")
   end
 
@@ -64,6 +65,6 @@ describe "link.rb" do
     assert_includes @world.run("--help").stdout, "usage: link.rb"
     result = @world.run("--what")
     assert_equal 1, result.exit_code
-    assert_equal "link.rb: unknown argument: --what\n", result.stderr
+    assert_equal "link.rb: usage: link.rb\n", result.stderr
   end
 end

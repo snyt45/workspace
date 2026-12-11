@@ -30,7 +30,7 @@ describe "herdr_mods.rb" do
     @world.herdr_is_up
     @world.run
     result = @world.run
-    assert_includes result.stdout, "== sample-mod 入れ済み"
+    assert_includes result.stdout, "== sample-mod already installed"
     assert_equal 1, @world.install_runs
   end
 
@@ -40,7 +40,8 @@ describe "herdr_mods.rb" do
     assert @world.installed?("own")
     refute @world.installed?("nvim")
     assert_nil @world.recorded_commit
-    assert_includes result.output, "Herdr を開いてから mise run herdr-mods"
+    assert_includes result.stdout, "== sample-mod skipped (it needs Herdr running)"
+    assert_equal 1, result.stdout.scan("Open Herdr, then run mise run herdr-mods again").size
   end
 
   it "飛ばした物は、Herdr が動いてから打ち直すと入る" do
@@ -57,7 +58,7 @@ describe "herdr_mods.rb" do
     @world.publish(HerdrModsWorld::BROKEN_INSTALL)
     result = @world.run
     assert_equal 1, result.exit_code
-    assert_includes result.stderr, "herdr_mods.rb: sample-mod: 入れ方が失敗しました"
+    assert_includes result.stderr, "herdr_mods.rb: sample-mod: install failed"
     assert_nil @world.recorded_commit
   end
 
