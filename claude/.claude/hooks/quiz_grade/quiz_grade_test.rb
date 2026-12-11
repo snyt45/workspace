@@ -42,10 +42,10 @@ describe "quiz_grade" do
     assert_equal "", result.stdout
   end
 
-  it "鍵の JSON が壊れていても会話を止めず、stderr に1行出す" do
+  it "鍵の JSON が壊れていたら、stderr に1行出して exit 1（Claude Code は止めない）" do
     result = answer("last", source: "quiz:{")
 
-    assert_equal 0, result.status
+    assert_equal 1, result.status
     assert_equal "", result.stdout
     assert_includes result.stderr, "quiz-grade:"
   end

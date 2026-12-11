@@ -1,7 +1,7 @@
 #!/usr/bin/ruby
 require "json"
 
-PURPOSE = <<~TEXT
+USAGE = <<~TEXT
   guard_bash - Claude Code の PreToolUse hook（Bash）。本番と「反映」の操作を止め、理由を stderr に出して exit 2。
   本番の語は同じフォルダの production-words（書き方は production-words.sample）。無い・空なら全部の Bash を止める。
 TEXT
@@ -21,8 +21,8 @@ def runs?(command, words)
   command.match?(/#{COMMAND_START}#{words}#{WORD_END}/)
 end
 
-if ARGV.first == "--help"
-  puts PURPOSE
+if ["-h", "--help"].include?(ARGV.first)
+  puts USAGE
   exit
 end
 

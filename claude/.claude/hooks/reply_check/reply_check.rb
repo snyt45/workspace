@@ -1,7 +1,7 @@
 #!/usr/bin/ruby
 require "json"
 
-PURPOSE = <<~TEXT.freeze
+USAGE = <<~TEXT.freeze
   reply_check - Claude Code の Stop hook。返答の中の「確かめた」に付いた根拠を、この会話の記録と照合する。判断はしない。
 
     根拠の形    `コマンド` → `出力の一部`
@@ -9,7 +9,7 @@ PURPOSE = <<~TEXT.freeze
                 その出力に「出力の一部」がそのまま入っている（空白の違いは無視）
     対象        確かめました・確認しました・確認済み・確かめた・確認した がある行だけ。
                 「」の中、「確かめたこと」のような名詞の形、コードブロックの中は見ない
-    結果        全部通れば「check n/n ✓」を画面に1行。通らない行があれば、
+    結果        全部通れば「【hook reply_check】check n/n (12ms) ✓」を画面に1行。通らない行があれば、
                 その行と理由を返して書き直させる（続けて2回目は止めない）
 TEXT
 
@@ -28,7 +28,7 @@ REWRITE_REQUEST = "実行したコマンドと、その出力の一部を `コ�
                   "直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。".freeze
 
 def main
-  return puts(PURPOSE) if ARGV.include?("--help")
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   hook = JSON.parse(STDIN.read)
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond)
   verdicts = check(hook["last_assistant_message"] || "", hook.fetch("transcript_path"))
@@ -37,7 +37,7 @@ def main
   puts JSON.generate(output) if output
 end
 
-# 例: [["照合できない", "確かめました（`mise run check:wt` → `ok wt 9/9`）。"]]
+# 例: [["照合できない", "確かめました（`mise run test` → `ok wt 9/9`）。"]]
 def check(reply, transcript_path)
   runs = bash_runs(transcript_path)
   in_code = false
@@ -69,7 +69,7 @@ def report(verdicts, elapsed_ms, stop_hook_active)
     "reason" => "#{HOOK_LABEL}No evidence for lines that say you checked:\n#{failures}\n#{REWRITE_REQUEST}" }
 end
 
-# 例: [["mise run check:wt", "[check:wt]okwt5/5"]]
+# 例: [["mise run test", "[test]okwt5/5"]]
 def bash_runs(transcript_path)
   commands = {}
   runs = []
@@ -105,4 +105,5 @@ begin
   main
 rescue => e
   warn "reply_check: #{e.message}"
+  exit 1
 end

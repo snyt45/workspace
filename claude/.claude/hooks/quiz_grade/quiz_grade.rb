@@ -1,7 +1,7 @@
 #!/usr/bin/ruby
 require "json"
 
-PURPOSE = <<~TEXT
+USAGE = <<~TEXT
   quiz_grade - Claude Code の PostToolUse hook（AskUserQuestion）。quiz を、回答した瞬間に採点してユーザーに見せる。
   Claude の応答を待たずに、正誤と解説を systemMessage で出す。
 
@@ -16,7 +16,7 @@ NEXT_STEP = "quiz は hook が採点し、正誤と解説をユーザーに表�
             "誤答から見える誤解の深掘りと次の問い・説明に進む。自由回答だけは Claude が採点する。".freeze
 
 def main
-  return puts(PURPOSE) if ARGV.first == "--help"
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   hook = JSON.parse(STDIN.read)
   tool_input = hook.fetch("tool_input", {})
   keys = answer_keys(tool_input)
@@ -77,4 +77,5 @@ begin
   main
 rescue StandardError => e
   warn "quiz-grade: #{e.message}"
+  exit 1
 end

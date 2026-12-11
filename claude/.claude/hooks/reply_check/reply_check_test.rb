@@ -2,12 +2,12 @@ require "minitest/autorun"
 require_relative "../support/reply_check_sandbox"
 
 describe "reply_check" do
-  GOOD = "確かめました（`mise run check:wt` → `ok wt 5/5`）。".freeze
-  BAD = "確かめました（`mise run check:wt` → `ok wt 9/9`）。".freeze
+  GOOD = "確かめました（`mise run test` → `ok wt 5/5`）。".freeze
+  BAD = "確かめました（`mise run test` → `ok wt 9/9`）。".freeze
 
   before do
     @s = ReplyCheckSandbox.new
-    @s.records(@s.user_says("wt のテストを回して"), *@s.bash_run("toolu_A", "mise run check:wt", "[check:wt] ok wt 5/5\n"))
+    @s.records(@s.user_says("wt のテストを回して"), *@s.bash_run("toolu_A", "mise run test", "[test] ok wt 5/5\n"))
   end
   after { @s.remove }
 
@@ -42,7 +42,7 @@ describe "reply_check" do
     end
 
     it "同じ行の「」の外にある語は、主張として見る" do
-      quoted_ok = "「結論」を確かめました（`mise run check:wt` → `ok wt 5/5`）。"
+      quoted_ok = "「結論」を確かめました（`mise run test` → `ok wt 5/5`）。"
 
       assert_equal [["根拠なし", "「結論」の節で確かめました。"]], @s.verdicts("「結論」の節で確かめました。").failures
       assert_equal [["根拠なし", "「確かめた、は…」と書いて、確かめました。"]], @s.verdicts("「確かめた、は…」と書いて、確かめました。").failures
@@ -64,7 +64,7 @@ describe "reply_check" do
 
   describe "根拠の照合" do
     it "2行以上の返答は、主張の行ごとに判定する" do
-      reply = "wt のテストを確かめました（`mise run check:wt` → `ok wt 5/5`）。\n入口は4つです。\nlint も確認しました。\n"
+      reply = "wt のテストを確かめました（`mise run test` → `ok wt 5/5`）。\n入口は4つです。\nlint も確認しました。\n"
 
       verdicts = @s.verdicts(reply)
 
@@ -124,17 +124,17 @@ describe "reply_check" do
     it "形の崩れた記録は読み飛ばし、後ろの正しい記録は使う" do
       odd = { "type" => "assistant", "message" => { "content" => ["文字列の要素"] } }
       @s.records(odd, { "type" => "user", "message" => { "content" => nil } }, { "type" => "user", "message" => nil },
-                 { "type" => "system" }, @s.user_says("文字列だけの発話"), *@s.bash_run("M", "mise run check:wt", "ok wt 5/5"))
+                 { "type" => "system" }, @s.user_says("文字列だけの発話"), *@s.bash_run("M", "mise run test", "ok wt 5/5"))
 
       assert_equal "1/1", @s.verdicts(GOOD).score
     end
   end
 
   describe "出力" do
-    it "壊れた入力は、stderr に1行出して会話を止めずに終わる" do
+    it "壊れた入力は、stderr に1行出して exit 1（Claude Code は止めない）" do
       result = @s.run_with_stdin("JSON ではない")
 
-      assert_equal 0, result.status
+      assert_equal 1, result.status
       assert_equal "", result.stdout
       assert result.stderr.start_with?("reply_check: "), result.stderr
       assert_equal 1, result.stderr.count("\n"), result.stderr
