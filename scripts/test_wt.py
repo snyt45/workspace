@@ -44,7 +44,7 @@ class WtTest(unittest.TestCase):
 
     def wt(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["sh", str(WT), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
+            [str(WT), *args], cwd=cwd or self.main, env=self.env, capture_output=True, text=True, check=False
         )
 
     def recipe(self, text: str) -> None:
@@ -197,7 +197,7 @@ class WtTest(unittest.TestCase):
         terminal, stderr = pty.openpty()
         self.addCleanup(os.close, terminal)
         r = subprocess.run(
-            ["sh", str(WT), "new", "feat/x"],
+            [str(WT), "new", "feat/x"],
             cwd=self.main,
             env=self.env,
             stdout=subprocess.PIPE,

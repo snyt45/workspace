@@ -1,252 +1,346 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/ruby
+require "fileutils"
+require "json"
+require "open3"
+require "socket"
 
-main() {
-  locate_repository
+USAGE = <<~TEXT
+  wt - create and remove per-task environments (a worktree and the services it runs)
 
-  command=${1:-}
-  [ $# -gt 0 ] && shift
-  case "$command" in
-    new) cmd_new "$@" ;;
-    rm)  cmd_rm "$@" ;;
-    ls)  cmd_ls ;;
-    path) cmd_path "$@" ;;
-    copy-from-main) cmd_copy_from_main "$@" ;;
-    main) echo "$main_checkout" ;;
-    name) cmd_name ;;
-    *)   print_usage; exit 1 ;;
-  esac
-}
+    wt new [-b <base>] <branch>   create a worktree, set it up, and print it as JSON
+    wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
+    wt ls                         list this repository's worktrees as JSON
+    wt path <branch>              print the folder of a branch (the main checkout if it is open there)
 
-cmd_new() {
-  base=$(default_base)
-  usage="usage: wt new [-b <base>] <branch>"
-  if [ "${1:-}" = "-b" ]; then
-    [ $# -ge 2 ] || die "$usage"
-    base=$2
-    shift 2
-  fi
-  [ $# -eq 1 ] || die "$usage"
-  branch=$1
+  .wt.sh in the main checkout sets up and tears down the services of a worktree
 
-  path=$(worktree_path_of_branch "$branch")
-  [ -z "$path" ] || die "branch $branch already has a worktree: $path"
-  path=$(path_for_new_worktree "$branch")
-  [ ! -e "$path" ] || die "$path already exists (a leftover folder, or another branch with the same folder name as $branch)"
+    wt_setup                      run by wt new after the worktree is created
+    wt_teardown                   run by wt rm before the worktree is removed
+                                  both run inside the worktree with sh -e; a failure stops wt.
+                                  their output goes to the log, not the screen.
+                                  a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
 
-  worktree_path=$path
-  worktree_branch=$branch
-  announce "creating worktree: $path"
-  create_worktree "$base"
-  if ! run_recipe wt_setup; then
-    log=$(log_file "$path")
-    tail -5 "$log" >&2
-    die "setup failed; the worktree is kept (remove it with: wt rm -f $branch). full log: $log"
-  fi
-  save_info_from_log
-  describe_worktree
-}
+  Called from wt_setup / wt_teardown in .wt.sh
 
-cmd_rm() {
-  force=no
-  if [ "${1:-}" = "-f" ]; then force=yes; shift; fi
-  [ $# -eq 1 ] || die "usage: wt rm [-f] <branch>"
-  branch=$1
+    wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
+    wt main                       print the folder of the main checkout
+    wt name                       print this worktree's name, safe for a URL (feat-Foo_bar -> feat-foo-bar)
+    wt free-port <port>           print the first port from <port> up that nothing listens on
+                                  and no other worktree shows as localhost:<port> in its wt-info
+TEXT
 
-  path=$(worktree_path_of_branch "$branch")
-  [ -n "$path" ] || die "no worktree for branch $branch"
-  worktree_path=$path
-  worktree_branch=$branch
+class Failure < StandardError; end
+class UsageError < StandardError; end
 
-  if [ "$force" = no ] && has_uncommitted_changes; then
-    die "there are uncommitted changes; to discard them and remove: wt rm -f $branch"
-  fi
-  if ! run_recipe wt_teardown; then
-    log=$(log_file "$path")
-    tail -5 "$log" >&2
-    [ "$force" = yes ] || die "teardown failed; the worktree is kept (remove it anyway with: wt rm -f $branch). full log: $log"
-  fi
-  announce "removing worktree: $path"
-  remove_worktree "$force"
-  delete_branch "$force"
-}
+def main(args)
+  command = args.shift
+  return puts(USAGE) if ["help", "-h", "--help"].include?(command)
+  repository = Repository.locate
+  case command
+  when "new" then cmd_new(repository, args)
+  when "rm" then cmd_rm(repository, args)
+  when "ls" then cmd_ls(repository)
+  when "path" then cmd_path(repository, args)
+  when "copy-from-main" then cmd_copy_from_main(repository, args)
+  when "main" then puts repository.main_checkout
+  when "name" then cmd_name(repository)
+  when "free-port" then cmd_free_port(repository, args)
+  else raise UsageError
+  end
+end
 
-cmd_ls() {
-  list_worktrees | while IFS="$(printf '\t')" read -r path branch; do
-    worktree_path=$path
-    worktree_branch=$branch
-    describe_worktree
-  done | jq -s .
-}
+def cmd_new(repository, args)
+  base = args.first == "-b" ? args.shift(2).last : repository.default_base
+  branch = only_argument(args, "usage: wt new [-b <base>] <branch>")
+  repository.check_new_worktree(branch)
+  worktree = Worktree.new(repository.path_for_new_worktree(branch), branch)
+  announce "creating worktree: #{worktree.path}"
+  repository.add_worktree(worktree, base)
+  unless Recipe.new(repository).run("wt_setup", worktree)
+    raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
+  end
+  worktree.save_info_from_log
+  print_json(worktree.description)
+end
 
-cmd_path() {
-  [ $# -eq 1 ] || die "usage: wt path <branch>"
-  path=$(worktree_path_of_branch "$1")
-  if [ -z "$path" ] && [ "$1" = "$(git -C "$main_checkout" branch --show-current)" ]; then
-    path=$main_checkout
-  fi
-  [ -n "$path" ] || die "no worktree for branch $1 (list them with: wt ls)"
-  echo "$path"
-}
+def cmd_rm(repository, args)
+  force = args.first == "-f"
+  args.shift if force
+  branch = only_argument(args, "usage: wt rm [-f] <branch>")
+  worktree = repository.worktree_of(branch) || raise(Failure, "no worktree for branch #{branch}")
+  if !force && worktree.uncommitted_changes?
+    raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
+  end
+  if !Recipe.new(repository).run("wt_teardown", worktree) && !force
+    raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
+  end
+  announce "removing worktree: #{worktree.path}"
+  repository.remove_worktree(worktree, force)
+  repository.delete_branch(branch, force)
+end
 
-cmd_copy_from_main() {
-  [ $# -ge 1 ] || die "usage: wt copy-from-main <path>..."
-  worktree_path=$(current_worktree)
-  for path in "$@"; do
-    [ -e "$main_checkout/$path" ] || continue
-    parent=$worktree_path/$(dirname "$path")
-    mkdir -p "$parent"
-    cp -cR "$main_checkout/$path" "$parent/"
-  done
-}
+def cmd_ls(repository)
+  print_json(repository.worktrees.map(&:description))
+end
 
-cmd_name() {
-  worktree_path=$(current_worktree)
-  basename "$worktree_path" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-'
-}
+def cmd_path(repository, args)
+  branch = only_argument(args, "usage: wt path <branch>")
+  worktree = repository.worktree_of(branch)
+  return puts(worktree.path) if worktree
+  return puts(repository.main_checkout) if branch == repository.main_branch
+  raise Failure, "no worktree for branch #{branch} (list them with: wt ls)"
+end
 
-create_worktree() { # <base>
-  mkdir -p "$(dirname "$worktree_path")"
-  if branch_exists "$worktree_branch"; then
-    git -C "$main_checkout" worktree add "$worktree_path" "$worktree_branch" >&2
-  else
-    # 理由: --no-track が無いと、git は派生元を push 先にする
-    git -C "$main_checkout" worktree add --no-track -b "$worktree_branch" "$worktree_path" "$1" >&2
-  fi
-}
+def cmd_copy_from_main(repository, paths)
+  raise Failure, "usage: wt copy-from-main <path>..." if paths.empty?
+  worktree = repository.current_worktree
+  paths.each do |path|
+    if File.exist?(File.join(repository.main_checkout, path))
+      copy_with_clones(File.join(repository.main_checkout, path), File.dirname(File.join(worktree.path, path)))
+    else
+      announce "skipped #{path}: not in the main checkout"
+    end
+  end
+end
 
-# 理由: if の条件の中では set -e が効かないので、関数は別の sh -e で動かす
-run_recipe() { # <関数名>
-  log=$(log_file "$worktree_path")
-  : > "$log"
-  [ -f "$main_checkout/.wt.sh" ] || return 0
-  announce "running $1 (log: $log)"
-  start_progress_line "$log"
-  recipe_status=0
-  (
-    cd "$worktree_path"
-    sh -ec '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi' "$main_checkout/.wt.sh" "$1"
-  ) > "$log" 2>&1 || recipe_status=$?
-  stop_progress_line
-  return "$recipe_status"
-}
+def cmd_name(repository)
+  puts repository.current_worktree.name
+end
 
-start_progress_line() { # <log>
-  progress_pid=
-  [ -t 2 ] || return 0
-  redraw_progress_line_every_second "$1" > /dev/null &
-  progress_pid=$!
-}
+def cmd_free_port(repository, args)
+  first_port = Integer(only_argument(args, "usage: wt free-port <port>"), exception: false)
+  raise Failure, "usage: wt free-port <port>" unless first_port
+  taken = repository.worktrees.flat_map(&:local_ports)
+  free_port = (first_port..65535).find { |port| !taken.include?(port) && !listening?(port) }
+  puts free_port
+end
 
-redraw_progress_line_every_second() { # <log>
-  started_at=$(date +%s)
-  while kill -0 $$ 2> /dev/null; do
-    last_line=$(tail -n 1 "$1" | tr -d '[:cntrl:]' | cut -c 1-60)
-    printf '\r\033[K  %ss %s' "$(($(date +%s) - started_at))" "$last_line" >&2
-    sleep 1
-  done
-}
+def only_argument(args, usage)
+  raise Failure, usage unless args.size == 1
+  args.first
+end
 
-stop_progress_line() {
-  [ -n "$progress_pid" ] || return 0
-  kill "$progress_pid"
-  wait "$progress_pid" 2> /dev/null || true
-  printf '\r\033[K' >&2
-}
+class Repository
+  attr_reader :main_checkout
 
-save_info_from_log() {
-  sed -n 's/^wt-info: //p' "$(log_file "$worktree_path")" > "$(info_file "$worktree_path")"
-}
+  def self.locate
+    git_common_dir = git_output("rev-parse", "--path-format=absolute", "--git-common-dir")
+    raise Failure, "run this inside a git repository" unless git_common_dir
+    new(File.dirname(git_common_dir))
+  end
 
-describe_worktree() {
-  info=$(info_file "$worktree_path")
-  [ -f "$info" ] || info=/dev/null
-  jq -Rn --arg branch "$worktree_branch" --arg path "$worktree_path" '
-    {branch: $branch, path: $path}
-    + ([inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | from_entries)' < "$info"
-}
+  def initialize(main_checkout)
+    @main_checkout = main_checkout
+  end
 
-remove_worktree() { # <force: yes|no>
-  if [ "$1" = yes ]; then
-    git -C "$main_checkout" worktree remove --force "$worktree_path"
-  else
-    git -C "$main_checkout" worktree remove "$worktree_path"
-  fi
-}
+  def worktrees
+    git_worktree_list(main_checkout).reject { |path, _| path == main_checkout }.map { |path, branch| Worktree.new(path, branch) }
+  end
 
-delete_branch() { # <force: yes|no>
-  if [ "$1" = yes ] || is_kept_elsewhere "$worktree_branch"; then
-    git -C "$main_checkout" branch -D "$worktree_branch" >&2
-  else
-    announce "kept branch $worktree_branch: it has commits that exist nowhere else (delete it with: git branch -D $worktree_branch)"
-  fi
-}
+  def worktree_of(branch)
+    worktrees.find { |worktree| worktree.branch == branch }
+  end
 
-is_kept_elsewhere() { # <branch>
-  [ -n "$(git -C "$main_checkout" for-each-ref --contains "refs/heads/$1" --format='%(refname)' refs/heads refs/remotes |
-    grep -v -x "refs/heads/$1")" ]
-}
+  def current_worktree
+    path = git_output("rev-parse", "--show-toplevel")
+    raise Failure, "run this inside a worktree other than the main checkout" if path == main_checkout
+    worktrees.find { |worktree| worktree.path == path } || Worktree.new(path, nil)
+  end
 
-locate_repository() {
-  git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) ||
-    die "run this inside a git repository"
-  main_checkout=$(dirname "$git_common_dir")
-}
+  def main_branch
+    git_output("-C", main_checkout, "branch", "--show-current")
+  end
 
-current_worktree() {
-  path=$(git rev-parse --show-toplevel)
-  [ "$path" != "$main_checkout" ] || die "run this inside a worktree other than the main checkout"
-  echo "$path"
-}
+  def default_base
+    git_output("-C", main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
+  end
 
-# 例: .git/worktrees/feat-x
-admin_dir() { git -C "$1" rev-parse --absolute-git-dir; } # <path>
-info_file() { echo "$(admin_dir "$1")/wt-info"; }         # <path>
-log_file() { echo "$(admin_dir "$1")/wt.log"; }           # <path>
+  def check_new_worktree(branch)
+    existing = worktree_of(branch)
+    raise Failure, "branch #{branch} already has a worktree: #{existing.path}" if existing
+    path = path_for_new_worktree(branch)
+    raise Failure, "#{path} already exists (a leftover folder, or another branch with the same folder name as #{branch})" if File.exist?(path)
+  end
 
-path_for_new_worktree() { # <branch>
-  folder_name=$(printf %s "$1" | sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//')
-  echo "$(dirname "$main_checkout")/worktrees/$(basename "$main_checkout")/$folder_name"
-}
+  def path_for_new_worktree(branch)
+    folder_name = branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
+    File.join(File.dirname(main_checkout), "worktrees", File.basename(main_checkout), folder_name)
+  end
 
-default_base() {
-  git -C "$main_checkout" symbolic-ref --quiet --short refs/remotes/origin/HEAD || echo HEAD
-}
+  def add_worktree(worktree, base)
+    FileUtils.mkdir_p(File.dirname(worktree.path))
+    if branch_exists?(worktree.branch)
+      git_to_stderr("-C", main_checkout, "worktree", "add", worktree.path, worktree.branch)
+    else
+      # 理由: --no-track が無いと、git は派生元を push 先にする
+      git_to_stderr("-C", main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, base)
+    end
+  end
 
-# 例: /work/worktrees/repo/feat-x<TAB>feat/x
-list_worktrees() {
-  git -C "$main_checkout" worktree list --porcelain | awk -v main="$main_checkout" '
-    /^worktree / { path = substr($0, 10) }
-    /^branch refs\/heads\// && path != main { print path "\t" substr($0, 19) }'
-}
+  def remove_worktree(worktree, force)
+    git_to_stderr("-C", main_checkout, "worktree", "remove", *(force ? ["--force"] : []), worktree.path)
+  end
 
-worktree_path_of_branch() { # <branch>
-  list_worktrees | awk -F '\t' -v wanted="$1" '$2 == wanted { print $1 }'
-}
+  def delete_branch(branch, force)
+    if force || commits_exist_elsewhere?(branch)
+      git_to_stderr("-C", main_checkout, "branch", "-D", branch)
+    else
+      announce "kept branch #{branch}: it has commits that exist nowhere else (delete it with: git branch -D #{branch})"
+    end
+  end
 
-branch_exists() { git -C "$main_checkout" show-ref --verify --quiet "refs/heads/$1"; }
+  private
 
-has_uncommitted_changes() { [ -n "$(git -C "$worktree_path" status --porcelain)" ]; }
+  def branch_exists?(branch)
+    !git_output("-C", main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
+  end
 
-print_usage() {
-  cat >&2 << 'EOF'
-wt - create and remove per-task environments (a worktree and the services it runs)
+  def commits_exist_elsewhere?(branch)
+    refs = git_output("-C", main_checkout, "for-each-ref", "--contains", "refs/heads/#{branch}",
+                      "--format=%(refname)", "refs/heads", "refs/remotes").to_s.lines.map(&:chomp)
+    (refs - ["refs/heads/#{branch}"]).any?
+  end
+end
 
-  wt new [-b <base>] <branch>   create a worktree, set it up, and print it as JSON
-  wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
-  wt ls                         list this repository's worktrees as JSON
-  wt path <branch>              print the folder of a branch (the main checkout if it is open there)
+class Worktree
+  attr_reader :path, :branch
 
-Called from wt_setup / wt_teardown in .wt.sh
+  def initialize(path, branch)
+    @path = path
+    @branch = branch
+  end
 
-  wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
-  wt main                       print the folder of the main checkout
-  wt name                       print this worktree's name, safe for a URL (feat-Foo_bar -> feat-foo-bar)
-EOF
-}
+  def name
+    File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")
+  end
 
-announce() { echo "wt: $*" >&2; }
+  def description
+    { "branch" => branch, "path" => path }.merge(info)
+  end
 
-die() { announce "$@"; exit 1; }
+  # 例: local=http://localhost:22000 と db=localhost:20000 → [22000, 20000]
+  def local_ports
+    info.values.flat_map { |value| value.scan(/localhost:(\d+)/).flatten.map(&:to_i) }
+  end
 
-main "$@"
+  def uncommitted_changes?
+    !git_output("-C", path, "status", "--porcelain").to_s.empty?
+  end
+
+  def log_file
+    File.join(admin_folder, "wt.log")
+  end
+
+  def save_info_from_log
+    lines = File.readlines(log_file).grep(/\Awt-info: /).map { |line| line.sub("wt-info: ", "") }
+    File.write(info_file, lines.join)
+  end
+
+  private
+
+  def info
+    return {} unless File.exist?(info_file)
+    File.readlines(info_file, chomp: true).map { |line| line.match(/\A([^=]+)=(.*)\z/) }.compact.map(&:captures).to_h
+  end
+
+  def info_file
+    File.join(admin_folder, "wt-info")
+  end
+
+  # 例: ~/work/repo/.git/worktrees/feat-x
+  def admin_folder
+    git_output("-C", path, "rev-parse", "--absolute-git-dir")
+  end
+end
+
+class Recipe
+  def initialize(repository)
+    @file = File.join(repository.main_checkout, ".wt.sh")
+  end
+
+  def run(function, worktree)
+    File.write(worktree.log_file, "")
+    return true unless File.exist?(@file)
+    announce "running #{function} (log: #{worktree.log_file})"
+    succeeded = ProgressLine.show(worktree.log_file) { run_in_shell(function, worktree) }
+    $stderr.puts(File.readlines(worktree.log_file).last(5).join) unless succeeded
+    succeeded
+  end
+
+  private
+
+  def run_in_shell(function, worktree)
+    script = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
+    system("sh", "-ec", script, @file, function, chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
+  end
+end
+
+class ProgressLine
+  def self.show(log_file)
+    return yield unless $stderr.tty?
+    started_at = Time.now
+    drawer = Thread.new { loop { draw(Time.now - started_at, log_file) || sleep(1) } }
+    yield
+  ensure
+    drawer&.kill
+    $stderr.print("\r\e[K") if drawer
+  end
+
+  # 例: "  12s Installing rails 7.1.3"
+  def self.draw(elapsed, log_file)
+    last_line = File.readlines(log_file).last.to_s.gsub(/[[:cntrl:]]/, "")[0, 60]
+    $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line}")
+    nil
+  end
+end
+
+def git_worktree_list(main_checkout)
+  blocks = git_output("-C", main_checkout, "worktree", "list", "--porcelain").split("\n\n")
+  blocks.map { |block| [block[/^worktree (.*)$/, 1], block[%r{^branch refs/heads/(.*)$}, 1]] }
+        .select { |_path, branch| branch }
+end
+
+def git_output(*args)
+  output, status = Open3.capture2("git", *args, err: File::NULL)
+  status.success? ? output.chomp : nil
+end
+
+def git_to_stderr(*args)
+  system("git", *args, out: :err) || raise(Failure, "git #{args.drop(2).join(' ')} failed")
+end
+
+def copy_with_clones(source, destination_folder)
+  FileUtils.mkdir_p(destination_folder)
+  system("cp", "-cR", source, "#{destination_folder}/") || raise(Failure, "could not copy #{source}")
+end
+
+def listening?(port)
+  ["127.0.0.1", "::1"].any? { |address| accepts_connection?(address, port) }
+end
+
+# 理由: Ruby 2.6 の Socket.tcp は connect_timeout を付けると、閉じたポートにもつながったと返す
+def accepts_connection?(address, port)
+  TCPSocket.new(address, port).close
+  true
+rescue SystemCallError
+  false
+end
+
+# 理由: Ruby 2.6 の JSON は空の配列を "[\n\n]" と整形する（jq と同じ "[]" にそろえる）
+def print_json(value)
+  puts(value.empty? ? JSON.generate(value) : JSON.pretty_generate(value))
+end
+
+def announce(message)
+  $stderr.puts("wt: #{message}")
+end
+
+begin
+  main(ARGV.dup)
+rescue UsageError
+  $stderr.print(USAGE)
+  exit 1
+rescue Failure => error
+  announce error.message
+  exit 1
+end
