@@ -1,8 +1,6 @@
 app=toypo-api
-# 例: feat-Foo_bar → feat-foo-bar
-work_name=$(basename "$PWD" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
+work_name=$(wt name)
 compose_project="wt-$app-$work_name"
-terminal_label="wt=$compose_project"
 
 wt_setup() {
   wt copy-from-main .env .bundle .tool-versions .claude vendor
@@ -12,12 +10,12 @@ wt_setup() {
   wt trust-mise
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   start_rails_and_sidekiq
-  wait_for_rails
+  wt wait "$rails_url" "$rails_terminal"
   report_addresses
 }
 
 wt_teardown() {
-  hc ls --json --label "$terminal_label" | jq -r '.terminals[].address' | xargs -n1 hc kill
+  wt stop
   docker compose -p "$compose_project" down -v
 }
 
@@ -61,24 +59,9 @@ start_containers() {
 
 start_rails_and_sidekiq() {
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
-  rails_terminal=$(run_in_background env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
-    mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s |
-    jq -r .address)
-  run_in_background mise exec -- bundle exec sidekiq -C config/sidekiq.yml
-}
-
-run_in_background() {
-  hc run --bg --json --no-parent --cwd "$PWD" --label "$terminal_label" -- "$@"
-}
-
-wait_for_rails() {
-  for _ in $(seq 90); do
-    if curl -s -o /dev/null --max-time 30 "$rails_url"; then return 0; fi
-    sleep 1
-  done
-  echo "Rails did not answer at $rails_url. Last output of its terminal ($rails_terminal):" >&2
-  hc read --lines 40 "$rails_terminal" | tail -n 20 >&2
-  return 1
+  rails_terminal=$(wt start env RAILS_DEVELOPMENT_HOSTS=".$app.localhost" \
+    mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s)
+  wt start mise exec -- bundle exec sidekiq -C config/sidekiq.yml
 }
 
 report_addresses() {
@@ -87,6 +70,6 @@ wt-info: url=http://$work_name.$app.localhost
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port
 wt-info: redis=localhost:$redis_port
-wt-info: logs=hc ls --label $terminal_label
+wt-info: logs=hc ls --label $(wt label)
 EOF
 }
