@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -15,7 +16,8 @@ MARKERS = {
 }
 HOOK_LABEL = "【hook comment_check】"
 SHEBANG_MARKERS = {"sh": HASH, "bash": HASH, "zsh": HASH, "python": HASH, "python3": HASH, "ruby": HASH, "node": SLASH}
-EXAMPLE_OR_REASON = re.compile(r"(例|理由)[:：]")
+EXAMPLE = re.compile(r"例[:：]")
+REASON = re.compile(r"理由[:：]")
 TOOL_DIRECTIVE = re.compile(
     r"(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|"
     r"frozen_string_literal:|rubocop:|typed:|type: ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|fmt: ?(on|off|skip)|"
@@ -35,18 +37,38 @@ def markers_for(path: Path, content: str) -> tuple[str, ...]:
     return SHEBANG_MARKERS.get(interpreter, ())
 
 
-def is_banned_comment_line(line: str, markers: tuple[str, ...]) -> bool:
+def comment_body(line: str, markers: tuple[str, ...]) -> str | None:
     marker = next((m for m in markers if line.startswith(m)), None)
     if marker is None or line.startswith("#!"):
-        return False
-    body = line[len(marker):].lstrip("#/*- ")
-    return not (EXAMPLE_OR_REASON.match(body) or TOOL_DIRECTIVE.match(body))
+        return None
+    return line[len(marker):].lstrip("#/*- ")
 
 
-def added_comments(before: str, after: str, markers: tuple[str, ...]) -> list[str]:
+def is_banned_comment_line(line: str, markers: tuple[str, ...]) -> bool:
+    body = comment_body(line, markers)
+    return body is not None and not (EXAMPLE.match(body) or REASON.match(body) or TOOL_DIRECTIVE.match(body))
+
+
+def is_reason_comment_line(line: str, markers: tuple[str, ...]) -> bool:
+    body = comment_body(line, markers)
+    return body is not None and bool(REASON.match(body))
+
+
+def added_lines(before: str, after: str) -> list[str]:
     old = Counter(line.strip() for line in before.splitlines())
     new = Counter(line.strip() for line in after.splitlines())
-    return [line for line in (new - old).elements() if is_banned_comment_line(line, markers)]
+    return list((new - old).elements())
+
+
+def reasons_not_yet_questioned(session_id: str, path: Path, reasons: list[str]) -> list[str]:
+    record = Path(tempfile.gettempdir()) / "claude-comment_check" / f"{session_id}.json"
+    questioned = set(json.loads(record.read_text(encoding="utf-8"))) if record.exists() else set()
+    first_time = [line for line in reasons if f"{path}\t{line}" not in questioned]
+    if first_time:
+        record.parent.mkdir(parents=True, exist_ok=True)
+        questioned.update(f"{path}\t{line}" for line in first_time)
+        record.write_text(json.dumps(sorted(questioned), ensure_ascii=False), encoding="utf-8")
+    return first_time
 
 
 def before_and_after(hook: dict) -> tuple[str, str]:
@@ -61,18 +83,30 @@ def main() -> None:
     path = Path(hook["tool_input"]["file_path"])
     before, after = before_and_after(hook)
     markers = markers_for(path, after if hook["tool_name"] == "Write" else "")
-    found = added_comments(before, after, markers)
-    if not found:
+    added = added_lines(before, after)
+    banned = [line for line in added if is_banned_comment_line(line, markers)]
+    reasons = [line for line in added if is_reason_comment_line(line, markers)]
+    unconfirmed = reasons_not_yet_questioned(hook.get("session_id") or "no-session", path, reasons)
+    findings = []
+    if banned:
+        findings.append(
+            f"{path} にコメントを足した:\n"
+            + "\n".join(f"- {line}" for line in banned)
+            + "\n回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。"
+            "ほかは、消すか、名前と構造で表す。"
+            "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
+        )
+    if unconfirmed:
+        findings.append(
+            f"{path} に「理由: 」のコメントを足した:\n"
+            + "\n".join(f"- {line}" for line in unconfirmed)
+            + "\n外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。"
+            "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"
+        )
+    if not findings:
         return
-    reason = (
-        f"{HOOK_LABEL}{path} にコメントを足した:\n"
-        + "\n".join(f"- {line}" for line in found)
-        + "\n回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。"
-        "ほかは、消すか、名前と構造で表す。"
-        "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
-        "\n直す前に「（hook comment_check の指摘で直す）」と1行書く。"
-    )
-    notice = f"{HOOK_LABEL}足されたコメント {len(found)} 行を差し戻した"
+    reason = HOOK_LABEL + "\n\n".join(findings) + "\n直す前に「（hook comment_check の指摘で直す）」と1行書く。"
+    notice = f"{HOOK_LABEL}足されたコメント {len(banned) + len(unconfirmed)} 行を差し戻した"
     print(json.dumps({"systemMessage": notice, "decision": "block", "reason": reason}, ensure_ascii=False))
 
 

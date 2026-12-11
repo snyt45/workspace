@@ -1,17 +1,24 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HOOK = Path(__file__).resolve().parent / "comment_check.py"
 
 
-def run(tool_name: str, tool_input: dict, tool_response: dict | None = None) -> dict | None:
-    hook = {"tool_name": tool_name, "tool_input": tool_input, "tool_response": tool_response or {}}
+def run(tool_name: str, tool_input: dict, tool_response: dict | None = None, session_id: str = "s1") -> dict | None:
+    hook = {
+        "session_id": session_id,
+        "tool_name": tool_name,
+        "tool_input": tool_input,
+        "tool_response": tool_response or {},
+    }
     r = subprocess.run(
         [sys.executable, str(HOOK)], input=json.dumps(hook), capture_output=True, text=True, check=True
     )
@@ -19,8 +26,8 @@ def run(tool_name: str, tool_input: dict, tool_response: dict | None = None) -> 
     return json.loads(r.stdout) if r.stdout else None
 
 
-def edit(path: str, old: str, new: str) -> dict | None:
-    return run("Edit", {"file_path": path, "old_string": old, "new_string": new})
+def edit(path: str, old: str, new: str, session_id: str = "s1") -> dict | None:
+    return run("Edit", {"file_path": path, "old_string": old, "new_string": new}, session_id=session_id)
 
 
 def write(path: str, content: str, original: str | None = None) -> dict | None:
@@ -28,6 +35,13 @@ def write(path: str, content: str, original: str | None = None) -> dict | None:
 
 
 class CommentCheckTest(unittest.TestCase):
+    def setUp(self) -> None:
+        records = tempfile.TemporaryDirectory()
+        self.addCleanup(records.cleanup)
+        env = mock.patch.dict(os.environ, {"TMPDIR": records.name})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_edit_that_adds_a_comment_is_blocked_and_names_the_line(self) -> None:
         out = edit("/x/a.py", "x = 1", "# 一時的な回避策\nx = 1")
         self.assertEqual(out["decision"], "block")
@@ -75,7 +89,7 @@ class CommentCheckTest(unittest.TestCase):
         self.assertIsNone(edit("/x/a.py", "# 説明\nx = 1", "x = 1"))
         self.assertIsNone(write("/x/a.py", "# 説明\n", original="# 説明\n"))
 
-    def test_shebang_tool_directives_examples_and_reasons_pass(self) -> None:
+    def test_shebang_tool_directives_and_examples_pass(self) -> None:
         cases = {
             "a.sh": ["#!/bin/sh", "# shellcheck disable=SC2086", "# 例: ~/work/toypo-api"],
             "a.py": ["x = 1", "# type: ignore", "# noqa: E501", "# -*- coding: utf-8 -*-"],
@@ -85,12 +99,35 @@ class CommentCheckTest(unittest.TestCase):
                 "/* eslint-disable */",
                 "{/* @ts-expect-error */}",
                 '/// <reference types="vite/client" />',
-                "// 理由: Safari は 100vh にツールバーを含める",
             ],
         }
         for name, lines in cases.items():
             with self.subTest(name):
                 self.assertIsNone(edit(f"/x/{name}", "", "\n".join(lines)))
+
+    def test_a_reason_is_questioned_the_first_time_and_passes_the_second(self) -> None:
+        reason = "// 理由: Safari は 100vh にツールバーを含める"
+        first = edit("/x/a.ts", "", reason)
+        self.assertEqual(first["decision"], "block")
+        self.assertTrue(first["reason"].startswith("【hook comment_check】"))
+        self.assertIn(f"- {reason}", first["reason"])
+        self.assertIn("自分のコードでは直せない物か確かめる", first["reason"])
+        self.assertIn("（hook comment_check の指摘で直す）", first["reason"])
+        self.assertIsNone(edit("/x/a.ts", reason, ""))
+        self.assertIsNone(edit("/x/a.ts", "", f"  {reason}"))
+
+    def test_a_confirmed_reason_does_not_cover_another_line_file_or_session(self) -> None:
+        edit("/x/a.py", "", "# 理由: A")
+        self.assertIsNotNone(edit("/x/a.py", "", "# 理由: B"))
+        self.assertIsNotNone(edit("/x/b.py", "", "# 理由: A"))
+        self.assertIsNotNone(edit("/x/a.py", "", "# 理由: A", session_id="s2"))
+
+    def test_a_banned_comment_and_a_new_reason_are_reported_together(self) -> None:
+        out = edit("/x/a.py", "", "# 説明\n# 理由: A")
+        self.assertIn("- # 説明", out["reason"])
+        self.assertIn("- # 理由: A", out["reason"])
+        self.assertEqual(out["systemMessage"], "【hook comment_check】足されたコメント 2 行を差し戻した")
+        self.assertEqual(out["reason"].count("【hook comment_check】"), 1)
 
     def test_documents_and_config_are_ignored(self) -> None:
         for name in ["a.md", "a.json", "a.yml", "a.toml", ".gitconfig", "Brewfile"]:
