@@ -3,168 +3,119 @@ require "json"
 require "open3"
 
 USAGE = <<~TEXT
-  ide - split the herdr-app pane you are in into an IDE layout
+  ide - split the herdr-app pane you are in ($HC_TERMINAL_ID) into an IDE layout
 
     ide                      choose a layout with fzf (its picture is the preview), then split
     ide <layout>             split into the layout
     ide --preview <layout>   print the picture of the layout (fzf calls this)
 
-  Run it inside a herdr-app pane ($HC_TERMINAL_ID). Each new pane's shell starts in the
-  folder you typed ide in. herdr-app keeps the focus where it is, and always splits a
-  pane in half; the pictures show those halves.
+  New panes start their shell in the folder you typed ide in. The focus stays.
 TEXT
+
+def split(pane, direction, into:)
+  { pane: pane, direction: direction, new_pane: into }
+end
+
+LAYOUTS = {
+  "default" => {
+    splits: [split(0, "down", into: 2), split(0, "right", into: 1)],
+    picture: <<~PICTURE,
+      ┌──────────────┬──────────────┐
+      │    term 0    │    term 1    │
+      ├──────────────┴──────────────┤
+      │           term 2            │
+      └─────────────────────────────┘
+    PICTURE
+  },
+  "default-quad" => {
+    splits: [split(0, "down", into: 2), split(0, "right", into: 1), split(2, "right", into: 4),
+             split(2, "right", into: 3), split(4, "right", into: 5)],
+    picture: <<~PICTURE,
+      ┌──────────────┬──────────────┐
+      │    term 0    │    term 1    │
+      ├───────┬──────┼───────┬──────┤
+      │term 2 │term 3│term 4 │term 5│
+      └───────┴──────┴───────┴──────┘
+    PICTURE
+  },
+  "grid" => {
+    splits: [split(0, "down", into: 1), split(1, "right", into: 2), split(2, "right", into: 3)],
+    picture: <<~PICTURE,
+      ┌─────────────────────────────┐
+      │           term 0            │
+      ├──────────────┬───────┬──────┤
+      │    term 1    │term 2 │term 3│
+      └──────────────┴───────┴──────┘
+    PICTURE
+  },
+  # 理由: herdr-app は半分にしか分けられないので、先に下半分（term 4 の段）を作り、残った上半分をもう一度分けて 1/4 ずつにする
+  "grid-full" => {
+    splits: [split(0, "down", into: 4), split(4, "right", into: 5), split(5, "right", into: 6),
+             split(0, "down", into: 1), split(1, "right", into: 2), split(2, "right", into: 3)],
+    picture: <<~PICTURE,
+      ┌─────────────────────────────┐
+      │           term 0            │
+      ├──────────────┬───────┬──────┤
+      │    term 1    │term 2 │term 3│
+      ├──────────────┼───────┼──────┤
+      │              │       │      │
+      │    term 4    │term 5 │term 6│
+      │              │       │      │
+      └──────────────┴───────┴──────┘
+        高さは上から 1/4・1/4・1/2
+    PICTURE
+  },
+}.freeze
 
 def main(args)
   case args.first
   when "-h", "--help" then puts USAGE
-  when "--preview" then cmd_preview(args[1])
+  when "--preview" then puts layout(args[1])[:picture]
   when nil then cmd_choose
-  else cmd_split(args.first)
+  else apply(layout(args.first), own_pane)
   end
-end
-
-def cmd_preview(name)
-  puts Layout.named(name).picture
 end
 
 def cmd_choose
-  own_pane = HerdrApp.own_pane
-  name = Fzf.choose(Layout.names, header: "レイアウトを選択", preview: "#{__FILE__} --preview {1}")
-  exit 1 if name.nil?
-  Layout.named(name).apply(own_pane)
+  pane = own_pane
+  options = ["--height=40%", "--layout=reverse", "--preview=#{__FILE__} --preview {1}",
+             "--preview-window=right:40%", "--header=レイアウトを選択", "--no-info"]
+  chosen, status = Open3.capture2("fzf", *options, stdin_data: LAYOUTS.keys.join("\n") + "\n")
+  exit 1 unless status.success? && !chosen.strip.empty?
+  apply(layout(chosen.strip), pane)
 end
 
-def cmd_split(name)
-  layout = Layout.named(name)
-  layout.apply(HerdrApp.own_pane)
+def layout(name)
+  LAYOUTS.fetch(name) { abort "ide: 知らないレイアウト: #{name}（使えるのは #{LAYOUTS.keys.join(' ')}）" }
 end
 
-class Failure < StandardError; end
-
-Split = Struct.new(:pane, :direction, :new_pane, keyword_init: true)
-
-class Layout
-  attr_reader :name, :picture
-
-  def self.all
-    [
-      new("default", [
-        Split.new(pane: 0, direction: "down", new_pane: 2),
-        Split.new(pane: 0, direction: "right", new_pane: 1),
-      ], <<~PICTURE),
-        ┌──────────────┬──────────────┐
-        │    term 0    │    term 1    │
-        ├──────────────┴──────────────┤
-        │           term 2            │
-        └─────────────────────────────┘
-      PICTURE
-      new("default-quad", [
-        Split.new(pane: 0, direction: "down", new_pane: 2),
-        Split.new(pane: 0, direction: "right", new_pane: 1),
-        Split.new(pane: 2, direction: "right", new_pane: 4),
-        Split.new(pane: 2, direction: "right", new_pane: 3),
-        Split.new(pane: 4, direction: "right", new_pane: 5),
-      ], <<~PICTURE),
-        ┌──────────────┬──────────────┐
-        │    term 0    │    term 1    │
-        ├───────┬──────┼───────┬──────┤
-        │term 2 │term 3│term 4 │term 5│
-        └───────┴──────┴───────┴──────┘
-      PICTURE
-      new("grid", [
-        Split.new(pane: 0, direction: "down", new_pane: 1),
-        Split.new(pane: 1, direction: "right", new_pane: 2),
-        Split.new(pane: 2, direction: "right", new_pane: 3),
-      ], <<~PICTURE),
-        ┌─────────────────────────────┐
-        │           term 0            │
-        ├──────────────┬───────┬──────┤
-        │    term 1    │term 2 │term 3│
-        └──────────────┴───────┴──────┘
-      PICTURE
-      # 理由: herdr-app は半分にしか分けられないので、先に下半分（term 4 の段）を作り、残った上半分をもう一度分けて 1/4 ずつにする
-      new("grid-full", [
-        Split.new(pane: 0, direction: "down", new_pane: 4),
-        Split.new(pane: 4, direction: "right", new_pane: 5),
-        Split.new(pane: 5, direction: "right", new_pane: 6),
-        Split.new(pane: 0, direction: "down", new_pane: 1),
-        Split.new(pane: 1, direction: "right", new_pane: 2),
-        Split.new(pane: 2, direction: "right", new_pane: 3),
-      ], <<~PICTURE),
-        ┌─────────────────────────────┐
-        │           term 0            │
-        ├──────────────┬───────┬──────┤
-        │    term 1    │term 2 │term 3│
-        ├──────────────┼───────┼──────┤
-        │              │       │      │
-        │    term 4    │term 5 │term 6│
-        │              │       │      │
-        └──────────────┴───────┴──────┘
-          高さは上から 1/4・1/4・1/2
-      PICTURE
-    ]
-  end
-
-  def self.names
-    all.map(&:name)
-  end
-
-  def self.named(name)
-    all.find { |layout| layout.name == name } ||
-      raise(Failure, "知らないレイアウト: #{name}（使えるのは #{names.join(' ')}）")
-  end
-
-  def initialize(name, splits, picture)
-    @name = name
-    @splits = splits
-    @picture = picture
-  end
-
-  def apply(own_pane)
-    panes = { 0 => own_pane }
-    @splits.each do |split|
-      panes[split.new_pane] = HerdrApp.split(panes.fetch(split.pane), split.direction, Dir.pwd)
-    end
+def apply(layout, own_pane)
+  panes = { 0 => own_pane }
+  layout[:splits].each do |step|
+    panes[step[:new_pane]] = split_pane(panes.fetch(step[:pane]), step[:direction])
   end
 end
 
-module HerdrApp
-  def self.own_pane
-    terminal = ENV["HC_TERMINAL_ID"].to_s
-    raise Failure, "herdr-app のペインの中で実行してください" if terminal.empty?
+def own_pane
+  terminal = ENV["HC_TERMINAL_ID"].to_s
+  abort "ide: herdr-app のペインの中で実行してください" if terminal.empty?
 
-    listing = JSON.parse(herdr_app("ls"))
-    terminals = listing["spaces"].flat_map { |space| space["tabs"] }.flat_map { |tab| tab["terminals"] }
-    found = terminals.find { |entry| entry["terminal"] == terminal }
-    raise Failure, "herdr-app ls に端末 #{terminal} が見つかりません" if found.nil?
-    found["pane"]
-  end
-
-  def self.split(pane, direction, folder)
-    shell_in_folder = ["sh", "-c", 'cd "$1" && exec "${SHELL:-zsh}" -l', "sh", folder]
-    reply = herdr_app("do", "pane.split", "--pane", pane, "--direction", direction, "--argv", shell_in_folder.to_json)
-    JSON.parse(reply)["pane"]
-  end
-
-  def self.herdr_app(*args)
-    out, err, status = Open3.capture3("herdr-app", *args)
-    raise Failure, "herdr-app #{args.first} が失敗しました: #{err.strip}" unless status.success?
-    out
-  end
+  spaces = JSON.parse(herdr_app("ls"))["spaces"]
+  entry = spaces.flat_map { |space| space["tabs"] }.flat_map { |tab| tab["terminals"] }.find { |t| t["terminal"] == terminal }
+  abort "ide: herdr-app ls に端末 #{terminal} が見つかりません" if entry.nil?
+  entry["pane"]
 end
 
-module Fzf
-  def self.choose(items, header:, preview:)
-    options = ["--height=40%", "--layout=reverse", "--preview=#{preview}", "--preview-window=right:40%",
-               "--header=#{header}", "--no-info"]
-    chosen, status = Open3.capture2("fzf", *options, stdin_data: items.join("\n") + "\n")
-    status.success? ? chosen.strip : nil
-  end
+def split_pane(pane, direction)
+  shell_in_this_folder = ["sh", "-c", 'cd "$1" && exec "${SHELL:-zsh}" -l', "sh", Dir.pwd]
+  reply = herdr_app("do", "pane.split", "--pane", pane, "--direction", direction, "--argv", shell_in_this_folder.to_json)
+  JSON.parse(reply)["pane"]
 end
 
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "ide: #{e.message}"
-  exit 1
+def herdr_app(*args)
+  out, err, status = Open3.capture3("herdr-app", *args)
+  abort "ide: herdr-app #{args.first} が失敗しました: #{err.strip}" unless status.success?
+  out
 end
+
+main(ARGV)
