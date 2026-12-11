@@ -30,11 +30,10 @@ USAGE = <<~TEXT
 TEXT
 
 class Failure < StandardError; end
-class UsageError < StandardError; end
 
 def main(args)
   command = args.shift
-  return cmd_help if ["help", "-h", "--help"].include?(command)
+  return puts(USAGE) if ["help", "-h", "--help"].include?(command)
   repository = Repository.locate
   case command
   when "new" then cmd_new(repository, args)
@@ -45,7 +44,7 @@ def main(args)
   when "main" then puts repository.main_checkout
   when "name" then cmd_name(repository)
   when "free-port" then cmd_free_port(repository, args)
-  else raise UsageError
+  else abort(USAGE)
   end
 end
 
@@ -106,10 +105,6 @@ def cmd_free_port(repository, args)
   puts free_port
 end
 
-def cmd_help
-  puts USAGE
-end
-
 def setup_failed(worktree)
   "setup failed; the worktree is kept (remove it with: wt rm -f #{worktree.branch}). full log: #{worktree.log_file}"
 end
@@ -124,7 +119,6 @@ end
 
 def take_option(args, option)
   return nil unless args.first == option
-  raise UsageError if args.size < 2
   args.shift
   args.shift
 end
@@ -140,21 +134,17 @@ def only_argument(args, usage)
   args.first
 end
 
-class Repository
-  attr_reader :main_checkout
-
+class Repository < Struct.new(:main_checkout)
   def self.locate
     git_common_dir = git_output(Dir.pwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
     raise Failure, "run this inside a git repository" unless git_common_dir
     new(File.dirname(git_common_dir))
   end
 
-  def initialize(main_checkout)
-    @main_checkout = main_checkout
-  end
-
   def worktrees
-    git_worktree_list(main_checkout).reject { |path, _| path == main_checkout }.map { |path, branch| Worktree.new(path, branch) }
+    blocks = git_output(main_checkout, "worktree", "list", "--porcelain").split("\n\n")
+    blocks.map { |block| Worktree.new(block[/^worktree (.*)$/, 1], block[%r{^branch refs/heads/(.*)$}, 1]) }
+          .select { |worktree| worktree.branch && worktree.path != main_checkout }
   end
 
   def worktree_of(branch)
@@ -164,7 +154,7 @@ class Repository
   def current_worktree
     path = git_output(Dir.pwd, "rev-parse", "--show-toplevel")
     raise Failure, "run this inside a worktree other than the main checkout" if path == main_checkout
-    worktrees.find { |worktree| worktree.path == path } || Worktree.new(path, nil)
+    Worktree.new(path, nil)
   end
 
   def main_branch
@@ -218,16 +208,9 @@ class Repository
   end
 end
 
-class Worktree
-  attr_reader :path, :branch
-
+class Worktree < Struct.new(:path, :branch)
   def self.folder_name_for(branch)
     branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
-  end
-
-  def initialize(path, branch)
-    @path = path
-    @branch = branch
   end
 
   def url_name
@@ -256,8 +239,7 @@ class Worktree
   end
 
   def save_info_from_log
-    info_lines = log_lines.grep(/\Awt-info: /).map { |line| line.sub("wt-info: ", "") }
-    File.write(info_file, info_lines.map { |line| "#{line}\n" }.join)
+    File.write(info_file, log_lines.grep(/\Awt-info: /).map { |line| "#{line.sub('wt-info: ', '')}\n" }.join)
   end
 
   private
@@ -295,7 +277,7 @@ class Recipe
   def run(function, worktree)
     return true unless File.exist?(@file)
     announce "running #{function} (log: #{worktree.log_file})"
-    succeeded = ProgressLine.show(worktree) { run_in_shell(function, worktree) }
+    succeeded = showing_last_log_line(worktree) { run_in_shell(function, worktree) }
     $stderr.puts(worktree.log_lines.last(5)) unless succeeded
     succeeded
   end
@@ -305,29 +287,16 @@ class Recipe
     system("sh", "-ec", load_file_then_call_function, @file, function,
            chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
   end
-end
 
-class ProgressLine
-  def self.show(worktree)
+  def showing_last_log_line(worktree)
     return yield unless $stderr.tty?
     started_at = Time.now
-    drawer = Thread.new { loop { draw(Time.now - started_at, worktree.log_lines.last); sleep 1 } }
+    drawer = Thread.new { loop { draw_progress(Time.now - started_at, worktree.log_lines.last); sleep 1 } }
     yield
   ensure
     drawer&.kill
     $stderr.print("\r\e[K") if drawer
   end
-
-  # 例: "  12s Installing rails 7.1.3"
-  def self.draw(elapsed, last_line)
-    $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line.to_s.gsub(/[[:cntrl:]]/, '')[0, 60]}")
-  end
-end
-
-def git_worktree_list(main_checkout)
-  blocks = git_output(main_checkout, "worktree", "list", "--porcelain").split("\n\n")
-  blocks.map { |block| [block[/^worktree (.*)$/, 1], block[%r{^branch refs/heads/(.*)$}, 1]] }
-        .select { |_path, branch| branch }
 end
 
 def git_output(folder, *args)
@@ -344,21 +313,24 @@ def copy_with_clones(source, destination)
   system("cp", "-cR", source, "#{File.dirname(destination)}/") || raise(Failure, "could not copy #{source}")
 end
 
-def listening?(port)
-  ["127.0.0.1", "::1"].any? { |address| accepts_connection?(address, port) }
-end
-
 # 理由: Ruby 2.6 の Socket.tcp は connect_timeout を付けると、閉じたポートにもつながったと返す
-def accepts_connection?(address, port)
-  TCPSocket.new(address, port).close
-  true
-rescue SystemCallError
-  false
+def listening?(port)
+  ["127.0.0.1", "::1"].any? do |address|
+    TCPSocket.new(address, port).close
+    true
+  rescue SystemCallError
+    false
+  end
 end
 
 # 理由: Ruby 2.6 の JSON は空の配列を "[\n\n]" と整形する（jq と同じ "[]" にそろえる）
 def print_json(value)
   puts(value.empty? ? JSON.generate(value) : JSON.pretty_generate(value))
+end
+
+# 例: "  12s Installing rails 7.1.3"
+def draw_progress(elapsed, last_line)
+  $stderr.print("\r\e[K  #{elapsed.to_i}s #{last_line.to_s.gsub(/[[:cntrl:]]/, '')[0, 60]}")
 end
 
 def announce(message)
@@ -367,9 +339,6 @@ end
 
 begin
   main(ARGV.dup)
-rescue UsageError
-  $stderr.print(USAGE)
-  exit 1
 rescue Failure => error
   announce error.message
   exit 1

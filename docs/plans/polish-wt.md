@@ -58,3 +58,12 @@
 
 ## 残したこと
 (1) `wt cd` の候補と補完の `git worktree list | sed` は残す（wt に一覧の入口を足すかは持ち主が決める）。(2) LMA の `cd apps/core-spa` はサブシェルのまま（hc-bg にフォルダを渡す入口を足すかは bg の領域）。(3) toypo-api のコンテナを待つ `until` は残す（compose に healthcheck が無く、`up --wait` が使えない）。(4) `wt new -b`（値なし）は、全体の使い方を出して 1 で終える（前は1行の使い方）
+
+## 二巡目（大きさを仕事に比例させる）
+
+| 道具 | 元（sh） | 一巡目 | 今 |
+|---|---|---|---|
+| `bin/bin/wt` | 252 | 376 | 345（1.37倍） |
+
+畳んだ物: `UsageError`（知らないコマンドは `abort(USAGE)`、`-b` だけは1行の使い方に戻る）、`cmd_help`、`ProgressLine`（状態の無いクラス → `Recipe` の中のメソッド）、`git_worktree_list`・`accepts_connection?`（1回しか呼ばれない）、`Repository`・`Worktree` の `initialize` と `attr_reader`（`Struct` に）、`current_worktree` の一覧の探し直し。USAGE と `cmd_` は変えていない。
+元より増えた分: USAGE に `.wt.sh` の約束（8行、直すことの1つ）、`free-port`（`.wt.sh` から移した計算）、失敗の文に付けた名前（リードの指摘）。
