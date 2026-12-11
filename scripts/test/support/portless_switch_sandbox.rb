@@ -1,29 +1,25 @@
 require "json"
-require_relative "fake_commands"
+require_relative "sandbox"
 
-class PortlessSwitchSandbox
+class PortlessSwitchSandbox < Sandbox
   PORTLESS_SWITCH = File.expand_path("../../../bin/bin/portless-switch", __dir__)
 
   def initialize
-    @fakes = FakeCommands.new
+    super
     fzf_is_closed
     running
   end
 
-  def remove
-    @fakes.remove
-  end
-
   def switch(*args)
-    @fakes.run(PORTLESS_SWITCH, *args, cwd: @fakes.root)
+    run([PORTLESS_SWITCH, *args])
   end
 
   def running(*routes)
-    @fakes.fake("portless", replies_by_leading_words: { "list" => { "routes" => routes }.to_json })
+    fake_command("portless", replies: { "list" => { "routes" => routes }.to_json })
   end
 
   def portless_fails
-    @fakes.fake("portless", status: 1)
+    fake_command("portless", exit_code: 1)
   end
 
   def route(hostname)
@@ -36,16 +32,16 @@ class PortlessSwitchSandbox
   end
 
   def fzf_picks(worktree_name)
-    @fakes.fake_chooser("fzf", choose: worktree_name)
+    fake_command("fzf", reads_input: true, picks: " #{worktree_name} ")
   end
 
   def fzf_is_closed
-    @fakes.fake_closed_chooser("fzf")
+    fake_command("fzf", reads_input: true)
   end
 
   def menu_shown_for(name)
     switch(name)
-    @fakes.input("fzf").lines.map(&:chomp)
+    input("fzf").lines.map(&:chomp)
   end
 
   def header_shown_for(name)
@@ -59,12 +55,12 @@ class PortlessSwitchSandbox
   end
 
   def aliases
-    @fakes.calls("portless").select { |args| args.first == "alias" }
+    calls("portless").select { |args| args.first == "alias" }
   end
 
   private
 
   def fzf_option(prefix)
-    @fakes.calls("fzf").first.find { |option| option.start_with?(prefix) }.sub(prefix, "")
+    calls("fzf").first.find { |option| option.start_with?(prefix) }.sub(prefix, "")
   end
 end

@@ -1,23 +1,22 @@
 require "json"
 require "webrick"
-require_relative "fake_commands"
+require_relative "sandbox"
 
-class HcBgSandbox
+class HcBgSandbox < Sandbox
   HC_BG = File.expand_path("../../../bin/bin/hc-bg", __dir__)
   NOBODY_ANSWERS = "http://127.0.0.1:9/".freeze
 
   attr_reader :project
 
   def initialize
-    @fakes = FakeCommands.new
-    @project = @fakes.git_repository("Feat-Foo_bar")
-    @fakes.fake("hc")
-    @server = nil
+    super
+    @project = git_repository("Feat-Foo_bar")
+    fake_command("hc")
   end
 
-  def remove
+  def cleanup
     @server&.shutdown
-    @fakes.remove
+    super
   end
 
   def answering_url
@@ -28,23 +27,19 @@ class HcBgSandbox
   end
 
   def hc_bg(*args, cwd: @project, env: {})
-    @fakes.run(HC_BG, *args, cwd: cwd, env: env)
-  end
-
-  def folder(*parts)
-    @fakes.folder(*parts)
+    run([HC_BG, *args], env: env, chdir: cwd)
   end
 
   def hc_calls
-    @fakes.calls("hc")
+    calls("hc")
   end
 
   def hc_fails
-    @fakes.fake("hc", status: 1)
+    fake_command("hc", exit_code: 1)
   end
 
   def hc_prints_on_read(output)
-    @fakes.fake("hc", replies_by_leading_words: { "read" => output })
+    fake_command("hc", replies: { "read" => output })
   end
 
   def run_call(name, cwd, *command, label: "hc-bg=#{@project}")
@@ -59,14 +54,11 @@ class HcBgSandbox
   def hc_knows(*terminals)
     replies = { "ls" => { "terminals" => terminals }.to_json }
     terminals.each { |t| replies["get #{t['address']}"] = t.to_json }
-    @fakes.fake("hc", replies_by_leading_words: replies)
+    fake_command("hc", replies: replies)
   end
 
   def hc_lists(live:, all:)
-    @fakes.fake("hc", replies_by_leading_words: {
-      "ls --json" => listing(live),
-      "ls --all --json" => listing(all)
-    })
+    fake_command("hc", replies: { "ls --json" => listing(live), "ls --all --json" => listing(all) })
   end
 
   private
