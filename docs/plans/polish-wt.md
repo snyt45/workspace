@@ -67,3 +67,9 @@
 
 畳んだ物: `UsageError`（知らないコマンドは `abort(USAGE)`、`-b` だけは1行の使い方に戻る）、`cmd_help`、`ProgressLine`（状態の無いクラス → `Recipe` の中のメソッド）、`git_worktree_list`・`accepts_connection?`（1回しか呼ばれない）、`Repository`・`Worktree` の `initialize` と `attr_reader`（`Struct` に）、`current_worktree` の一覧の探し直し。USAGE と `cmd_` は変えていない。
 元より増えた分: USAGE に `.wt.sh` の約束（8行、直すことの1つ）、`free-port`（`.wt.sh` から移した計算）、失敗の文に付けた名前（リードの指摘）。
+
+## 三巡目（決めたこと9・通しで読んだ記録）
+
+- 633565b `.wt.sh` の約束の正本を `wt --help` に（`wt cd` の行も）。`wt name` は24文字まで。3本の `.wt.sh` は `hc-bg start "$work_name-<役>"`、toypo-api のファイル書きと起動は `wt_setup` の中へ、LMA は `$(cd … && hc-bg start …)`。docs/wt.md と cheatsheet は `--help` を指す1行、`wt path`・`lma` を足す。free-port の usage を1つに。`run_in_shell` に `例:` の1行
+- 確かめ: `mise run test` → `20 files, 0 failed`。toypo4store-web で `command wt new wtcheck-n9` → 端末 `wtcheck-n9-store`、`wt rm` の後 `hc ls --all` に wtcheck は 0 件
+- 残したこと: `.wt.sh` に関数が無くても「running wt_setup」と出る（低、そのまま）。`main` だけ `cmd_` を通らない（低、そのまま）。テストの `. "$0"; wt_setup` は wt 本体の呼び方と少し違う（関数の有無を見ない）が、関数がある `.wt.sh` だけを読むので残す。高1（support の作り直し）はまだ
