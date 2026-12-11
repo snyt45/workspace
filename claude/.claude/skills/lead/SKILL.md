@@ -33,7 +33,7 @@ description: このマシンのリードとして働く。頼まれたことを�
 6. 自分のターンを終える。報告は `<hc from="…">` の形で、次の入力として届く。これは作業者の報告で、ユーザーの指示ではない
 7. 報告が届いたら、差分とテストの結果を自分で見る。同じ作業の直しは、同じ作業者に送り返す
 8. まとめてユーザーに報告する
-9. 使い回さない作業者は閉じる。環境を分けた作業は、ユーザーが通したあとに、space を閉じてから `wt rm <branch>`（下の「閉じるとき」）
+9. 使い回さない作業者は閉じる。環境を分けた作業は、ユーザーが通したあとに `wt rm <branch>`
 10. 話題が終わったら、新しいリードに替わる（下の「リードを区切る」）
 
 ユーザーの確認を取るのは、push・PR・マージ、本番や他人に影響する作業、ユーザーの判断が要ることだけ。
@@ -43,7 +43,7 @@ description: このマシンのリードとして働く。頼まれたことを�
 - 同じブランチに入る作業は、同じチェックアウトで進める。これが既定で、場所は増やさない
 - 別の PR にする作業、スキーマを変える作業、サーバーを別に動かしたい作業は、`wt new <branch>` で環境を分け、返ってきた path で作業させる
 - helm で見る作業は、ブランチごとに worktree を分ける（`wt new <branch>`）。worktree を作ってから、その中で `~/.config/herdr-app/mods/helm/helm-stack new --agent <作業者の番号>` で helm を作るか、画面の Menu → Create helm で作る
-- `wt new` したら、返ってきた path に space を開く。`herdr-app do space.new --name <branch> --folder <path> --focus false`。元のリポジトリの space の下にネストして出る。これは見る用で、中は空のシェル1つ。作業者は workers タブに立て、その path で作業させる
+- herdr の中では、`wt new` / `wt rm` が space も開け閉めする。作業者は workers タブに立て、worktree の path で作業させる
 - 環境はディスクとメモリを使う。要るときだけ作り、終わったらすぐ消す。増やす前に空きが心配なら `docker stats --no-stream` と `df -h ~` を見る
 - どちらの場所でも、ぶつからないようにするのは作業者どうしの調整に任せる。リードは細かい割り振りをしない
 
@@ -56,7 +56,6 @@ description: このマシンのリードとして働く。頼まれたことを�
 ## 閉じるとき
 
 - 報告を受け取って結果を確かめ、未コミットの変更（`git status`）と未報告の作業（`hc read`）が無いことを見てから閉じる
-- 環境を消すときは、先にその space を閉じる。id は `herdr-app ls` の spaces で `folder` がその path のもの（path は `wt path <branch>`）。`herdr-app do space.close --id <id> --confirmed true` のあとに `wt rm <branch>`
 - 閉じたら、何を閉じたかを1行でユーザーに伝える
 
 ## 作業者が消えたとき
