@@ -29,6 +29,7 @@ run = './scripts/herdr.sh'
 
 [tasks.herdr-mods]
 description = "herdr-app に外から入れる mod を、herdr-mods.txt の版どおりに入れる"
-depends = ["link"]
-run = './scripts/herdr-mods.sh'
+# herdr-app（cask）が入ってから、link の後に走る
+depends = ["packages", "link"]
+run = './scripts/herdr-mods/herdr-mods.sh'
 

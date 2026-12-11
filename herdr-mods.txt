@@ -1,4 +1,4 @@
-# herdr-app の部品（mod・テーマ・背景）を入れるリポジトリと、その版。scripts/herdr-mods.sh が取ってきて入れ方を走らせる
+# herdr-app の部品（mod・テーマ・背景）を入れるリポジトリと、その版。scripts/herdr-mods/herdr-mods.sh が取ってきて入れ方を走らせる
 # （mise run herdr-mods。mise run setup からも呼ばれる）。ほかの人の mod（git-graph・herdr-nvim）の版は、そのリポジトリの external.txt にある
 # 1行に: 名前  リポジトリ  コミット  入れ方（取ってきたリポジトリの中で sh -c で走らせる。入れ先は $HERDR_APP_HOME）
 # 版を上げるときは、コミットを書き換えて mise run herdr-mods

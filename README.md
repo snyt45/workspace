@@ -50,7 +50,17 @@ brew install git mise
 git clone https://github.com/snyt45/workspace.git $HOME/.dotfiles
 ```
 
-### 4. セットアップ
+### 4. setup の前に2つ
+
+- GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
+- guard_bash の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。書き方は [手動セットアップガイド](docs/manual-setup.md) の「Claude Code の本番ガード」）
+
+```sh
+cp claude/.claude/hooks/guard_bash/production-words.sample claude/.claude/hooks/guard_bash/production-words
+# 開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
+```
+
+### 5. セットアップ
 
 ```sh
 cd $HOME/.dotfiles
@@ -58,7 +68,9 @@ mise trust
 mise run setup
 ```
 
-### 5. 手動セットアップ
+Herdr をまだ一度も開いていない Mac では、`herdr-mods` が Herdr を裏で開いて待つ。それでも動かないときは、Herdr が要る物（herdr-nvim）だけ飛ばして終わる。Herdr を開いてから `mise run herdr-mods` を打つと入る。
+
+### 6. 手動セットアップ
 
 - [手動セットアップガイド](docs/manual-setup.md)
 - [チートシート](docs/cheatsheet.md)
