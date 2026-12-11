@@ -1,100 +1,182 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/ruby
+require "json"
+require "net/http"
+require "open3"
 
-main() {
-  command=${1:-}
-  [ $# -gt 0 ] && shift
-  case "$command" in
-    start)   cmd_start "$@" ;;
-    wait)    cmd_wait "$@" ;;
-    restart) cmd_restart "$@" ;;
-    stop)    cmd_stop ;;
-    *)       print_usage; exit 1 ;;
-  esac
-}
+USAGE = <<~TEXT
+  hc-bg - run the background programs of a project in hc terminals
+  The project is the git top folder you are in (outside git, the current folder).
 
-cmd_start() {
-  [ $# -ge 2 ] || die "usage: hc-bg start <role> <command>..."
-  name=$(terminal_name "$1")
-  shift
-  label=$(terminal_label)
-  hc run --bg --json --no-parent --name "$name" --cwd "$PWD" --label "$label" -- "$@" > /dev/null
-  echo "$name"
-}
+    hc-bg start <role> <command>...   run a command in a background terminal named <folder>-<role>
+                                      and print that name (role rails in folder feat-a: feat-a-rails)
+    hc-bg wait <name> <url>           wait for the URL to answer with a success status,
+                                      or show the last output of terminal <name> and fail
+    hc-bg restart <name>              stop that terminal if it is running, and start it again with the
+                                      same command, folder and name (also after it has exited)
+    hc-bg stop                        kill the terminals that hc-bg start opened for this project,
+                                      and remove them from hc
 
-cmd_wait() {
-  [ $# -eq 2 ] || die "usage: hc-bg wait <url> <name>"
-  for _ in $(seq 90); do
-    if curl -sf -o /dev/null --max-time 30 "$1"; then return 0; fi
-    sleep 1
-  done
-  announce "no answer at $1. last output of its terminal ($2):"
-  hc read --lines 40 "$2" | tail -n 20 >&2
+  wait and restart work from any folder.
+TEXT
+
+WAIT_SECONDS = Integer(ENV.fetch("HC_BG_WAIT_SECONDS", "90"))
+
+class Failure < StandardError; end
+
+def main(args)
+  command, *rest = args
+  case command
+  when "start" then start(rest)
+  when "wait" then wait(rest)
+  when "restart" then restart(rest)
+  when "stop" then stop
+  else
+    warn USAGE
+    exit 1
+  end
+rescue Failure => e
+  warn "hc-bg: #{e.message}"
   exit 1
-}
+end
 
-cmd_restart() {
-  [ $# -eq 1 ] || die "usage: hc-bg restart <role>"
-  name=$(terminal_name "$1")
-  terminal=$(newest_terminal "$name")
-  [ -n "$terminal" ] || die "nothing to restart: hc has no record of a terminal named $name in this project"
-  if [ "$(printf %s "$terminal" | jq -r .state)" = live ]; then
-    hc kill "$(printf %s "$terminal" | jq -r .address)" > /dev/null
-  fi
-  run_arguments=$(printf %s "$terminal" |
-    jq -r '[(.labels | to_entries[] | "--label", "\(.key)=\(.value)"), "--cwd", .cwd, "--", .argv[]] | @sh')
-  eval "set -- $run_arguments"
-  hc run --bg --json --no-parent --name "$name" "$@" > /dev/null
-  echo "$name"
-}
+def start(args)
+  raise Failure, "usage: hc-bg start <role> <command>..." if args.size < 2
+  role, *command = args
+  project = Project.current
+  name = project.terminal_name(role)
+  Hc.run(name: name, cwd: Dir.pwd, label: project.label, command: command)
+  puts name
+end
 
-cmd_stop() {
-  label=$(terminal_label)
-  hc ls --json --label "$label" | jq -r '.terminals[].address' | xargs -n1 hc kill
-}
+def wait(args)
+  raise Failure, "usage: hc-bg wait <name> <url>" unless args.size == 2
+  name, url = args
+  return if Http.answers_within?(url, WAIT_SECONDS)
+  raise Failure, "no answer at #{url}. last output of its terminal (#{name}):\n#{Hc.last_lines(name, 20)}"
+end
 
-# 例: ~/work/worktrees/toypo-api/feat-a の中の terminal_name rails → feat-a-rails
-terminal_name() { # <role>
-  folder=$(project_folder)
-  slug=$(basename "$folder" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '-')
-  # 理由: hc の名前は 32 文字まで
-  echo "$(echo "$slug" | cut -c "1-$((31 - ${#1}))")-$1"
-}
+def restart(args)
+  raise Failure, "usage: hc-bg restart <name>" unless args.size == 1
+  name = args.first
+  terminal = Hc.terminals_named(name).select { |t| Project.of(t) }.max_by(&:created_ms)
+  raise Failure, "nothing to restart: hc has no record of a terminal named #{name} that hc-bg started" unless terminal
+  Hc.kill(terminal.address) if terminal.live?
+  Hc.run(name: name, cwd: terminal.cwd, label: Project.of(terminal).label, command: terminal.command)
+  puts name
+end
 
-newest_terminal() { # <name>
-  label=$(terminal_label)
-  hc ls --all --json --label "$label" |
-    jq -r --arg name "$1" '.terminals[] | select(.name == $name) | .address' |
-    xargs -n1 hc get |
-    jq -sc 'max_by(.created_ms) // empty'
-}
+def stop
+  label = Project.current.label
+  Hc.addresses(label: label).each { |address| Hc.kill(address) }
+  Hc.addresses(label: label, all: true).each { |address| Hc.rm(address) }
+end
 
-terminal_label() {
-  folder=$(project_folder)
-  echo "hc-bg=$folder"
-}
+class Project
+  LABEL_KEY = "hc-bg".freeze
+  NAME_LIMIT = 32
 
-project_folder() {
-  git rev-parse --show-toplevel 2> /dev/null || pwd
-}
+  def self.current
+    top, status = Open3.capture2("git", "rev-parse", "--show-toplevel", err: File::NULL)
+    new(status.success? ? top.chomp : Dir.pwd)
+  end
 
-print_usage() {
-  cat >&2 << 'EOF'
-hc-bg - run the background programs of a project in hc terminals
-The project is the git top folder you are in (outside git, the current folder).
+  def self.of(terminal)
+    folder = terminal.labels[LABEL_KEY]
+    folder && new(folder)
+  end
 
-  hc-bg start <role> <command>...   run a command in a background terminal named <folder>-<role>
-                                    and print that name (role rails in folder feat-a: feat-a-rails)
-  hc-bg wait <url> <name>           wait for the URL to answer with a success status,
-                                    or show the last output of terminal <name> and fail
-  hc-bg restart <role>              stop that terminal if it is running, and start it again with the
-                                    same command, folder and name (also after it has exited)
-  hc-bg stop                        kill the terminals that hc-bg start opened for this project
-EOF
-}
+  def initialize(folder)
+    @folder = folder
+  end
 
-announce() { echo "hc-bg: $*" >&2; }
+  def label
+    "#{LABEL_KEY}=#{@folder}"
+  end
 
-die() { announce "$@"; exit 1; }
+  # 例: ~/work/worktrees/toypo-api/feat-a の terminal_name("rails") → feat-a-rails
+  def terminal_name(role)
+    slug = File.basename(@folder).downcase.gsub(/[^a-z0-9]/, "-")
+    "#{slug[0, NAME_LIMIT - 1 - role.size]}-#{role}"
+  end
+end
 
-main "$@"
+class Terminal
+  attr_reader :address, :name, :cwd, :command, :labels, :created_ms
+
+  def initialize(details)
+    @address = details.fetch("address")
+    @name = details.fetch("name")
+    @state = details.fetch("state")
+    @cwd = details.fetch("cwd")
+    @command = details.fetch("argv")
+    @labels = details.fetch("labels")
+    @created_ms = details.fetch("created_ms")
+  end
+
+  def live?
+    @state == "live"
+  end
+end
+
+module Hc
+  module_function
+
+  def run(name:, cwd:, label:, command:)
+    call("run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", cwd, "--label", label, "--", *command)
+  end
+
+  def kill(address)
+    call("kill", address)
+  end
+
+  def rm(address)
+    call("rm", address)
+  end
+
+  def addresses(label:, all: false)
+    list("ls", *("--all" if all), "--json", "--label", label).map { |summary| summary.fetch("address") }
+  end
+
+  def terminals_named(name)
+    named = list("ls", "--all", "--json").select { |summary| summary["name"] == name }
+    named.map { |summary| Terminal.new(JSON.parse(call("get", summary.fetch("address")))) }
+  end
+
+  def last_lines(name, count)
+    call("read", "--lines", (count * 2).to_s, name).lines.last(count).join
+  end
+
+  def list(*args)
+    JSON.parse(call(*args)).fetch("terminals")
+  end
+
+  def call(*args)
+    output, status = Open3.capture2("hc", *args)
+    raise Failure, "hc #{args.first} failed" unless status.success?
+    output
+  end
+end
+
+module Http
+  module_function
+
+  def answers_within?(url, seconds)
+    seconds.times do
+      return true if answers?(url)
+      sleep 1
+    end
+    false
+  end
+
+  def answers?(url)
+    uri = URI(url)
+    response = Net::HTTP.start(uri.host, uri.port, open_timeout: 30, read_timeout: 30) do |http|
+      http.get(uri.request_uri)
+    end
+    response.code.to_i < 400
+  rescue StandardError
+    false
+  end
+end
+
+main(ARGV)
