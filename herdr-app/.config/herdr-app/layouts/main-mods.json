@@ -340,16 +340,6 @@
               }
             },
             {
-              "id": "graph-button",
-              "type": "block",
-              "size": {
-                "px": 50
-              },
-              "content": {
-                "mod": "graph-toggle"
-              }
-            },
-            {
               "id": "lazygit-button",
               "type": "block",
               "size": {
@@ -467,23 +457,6 @@
                               },
                               "panel_width": 300
                             }
-                          }
-                        },
-                        {
-                          "id": "changes",
-                          "type": "block",
-                          "content": {
-                            "mod": "changes",
-                            "props": {
-                              "bare": true
-                            }
-                          }
-                        },
-                        {
-                          "id": "graph",
-                          "type": "block",
-                          "content": {
-                            "mod": "git-graph"
                           }
                         },
                         {
