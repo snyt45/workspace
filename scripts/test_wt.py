@@ -262,16 +262,6 @@ class ToypoApiServerTest(unittest.TestCase):
                 check=False,
             )
 
-    def test_continues_when_the_portless_proxy_answers(self) -> None:
-        r = self.run_function("require_portless_proxy", {"curl": "printf 'HTTP/1.1 404\\r\\nX-Portless: 1\\r\\n'"})
-        self.assertEqual(r.returncode, 0, r.stderr)
-
-    def test_stops_with_the_fix_when_the_portless_proxy_is_down(self) -> None:
-        for curl in ("exit 7", "printf 'HTTP/1.1 200\\r\\nServer: other\\r\\n'"):
-            r = self.run_function("require_portless_proxy", {"curl": curl})
-            self.assertEqual(r.returncode, 1, curl)
-            self.assertIn("portless-proxy/install.sh", r.stderr)
-
     def test_continues_when_rails_answers(self) -> None:
         r = self.run_function("wait_for_rails", {"curl": "exit 0"})
         self.assertEqual(r.returncode, 0, r.stderr)

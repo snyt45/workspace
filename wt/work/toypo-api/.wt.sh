@@ -5,7 +5,6 @@ compose_project="wt-$app-$work_name"
 terminal_label="wt=$compose_project"
 
 wt_setup() {
-  require_portless_proxy
   wt copy-from-main .env .bundle .tool-versions .claude vendor
   choose_free_ports
   use_own_ports
@@ -20,12 +19,6 @@ wt_setup() {
 wt_teardown() {
   hc ls --json --label "$terminal_label" | jq -r '.terminals[].address' | xargs -n1 hc kill
   docker compose -p "$compose_project" down -v
-}
-
-require_portless_proxy() {
-  if curl -sI --max-time 2 http://127.0.0.1:80 | grep -qi '^x-portless: 1'; then return 0; fi
-  echo "portless proxy is not running over HTTP. Start it with: ~/.dotfiles/scripts/portless-proxy/install.sh" >&2
-  return 1
 }
 
 # 例: 1つ目の worktree → postgis_port=20000 redis_port=21000 rails_port=22000
