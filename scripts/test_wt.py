@@ -197,18 +197,67 @@ class WtTest(unittest.TestCase):
         self.assertEqual(json.loads(r.stdout)["branch"], "feat/x")
         self.assertRegex(shown.decode(), r"\d+s downloading-gems")
 
-    def zsh_wt_rm(self, start: Path, *args: str) -> tuple[int, str]:
-        script = 'compdef() {}; source "$0"; wt rm "$@" > /dev/null 2>&1; echo $?; pwd'
-        r = subprocess.run(
-            ["zsh", "-f", "-c", script, str(WT_ZSH), *args],
-            cwd=start,
-            env=self.env,
+    def zsh(self, script: str, *args: str, cwd: Path, in_herdr: bool = False) -> subprocess.CompletedProcess[str]:
+        env = {k: v for k, v in self.env.items() if k != "HC_TERMINAL_ID"}
+        if in_herdr:
+            env["HC_TERMINAL_ID"] = "t1"
+        return subprocess.run(
+            ["zsh", "-f", "-c", f'compdef() {{}}; source "$0"; {script}', str(WT_ZSH), *args],
+            cwd=cwd,
+            env=env,
             capture_output=True,
             text=True,
             check=True,
         )
+
+    def zsh_wt_rm(self, start: Path, *args: str) -> tuple[int, str]:
+        r = self.zsh('wt rm "$@" > /dev/null 2>&1; echo $?; pwd', *args, cwd=start)
         exit_status, end = r.stdout.splitlines()
         return int(exit_status), end
+
+    def fake_herdr(self) -> Path:
+        calls = self.root / "herdr-calls"
+        spaces = {
+            "spaces": [
+                {"id": "sp-task", "folder": str(self.folder("feat-x")), "machine": None},
+                {"id": "sp-main", "folder": str(self.main), "machine": None},
+                {"id": "sp-remote", "folder": str(self.folder("feat-x")), "machine": "vps"},
+            ]
+        }
+        fake = self.root / "bin" / "herdr-app"
+        fake.write_text(
+            f"#!/bin/sh\nif [ \"$1\" = ls ]; then echo '{json.dumps(spaces)}'; else echo \"$*\" >> '{calls}'; fi\n",
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        return calls
+
+    def test_shell_new_in_herdr_opens_a_space_without_moving_focus_and_still_prints_json(self) -> None:
+        calls = self.fake_herdr()
+        r = self.zsh("wt new feat/x", cwd=self.main, in_herdr=True)
+        self.assertEqual(json.loads(r.stdout)["branch"], "feat/x")
+        self.assertEqual(
+            calls.read_text(encoding="utf-8").strip(),
+            f"do space.new --name feat/x --folder {self.folder('feat-x')} --focus false",
+        )
+
+    def test_shell_rm_in_herdr_closes_only_the_space_of_that_worktree(self) -> None:
+        calls = self.fake_herdr()
+        self.wt("new", "feat/x")
+        self.zsh("wt rm feat/x", cwd=self.main, in_herdr=True)
+        self.assertEqual(calls.read_text(encoding="utf-8").strip(), "do space.close --id sp-task --confirmed true")
+
+    def test_shell_rm_that_fails_keeps_the_space(self) -> None:
+        calls = self.fake_herdr()
+        self.wt("new", "feat/x")
+        (self.folder("feat-x") / "dirty.txt").write_text("x", encoding="utf-8")
+        self.zsh("wt rm feat/x || true", cwd=self.main, in_herdr=True)
+        self.assertFalse(calls.exists())
+
+    def test_shell_outside_herdr_leaves_spaces_alone(self) -> None:
+        calls = self.fake_herdr()
+        self.zsh("wt new feat/x && wt rm feat/x", cwd=self.main)
+        self.assertFalse(calls.exists())
 
     def test_shell_rm_from_inside_the_worktree_ends_in_the_main_checkout(self) -> None:
         self.wt("new", "feat/x")
