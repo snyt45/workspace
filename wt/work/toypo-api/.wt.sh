@@ -24,7 +24,7 @@ wt_teardown() {
 
 require_portless_proxy() {
   if curl -sI --max-time 2 http://127.0.0.1:80 | grep -qi '^x-portless: 1'; then return 0; fi
-  echo "portless proxy is not running over HTTP. Set it up once with: portless service install --no-tls" >&2
+  echo "portless proxy is not running over HTTP. Start it with: ~/.dotfiles/scripts/portless-proxy/install.sh" >&2
   return 1
 }
 

@@ -12,6 +12,6 @@ echo "GitHub CLI 認証..."
 gh auth status 2>/dev/null || gh auth login
 
 echo "portless の proxy（HTTP）を Mac の起動時に立てる..."
-portless service status 2>/dev/null | grep -q 'Installed: yes' || portless service install --no-tls
+"${0:h}/portless-proxy/install.sh"
 
 echo "システム設定完了"

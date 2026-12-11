@@ -270,7 +270,7 @@ class ToypoApiServerTest(unittest.TestCase):
         for curl in ("exit 7", "printf 'HTTP/1.1 200\\r\\nServer: other\\r\\n'"):
             r = self.run_function("require_portless_proxy", {"curl": curl})
             self.assertEqual(r.returncode, 1, curl)
-            self.assertIn("portless service install --no-tls", r.stderr)
+            self.assertIn("portless-proxy/install.sh", r.stderr)
 
     def test_continues_when_rails_answers(self) -> None:
         r = self.run_function("wait_for_rails", {"curl": "exit 0"})
