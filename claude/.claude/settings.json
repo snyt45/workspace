@@ -17,7 +17,6 @@
       "Grep",
       "WebSearch",
       "WebFetch",
-      "TodoWrite",
       "Bash(cat:*)",
       "Bash(ls:*)",
       "Bash(find:*)",
@@ -116,7 +115,6 @@
   "hooks": {
     "Stop": [
       {
-        "matcher": "",
         "hooks": [
           {
             "type": "command",
@@ -203,8 +201,5 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
-  "voiceEnabled": true,
-  "feedbackSurveyState": {
-    "lastShownTime": 1754364589827
-  }
+  "voiceEnabled": true
 }
