@@ -12,14 +12,6 @@ description = "mise 管理ツールのインストール (~/.config/mise/config.
 depends = ["packages"]
 run = 'mise install'
 
-[tasks.macos]
-description = "macOS システム設定"
-run = './scripts/macos.sh'
-
-[tasks.rosetta]
-description = "Rosetta 2 インストール"
-run = '/usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license'
-
 [tasks.packages]
 description = "Homebrew パッケージインストール"
 run = 'brew bundle --file=Brewfile'
@@ -33,7 +25,3 @@ description = "herdr の Claude Code 統合のインストール"
 depends = ["packages"]
 run = './scripts/herdr.sh'
 
-[tasks.auth]
-description = "GitHub CLI 認証"
-depends = ["packages"]
-run = 'gh auth status 2>/dev/null || gh auth login'

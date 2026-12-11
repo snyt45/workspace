@@ -361,7 +361,6 @@ LSP管理は組み込みコマンドを使う
 | `[c` | n | 前の変更箇所へ |
 | `,gb` | n | blame表示 |
 | `,ga` | n | 現在のファイルをstage (git add) |
-| `,gc` | n | ステージ済みをコミット。下にメッセージ欄が開き、Claude の下書きが1行入る。`:wq` でコミット、`:q!` で取りやめ (features/commit.lua) |
 | `,go` | n/v | カーソル位置をGitHubで開く (snacks.gitbrowse) |
 
 ### Git diff (Diffview)
@@ -402,7 +401,7 @@ Neovim内から起動:
 | `zo` / `zR` | 折りたたまれた変更のない部分を開く |
 
 - hunk 単位で unstage するには、Staged changes のファイルを開き、右側（stage 済みの内容）で `do` → `:w`
-- 差分ウィンドウから別ファイルへは `gd` できない（`E1513`）。`,pd` で覗くか `C-w gv` で分割して飛ぶ
+- 差分ウィンドウから別ファイルへは `gd` できない（`E1513`）。`C-w gv` で分割して飛ぶ
 - 崩れたら `:DiffviewRefresh!`（stage 側も読み直す）、だめなら `q` → `,gg` で開き直す
 
 ### レビューモード

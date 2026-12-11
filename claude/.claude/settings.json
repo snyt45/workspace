@@ -190,16 +190,7 @@
     "command": "~/.claude/statusline.py"
   },
   "enabledPlugins": {
-    "ruby-lsp@claude-plugins-official": true,
-    "html-plan@claude-community": true
-  },
-  "extraKnownMarketplaces": {
-    "claude-community": {
-      "source": {
-        "source": "github",
-        "repo": "anthropics/claude-plugins-community"
-      }
-    }
+    "ruby-lsp@claude-plugins-official": true
   },
   "outputStyle": "Concise",
   "language": "ja",

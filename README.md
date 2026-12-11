@@ -81,14 +81,13 @@ brew upgrade
 | `mise run tools` | mise管理ツールのインストール |
 | `mise run link` | シンボリックリンク作成（dotfiles 由来の切れたリンクも掃除） |
 | `mise run herdr` | herdr の Claude Code 統合のインストール |
-| `mise run auth` | GitHub CLI認証 |
 | `mise tasks` | タスク一覧表示 |
 
 ## シンボリックリンクの仕組み
 
 `scripts/link.sh` は「src配下の全ファイルを同じ相対パスでファイル単位リンクし、srcから消えたものはdest側の切れたリンクを掃除する」処理（`link_tree` / `prune_links`）だけで構成される。
 
-- dotfiles直下のディレクトリは `EXCLUDE`（`docs` `scripts` `vendor`）以外すべて `$HOME` へリンクされる（stow規約: 各パッケージは `$HOME` 相対パスで配置）
+- dotfiles直下のディレクトリは `EXCLUDE`（`docs` `scripts`）以外すべて `$HOME` へリンクされる（stow規約: 各パッケージは `$HOME` 相対パスで配置）
 - スキル: `claude/.claude/skills/` に置き、`~/.claude/skills` へリンクする（外部由来は vendor 方式: 上流からコピーして取り込み、更新は再コピー）
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）

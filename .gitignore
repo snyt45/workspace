@@ -1,4 +1,3 @@
 .tool-versions
 # ruby-lspインデクサが生成する
-vendor/
 .ruby-lsp/

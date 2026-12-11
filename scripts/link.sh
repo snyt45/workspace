@@ -3,7 +3,7 @@
 DOTFILES_DIR="$HOME/.dotfiles"
 # リンク対象外の直下ディレクトリ。それ以外の直下ディレクトリはすべて $HOME へリンクされる
 # (隠しディレクトリ .git .claude 等は glob で除外される)
-EXCLUDE=(docs scripts vendor)
+EXCLUDE=(docs scripts)
 
 ok=0
 ng=0

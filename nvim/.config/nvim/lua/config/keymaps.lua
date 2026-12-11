@@ -69,5 +69,3 @@ end, { desc = "[General] ファイルパス+コードコピー" })
 map("n", "<leader>ci", function() require("features.callflow").callers() end, { desc = "[Callflow] 呼び出し元" })
 map("n", "<leader>cu", function() require("features.callflow").reopen() end, { desc = "[Callflow] 直前の呼び出しの流れを開き直す" })
 
--- コミット: ステージ済みの変更を、下書きつきのメッセージ欄からコミットする
-map("n", "<leader>gc", function() require("features.commit").open() end, { desc = "[Git] ステージ済みをコミット" })
