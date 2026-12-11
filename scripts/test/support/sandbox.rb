@@ -54,8 +54,8 @@ class Sandbox
     write(relative, "#!/bin/sh\n#{body}\n", executable: true)
   end
 
-  def git(dir, *args)
-    out, err, status = Open3.capture3(GIT_IDENTITY, "git", *args, chdir: dir)
+  def git(dir, *args, env: {})
+    out, err, status = Open3.capture3(GIT_IDENTITY.merge(env), "git", *args, chdir: dir)
     raise "git #{args.join(' ')} failed: #{err}" unless status.success?
     out.strip
   end

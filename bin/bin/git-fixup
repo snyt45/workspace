@@ -17,15 +17,40 @@ def main(args)
 end
 
 def cmd_fixup
-  lines = `git log -n 50 --pretty=format:'%h %s' --no-merges`
-  chosen = fzf(lines)
-  exit 1 if chosen.empty?
-  exec("git", "commit", "--fixup", chosen.split.first)
+  Git.require_repository
+  chosen = Fzf.choose(Git.recent_commit_lines)
+  exit 1 if chosen.nil?
+  exec("git", "commit", "--fixup", short_hash(chosen))
 end
 
-def fzf(lines)
-  chosen, _status = Open3.capture2("fzf", stdin_data: lines)
-  chosen.strip
+def short_hash(line)
+  line.split.first
 end
 
-main(ARGV)
+class Failure < StandardError; end
+
+module Git
+  def self.require_repository
+    _, status = Open3.capture2e("git", "rev-parse", "--git-dir")
+    raise Failure, "git のリポジトリの中で打ってください" unless status.success?
+  end
+
+  def self.recent_commit_lines
+    out, _status = Open3.capture2("git", "log", "-n", "50", "--pretty=format:%h %s", "--no-merges")
+    out.lines.map(&:chomp)
+  end
+end
+
+module Fzf
+  def self.choose(lines)
+    chosen, status = Open3.capture2("fzf", stdin_data: lines.join("\n") + "\n")
+    status.success? && !chosen.strip.empty? ? chosen.strip : nil
+  end
+end
+
+begin
+  main(ARGV)
+rescue Failure => e
+  warn "git-fixup: #{e.message}"
+  exit 1
+end

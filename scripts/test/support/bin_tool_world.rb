@@ -3,7 +3,6 @@ require_relative "sandbox"
 
 class BinToolWorld
   BIN = File.expand_path("../../../bin/bin", __dir__)
-  IN_A_PANE = { "HC_TERMINAL_ID" => "T-own" }.freeze
 
   RECORDING = <<~'RUBY'.freeze
     #!/usr/bin/ruby
@@ -62,9 +61,8 @@ class BinToolWorld
     calls("herdr-app").select { |call| call[0] == "do" }.map { |call| [option(call, "--pane"), option(call, "--direction")] }
   end
 
-  def herdr_split_shell_argv
-    split = calls("herdr-app").find { |call| call[0] == "do" }
-    JSON.parse(option(split, "--argv"))
+  def herdr_split_start_folders
+    calls("herdr-app").select { |call| call[0] == "do" }.map { |call| JSON.parse(option(call, "--argv")).last }
   end
 
   def fzf_input
@@ -75,14 +73,13 @@ class BinToolWorld
     @sandbox.path("work")
   end
 
-  def run(tool, *args, env: {}, chdir: work_dir)
-    path = "#{@sandbox.path('bin')}:#{ENV['PATH']}"
-    env = Sandbox::GIT_IDENTITY.merge("PATH" => path).merge(env)
-    @sandbox.run([File.join(BIN, tool), *args], env: env, chdir: chdir)
-  end
-
-  def option(call, name)
-    call[call.index(name) + 1]
+  def run(tool, *args, fzf_picks: nil, in_a_herdr_pane: false)
+    env = Sandbox::GIT_IDENTITY.merge(
+      "PATH" => "#{@sandbox.path('bin')}:#{ENV['PATH']}",
+      "FZF_PICKS" => fzf_picks,
+      "HC_TERMINAL_ID" => in_a_herdr_pane ? "T-own" : nil,
+    )
+    @sandbox.run([File.join(BIN, tool), *args], env: env, chdir: work_dir)
   end
 
   def git(*args)
@@ -93,6 +90,14 @@ class BinToolWorld
     @sandbox.write("work/#{subject}.txt", subject)
     git("add", ".")
     git("commit", "-q", "-m", subject)
+  end
+
+  def branch_with_a_new_commit(branch)
+    git("checkout", "-q", "-b", branch)
+    @sandbox.write("work/#{branch}.txt", branch)
+    git("add", ".")
+    @sandbox.git(work_dir, "commit", "-q", "-m", branch, env: { "GIT_COMMITTER_DATE" => "2099-01-01T00:00:00" })
+    git("checkout", "-q", "main")
   end
 
   def stage_a_change
@@ -109,5 +114,11 @@ class BinToolWorld
     @sandbox.git(origin, "commit", "-q", "-m", "first")
     @sandbox.git(origin, "branch", branch)
     @sandbox.git(@sandbox.root, "clone", "-q", origin, work_dir)
+  end
+
+  private
+
+  def option(call, name)
+    call[call.index(name) + 1]
   end
 end

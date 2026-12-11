@@ -8,31 +8,28 @@ USAGE = <<~TEXT
   registered in Obsidian). A relative path is taken from the current folder.
 TEXT
 
-class Failure < StandardError; end
-
 def main(args)
   case args
   when ["-h"], ["--help"] then puts USAGE
-  when [] then raise Failure, "usage: obs <file>"
+  when [] then raise Failure, USAGE.lines.first.strip
   else cmd_open(args.first)
   end
 end
 
 def cmd_open(file)
-  system("open", obsidian_url(absolute_path(file)))
-end
-
-def absolute_path(file)
-  File.join(File.expand_path(File.dirname(file)), File.basename(file))
+  url = obsidian_url(File.absolute_path(file))
+  raise Failure, "open #{url} が失敗しました" unless system("open", url)
 end
 
 def obsidian_url(path)
   "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
 end
 
+class Failure < StandardError; end
+
 begin
   main(ARGV)
 rescue Failure => e
-  warn e.message
+  warn "obs: #{e.message}"
   exit 1
 end
