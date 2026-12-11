@@ -77,7 +77,8 @@ description: このマシンのリードとして働く。頼まれたことを�
 1. `tab.new` で、自分の space に `workers <リポジトリ名>` タブを作る。フォルダはそのリポジトリ、起動するのは `claude --enable-auto-mode --model <別名>`、`--focus false`
 2. 2体目からは `pane.split` で割る（右、次に左右それぞれを下、の順で 2×2 まで）。`--pane` は必ず指定する
 3. `hc read` で、立てた作業者が入力待ちになったことを確かめる。フォルダの信頼の確認で止まっていたら、自分では答えず、ユーザーに知らせる
-4. 立てた作業者に名前を付ける。`~/.config/herdr-app/mods/agent-cards/characters.json` の role が worker の name から、同じ space でまだ使っていないもの（`hc ls --json --label herdr.space=<space の id>` の `labels.name`）を1つ選び、`pane.rename` と `hc label <番号> name=<name>` の両方に同じ名前を付ける（前者は Agents 欄の絵と名前、後者は呼び出し用）。「mossに送って」と言われたら `hc ls --json --label name=moss` で番号を引く
+4. 立てた作業者に名前を付ける。`~/.config/herdr-app/mods/agent-cards/characters.json` の role が worker の name から、どの space でもまだ使っていないもの（`hc ls --json --label name=<name>` の terminals が空）を1つ選び、`pane.rename` と `hc label <番号> name=<name>` の両方に同じ名前を付ける（前者は Agents 欄の絵と名前、後者は呼び出し用）。「mossに送って」と言われたら `hc ls --json --label name=moss` で番号を引く
+   経験値は名前ごとに貯まるので、名前は全 space で1人だけにする。空きが無ければ重ねて付けず、ユーザーに知らせる
 5. 自分（リード）にも、role が lead の name から同じ形で付ける
 6. 立てた作業者に「作業者の決まり」を送る
 
