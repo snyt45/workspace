@@ -1,101 +1,133 @@
-#!/usr/bin/env zsh
-# ide — herdr-app で、いま打ったペインを分けて IDE の形に並べる
-# 使い方: ペインでプロジェクトのフォルダに移って ide [レイアウト]。引数なしは fzf で選ぶ（絵のプレビュー付き）
-# herdr-app の分割は比率を指定できず、いつも半分になる。下の絵はその半分ずつの形
-# フォーカスは動かさない。新しいペインのシェルは、ide を打ったフォルダで始まる
+#!/usr/bin/ruby
+require "json"
+require "open3"
 
-# ── レイアウトの表（名前・分け方・絵は、ここにだけ書く）──
-# 分け方は「分ける元 向き 新しいペインの名前」を ; で区切った並び。ide を打ったペインの名前は 0
-typeset -a layouts
-typeset -A steps pictures
-layout() { layouts+=($1); steps[$1]=$2; pictures[$1]=$3 }
+USAGE = <<~TEXT
+  ide - split the herdr-app pane you are in into an IDE layout
 
-layout default "0 down 2; 0 right 1" '
-┌──────────────┬──────────────┐
-│    term 0    │    term 1    │
-├──────────────┴──────────────┤
-│           term 2            │
-└─────────────────────────────┘'
+    ide                      choose a layout with fzf (its picture is the preview), then split
+    ide <layout>             split into the layout
+    ide --preview <layout>   print the picture of the layout (fzf calls this)
 
-layout default-quad "0 down 2; 0 right 1; 2 right 4; 2 right 3; 4 right 5" '
-┌──────────────┬──────────────┐
-│    term 0    │    term 1    │
-├───────┬──────┼───────┬──────┤
-│term 2 │term 3│term 4 │term 5│
-└───────┴──────┴───────┴──────┘'
+  Run it inside a herdr-app pane ($HC_TERMINAL_ID). The focus stays where it is.
+  Each new pane's shell starts in the folder you typed ide in.
+  herdr-app always splits a pane in half; the pictures show those halves.
+TEXT
 
-layout grid "0 down 1; 1 right 2; 2 right 3" '
-┌─────────────────────────────┐
-│           term 0            │
-├──────────────┬───────┬──────┤
-│    term 1    │term 2 │term 3│
-└──────────────┴───────┴──────┘'
+Layout = Struct.new(:name, :splits, :picture)
 
-layout grid-full "0 down 4; 4 right 5; 5 right 6; 0 down 1; 1 right 2; 2 right 3" '
-┌─────────────────────────────┐
-│           term 0            │
-├──────────────┬───────┬──────┤
-│    term 1    │term 2 │term 3│
-├──────────────┼───────┼──────┤
-│              │       │      │
-│    term 4    │term 5 │term 6│
-│              │       │      │
-└──────────────┴───────┴──────┘
-  高さは上から 1/4・1/4・1/2'
+LAYOUTS = [
+  Layout.new("default", [[0, "down", 2], [0, "right", 1]], <<~PICTURE),
+    ┌──────────────┬──────────────┐
+    │    term 0    │    term 1    │
+    ├──────────────┴──────────────┤
+    │           term 2            │
+    └─────────────────────────────┘
+  PICTURE
+  Layout.new("default-quad", [[0, "down", 2], [0, "right", 1], [2, "right", 4], [2, "right", 3], [4, "right", 5]], <<~PICTURE),
+    ┌──────────────┬──────────────┐
+    │    term 0    │    term 1    │
+    ├───────┬──────┼───────┬──────┤
+    │term 2 │term 3│term 4 │term 5│
+    └───────┴──────┴───────┴──────┘
+  PICTURE
+  Layout.new("grid", [[0, "down", 1], [1, "right", 2], [2, "right", 3]], <<~PICTURE),
+    ┌─────────────────────────────┐
+    │           term 0            │
+    ├──────────────┬───────┬──────┤
+    │    term 1    │term 2 │term 3│
+    └──────────────┴───────┴──────┘
+  PICTURE
+  Layout.new("grid-full", [[0, "down", 4], [4, "right", 5], [5, "right", 6], [0, "down", 1], [1, "right", 2], [2, "right", 3]], <<~PICTURE),
+    ┌─────────────────────────────┐
+    │           term 0            │
+    ├──────────────┬───────┬──────┤
+    │    term 1    │term 2 │term 3│
+    ├──────────────┼───────┼──────┤
+    │              │       │      │
+    │    term 4    │term 5 │term 6│
+    │              │       │      │
+    └──────────────┴───────┴──────┘
+      高さは上から 1/4・1/4・1/2
+  PICTURE
+].freeze
 
-# ── 部品 ──
+class Failure < StandardError; end
 
-# ide を打ったペイン（$HC_TERMINAL_ID の端末が入っているペイン）の id
-own_pane() {
-  herdr-app ls | jq -r --arg t "$HC_TERMINAL_ID" '.spaces[].tabs[].terminals[] | select(.terminal == $t) | .pane'
-}
+def main(args)
+  case args.first
+  when "-h", "--help" then puts USAGE
+  when "--preview" then cmd_preview(args[1])
+  when nil then cmd_choose
+  else cmd_split(args.first)
+  end
+end
 
-# ペインを分けて、新しいペインの id を返す。pane.split は作業フォルダを受け取らないので、シェルの起動で移る
-split() {
-  local shell_argv  # argv は zsh では引数の並びそのものなので使わない
-  shell_argv=$(jq -cn --arg dir "$PWD" '["sh", "-c", "cd \"$1\" && exec \"${SHELL:-zsh}\" -l", "sh", $dir]')
-  herdr-app do pane.split --pane "$1" --direction "$2" --argv "$shell_argv" | jq -r .pane
-}
+def cmd_preview(name)
+  puts layout_named(name).picture
+end
 
-# 表の分け方を、上から順に実行する
-apply_layout() {
-  local -A pane
-  pane[0]=$(own_pane)
-  local step from direction name
-  for step in ${(s:;:)steps[$1]}; do
-    read -r from direction name <<< "$step"
-    pane[$name]=$(split "${pane[$from]}" "$direction")
-  done
-}
+def cmd_choose
+  own_pane = HerdrApp.own_pane
+  name = Fzf.choose(LAYOUTS.map(&:name), preview: "#{__FILE__} --preview {1}")
+  exit 1 if name.nil?
+  apply(layout_named(name), own_pane)
+end
 
-# ── 本体 ──
+def cmd_split(name)
+  own_pane = HerdrApp.own_pane
+  apply(layout_named(name), own_pane)
+end
 
-# fzf のプレビューから呼ばれる
-if [[ "$1" == "--preview" ]]; then
-  print -r -- "${pictures[$2]#$'\n'}"
-  exit 0
-fi
+def apply(layout, own_pane)
+  panes = { 0 => own_pane }
+  layout.splits.each do |from, direction, new_pane|
+    panes[new_pane] = HerdrApp.split(panes.fetch(from), direction, Dir.pwd)
+  end
+end
 
-if [[ -z "$HC_TERMINAL_ID" ]]; then
-  echo "herdr-app のペインの中で実行してください" >&2
+def layout_named(name)
+  LAYOUTS.find { |layout| layout.name == name } ||
+    raise(Failure, "知らないレイアウト: #{name}（使えるのは #{LAYOUTS.map(&:name).join(' ')}）")
+end
+
+module HerdrApp
+  def self.own_pane
+    terminal = ENV["HC_TERMINAL_ID"].to_s
+    raise Failure, "herdr-app のペインの中で実行してください" if terminal.empty?
+
+    listing = JSON.parse(run("herdr-app", "ls"))
+    terminals = listing["spaces"].flat_map { |space| space["tabs"] }.flat_map { |tab| tab["terminals"] }
+    found = terminals.find { |entry| entry["terminal"] == terminal }
+    raise Failure, "herdr-app ls に端末 #{terminal} が見つかりません" if found.nil?
+    found["pane"]
+  end
+
+  def self.split(pane, direction, folder)
+    shell_in_folder = ["sh", "-c", 'cd "$1" && exec "${SHELL:-zsh}" -l', "sh", folder]
+    reply = run("herdr-app", "do", "pane.split", "--pane", pane, "--direction", direction, "--argv", shell_in_folder.to_json)
+    JSON.parse(reply)["pane"]
+  end
+
+  def self.run(*command)
+    out, err, status = Open3.capture3(*command)
+    raise Failure, "#{command.first(3).join(' ')} failed: #{err.strip}" unless status.success?
+    out
+  end
+end
+
+module Fzf
+  def self.choose(items, preview:)
+    options = ["--height=40%", "--layout=reverse", "--preview=#{preview}", "--preview-window=right:40%",
+               "--header=レイアウトを選択", "--no-info"]
+    chosen, status = Open3.capture2("fzf", *options, stdin_data: items.join("\n") + "\n")
+    status.success? ? chosen.strip : nil
+  end
+end
+
+begin
+  main(ARGV)
+rescue Failure => e
+  warn "ide: #{e.message}"
   exit 1
-fi
-
-if [[ -n "$1" ]]; then
-  if (( ! ${layouts[(Ie)$1]} )); then
-    echo "知らないレイアウト: $1（使えるのは ${layouts[*]}）" >&2
-    exit 1
-  fi
-  apply_layout "$1"
-  exit 0
-fi
-
-selected=$(print -l $layouts | fzf \
-  --height=40% \
-  --layout=reverse \
-  --preview="$0 --preview {1}" \
-  --preview-window=right:40% \
-  --header="レイアウトを選択" \
-  --no-info)
-
-[[ -n "$selected" ]] && apply_layout "$selected"
+end

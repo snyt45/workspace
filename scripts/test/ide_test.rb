@@ -48,12 +48,12 @@ describe "ide" do
   it "知らないレイアウトは、使えるレイアウトを並べて 1 で終わる" do
     result = @world.run("ide", "nope", env: BinToolWorld::IN_A_PANE)
     assert_equal 1, result.exit_code
-    assert_equal "知らないレイアウト: nope（使えるのは default default-quad grid grid-full）\n", result.stderr
+    assert_equal "ide: 知らないレイアウト: nope（使えるのは default default-quad grid grid-full）\n", result.stderr
   end
 
   it "herdr-app のペインの外（HC_TERMINAL_ID が無い）では、1 で終わる" do
     result = @world.run("ide", "default", env: { "HC_TERMINAL_ID" => nil })
     assert_equal 1, result.exit_code
-    assert_equal "herdr-app のペインの中で実行してください\n", result.stderr
+    assert_equal "ide: herdr-app のペインの中で実行してください\n", result.stderr
   end
 end

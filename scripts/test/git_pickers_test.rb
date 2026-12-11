@@ -29,8 +29,8 @@ describe "git-bc" do
     assert_equal "only-on-origin", @world.git("branch", "--show-current")
   end
 
-  it "fzf を閉じたら何もしない" do
-    @world.run("git-bc")
+  it "fzf を閉じたら何もせず 1 で終わる" do
+    assert_equal 1, @world.run("git-bc").exit_code
     assert_equal "main", @world.git("branch", "--show-current")
   end
 end
@@ -58,8 +58,8 @@ describe "git-fixup" do
     assert_equal "fixup! second", @world.git("log", "-1", "--format=%s")
   end
 
-  it "fzf を閉じたら何もしない" do
-    @world.run("git-fixup")
+  it "fzf を閉じたら何もせず 1 で終わる" do
+    assert_equal 1, @world.run("git-fixup").exit_code
     assert_equal "third", @world.git("log", "-1", "--format=%s")
   end
 end

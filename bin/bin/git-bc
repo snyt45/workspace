@@ -1,9 +1,36 @@
-#!/usr/bin/env bash
-# fzf でブランチを選んで checkout
+#!/usr/bin/ruby
+require "open3"
 
-branch=$(git branch -a --sort=-committerdate \
-  | grep -v HEAD \
-  | fzf \
-  | sed -e 's/.* //' -e 's#remotes/[^/]*/##')
+USAGE = <<~TEXT
+  usage: git bc
 
-[[ -n "$branch" ]] && git checkout "$branch"
+  Lists the branches (local and remote, newest commit first) in fzf and checks out
+  the one you choose. A remote branch is checked out by its name without the remote
+  (remotes/origin/feat-x -> feat-x), so git makes a local branch that tracks it.
+  Closing fzf does nothing and exits 1.
+TEXT
+
+def main(args)
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  else cmd_checkout
+  end
+end
+
+def cmd_checkout
+  lines = `git branch -a --sort=-committerdate`.lines.reject { |line| line.include?("HEAD") }
+  chosen = fzf(lines)
+  exit 1 if chosen.empty?
+  exec("git", "checkout", branch_name(chosen))
+end
+
+def branch_name(line)
+  line.split.last.sub(%r{\Aremotes/[^/]+/}, "")
+end
+
+def fzf(lines)
+  chosen, _status = Open3.capture2("fzf", stdin_data: lines.join)
+  chosen.strip
+end
+
+main(ARGV)

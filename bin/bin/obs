@@ -1,6 +1,38 @@
-#!/usr/bin/env bash
-# ファイルを Obsidian で開く。使い方: obs <ファイルのパス>
-# パスを含む vault が Obsidian に登録されていれば、その vault で開く
-[ -n "$1" ] || { echo "usage: obs <file>" >&2; exit 1; }
-abs=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-open "obsidian://open?path=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$abs")"
+#!/usr/bin/ruby
+require "erb"
+
+USAGE = <<~TEXT
+  usage: obs <file>
+
+  Opens the file in Obsidian, in the vault that holds it (the vault must be
+  registered in Obsidian). A relative path is taken from the current folder.
+TEXT
+
+class Failure < StandardError; end
+
+def main(args)
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  when [] then raise Failure, "usage: obs <file>"
+  else cmd_open(args.first)
+  end
+end
+
+def cmd_open(file)
+  system("open", obsidian_url(absolute_path(file)))
+end
+
+def absolute_path(file)
+  File.join(File.expand_path(File.dirname(file)), File.basename(file))
+end
+
+def obsidian_url(path)
+  "obsidian://open?path=" + path.split("/", -1).map { |part| ERB::Util.url_encode(part) }.join("/")
+end
+
+begin
+  main(ARGV)
+rescue Failure => e
+  warn e.message
+  exit 1
+end

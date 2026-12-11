@@ -1,8 +1,31 @@
-#!/usr/bin/env bash
-# fzf でコミットを選んで fixup コミット作成
+#!/usr/bin/ruby
+require "open3"
 
-hash=$(git log -n 50 --pretty=format:'%h %s' --no-merges \
-  | fzf \
-  | cut -c -7)
+USAGE = <<~TEXT
+  usage: git fixup
 
-[[ -n "$hash" ]] && git commit --fixup "$hash"
+  Lists the last 50 commits (no merges) as "<short hash> <subject>" in fzf and makes
+  a fixup commit of the staged changes for the one you choose (git commit --fixup).
+  Closing fzf does nothing and exits 1.
+TEXT
+
+def main(args)
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  else cmd_fixup
+  end
+end
+
+def cmd_fixup
+  lines = `git log -n 50 --pretty=format:'%h %s' --no-merges`
+  chosen = fzf(lines)
+  exit 1 if chosen.empty?
+  exec("git", "commit", "--fixup", chosen.split.first)
+end
+
+def fzf(lines)
+  chosen, _status = Open3.capture2("fzf", stdin_data: lines)
+  chosen.strip
+end
+
+main(ARGV)
