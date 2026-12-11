@@ -1,48 +1,56 @@
-# wt の地図
+# wt
 
-wt は、作業ごとの環境（git の worktree と、その中で動くサーバー）を1コマンドで作って消す道具。使い方の全部は `wt --help`。
+作業ごとの環境（git の worktree と、その中で動くサーバー）を1コマンドで作って消す。使い方の全部は `wt --help`。
 
-## 物
+## 毎日の手順
 
-| 物 | 受け取る物 | すること | 返す物 | 知らないこと |
-|---|---|---|---|---|
-| `bin/bin/wt` の `Repository` | 今いるフォルダ | main のフォルダを探し、worktree を並べる・足す・消す、ブランチを消すか残すか決める | `Worktree` | `.wt.sh` の中身 |
-| `bin/bin/wt` の `Worktree` | フォルダとブランチ | ブランチからフォルダ名、フォルダから URL 用の名前を作り、wt-info とログを読み書きして JSON にする | `{branch, path, wt-info の鍵}` | ほかの worktree |
-| `bin/bin/wt` の `Recipe` | `.wt.sh` と関数の名前 | worktree の中で `sh -e` で関数を動かし、出力をログへ | 成功したか | 関数の中身 |
-| `bin/bin/wt` の `ProgressLine` | ログ | 端末なら、ログの最後の行を毎秒描く | なし | ログの意味 |
-| `zsh/.zshrc.d/wt.zsh` | `wt` の引数 | `wt cd` で移る、`rm` の後に消えたフォルダから main へ移る、herdr の space を開け閉めする | なし | worktree の作り方 |
-| `wt/work/<リポジトリ>/.wt.sh` | worktree のフォルダ | サーバーを起動・停止し、`wt-info:` を出す | `wt-info:` の行 | git、ほかの worktree |
-| `hc-bg` | 役とコマンド、端末の名前 | 裏の端末を起動・待つ・起動し直す・止める | 端末の名前 | wt |
+toypo-api で作業 feat/x を始めて、終えるまで（toypo4store-web も同じ。違う所は「web:」の行）。
 
-`.wt.sh` は `scripts/link` で `~/work/<リポジトリ>/.wt.sh` にリンクされる。
-
-## 作ってから消すまで
-
-```
-wt new feat/x
-  → ~/work/worktrees/<リポジトリ>/feat-x に worktree を作る（ブランチが無ければ origin/HEAD から）
-  → .wt.sh の wt_setup を worktree の中で動かす（出力は .git/worktrees/feat-x/wt.log）
-      wt copy-from-main で .env などを写す → 依存を入れる → hc-bg start でサーバー → hc-bg wait
-  → ログの wt-info: の行を .git/worktrees/feat-x/wt-info に残し、JSON で出す
-wt ls      → 各 worktree の JSON（wt-info つき）
-wt rm feat/x
-  → 未コミットの変更があれば止まる（-f で捨てる）
-  → .wt.sh の wt_teardown（hc-bg stop、コンテナを消す）
-  → worktree を消し、ほかに無いコミットが無ければブランチも消す
+```sh
+cd ~/work/toypo-api
+wt new feat/x                    # 作る。JSON が出る（あとで wt ls でも同じ物が見られる）
+portless-switch api.toypo        # 向ける。http://api.toypo.localhost をこの worktree にする
+                                 #   web: portless-switch web.toypo
+open http://api.toypo.localhost  # 開く（JSON の url）
+wt cd feat/x                     # 入る
+hc attach feat-x-rails           # 見る（JSON の rails。web: store）
+hc-bg restart feat-x-rails       # 起動し直す（JSON の restart）
+wt rm feat/x                     # 消す。サーバーとコンテナも止まり、中にいたら main へ移る
 ```
 
-`wt-info` の `url` は、ブラウザで開いて使える URL。toypo4store-web と toypo-api は、作業名つきの URL（`http://feat-x.web.toypo.localhost`）だと API の CORS で弾かれるので、作業名なしの URL と、そこをこの worktree へ向ける `switch` のコマンド（例: `portless-switch web.toypo`）を出す。toypo-lma-builder は API へ vite の proxy を通るので、作業名つきの URL のまま開ける。
+`wt ls` の値（toypo-api の例）
+
+| 鍵 | 例 | 使う所 |
+|---|---|---|
+| `url` | `http://api.toypo.localhost` | ブラウザで開く |
+| `switch` | `portless-switch api.toypo` | `url` をこの worktree へ向ける |
+| `rails`・`sidekiq`（web: `store`） | `hc attach feat-x-rails` | サーバーの画面に入る |
+| `restart` | `hc-bg restart feat-x-rails` | サーバーを起動し直す |
+| `local`・`db`・`redis` | `http://localhost:22000`・`localhost:20000` | 直接つなぐ（DB のクライアントなど） |
+| `log` | `.../log/development.log` | Rails のログ |
+
+作業名つきの URL（`http://feat-x.web.toypo.localhost`）は API の CORS で弾かれるので、`url` と `switch` を使う。toypo-lma-builder は API へ vite の proxy を通るので、`url` が作業名つきのまま開ける。
+
+## 道具の地図
+
+| 道具 | すること |
+|---|---|
+| `wt`（`bin/bin/wt`） | worktree を作る・消す・並べ、`.wt.sh` を動かす。上から USAGE → `cmd_` → `Repository`・`Worktree`・`Recipe` |
+| `wt.zsh`（`zsh/.zshrc.d/`） | `wt cd` で移る、`wt rm` の後に main へ移る、herdr の中なら space を開け閉めする |
+| `.wt.sh`（`wt/work/<リポジトリ>/`） | そのリポジトリのサーバーを起動・停止し、`wt-info:` を出す。`~/work/<リポジトリ>/.wt.sh` にリンク |
+| `hc-bg` | 裏の端末で起動・応答を待つ・起動し直す・止める |
+| `portless-switch` | `http://<名前>.localhost` の向き先を、動いている worktree から選ぶ |
+| portless の proxy | `*.localhost` を各サーバーへ渡す。LaunchAgent `sh.portless.proxy` でログイン時に起動 |
+| `hc` | 端末を持ち続ける。`hc attach` で入る |
 
 ## .wt.sh の約束
 
 - main のフォルダの直下に置き、`.git/info/exclude` に足す
-- `wt_setup`・`wt_teardown` の2つの関数を書く（無い関数は飛ばす）
+- `wt_setup`（`wt new` が作った後）と `wt_teardown`（`wt rm` が消す前）を書く。無い関数は飛ばす
 - どちらも worktree のトップで `sh -e` で動く。1つでも失敗したら wt は止まり、ログの最後の5行を出す
-- 出力は画面でなくログへ行く。`wt-info: key=value` の行だけが `wt new`・`wt ls` の JSON に載る
-- 中で使える: `wt copy-from-main <path>...`・`wt main`・`wt name`・`wt free-port <port>`。値を返す物は `$(...)` で受け、`wt_setup` の中で名前を付ける
-- `wt free-port` は、ほかの worktree の wt-info に `localhost:<port>` と書いたポートを飛ばす。使うポートは wt-info に出す
-- 分岐と計算は書かない。コマンドを上から並べる（要る計算は wt に入口を足す。サーバーを待つ `until … sleep` だけは置く）
+- 出力は画面でなくログ（`.git/worktrees/<フォルダ>/wt.log`）へ行く。`wt-info: key=value` の行だけが JSON に載る
+- 中で使える: `wt copy-from-main <path>...`・`wt main`・`wt name`・`wt free-port <port>`。値は `$(...)` で受け、`wt_setup` の中で名前を付ける
+- 使うポートは wt-info に `localhost:<port>` で出す（`wt free-port` がほかの worktree の分を飛ばす）
+- 分岐と計算は書かない。コマンドを上から並べる（サーバーを待つ `until … sleep` だけは置く）
 
-## テスト
-
-`scripts/test/wt_test.rb`（wt と wt.zsh）、`scripts/test/wt_recipes_test.rb`（.wt.sh 3本）。全部は `mise run test`。
+テスト: `scripts/test/wt_test.rb`・`wt_recipes_test.rb`。全部は `mise run test`。
