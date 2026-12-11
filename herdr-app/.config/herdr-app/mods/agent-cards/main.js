@@ -1,6 +1,7 @@
 // 左のサイドバーの Agents の欄。space ごとに1枚のカードを並べ、カードの中にリードと作業者の顔を置く。
 // 状態は顔の輪の色と印で出し、こちら待ち（判断待ち・報告あり）と作業中だけ、名前と作業の一言を行で出す。
 // 顔にはキャラの Lv と、進化の絵が付く（「Lv（経験値）」の節に決まりがまとまっている）。
+// 終わった瞬間の「+経験値」、会心、連鎖、作業者を閉じた時にリードへ経験値を託す演出は「手応え」の節。
 // 同梱の sheet-side（part: "agents"）の代わりに、layouts/main-mods.json の agents の枠から呼ばれる。
 // 戻すときは main-mods.json の "agent-cards" を "sheet-side" に戻す。
 // 1ファイルにしているのは、dotfiles からリンクで置くと、mod の中の相対 import が読み込みで拒まれるため。
@@ -47,11 +48,16 @@ const LV_ROW = 11;   // 顔の真下の、Lv の段の高さ
 const FOCUS_GAP = 4;  // 状態の輪の外側から、見ている物の輪の外側まで。見ていない顔も同じ場所を空けて、並びを動かさない
 const NARROW_BELOW = 160;  // サイドバーがこれより狭いと、顔だけの縦の列にする（sheet-side と同じ境）
 
+// 見た目（テーマ themes/dungeon.json に合わせた小物）。カードの角は立てる（丸めない）
+const HERE_EDGE = "#8a5f33";  // いま見ている space のカードの縁。承認のフロート（mods/approve）の枠と同じ金茶
+const HEADING_ICON = `${ASSETS}/icon-skull.svg`;  // 見出し「Agents」の前の骸骨（7×7 ドットを 2px で描いた 14px）
+
 // ───────────────────────── Lv（経験値） ─────────────────────────
 // 経験値の元は、画面が見られる事実だけ（モデルは使わない）:
 //   作業中 → 終わり（done / idle）で finish、作業していた時間（判断待ちを除く）の分ごとに perMinute（maxMinutes まで）。
 //   判断待ちに quickMs 以内で答えると quick。sulkMs 以上放っておくとすねて、次に終わった時の経験値が半分。
 // 名前（characters.json の name）ごとに貯めるので、名前を引き継げば Lv も引き継ぐ。貯めた値は STATE_FILE（dotfiles の外）。
+// ファイルには xp（名前 → 経験値）、epoch（名前 → 0 に戻した回数）、given（託した作業者の端末の番号 → 中身）を置く。
 // Lv n → n+1 に要る経験値は LV_STEP × n。EVOLVE_AT の Lv で絵が育つ（段階 2・3）。
 const XP = { finish: 10, perMinute: 1, maxMinutes: 20, quick: 3, quickMs: 2 * 60e3, sulkMs: 10 * 60e3, minWorkMs: 10e3 };
 const LV_STEP = 10;
@@ -65,7 +71,9 @@ const stageOf = lv => 1 + EVOLVE_AT.filter(n => lv >= n).length;
 function levelOf(xp) { let lv = 1; while (xpToReach(lv + 1) <= xp) lv++; return lv; }
 
 let xpTable = {};         // 名前 → 経験値
-let savedText = null;     // 最後に読み書きしたファイルの中身（書く時の「まだ同じか」の確認に使う）
+let epochs = {};          // 名前 → 0 に戻した回数。ファイルと合わせる時、回の多い方の経験値を取る
+let given = {};           // 託した作業者の端末の番号 → { from, to, xp, at }。同じ作業者を二度託さない
+let savedText = null;    // 最後に読み書きしたファイルの中身（書く時の「まだ同じか」の確認に使う）
 let xpReady = false;
 let xpDirty = false;
 const watching = new Map();     // 端末の番号 → 状態の移り変わりの控え
@@ -88,10 +96,12 @@ function award(name, amount, now) {
 function observe(p, now) {
   let w = watching.get(p.address);
   if (!w) {
-    w = { status: p.status, workSince: p.since ?? now, worked: 0, blockedSince: p.since ?? now, sulk: false };
+    w = { status: p.status, workSince: p.since ?? now, worked: 0, blockedSince: p.since ?? now, sulk: false, last: p };
     watching.set(p.address, w);
     return;
   }
+  w.last = p;  // 閉じた後に、名前・space・絵を使う
+  w.goneAt = null;
   if (p.status === w.status) return;
   const was = w.status;
   w.status = p.status;
@@ -101,20 +111,34 @@ function observe(p, now) {
   if (was === "blocked") {
     const waited = now - w.blockedSince;
     if (waited >= XP.sulkMs) w.sulk = true;
-    else if (waited <= XP.quickMs && p.status === "working") award(p.character.name, XP.quick, now);
+    else if (waited <= XP.quickMs && p.status === "working") {
+      award(p.character.name, XP.quick, now);
+      pop(p.address, `+${XP.quick}`);
+    }
   }
   if (was === "working" && (p.status === "done" || p.status === "idle") && w.worked >= XP.minWorkMs) {
-    const gain = XP.finish + XP.perMinute * Math.min(XP.maxMinutes, Math.floor(w.worked / 60e3));
-    award(p.character.name, w.sulk ? Math.floor(gain / 2) : gain, now);
+    const base = XP.finish + XP.perMinute * Math.min(XP.maxMinutes, Math.floor(w.worked / 60e3));
+    const crit = Math.random() < JUICE.crit;
+    const chain = chainUp(now);
+    const gain = (w.sulk ? Math.floor(base / 2) : base) * (crit ? JUICE.critTimes : 1)
+      + Math.min(JUICE.comboMax, JUICE.comboStep * (chain - 1));
+    award(p.character.name, gain, now);
+    pop(p.address, `${crit ? "会心 " : ""}${chain >= 2 ? `${chain} COMBO ` : ""}+${gain}`, crit || chain >= 2);
     w.sulk = false;
     w.worked = 0;
   }
 }
 
-// ファイルとの読み書き。ほかの人が書いていたら、名前ごとに大きい方を取る
+// ファイルとの読み書き。ほかの人が書いていたら、名前ごとに、0 に戻した回の多い方を、同じ回なら経験値の大きい方を取る
 const mergeXp = text => {
   try {
-    for (const [name, xp] of Object.entries(JSON.parse(text).xp ?? {})) xpTable[name] = Math.max(xpTable[name] ?? 0, xp);
+    const file = JSON.parse(text);
+    for (const [name, xp] of Object.entries(file.xp ?? {})) {
+      const theirs = file.epoch?.[name] ?? 0, mine = epochs[name] ?? 0;
+      if (theirs > mine) { epochs[name] = theirs; xpTable[name] = xp; }
+      else if (theirs === mine) xpTable[name] = Math.max(xpTable[name] ?? 0, xp);
+    }
+    Object.assign(given, file.given ?? {});
   } catch {}
 };
 async function loadXp() {
@@ -124,7 +148,9 @@ async function loadXp() {
   xpReady = true;
 }
 async function saveXp() {
-  const text = JSON.stringify({ xp: xpTable }, null, 1);
+  const old = Date.now() - HANDOFF.keepMs;
+  given = Object.fromEntries(Object.entries(given).filter(([, g]) => g.at > old));
+  const text = JSON.stringify({ xp: xpTable, epoch: epochs, given }, null, 1);
   try {
     await writeTextFile(STATE_FILE, text, savedText);
     savedText = text;
@@ -141,11 +167,20 @@ async function tick() {
   const now = Date.now();
   const people = topLevelAgents().map(describe).filter(p => p.character);
   const alive = new Set(people.map(p => p.address));
-  for (const a of watching.keys()) if (!alive.has(a)) watching.delete(a);
+  const terms = new Set(terminals().map(k => k.address));
+  for (const [address, w] of watching) {
+    if (alive.has(address)) continue;
+    w.goneAt ??= now;
+    // 一覧から消えても、端末が残っている・つながりが切れて何も見えない・消えて間もない時は、閉じたとみなさない
+    if (terms.size === 0 || terms.has(address) || now - w.goneAt < HANDOFF.graceMs) continue;
+    watching.delete(address);
+    const lead = people.find(p => p.space === w.last.space && p.role === "lead");
+    if (w.last.role === "worker" && lead) await handOff(w.last, lead, now);
+  }
   let expired = false;
   for (const [name, c] of celebrating) if (c.until <= now) { celebrating.delete(name); expired = true; }
   for (const p of people) observe(p, now);
-  const changed = xpDirty || expired;
+  const changed = xpDirty || expired || [...effects.values()].some(e => !e.timed);
   if (xpDirty) await saveXp();
   return changed;
 }
@@ -173,6 +208,106 @@ function tip(p) {
   ].filter(Boolean).join("\n");
 }
 
+// ───────────────────────── 手応え ─────────────────────────
+// 気持ちよく返ってくる物を少しだけ。どれもサイドバーの中で動き、数秒で消える。
+//   ・終わった瞬間、顔から「+経験値」の字が浮かんで消える（判断待ちにすぐ答えた時も）
+//   ・会心: 終わった時に crit の確率で、経験値が critTimes 倍。字が「会心 +36」になる
+//   ・連鎖: comboMs 以内に続けて終わると「3 COMBO +16」。2つ目から comboStep ずつ上乗せ（comboMax まで）
+//   ・見出しの下のバー: 作業中・判断待ち・報告あり・待機の割合
+//   ・託す: 作業者を閉じると、顔から光の玉が同じ space のリードへ飛び、その名前の経験値がリードへ移る。
+//     名前の経験値は 0 に戻る（次にその名前で立てた作業者は Lv1 から）。リードのいない space なら名前に残す
+// 動きは transition（GPUI の中で動く）。字や玉を出した描画の次に行き先を変えると、そこへ動く
+const JUICE = { floatMs: 1200, crit: 1 / 12, critTimes: 3, comboMs: 5 * 60e3, comboStep: 2, comboMax: 10 };
+const HANDOFF = { graceMs: 5000, flyMs: 800, fadeMs: 1000, showMs: 5000, keepMs: 7 * 24 * 3600e3 };
+
+const effects = new Map();  // id → { kind: "float" | "handoff", ..., moved: 行き先へ動かしたか, timed: 時間を決めたか }
+const slots = new Map();     // 作業者の端末の番号 → カードの中で何番目の顔か（閉じた後、同じ場所に影を残す）
+const rowWidths = new Map(); // space → 顔の段の幅（玉の飛ぶ場所の計算に使う）
+const combo = { count: 0, last: 0 };
+let effectId = 0;
+
+const pop = (address, text, loud = false) => effects.set(++effectId, { kind: "float", address, text, loud });  // loud: 会心と連鎖は大きく赤みに
+
+function chainUp(now) {
+  combo.count = now - combo.last <= JUICE.comboMs ? combo.count + 1 : 1;
+  combo.last = now;
+  return combo.count;
+}
+
+// 閉じた作業者の経験値を、同じ space のリードへ移す。ファイルを読み直してから、二度移していないかを見る
+async function handOff(worker, lead, now) {
+  const text = await readTextFile(STATE_FILE).catch(() => null);
+  if (text) { mergeXp(text); savedText = text; }
+  const from = worker.character.name, to = lead.character.name, xp = xpTable[from] ?? 0;
+  if (given[worker.address] || xp <= 0 || from === to) return;
+  given[worker.address] = { from, to, xp, at: now };
+  xpTable[from] = 0;
+  epochs[from] = (epochs[from] ?? 0) + 1;
+  award(to, xp, now);
+  effects.set(++effectId, { kind: "handoff", space: worker.space, person: worker, from, to, lead: lead.address, xp, slot: slots.get(worker.address) ?? 99 });
+}
+
+// 出したばかりの演出に、動かす時と消す時を決める。託す時は、玉が着いたらリードに「+経験値」
+function launch(cx) {
+  for (const [id, e] of effects) {
+    if (e.timed) continue;
+    e.timed = true;
+    const later = (ms, change) => cx.timer.after(ms, cx => { change(); cx.notify(); launch(cx); });
+    later(60, () => { e.moved = true; });
+    if (e.kind === "float") { later(JUICE.floatMs + 150, () => effects.delete(id)); continue; }
+    later(60 + HANDOFF.flyMs, () => { e.arrived = true; pop(e.lead, `+${e.xp}`); });
+    later(60 + HANDOFF.flyMs + HANDOFF.fadeMs, () => { e.gone = true; });
+    later(HANDOFF.showMs, () => effects.delete(id));
+  }
+}
+
+// 顔から浮かぶ字
+const floatText = (id, f) => div().id(`fx-${id}`).absolute().left(-24).right(-24).top(f.moved ? -14 : 6)
+  .opacity(f.moved ? 0 : 1).flex().justify_center()
+  .transition("top", { duration: JUICE.floatMs, easing: "ease-out" })
+  .transition("opacity", { duration: JUICE.floatMs, easing: "ease-in" })
+  .child(div().px(3).rounded(3).bg("#110b07cc").whitespace_nowrap().font_bold()
+    .text_size(f.loud ? 11.5 : 10).text_color(f.loud ? "#ff9a5c" : GOLD).child(f.text));
+
+const floatsOn = address => [...effects].filter(([, e]) => e.kind === "float" && e.address === address)
+  .map(([id, f]) => floatText(id, f));
+
+// 閉じた作業者の影。元の場所に残り、玉が飛んだあと消える
+function ghostFace(t, h) {
+  const size = ROLES.worker.face, ringBox = size + RING_GAP * 2, box = ringBox + FOCUS_GAP * 2;
+  return div().id(`ghost-${h.person.address}`).relative().w(box).h(box + LV_ROW).flex_none()
+    .opacity(h.moved ? 0 : 0.85).transition("opacity", { duration: HANDOFF.fadeMs, delay: HANDOFF.flyMs, easing: "ease-in" })
+    .child(div().absolute().top(FOCUS_GAP).left(FOCUS_GAP).size(ringBox).rounded_full().border(1.5).border_color(GOLD)
+      .flex().items_center().justify_center().child(roleIcon(t, { ...h.person, status: "idle" }, size)));
+}
+
+// 光の玉。顔の段の中で、影の顔の真ん中からリードの顔の真ん中へ飛ぶ。
+// 段は flex_wrap なので、並びの幅と間（gap 2）から、それぞれの顔の場所を計算する
+function orb(h, items, width) {
+  const sizes = items.map(x => x === "|" ? [1, 16] : [boxOf(x), boxOf(x) + LV_ROW]);
+  const at = i => {
+    let x = 0, y = 0, lineH = 0;
+    for (let k = 0; k < i; k++) {
+      x += sizes[k][0] + 2; lineH = Math.max(lineH, sizes[k][1]);
+      if (x + sizes[k + 1][0] > width) { x = 0; y += lineH + 2; lineH = 0; }
+    }
+    return { left: x + sizes[i][0] / 2 - 5, top: y + sizes[i][0] / 2 - 5 };
+  };
+  const lead = items.findIndex(x => x.address === h.lead);
+  const p = at(h.moved && lead >= 0 ? lead : items.indexOf(h));
+  return div().id(`orb-${h.person.address}`).absolute().left(p.left).top(p.top).size(10).rounded_full()
+    .bg(GOLD).border(2).border_color("#fff3c4")
+    .transition("left", { duration: HANDOFF.flyMs, easing: "ease-in-out" })
+    .transition("top", { duration: HANDOFF.flyMs, easing: "ease-in-out" });
+}
+
+const boxOf = x => (ROLES[x.kind === "handoff" ? "worker" : x.role] ?? NO_ROLE).face + RING_GAP * 2 + FOCUS_GAP * 2;
+
+// 見出しの下のバー: 状態ごとの割合（見本 C の、魔物の割合のバーの形）。flex_grow を数にして幅を分ける
+const stateBar = (t, people) => h_flex().absolute().left(8).right(8).bottom(0).h(3).bg(alpha(t.foreground, "14"))
+  .children(["working", "blocked", "done", "idle"].map(s => [s, people.filter(p => p.status === s).length])
+    .filter(([, n]) => n > 0).map(([s, n]) => div().flex_grow(n).flex_basis(0).h_full().bg(t[s] ?? t.dim)));
+
 // ───────────────────────── main ─────────────────────────
 
 let generation = 0;
@@ -184,7 +319,7 @@ export default class AgentCards extends View {
     if (checking()) return;
     const mine = ++generation;  // 読み込み直しで古い timer が残っても、新しい方だけが動く
     cx.spawn(async cx => { await loadXp(); cx.notify(); });
-    cx.timer.every(1000, cx => { if (mine === generation) cx.spawn(async cx => { if (await tick()) cx.notify(); }); });
+    cx.timer.every(1000, cx => { if (mine === generation) cx.spawn(async cx => { if (await tick()) { cx.notify(); launch(cx); } }); });
   }
 
   render() {
@@ -208,10 +343,11 @@ export default class AgentCards extends View {
 // 「Agents 7  YOU 2」。YOU はこちら待ちの数で、色は一番急ぐ状態の色
 function heading(t, people) {
   const waiting = people.filter(p => WAITING_STATES.includes(p.status));
-  return h_flex().h(30).mx(8).mt(6).px(8).gap(6).flex_none().items_center()
+  return h_flex().relative().h(30).mx(8).mt(6).px(8).gap(6).flex_none().items_center()
     .text_size(11.5).font_medium().text_color(t.dim)
+    .child(image(HEADING_ICON).size(14).flex_none())
     .child("Agents")
-    .when(people.length > 0, el => el.child(div().opacity(0.8).child(String(people.length))))
+    .when(people.length > 0, el => el.child(div().opacity(0.8).child(String(people.length))).child(stateBar(t, people)))
     .when(waiting.length > 0, el => el.child(div().text_size(10.5).font_semibold()
       .text_color(t[mostUrgent(waiting)]).child(`YOU ${waiting.length}`)));
 }
@@ -225,10 +361,16 @@ function spaceCard(t, { space, members, urgent }, viewing) {
   const lines = members.filter(p => SHOWN_STATES.includes(p.status));
   const here = space.active || members.some(p => p.address === viewing);
   const lead = leads[0];
+  others.forEach((p, i) => slots.set(p.address, i));
+  // 閉じた作業者の影を、元の場所に差し込む（託す演出の間だけ）
+  const handoffs = [...effects.values()].filter(e => e.kind === "handoff" && e.space === space.id);
+  const row = [...others];
+  for (const h of handoffs) if (!h.gone) row.splice(Math.min(h.slot, row.length), 0, h);
+  const items = [...leads, ...(leads.length > 0 && row.length > 0 ? ["|"] : []), ...row];
 
-  return div().id(`agent-space-${space.id}`).relative().flex_none().rounded(8).border_1()
-    .bg(alpha(t.foreground, here ? "14" : "08")).border_color(alpha(t.foreground, here ? "48" : "12"))
-    .cursor_pointer().hover(s => s.bg(alpha(t.foreground, here ? "1a" : "10")).border_color(alpha(t.foreground, here ? "48" : "2a")))
+  return div().id(`agent-space-${space.id}`).relative().flex_none().border_1()
+    .bg(alpha(t.foreground, here ? "14" : "08")).border_color(here ? HERE_EDGE : alpha(t.foreground, "12"))
+    .cursor_pointer().hover(s => s.bg(alpha(t.foreground, here ? "1a" : "10")).border_color(here ? HERE_EDGE : alpha(t.foreground, "2a")))
     .tooltip(lead ? `${space.name} の lead へ` : space.name)
     .on_click(() => lead ? run("pane.focus", { pane: lead.pane }) : run("space.select", { id: space.id }))
     // 左の帯は、こちら待ちの色だけに使う
@@ -236,10 +378,13 @@ function spaceCard(t, { space, members, urgent }, viewing) {
     .child(v_flex().px(10).pt(7).pb(8).gap(7)
       .child(div().min_w(0).truncate().text_size(12.5).font_semibold()
         .text_color(here ? t.foreground : t.muted).child(space.name))
-      .child(h_flex().gap(2).mx(-FOCUS_GAP).items_center().flex_wrap()
-        .children(leads.map(p => face(t, p, viewing)))
-        .when(leads.length > 0 && others.length > 0, el => el.child(div().w(1).h(16).bg(t.border).flex_none()))
-        .children(others.map(p => face(t, p, viewing))))
+      .child(h_flex().id(`faces-${space.id}`).relative().gap(2).mx(-FOCUS_GAP).items_center().flex_wrap()
+        .on_size_change(size => rowWidths.set(space.id, size.width))
+        .children(items.map(x => x === "|" ? div().w(1).h(16).bg(t.border).flex_none()
+          : x.kind === "handoff" ? ghostFace(t, x) : face(t, x, viewing)))
+        .children(handoffs.filter(h => !h.arrived && !h.gone).map(h => orb(h, items, rowWidths.get(space.id) ?? Infinity))))
+      .children(handoffs.map(h => div().text_size(10.5).font_semibold().text_color(GOLD)
+        .child(`${cap(h.from)} は ${cap(h.to)} に ${h.xp} の経験値を託した`)))
       .when(lines.length > 0, el => el.child(v_flex().gap(2).children(lines.map(p => line(t, p, viewing))))));
 }
 
@@ -269,7 +414,8 @@ function face(t, p, viewing) {
       .text_color(t.background).text_size(9).font_bold().child("!")))
     .when(p.status === "done", el => el.child(cornerMark(t, 10).bg(t.done)))
     // Lv は輪の外（顔の真下の段）に置く。回る弧・状態の輪・右上の印のどれとも重ならない
-    .when(Boolean(p.prog), el => el.child(lvBadge(t, p)));
+    .when(Boolean(p.prog), el => el.child(lvBadge(t, p)))
+    .children(floatsOn(p.address));
 }
 
 // 輪の右上に乗る丸。カードの地の色で縁取って、輪から浮かせる
