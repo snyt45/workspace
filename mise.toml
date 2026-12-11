@@ -28,3 +28,7 @@ description = "herdr-app に外から入れる mod を、herdr-mods.txt の版�
 depends = ["packages", "link"]
 run = './scripts/herdr-mods/herdr-mods.sh'
 
+
+[tasks.test]
+description = "リポジトリのテストを全部流す（*_test.rb と test_*.py）"
+run = './scripts/run_tests.rb'

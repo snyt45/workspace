@@ -90,6 +90,7 @@ brew upgrade
 | `mise run packages` | Homebrewパッケージインストール |
 | `mise run tools` | mise管理ツールのインストール |
 | `mise run link` | シンボリックリンク作成（dotfiles 由来の切れたリンクも掃除） |
+| `mise run test` | リポジトリのテストを全部流す（`*_test.rb` と `test_*.py`。落ちたファイルの出力を出す） |
 | `mise tasks` | タスク一覧表示 |
 
 ## シンボリックリンクの仕組み
