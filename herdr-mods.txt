@@ -1,0 +1,6 @@
+# herdr-app に外から入れる mod と、その版。scripts/herdr-mods.sh が上から順に入れる（mise run herdr-mods。mise run setup からも呼ばれる）
+# 1行に: 名前  リポジトリ  コミット  入れ方（取ってきたリポジトリの中で sh -c で走らせる。入れ先は $HERDR_APP_HOME）
+# 版を上げるときは、コミットを書き換えて mise run herdr-mods
+git-graph   https://github.com/rabeeh-ta/herdr-git-graph  2226f5733165667fb214aa3bdf78427fb29900c8  rsync -a --delete --exclude jsconfig.json --exclude gpui-kit.d.ts mods/git-graph/ "$HERDR_APP_HOME/mods/git-graph/"
+herdr-nvim  https://github.com/ChmaraX/herdr-nvim         3c0fe1281c4983d29c92aa6f0973f765da0cc13a  sh install.sh --app --version v1.4.0 -- --home "$HERDR_APP_HOME"
+helm        git@github.com:snyt45/helm.git                fd436824fdafad8dc9ac7e45919d7e0ca28a0007  ./install.sh

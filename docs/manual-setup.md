@@ -154,13 +154,7 @@ op read "op://Development/anthropic/credential"
 
 ### herdr-app の mod
 
-Herdr を一度起動してから、Agent に頼む。Git ボタンは任意の手順なので、聞かれたら入れないと答える（タブの右の Git ボタンは、dotfiles の `graph-toggle` が出す）。
-
-```text
-Read ~/.config/herdr-app/AGENTS.md, then add the mods in ~/.dotfiles/herdr-app-mods.txt
-```
-
-herdr-nvim のインストーラは `keys.json` のリンクを実ファイルに置き換える。キーは dotfiles 側に入っているので、入れた後に `mise run link` でリンクに戻す。
+外から入れる mod（git-graph・herdr-nvim・helm）は、Herdr を開いた状態で `mise run herdr-mods` で入る（`mise run setup` にも入っている）。版は `herdr-mods.txt` のコミットで決まる。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない（herdr-nvim のインストーラは、開いている nvim を閉じるため）。
 
 ### Claude Code の本番ガード
 

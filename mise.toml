@@ -1,6 +1,6 @@
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr"]
+depends = ["system", "packages", "tools", "link", "herdr", "herdr-mods"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -24,4 +24,9 @@ run = './scripts/link.sh'
 description = "herdr の Claude Code 統合のインストール"
 depends = ["packages"]
 run = './scripts/herdr.sh'
+
+[tasks.herdr-mods]
+description = "herdr-app に外から入れる mod を、herdr-mods.txt の版どおりに入れる"
+depends = ["link"]
+run = './scripts/herdr-mods.sh'
 
