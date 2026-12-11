@@ -1,12 +1,13 @@
 export const meta = {
   name: 'doc',
-  description: '合意した骨組みから、事実を節ごとに並べて集め、全体を 1 体で書き、冷えた目で読み、直す',
-  whenToUse: '外に出す文書（Notion の資料、PR の説明、議題）を書くとき。骨組み（節ごとに決めること 1 文、表の形、要る事実）をユーザーと合意したあとに回す',
+  description: '合意した骨組みか依頼文から、全体を 1 体で書き、冷えた目で読み、直す',
+  whenToUse: '外に出す文書（Notion の資料、PR の説明、議題）を骨組みの合意のあとに書くとき。調べ物のページは type research で、brief_check を通した依頼文を渡す（入口は doc スキル）',
   phases: [
-    { title: '事実', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす）' },
-    { title: '下書き', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く' },
+    { title: '事実', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす。research には無い）' },
+    { title: '下書き', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く（research は、依頼文から 1 体が調べて Artifact に書く）' },
     { title: '冷えた目', detail: '会話を見ていない読み手が、下書きだけを読む' },
     { title: '直し', detail: '止まった所を事実だけで直し、上限の中に収める' },
+    { title: '検査', detail: 'research だけ。公開したページに page_check を当て、ng は返り値に入れる（止めない）' },
   ],
 }
 
@@ -27,7 +28,7 @@ export const meta = {
 // - 並べるのは事実集めだけ。書くのは文書全体を 1 体で（節ごとに書くと、全体の長さと言葉がそろわない）
 // - 書く・直すは道具を使わない。渡した事実と字数の上限だけで、何を載せないかを決める
 // - テストや lint は workflow の中で回さない。呼ぶ側が裏で先に回し、結果を facts で渡す
-// - どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）
+// - どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。research の書き役と直し役だけは例外
 // - コードブロック（SQL など）は字数に数えず、書き役も直し役も消さない
 // - 返ってきた markdown は、呼ぶ側が lint.py を 1 回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
 
@@ -38,7 +39,7 @@ const A = args || {}
 const M = Object.assign({ read: 'haiku' }, A.models || {})
 const opt = (o, key) => (M[key] ? { ...o, model: M[key] } : o)
 const SECTIONS = A.sections || []
-if (!SECTIONS.length) throw new Error('args.sections が空です。先に骨組みを合意してください')
+
 
 const ESSENCE = '~/.claude/skills/essence'
 const RULES = `${ESSENCE}/SKILL.md の「原則」、${ESSENCE}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${ESSENCE}/types/${A.type}.md` : ''}`
@@ -70,6 +71,64 @@ const READ = {
   },
   required: ['sections', 'stops'],
 }
+
+// ── 調べ物のページ（type: 'research'）: 骨組みの代わりに依頼文。1体が調べて Artifact に書き、冷えた目が読み、直し、page_check を当てる ──
+// args: { type: 'research', briefPath: '依頼文のファイル（brief_check を通した物）', models }
+// この段だけは、書き役と直し役がページのファイルを書いて Artifact に公開する（NO_WRITE の例外）
+if (A.type === 'research') {
+  if (!A.briefPath) throw new Error('args.briefPath（brief_check を通した依頼文のファイル）が要ります')
+  const GP = { agentType: 'general-purpose' }
+  const FETCH = 'Artifact の read（action: "read"、url、paths: ["index.html"]）で公開されたページを保存し、そのファイルを読む'
+  const PAGE = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' } }, required: ['url', 'question', 'conclusion'] }
+  const FIXED = { type: 'object', properties: { url: { type: 'string' }, left: { type: 'array', items: { type: 'string' } } }, required: ['url', 'left'] }
+  const CHECK = { type: 'object', properties: { stdout: { type: 'string' }, exit_code: { type: 'integer' } }, required: ['stdout', 'exit_code'] }
+
+  phase('下書き')
+  const page = await agent(
+    `依頼文 ${A.briefPath} を読み、そのとおりに調べて、Artifact のページを1枚公開する。依頼文にある報告（hc send）はしない。代わりに、ページの url、依頼文の中心の問い（題）、結論の1文を返す。`,
+    opt({ ...GP, label: '調べて書く', phase: '下書き', schema: PAGE }, 'write'))
+
+  phase('冷えた目')
+  const read = await agent(
+    `あなたはこのページを初めて読む人。会話も経緯も依頼文も知らない。${FETCH}。ページのほかは読まない。
+
+ページが答える問い: ${page.question}
+
+1. この問いに答えられるか。sections に1つ（title は「中心の問い」）。答えられるなら、あなたの答えを 1〜2 文で
+2. 次の 4 つを、本文から引用して、なぜかを書く。kind にどれかを入れる。直し方は書かない
+   - stop: 読んで止まった所 / noise: 消しても判断も理解も変わらない文や行 / flow: 前の文から次へつながらない所 / shape: 表・図・箇条書きのほうが早く読める所（または逆）`,
+    opt({ ...GP, label: '読む', phase: '冷えた目', schema: READ }, 'read'))
+
+  phase('直し')
+  const fixed = await agent(
+    `Artifact のページ ${page.url} を直し、同じ url に公開し直す。先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する。調べ直さず、ページにある事実だけで直す。
+
+初めて読んだ人の結果:
+${read.sections.map(x => `- ${x.title}: ${x.can_answer ? '答えられた' : '答えられない'}（${x.answer}）`).join('\n')}
+止まった所:
+${read.stops.map(x => `- [${x.kind}]「${x.quote}」: ${x.why}`).join('\n') || '- 無し'}
+
+stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。公開した url と、直せなかった所（left）を返す。`,
+    opt({ ...GP, label: '直す', phase: '直し', schema: FIXED }, 'revise'))
+
+  phase('検査')
+  const check = await agent(
+    `${FETCH.replace('url', `url: ${fixed.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力と終了コードをそのまま返す。ほかは何もしない。
+python3 -B ~/.claude/skills/doc/scripts/page_check.py <保存したファイル>`,
+    { ...GP, label: 'page_check', phase: '検査', schema: CHECK, model: 'haiku', effort: 'low' })
+
+  return {
+    url: fixed.url,
+    question: page.question,
+    conclusion: page.conclusion,
+    left: fixed.left,
+    cold_read: read,
+    page_check: check.stdout,
+    page_check_ng: check.stdout.split('\n').filter(l => l.startsWith('ng')),
+  }
+}
+
+if (!SECTIONS.length) throw new Error('args.sections が空です。先に骨組みを合意してください')
 
 const bullets = xs => xs.map(f => `- ${f}`).join('\n') || '- 無し'
 
