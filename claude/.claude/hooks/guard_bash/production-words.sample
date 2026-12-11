@@ -1,4 +1,4 @@
-# guard_bash.sh が読む、本番を指す語の一覧の見本。
+# guard_bash.rb が読む、本番を指す語の一覧の見本。
 # 使い方: このファイルを同じフォルダに production-words という名前で写し、下の例を本物の値に書き換える。
 #   cp production-words.sample production-words
 # production-words は .gitignore 済みで、公開リポジトリには上がらない（このファイルだけが上がる）。

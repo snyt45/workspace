@@ -44,6 +44,6 @@ describe "quiz_grade" do
     result = answer("last", key: "{")
 
     assert_equal 0, result.status
-    assert_includes result.stderr, "quiz-grade:"
+    assert_includes result.stderr, "quiz_grade:"
   end
 end
