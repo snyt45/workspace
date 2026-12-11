@@ -8,24 +8,17 @@ USAGE = <<~TEXT
   The project is the git top folder you are in (outside git, the current folder).
 
     hc-bg start <role> <command>...   run a command in a background terminal named <folder>-<role>
-                                      and print that name (role rails in folder feat-a: feat-a-rails).
-                                      A long folder is cut so that the name fits in 32 characters
-    hc-bg wait <name> <url>           wait for the URL to answer with a success status,
-                                      or show the last output of terminal <name> and fail.
-                                      Waits 90 seconds, or HC_BG_WAIT_SECONDS
-                                      (HC_BG_WAIT_SECONDS=300 hc-bg wait feat-a-rails http://...)
-    hc-bg restart <name>              stop that terminal if it is running, and start it again with the
-                                      same command, folder and name (also after it has exited).
-                                      Works from any folder. Takes the newest terminal of that name
-                                      that hc-bg started, and keeps only its hc-bg label
-    hc-bg stop                        kill the terminals that hc-bg start opened for this project,
-                                      and remove them from hc
+                                      (cut to 32 characters) and print that name
+    hc-bg wait <name> <url>           wait 90 seconds (or HC_BG_WAIT_SECONDS) for the URL to answer
+                                      with a success status, or show the last output of <name> and fail
+    hc-bg restart <name>              from any folder, kill that terminal if it is running and start it
+                                      again with the same command and folder (the newest one hc-bg started)
+    hc-bg stop                        kill the terminals hc-bg started for this project and remove them from hc
 TEXT
 
+LABEL_KEY = "hc-bg".freeze
+NAME_LIMIT = 32
 WAIT_SECONDS = Integer(ENV.fetch("HC_BG_WAIT_SECONDS", "90"))
-LAST_OUTPUT_LINES = 20
-
-class Failure < StandardError; end
 
 def main(args)
   command, *rest = args
@@ -34,173 +27,96 @@ def main(args)
   when "wait" then cmd_wait(rest)
   when "restart" then cmd_restart(rest)
   when "stop" then cmd_stop
-  else
-    warn USAGE
-    exit 1
+  else abort USAGE
   end
 end
 
 def cmd_start(args)
-  raise Failure, "usage: hc-bg start <role> <command>..." if args.size < 2
+  abort "hc-bg: usage: hc-bg start <role> <command>..." if args.size < 2
   role, *command = args
-  project = Project.current
-  name = project.terminal_name(role)
-  Hc.run(name: name, cwd: Dir.pwd, label: project.label, command: command)
+  folder = project_folder
+  name = terminal_name(folder, role)
+  hc_run(name, Dir.pwd, folder, command)
   puts name
 end
 
 def cmd_wait(args)
-  raise Failure, "usage: hc-bg wait <name> <url>" unless args.size == 2
+  abort "hc-bg: usage: hc-bg wait <name> <url>" unless args.size == 2
   name, url = args
-  return if Http.answers_within?(url, WAIT_SECONDS)
-  raise Failure, "no answer at #{url}. last output of its terminal (#{name}):\n#{Hc.last_lines(name, LAST_OUTPUT_LINES)}"
+  return if answers_within?(url, WAIT_SECONDS)
+  # 理由: hc read --lines は画面全体に履歴を足して返すので、終わりから20行を取る
+  last_output = hc("read", "--lines", "20", name).lines.last(20).join
+  abort "hc-bg: no answer at #{url}. last output of its terminal (#{name}):\n#{last_output}"
 end
 
 def cmd_restart(args)
-  raise Failure, "usage: hc-bg restart <name>" unless args.size == 1
+  abort "hc-bg: usage: hc-bg restart <name>" unless args.size == 1
   name = args.first
-  terminal = Hc.newest_started_by_hc_bg(name)
-  raise Failure, "nothing to restart: hc has no record of a terminal named #{name} that hc-bg started" unless terminal
-  Hc.kill(terminal.address) if terminal.live?
-  Hc.run(name: name, cwd: terminal.cwd, label: terminal.project.label, command: terminal.command)
+  terminal = newest_terminal_started_by_hc_bg(name)
+  abort "hc-bg: nothing to restart: hc has no record of a terminal named #{name} that hc-bg started" unless terminal
+  hc("kill", terminal["address"]) if terminal["state"] == "live"
+  hc_run(name, terminal["cwd"], terminal["labels"][LABEL_KEY], terminal["argv"])
   puts name
 end
 
 def cmd_stop
-  label = Project.current.label
-  Hc.live_addresses(label).each { |address| Hc.kill(address) }
-  Hc.all_addresses(label).each { |address| Hc.rm(address) }
+  label = label_of(project_folder)
+  hc_terminals("ls", "--json", "--label", label).each { |terminal| hc("kill", terminal["address"]) }
+  hc_terminals("ls", "--all", "--json", "--label", label).each { |terminal| hc("rm", terminal["address"]) }
 end
 
-class Project
-  LABEL_KEY = "hc-bg".freeze
-  NAME_LIMIT = 32
-
-  def self.current
-    top, status = Open3.capture2("git", "rev-parse", "--show-toplevel", err: File::NULL)
-    new(status.success? ? top.chomp : Dir.pwd)
-  end
-
-  def self.from_labels(labels)
-    folder = labels[LABEL_KEY]
-    folder && new(folder)
-  end
-
-  def initialize(folder)
-    @folder = folder
-  end
-
-  def label
-    "#{LABEL_KEY}=#{@folder}"
-  end
-
-  # 例: ~/work/worktrees/toypo-api/feat-a の terminal_name("rails") → feat-a-rails
-  # 例: feat-code-scan-diagnostics-again の terminal_name("sidekiq") → feat-code-scan-diagnosti-sidekiq
-  def terminal_name(role)
-    slug = File.basename(@folder).downcase.gsub(/[^a-z0-9]/, "-")
-    slug_limit = NAME_LIMIT - "-#{role}".size
-    "#{slug[0, slug_limit]}-#{role}"
-  end
+def project_folder
+  top, status = Open3.capture2("git", "rev-parse", "--show-toplevel", err: File::NULL)
+  status.success? ? top.chomp : Dir.pwd
 end
 
-class Terminal
-  attr_reader :address, :name, :cwd, :command, :created_ms, :project
-
-  def initialize(details)
-    @address = details.fetch("address")
-    @name = details.fetch("name")
-    @state = details.fetch("state")
-    @cwd = details.fetch("cwd")
-    @command = details.fetch("argv")
-    @created_ms = details.fetch("created_ms")
-    @project = Project.from_labels(details.fetch("labels"))
-  end
-
-  def live?
-    @state == "live"
-  end
-
-  def started_by_hc_bg?
-    !@project.nil?
-  end
+# 例: ~/work/worktrees/toypo-api/feat-a と rails → feat-a-rails
+# 例: feat-code-scan-diagnostics-again と sidekiq → feat-code-scan-diagnosti-sidekiq
+def terminal_name(folder, role)
+  slug = File.basename(folder).downcase.gsub(/[^a-z0-9]/, "-")
+  "#{slug[0, NAME_LIMIT - role.size - 1]}-#{role}"
 end
 
-module Hc
-  module_function
-
-  def run(name:, cwd:, label:, command:)
-    call("run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", cwd, "--label", label, "--", *command)
-  end
-
-  def kill(address)
-    call("kill", address)
-  end
-
-  def rm(address)
-    call("rm", address)
-  end
-
-  def live_addresses(label)
-    list("ls", "--json", "--label", label).map { |summary| summary.fetch("address") }
-  end
-
-  def all_addresses(label)
-    list("ls", "--all", "--json", "--label", label).map { |summary| summary.fetch("address") }
-  end
-
-  def newest_started_by_hc_bg(name)
-    terminals_named(name).select(&:started_by_hc_bg?).max_by(&:created_ms)
-  end
-
-  def terminals_named(name)
-    named = list("ls", "--all", "--json").select { |summary| summary["name"] == name }
-    # 理由: hc ls の要約にはコマンド（argv）と札（labels）が無いので、1つずつ hc get で読む
-    named.map { |summary| Terminal.new(JSON.parse(call("get", summary.fetch("address")))) }
-  end
-
-  def last_lines(name, count)
-    # 理由: hc read --lines は画面全体に履歴を足して返すので、終わりから count 行を取る
-    call("read", "--lines", count.to_s, name).lines.last(count).join
-  end
-
-  def list(*args)
-    JSON.parse(call(*args)).fetch("terminals")
-  end
-
-  def call(*args)
-    output, status = Open3.capture2("hc", *args)
-    raise Failure, "hc #{args.first} failed" unless status.success?
-    output
-  end
+def label_of(folder)
+  "#{LABEL_KEY}=#{folder}"
 end
 
-module Http
-  ANSWER_TIMEOUT = 30
-
-  module_function
-
-  def answers_within?(url, seconds)
-    deadline = Time.now + seconds
-    while Time.now < deadline
-      return true if answers?(url)
-      sleep 1
-    end
-    false
-  end
-
-  def answers?(url)
-    uri = URI(url)
-    timeouts = { open_timeout: ANSWER_TIMEOUT, read_timeout: ANSWER_TIMEOUT }
-    response = Net::HTTP.start(uri.host, uri.port, **timeouts) { |http| http.get(uri.request_uri) }
-    response.code.to_i < 400
-  rescue StandardError
-    false
-  end
+def newest_terminal_started_by_hc_bg(name)
+  named = hc_terminals("ls", "--all", "--json").select { |terminal| terminal["name"] == name }
+  # 理由: hc ls の要約にはコマンド（argv）と札（labels）が無いので、1つずつ hc get で読む
+  details = named.map { |terminal| JSON.parse(hc("get", terminal["address"])) }
+  details.select { |terminal| terminal["labels"].key?(LABEL_KEY) }.max_by { |terminal| terminal["created_ms"] }
 end
 
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "hc-bg: #{e.message}"
-  exit 1
+def answers_within?(url, seconds)
+  deadline = Time.now + seconds
+  while Time.now < deadline
+    return true if answers?(url)
+    sleep 1
+  end
+  false
 end
+
+def answers?(url)
+  uri = URI(url)
+  response = Net::HTTP.start(uri.host, uri.port, open_timeout: 30, read_timeout: 30) { |http| http.get(uri.request_uri) }
+  response.code.to_i < 400
+rescue StandardError
+  false
+end
+
+def hc_run(name, cwd, project, command)
+  hc("run", "--bg", "--json", "--no-parent", "--name", name, "--cwd", cwd, "--label", label_of(project), "--", *command)
+end
+
+def hc_terminals(*args)
+  JSON.parse(hc(*args)).fetch("terminals")
+end
+
+def hc(*args)
+  output, status = Open3.capture2("hc", *args)
+  abort "hc-bg: hc #{args.first} failed" unless status.success?
+  output
+end
+
+main(ARGV)

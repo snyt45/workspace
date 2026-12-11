@@ -4,134 +4,75 @@ require "open3"
 
 USAGE = <<~TEXT
   usage: portless-switch <name>
-  Point http://<name>.localhost at a running <worktree>.<name>.localhost.
-
-  Pick the worktree with fzf. The one it points at now comes first, marked with ●.
-  If it points somewhere not listed, the header says where. Closing fzf changes nothing.
+  Point http://<name>.localhost at a running <worktree>.<name>.localhost, picked with fzf.
+  The one it points at now comes first, marked with ●. If it points somewhere not listed,
+  the header says where. Closing fzf changes nothing.
 TEXT
 
-class Failure < StandardError; end
+FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"].freeze
 
 def main(args)
   if args.size != 1 || args.first.start_with?("-")
     warn USAGE
     exit 2
   end
-  cmd_switch(args.first)
+  name = args.first
+  host = "#{name}.localhost"
+  routes = JSON.parse(run_or_exit("portless", "list", "--json")).fetch("routes")
+  worktrees = routes.select { |route| worktree_of?(route, host) }.sort_by { |route| route["hostname"] }
+  abort "portless-switch: no running worktree of http://#{host}" if worktrees.empty?
+  pointed_at = pointed_at(routes.find { |route| route["hostname"] == host })
+  picked = pick(name, worktrees, pointed_at, header(host, pointed_at, worktrees))
+  run_or_exit("portless", "alias", name, "80", "--upstream", picked["url"])
+  puts "http://#{host} -> #{url_of(picked)}"
 end
 
-def cmd_switch(name)
-  host = "#{name}.localhost"
-  routes = Portless.routes
-  worktrees = routes.select { |route| route.worktree_of?(host) }.sort_by(&:hostname)
-  raise Failure, "no running worktree of http://#{host}" if worktrees.empty?
-  pointed_at = routes.find { |route| route.hostname == host }&.pointed_at
-  picked = Fzf.pick(Menu.new(worktrees, pointed_at), prompt: "#{name}> ", header: header(host, pointed_at, worktrees))
-  Portless.point(name, picked)
-  puts "http://#{host} -> #{picked.url}"
+def pick(name, worktrees, pointed_at, header)
+  menu = menu(worktrees, pointed_at)
+  line = run_or_exit("fzf", *FZF_OPTIONS, "--prompt=#{name}> ", "--header=#{header}", input: menu.keys.join("\n"))
+  menu.fetch(line.chomp)
+end
+
+# 例: {"● b   http://b.api.localhost" => route, "  a   http://a.api.localhost" => route}
+def menu(worktrees, pointed_at)
+  current, others = worktrees.partition { |route| url_of(route) == pointed_at }
+  name_width = worktrees.map { |route| worktree_name(route).size }.max
+  url_width = worktrees.map { |route| url_of(route).size }.max
+  (current + others).map do |route|
+    mark = current.include?(route) ? "●" : " "
+    ["#{mark} #{worktree_name(route).ljust(name_width)}   #{url_of(route).ljust(url_width)}".rstrip, route]
+  end.to_h
 end
 
 def header(host, pointed_at, worktrees)
   lines = ["Point http://#{host} at:"]
-  lines << "(now: #{pointed_at}, which is not listed)" if pointed_at && worktrees.none? { |w| w.url == pointed_at }
+  lines << "(now: #{pointed_at}, which is not listed)" if pointed_at && worktrees.none? { |route| url_of(route) == pointed_at }
   lines.join("\n")
 end
 
-class Route
-  attr_reader :hostname, :proxy_url
-
-  def initialize(fields)
-    @hostname = fields.fetch("hostname")
-    @port = fields.fetch("port")
-    @alias_upstream = fields["upstream"]
-    @proxy_url = fields.fetch("url")
-  end
-
-  # 例: a.api.localhost は、worktree "a" の "api.localhost"
-  def worktree_of?(host)
-    @hostname.split(".", 2).last == host
-  end
-
-  def worktree_name
-    @hostname.split(".", 2).first
-  end
-
-  def url
-    "http://#{@hostname}"
-  end
-
-  def pointed_at
-    return "http://localhost:#{@port}" unless @alias_upstream
-    "http://#{@alias_upstream.fetch('host').split(':').first}"
-  end
+# 例: a.api.localhost は、worktree "a" の "api.localhost"
+def worktree_of?(route, host)
+  route["hostname"].split(".", 2).last == host
 end
 
-class Menu
-  def initialize(worktrees, pointed_at)
-    current, others = worktrees.partition { |worktree| worktree.url == pointed_at }
-    @current = current
-    @worktrees = current + others
-  end
-
-  def lines
-    name_width = @worktrees.map { |w| w.worktree_name.size }.max
-    url_width = @worktrees.map { |w| w.url.size }.max
-    @worktrees.map do |worktree|
-      mark = @current.include?(worktree) ? "●" : " "
-      "#{mark} #{worktree.worktree_name.ljust(name_width)}   #{worktree.url.ljust(url_width)}".rstrip
-    end
-  end
-
-  def worktree_on(line)
-    @worktrees[lines.index(line)]
-  end
+def worktree_name(route)
+  route["hostname"].split(".", 2).first
 end
 
-class CommandStopped < StandardError
-  attr_reader :exit_status
-
-  def initialize(command, exit_status)
-    super("#{command} exited with #{exit_status}")
-    @exit_status = exit_status
-  end
+def url_of(route)
+  "http://#{route['hostname']}"
 end
 
-module Portless
-  module_function
-
-  def routes
-    JSON.parse(call("list", "--json")).fetch("routes").map { |fields| Route.new(fields) }
-  end
-
-  def point(name, worktree)
-    call("alias", name, "80", "--upstream", worktree.proxy_url)
-  end
-
-  def call(*args)
-    output, status = Open3.capture2("portless", *args)
-    raise CommandStopped.new("portless", status.exitstatus) unless status.success?
-    output
-  end
+def pointed_at(route)
+  return nil unless route
+  return "http://localhost:#{route['port']}" unless route["upstream"]
+  "http://#{route['upstream']['host'].split(':').first}"
 end
 
-module Fzf
-  OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"].freeze
-
-  module_function
-
-  def pick(menu, prompt:, header:)
-    options = [*OPTIONS, "--prompt=#{prompt}", "--header=#{header}"]
-    output, status = Open3.capture2("fzf", *options, stdin_data: menu.lines.join("\n"))
-    raise CommandStopped.new("fzf", status.exitstatus) unless status.success?
-    menu.worktree_on(output.chomp)
-  end
+def run_or_exit(*command, input: "")
+  output, status = Open3.capture2(*command, stdin_data: input)
+  exit status.exitstatus unless status.success?
+  output
 end
 
-begin
-  main(ARGV)
-rescue Failure => e
-  warn "portless-switch: #{e.message}"
-  exit 1
-rescue CommandStopped => stopped
-  exit stopped.exit_status
-end
+main(ARGV)
