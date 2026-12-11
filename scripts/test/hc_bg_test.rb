@@ -3,6 +3,7 @@ require "webrick"
 require_relative "support/fake_commands"
 
 HC_BG = File.expand_path("../../bin/bin/hc-bg", __dir__)
+NOBODY_ANSWERS = "http://127.0.0.1:9/".freeze
 
 describe "hc-bg" do
   before do
@@ -29,7 +30,14 @@ describe "hc-bg" do
   def fake_hc_knowing(*terminals)
     replies = { "ls" => { "terminals" => terminals }.to_json }
     terminals.each { |t| replies["get #{t['address']}"] = t.to_json }
-    @fakes.fake("hc", replies: replies)
+    @fakes.fake("hc", replies_by_leading_words: replies)
+  end
+
+  def fake_hc_listing(live:, all:)
+    @fakes.fake("hc", replies_by_leading_words: {
+      "ls --json" => { "terminals" => live.map { |address| { "address" => address } } }.to_json,
+      "ls --all --json" => { "terminals" => all.map { |address| { "address" => address } } }.to_json
+    })
   end
 
   describe "start <role> <command>..." do
@@ -77,7 +85,7 @@ describe "hc-bg" do
     before do
       @server = WEBrick::HTTPServer.new(Port: 0, Logger: WEBrick::Log.new(File::NULL), AccessLog: [])
       @server.mount_proc("/") { |_request, response| response.body = "ok" }
-      @server_thread = Thread.new { @server.start }
+      Thread.new { @server.start }
     end
 
     after { @server.shutdown }
@@ -89,14 +97,14 @@ describe "hc-bg" do
     end
 
     it "URL が答えないままなら、端末の最後の出力を見せて失敗する" do
-      @fakes.fake("hc", replies: { "read" => "Failed to start proxy.\n" })
+      @fakes.fake("hc", replies_by_leading_words: { "read" => "Failed to start proxy.\n" })
 
-      result = hc_bg("wait", "feat-foo-bar-web", "http://127.0.0.1:9/", env: { "HC_BG_WAIT_SECONDS" => "1" })
+      result = hc_bg("wait", "feat-foo-bar-web", NOBODY_ANSWERS, env: { "HC_BG_WAIT_SECONDS" => "1" })
 
       _(result.status).must_equal 1
-      _(result.stderr).must_include "no answer at http://127.0.0.1:9/"
+      _(result.stderr).must_include "no answer at #{NOBODY_ANSWERS}"
       _(result.stderr).must_include "Failed to start proxy."
-      _(@fakes.calls("hc")).must_equal [%w[read --lines 40 feat-foo-bar-web]]
+      _(@fakes.calls("hc")).must_equal [%w[read --lines 20 feat-foo-bar-web]]
     end
   end
 
@@ -113,12 +121,14 @@ describe "hc-bg" do
       ]
     end
 
-    it "終わった端末は、いちばん新しい物を止めずに起動し直す" do
-      fake_hc_knowing(terminal("tz", name: "feat-foo-bar-web", state: "finished", created_ms: 1, argv: ["old"]),
-                      terminal("t10", name: "feat-foo-bar-web", state: "finished", created_ms: 2, argv: ["new"]))
+    it "終わった端末は止めずに、アドレスの順でなく作った時刻がいちばん新しい物を起動し直す" do
+      older_but_last_by_address = terminal("tz", name: "feat-foo-bar-web", state: "finished", created_ms: 1, argv: ["old"])
+      newer = terminal("t10", name: "feat-foo-bar-web", state: "finished", created_ms: 2, argv: ["new"])
+      fake_hc_knowing(older_but_last_by_address, newer)
 
       hc_bg("restart", "feat-foo-bar-web")
 
+      _(@fakes.calls("hc").map(&:first)).wont_include "kill"
       _(@fakes.calls("hc").last).must_equal run_call("feat-foo-bar-web", @project, "hc-bg=#{@project}", "new")
     end
 
@@ -152,11 +162,8 @@ describe "hc-bg" do
   end
 
   describe "stop" do
-    it "このプロジェクトで start した端末を止め、hc の記録からも消す" do
-      @fakes.fake("hc", replies: {
-        "ls --json" => { "terminals" => [{ "address" => "t1" }] }.to_json,
-        "ls --all --json" => { "terminals" => [{ "address" => "t1" }, { "address" => "t0" }] }.to_json
-      })
+    it "このプロジェクトで start した端末を止め、終わった物も含めて hc の記録から消す" do
+      fake_hc_listing(live: ["t1"], all: ["t1", "t0"])
 
       result = hc_bg("stop", cwd: @fakes.folder("Feat-Foo_bar", "apps"))
 

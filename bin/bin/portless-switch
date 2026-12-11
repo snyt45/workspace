@@ -5,15 +5,18 @@ require "open3"
 USAGE = <<~TEXT
   usage: portless-switch <name>
   Point http://<name>.localhost at a running <worktree>.<name>.localhost.
+
+  Pick the worktree with fzf. The one it points at now comes first, marked with ●.
+  If it points somewhere not listed, the header says where. Closing fzf changes nothing.
 TEXT
 
 class Failure < StandardError; end
 
-class CommandExited < StandardError
+class ExitLikeCommand < StandardError
   attr_reader :status
 
-  def initialize(status)
-    super("exited with #{status}")
+  def initialize(command, status)
+    super("#{command} exited with #{status}")
     @status = status
   end
 end
@@ -27,7 +30,7 @@ def main(args)
 rescue Failure => e
   warn "portless-switch: #{e.message}"
   exit 1
-rescue CommandExited => e
+rescue ExitLikeCommand => e
   exit e.status
 end
 
@@ -36,63 +39,60 @@ def switch(name)
   routes = Portless.routes
   worktrees = routes.select { |route| route.worktree_of?(host) }.sort_by(&:hostname)
   raise Failure, "no running worktree of http://#{host}" if worktrees.empty?
-  current = routes.find { |route| route.hostname == host }&.target_url
-  picked = Fzf.pick(Menu.new(worktrees, current), prompt: "#{name}> ", header: header(host, current, worktrees))
+  pointed_at = routes.find { |route| route.hostname == host }&.pointed_at
+  picked = Fzf.pick(Menu.new(worktrees, pointed_at), prompt: "#{name}> ", header: header(host, pointed_at, worktrees))
   Portless.point(name, picked)
   puts "http://#{host} -> #{picked.url}"
 end
 
-def header(host, current, worktrees)
+def header(host, pointed_at, worktrees)
   lines = ["Point http://#{host} at:"]
-  lines << "(now: #{current}, which is not listed)" if current && worktrees.none? { |w| w.url == current }
+  lines << "(now: #{pointed_at}, which is not listed)" if pointed_at && worktrees.none? { |w| w.url == pointed_at }
   lines.join("\n")
 end
 
 class Route
-  attr_reader :hostname
+  attr_reader :hostname, :proxy_url
 
   def initialize(fields)
     @hostname = fields.fetch("hostname")
     @port = fields.fetch("port")
-    @upstream = fields["upstream"]
-    @proxied_url = fields.fetch("url")
+    @alias_upstream = fields["upstream"]
+    @proxy_url = fields.fetch("url")
   end
 
+  # 例: a.api.localhost は、worktree "a" の "api.localhost"
   def worktree_of?(host)
-    @hostname.split(".", 2)[1] == host
+    @hostname.split(".", 2).last == host
   end
 
-  def worktree
-    @hostname.split(".", 2)[0]
+  def worktree_name
+    @hostname.split(".", 2).first
   end
 
   def url
     "http://#{@hostname}"
   end
 
-  def upstream_url
-    @proxied_url
-  end
-
-  def target_url
-    return "http://localhost:#{@port}" unless @upstream
-    "http://#{@upstream.fetch('host').split(':').first}"
+  def pointed_at
+    return "http://localhost:#{@port}" unless @alias_upstream
+    "http://#{@alias_upstream.fetch('host').split(':').first}"
   end
 end
 
 class Menu
-  def initialize(worktrees, current)
-    first, rest = worktrees.partition { |worktree| worktree.url == current }
+  def initialize(worktrees, pointed_at)
+    current, others = worktrees.partition { |worktree| worktree.url == pointed_at }
     @current = current
-    @worktrees = first + rest
+    @worktrees = current + others
   end
 
   def lines
-    name_width = @worktrees.map { |w| w.worktree.size }.max
+    name_width = @worktrees.map { |w| w.worktree_name.size }.max
     url_width = @worktrees.map { |w| w.url.size }.max
     @worktrees.map do |worktree|
-      mark = worktree.url == @current ? "●" : " "
-      "#{mark} #{worktree.worktree.ljust(name_width)}   #{worktree.url.ljust(url_width)}".rstrip
+      mark = @current.include?(worktree) ? "●" : " "
+      "#{mark} #{worktree.worktree_name.ljust(name_width)}   #{worktree.url.ljust(url_width)}".rstrip
     end
   end
 
@@ -105,14 +105,17 @@ module Portless
   module_function
 
   def routes
-    output, status = Open3.capture2("portless", "list", "--json")
-    raise CommandExited, status.exitstatus unless status.success?
-    JSON.parse(output).fetch("routes").map { |fields| Route.new(fields) }
+    JSON.parse(call("list", "--json")).fetch("routes").map { |fields| Route.new(fields) }
   end
 
   def point(name, worktree)
-    ok = system("portless", "alias", name, "80", "--upstream", worktree.upstream_url, out: File::NULL)
-    raise CommandExited, $?.exitstatus unless ok
+    call("alias", name, "80", "--upstream", worktree.proxy_url)
+  end
+
+  def call(*args)
+    output, status = Open3.capture2("portless", *args)
+    raise ExitLikeCommand.new("portless", status.exitstatus) unless status.success?
+    output
   end
 end
 
@@ -124,7 +127,7 @@ module Fzf
   def pick(menu, prompt:, header:)
     options = [*OPTIONS, "--prompt=#{prompt}", "--header=#{header}"]
     output, status = Open3.capture2("fzf", *options, stdin_data: menu.lines.join("\n"))
-    raise CommandExited, status.exitstatus unless status.success?
+    raise ExitLikeCommand.new("fzf", status.exitstatus) unless status.success?
     menu.worktree_on(output.chomp)
   end
 end

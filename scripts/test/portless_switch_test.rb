@@ -6,14 +6,14 @@ PORTLESS_SWITCH = File.expand_path("../../bin/bin/portless-switch", __dir__)
 describe "portless-switch <name>" do
   before do
     @fakes = FakeCommands.new
-    @fakes.fake_chooser("fzf")
+    @fakes.fake_closed_chooser("fzf")
     running
   end
 
   after { @fakes.remove }
 
   def running(*routes)
-    @fakes.fake("portless", replies: { "list" => { "routes" => routes }.to_json })
+    @fakes.fake("portless", replies_by_leading_words: { "list" => { "routes" => routes }.to_json })
   end
 
   def route(hostname)
@@ -29,13 +29,13 @@ describe "portless-switch <name>" do
     @fakes.run(PORTLESS_SWITCH, *args, cwd: @fakes.root)
   end
 
-  def menu
-    switch("api")
+  def menu_shown_for(name)
+    switch(name)
     @fakes.input("fzf").lines.map(&:chomp)
   end
 
-  def header
-    switch("api")
+  def header_shown_for(name)
+    switch(name)
     fzf_options = @fakes.calls("fzf").first
     fzf_options.find { |option| option.start_with?("--header=") }.sub("--header=", "").lines.map(&:chomp)
   end
@@ -47,7 +47,7 @@ describe "portless-switch <name>" do
   it "その名前の worktree だけを並べる" do
     running(route("b.api.localhost"), route("a.api.localhost"), route("a.web.localhost"), route("api.localhost"))
 
-    _(menu).must_equal ["  a   http://a.api.localhost", "  b   http://b.api.localhost"]
+    _(menu_shown_for("api")).must_equal ["  a   http://a.api.localhost", "  b   http://b.api.localhost"]
   end
 
   it "選んだ worktree へ、プロキシを通してホスト名で向ける" do
@@ -69,24 +69,29 @@ describe "portless-switch <name>" do
     _(aliases).must_equal [%w[alias api.toypo 80 --upstream http://a.api.toypo.localhost]]
   end
 
-  it "どこへ向けるかを聞き、名前がまだ無ければ印を付けない" do
+  it "名前を見出しとプロンプトに出し、どこへ向けるかを聞く" do
     running(route("a.api.localhost"))
 
-    _(header).must_equal ["Point http://api.localhost at:"]
-    _(@fakes.input("fzf")).must_equal "  a   http://a.api.localhost"
+    _(header_shown_for("api")).must_equal ["Point http://api.localhost at:"]
     _(@fakes.calls("fzf").first).must_include "--prompt=api> "
+  end
+
+  it "名前がまだどこにも向いていなければ、印を付けない" do
+    running(route("a.api.localhost"))
+
+    _(menu_shown_for("api")).must_equal ["  a   http://a.api.localhost"]
   end
 
   it "今の向き先を先頭に置き、● だけで示す" do
     running(pointing_at("b.api.localhost"), route("a.api.localhost"), route("b.api.localhost"))
 
-    _(menu).must_equal ["● b   http://b.api.localhost", "  a   http://a.api.localhost"]
+    _(menu_shown_for("api")).must_equal ["● b   http://b.api.localhost", "  a   http://a.api.localhost"]
   end
 
   it "今の向き先が並びに無ければ、見出しでそれを言う" do
     running(pointing_at("gone.api.localhost"), route("a.api.localhost"))
 
-    _(header).must_equal ["Point http://api.localhost at:", "(now: http://gone.api.localhost, which is not listed)"]
+    _(header_shown_for("api")).must_equal ["Point http://api.localhost at:", "(now: http://gone.api.localhost, which is not listed)"]
   end
 
   it "動いている worktree が無ければそう言い、何も変えない" do
@@ -99,6 +104,7 @@ describe "portless-switch <name>" do
 
   it "fzf を閉じれば何も変えない" do
     running(route("a.api.localhost"))
+    @fakes.fake_closed_chooser("fzf")
 
     result = switch("api")
 

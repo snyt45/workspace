@@ -38,12 +38,16 @@ class FakeCommands
     FileUtils.remove_entry(@root)
   end
 
-  def fake(name, replies: {}, status: 0)
-    write_fake(name, "replies" => replies, "status" => status)
+  def fake(name, replies_by_leading_words: {}, status: 0)
+    write_fake(name, "replies" => replies_by_leading_words, "status" => status)
   end
 
-  def fake_chooser(name, choose: nil)
-    write_fake(name, "replies" => {}, "status" => choose ? 0 : 130, "reads_input" => true, "choose" => choose)
+  def fake_chooser(name, choose:)
+    write_fake(name, "replies" => {}, "status" => 0, "reads_input" => true, "choose" => choose)
+  end
+
+  def fake_closed_chooser(name)
+    write_fake(name, "replies" => {}, "status" => 130, "reads_input" => true, "choose" => nil)
   end
 
   def input(name)
