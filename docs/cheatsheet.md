@@ -77,7 +77,7 @@ Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` で�
 
 | 動作 | キー |
 |------|------|
-| タブの nvim を開閉 | `Cmd+E` |
+| タブの nvim を開閉 | `Cmd+Enter` |
 | nvim で開いているファイルの位置で、ツリーにキーボードを移す | `Cmd+Shift+E` |
 | エージェントが触ったファイルを新しい順に出す（`Enter` で nvim に開く。入力でリポジトリ全体をあいまい検索） | `Cmd+O` |
 | Helm を開閉 | `Cmd+I` |
