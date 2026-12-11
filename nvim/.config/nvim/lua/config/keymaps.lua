@@ -65,3 +65,6 @@ map("v", "<leader>cc", function()
 	vim.notify("Copied: @" .. path .. " with selected text", vim.log.levels.INFO)
 end, { desc = "[General] ファイルパス+コードコピー" })
 
+
+-- ペインの見出しの Preview ボタン用
+require("features.preview").setup()
