@@ -35,7 +35,7 @@ def link_all
 end
 
 def prune(link, tally)
-  puts "  PRUNE: #{shown(link.dest)} -> #{link.target}"
+  puts "  PRUNE: #{shown(link.dest)} -> #{link.source}"
   link.remove
   tally.pruned += 1
 end
@@ -91,10 +91,6 @@ class Link
     File.symlink?(dest) && File.readlink(dest) == source
   rescue SystemCallError
     false
-  end
-
-  def target
-    File.readlink(dest)
   end
 
   def broken?
@@ -153,8 +149,9 @@ class Manifest
   def links_into(dotfiles_root)
     return [] unless File.file?(@path)
     File.readlines(@path, chomp: true)
-        .map { |dest| Link.new(nil, dest) }
-        .select { |link| File.symlink?(link.dest) && link.target.start_with?("#{dotfiles_root}/") }
+        .select { |dest| File.symlink?(dest) }
+        .map { |dest| Link.new(File.readlink(dest), dest) }
+        .select { |link| link.source.start_with?("#{dotfiles_root}/") }
   end
 
   def save(links)
