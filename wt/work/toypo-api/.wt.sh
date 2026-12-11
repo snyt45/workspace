@@ -32,7 +32,8 @@ EOF
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
   # 理由: LMA の開発サーバーを経由した呼び出しは、LMA のホスト名が X-Forwarded-Host として Rails に届く
   # 理由: Rails の先頭の点は1段下までしか許さないので、.toypo.localhost だけでは feat-a.api.toypo.localhost が弾かれる
-  rails_terminal=$(hc-bg start "$work_name-rails" env RAILS_DEVELOPMENT_HOSTS=.api.toypo.localhost,.web.toypo.localhost,.lma.toypo.localhost \
+  rails_hosts=.api.toypo.localhost,.web.toypo.localhost,.lma.toypo.localhost
+  rails_terminal=$(hc-bg start "$work_name-rails" env RAILS_DEVELOPMENT_HOSTS="$rails_hosts" \
     mise exec -- portless run --name "$app" --prefix "$work_name" --app-port "$rails_port" bin/rails s)
   sidekiq_terminal=$(hc-bg start "$work_name-sidekiq" mise exec -- bundle exec sidekiq -C config/sidekiq.yml)
   hc-bg wait "$rails_terminal" "http://localhost:$rails_port"
