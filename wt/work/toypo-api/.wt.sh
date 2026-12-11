@@ -75,6 +75,7 @@ report_addresses() {
 wt-info: url=http://$work_name.$app.localhost
 wt-info: rails=hc attach $rails_terminal
 wt-info: sidekiq=hc attach $sidekiq_terminal
+wt-info: restart=hc-bg restart rails
 wt-info: log=$PWD/log/development.log
 wt-info: local=$rails_url
 wt-info: db=localhost:$postgis_port

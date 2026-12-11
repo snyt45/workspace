@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -78,6 +79,58 @@ class HcBgTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.recorded(), [f"ls --json --label hc-bg={self.project}", "kill t1", "kill t2"])
 
+    def fake_hc_with_terminals(self, *terminals: dict) -> None:
+        listed = {"terminals": [{"address": t["address"], "name": t["name"]} for t in terminals]}
+        (self.root / "listed.json").write_text(json.dumps(listed), encoding="utf-8")
+        for terminal in terminals:
+            (self.root / f"{terminal['address']}.json").write_text(json.dumps(terminal), encoding="utf-8")
+        self.fake(
+            "hc",
+            f"""case "$1" in
+ls) cat '{self.root}/listed.json' ;;
+get) cat '{self.root}'/"$2".json ;;
+*) for a in "$@"; do printf '[%s]' "$a"; done >> '{self.calls}'; echo >> '{self.calls}' ;;
+esac""",
+        )
+
+    def terminal(self, address: str, state: str, created_ms: int, *argv: str) -> dict:
+        return {
+            "address": address,
+            "name": "feat-foo-bar-web",
+            "state": state,
+            "created_ms": created_ms,
+            "argv": list(argv),
+            "cwd": str(self.project / "apps" / "web"),
+            "labels": {"hc-bg": str(self.project)},
+        }
+
+    def started_again(self, *argv: str) -> str:
+        words = ["run", "--bg", "--json", "--no-parent", "--name", "feat-foo-bar-web"]
+        words += ["--label", f"hc-bg={self.project}", "--cwd", str(self.project / "apps" / "web"), "--", *argv]
+        return "".join(f"[{w}]" for w in words)
+
+    def test_restart_kills_a_running_terminal_and_runs_the_same_command_again(self) -> None:
+        argv = ("env", "HOSTS=.a,.b", "sh", "-c", "echo 'it works' $PORT")
+        self.fake_hc_with_terminals(self.terminal("t2", "live", 2, *argv))
+        r = self.hc_bg("restart", "web")
+        self.assertEqual(r.stdout, "feat-foo-bar-web\n", r.stderr)
+        self.assertEqual(self.recorded(), ["[kill][t2]", self.started_again(*argv)])
+
+    def test_restart_starts_the_newest_exited_terminal_without_killing(self) -> None:
+        self.fake_hc_with_terminals(
+            self.terminal("tz", "finished", 1, "old"), self.terminal("t10", "finished", 2, "new")
+        )
+        r = self.hc_bg("restart", "web")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.recorded(), [self.started_again("new")])
+
+    def test_restart_fails_when_hc_has_no_such_terminal(self) -> None:
+        self.fake_hc_with_terminals()
+        r = self.hc_bg("restart", "web")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("nothing to restart", r.stderr)
+        self.assertFalse(self.calls.exists())
+
     def test_wait_continues_when_the_url_answers(self) -> None:
         self.fake("curl", f"""echo "$*" >> '{self.calls}'""")
         self.assertEqual(self.hc_bg("wait", "http://localhost:22000", "t9").returncode, 0)
@@ -93,7 +146,7 @@ class HcBgTest(unittest.TestCase):
         self.assertIn("Failed to start proxy.", r.stderr)
 
     def test_wrong_arguments_print_usage(self) -> None:
-        for args in ((), ("start",), ("start", "web"), ("wait", "url"), ("nonsense",)):
+        for args in ((), ("start",), ("start", "web"), ("wait", "url"), ("restart",), ("nonsense",)):
             r = self.hc_bg(*args)
             self.assertEqual(r.returncode, 1, args)
             self.assertNotEqual(r.stderr.strip(), "", args)

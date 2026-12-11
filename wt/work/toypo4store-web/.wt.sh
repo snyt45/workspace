@@ -11,6 +11,7 @@ wt_setup() {
   cat << EOF
 wt-info: url=$dev_url
 wt-info: store=hc attach $store_terminal
+wt-info: restart=hc-bg restart store
 EOF
 }
 

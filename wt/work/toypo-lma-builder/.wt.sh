@@ -11,6 +11,7 @@ wt_setup() {
   cat << EOF
 wt-info: url=$dev_url
 wt-info: lma=hc attach $lma_terminal
+wt-info: restart=hc-bg restart lma
 EOF
 }
 
