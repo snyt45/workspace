@@ -40,3 +40,14 @@ class CommentCheckSandbox
     result.json
   end
 end
+
+module CommentCheckAssertions
+  def assert_sent_back(out, message = nil)
+    refute_nil out, message
+    assert_equal "block", out["decision"], message
+  end
+
+  def assert_passed(out, message = nil)
+    assert_nil out, message
+  end
+end
