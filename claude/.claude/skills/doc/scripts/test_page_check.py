@@ -3,10 +3,6 @@
 # 実行: python3 -B -m unittest discover -s ~/.dotfiles/claude/.claude/skills/doc/scripts -v
 from __future__ import annotations
 
-import sys
-
-sys.dont_write_bytecode = True  # scripts/ に __pycache__ を作らない（link.sh が ~/.claude へ張ってしまう）
-
 import os
 import unittest
 

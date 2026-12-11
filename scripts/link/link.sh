@@ -41,7 +41,7 @@ link_tree() {
       echo "  NG: ${dest/#$HOME/~}"
       ((ng++))
     fi
-  done < <(find -L "$src_root" -type f -not -name '.DS_Store' -not -name '*.swp')
+  done < <(find -L "$src_root" -name __pycache__ -prune -o -type f -not -name '.DS_Store' -not -name '*.swp' -print)
 }
 
 # 前回までに張ったリンクの一覧。パッケージやファイルを dotfiles から消しても、ここから消し残しが分かる

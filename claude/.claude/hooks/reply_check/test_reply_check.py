@@ -2,17 +2,12 @@
 # 実行: python3 -B -m unittest discover -s ~/.dotfiles/claude/.claude/hooks/reply_check -v
 from __future__ import annotations
 
-import sys
-
-sys.dont_write_bytecode = (
-    True  # hooks/ に __pycache__ を作らない（link.sh が ~/.claude へ張ってしまう）
-)
-
 import contextlib
 import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from typing import ClassVar

@@ -7,7 +7,6 @@ lead スキルが作業者のモデルを選ぶのに使う。書式は隣の st
 """
 import os, re, subprocess, sys
 
-sys.dont_write_bytecode = True  # dotfiles の中に __pycache__ を作らない
 from statusline import usage_pattern
 
 LABELS = ('5h', '7d')

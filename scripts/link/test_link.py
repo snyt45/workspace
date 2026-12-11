@@ -73,6 +73,21 @@ class LinkSh(unittest.TestCase):
         self.assertIn("PRUNED=1", r.stdout)
         self.assertFalse(self.dest.is_symlink())
 
+    def test_pycache_is_not_linked_but_the_file_next_to_it_is(self) -> None:
+        cache = self.dotfiles / "pkg" / ".config" / "app" / "__pycache__"
+        cache.mkdir()
+        (cache / "conf.cpython-39.pyc").write_bytes(b"\x00")
+        nested = self.dotfiles / "pkg" / "bin" / "tool" / "__pycache__"
+        nested.mkdir(parents=True)
+        (nested / "x.pyc").write_bytes(b"\x00")
+        (self.dotfiles / "pkg" / "bin" / "tool" / "tool.py").write_text("print()\n", encoding="utf-8")
+        r = self.link()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("OK=2 NG=0", r.stdout)
+        self.assertTrue((self.home / "bin" / "tool" / "tool.py").is_symlink())
+        self.assertFalse((self.home / ".config" / "app" / "__pycache__").exists())
+        self.assertFalse((self.home / "bin" / "tool" / "__pycache__").exists())
+
     def test_excluded_folders_are_not_linked(self) -> None:
         (self.dotfiles / "docs").mkdir()
         (self.dotfiles / "docs" / "note.md").write_text("x", encoding="utf-8")
