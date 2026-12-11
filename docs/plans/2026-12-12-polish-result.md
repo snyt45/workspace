@@ -8,7 +8,7 @@
 
 ## 見方
 
-- 全部の差分: `git diff before-polish-2026-12-12..`（94 ファイル、+4711 / −2723）。コミットは 80 ほど、main にだけ。push はしていない
+- 全部の差分: `git diff before-polish-2026-12-12..`（94 ファイル、+4711 / −2723）。コミットは 77、main にだけ。push はしていない
 - テスト: `mise run test` → `20 files, 0 failed`
 - 各担当の記録: `docs/plans/polish-{wt,bg,setup,hooks,rest}.md`、初見の読み手の記録: `polish-coldread.md`・`polish-coldread-2.md`
 
