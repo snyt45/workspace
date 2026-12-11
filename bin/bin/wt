@@ -34,7 +34,7 @@ class UsageError < StandardError; end
 
 def main(args)
   command = args.shift
-  return puts(USAGE) if ["help", "-h", "--help"].include?(command)
+  return cmd_help if ["help", "-h", "--help"].include?(command)
   repository = Repository.locate
   case command
   when "new" then cmd_new(repository, args)
@@ -52,11 +52,10 @@ end
 def cmd_new(repository, args)
   base = take_option(args, "-b") || repository.default_base
   branch = only_argument(args, "usage: wt new [-b <base>] <branch>")
-  worktree = repository.new_worktree(branch)
+  worktree = repository.choose_place_for(branch)
   announce "creating worktree: #{worktree.path}"
-  repository.add_worktree(worktree, base)
-  set_up = Recipe.new(repository).run("wt_setup", worktree)
-  raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}" unless set_up
+  repository.create(worktree, from: base)
+  raise Failure, setup_failed(worktree) unless Recipe.new(repository).set_up(worktree)
   worktree.save_info_from_log
   print_json(worktree.description)
 end
@@ -65,14 +64,12 @@ def cmd_rm(repository, args)
   force = take_flag(args, "-f")
   branch = only_argument(args, "usage: wt rm [-f] <branch>")
   worktree = repository.worktree_of(branch) || raise(Failure, "no worktree for branch #{branch}")
-  if !force && worktree.uncommitted_changes?
-    raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
-  end
-  torn_down = Recipe.new(repository).run("wt_teardown", worktree)
-  raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}" unless torn_down || force
+  raise Failure, uncommitted_changes(worktree) if !force && worktree.uncommitted_changes?
+  torn_down = Recipe.new(repository).tear_down(worktree)
+  raise Failure, teardown_failed(worktree) unless torn_down || force
   announce "removing worktree: #{worktree.path}"
-  repository.remove_worktree(worktree, force)
-  repository.delete_branch(branch, force)
+  repository.remove(worktree, force: force)
+  repository.delete_branch(branch, force: force)
 end
 
 def cmd_ls(repository)
@@ -107,6 +104,22 @@ def cmd_free_port(repository, args)
   taken = repository.worktrees.flat_map(&:local_ports)
   free_port = (first_port..65535).find { |port| !taken.include?(port) && !listening?(port) }
   puts free_port
+end
+
+def cmd_help
+  puts USAGE
+end
+
+def setup_failed(worktree)
+  "setup failed; the worktree is kept (remove it with: wt rm -f #{worktree.branch}). full log: #{worktree.log_file}"
+end
+
+def uncommitted_changes(worktree)
+  "there are uncommitted changes; to discard them and remove: wt rm -f #{worktree.branch}"
+end
+
+def teardown_failed(worktree)
+  "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{worktree.branch}). full log: #{worktree.log_file}"
 end
 
 def take_option(args, option)
@@ -162,7 +175,7 @@ class Repository
     git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
   end
 
-  def new_worktree(branch)
+  def choose_place_for(branch)
     existing = worktree_of(branch)
     raise Failure, "branch #{branch} already has a worktree: #{existing.path}" if existing
     path = File.join(File.dirname(main_checkout), "worktrees", File.basename(main_checkout), Worktree.folder_name_for(branch))
@@ -170,21 +183,21 @@ class Repository
     Worktree.new(path, branch)
   end
 
-  def add_worktree(worktree, base)
+  def create(worktree, from:)
     FileUtils.mkdir_p(File.dirname(worktree.path))
     if branch_exists?(worktree.branch)
       run_git(main_checkout, "worktree", "add", worktree.path, worktree.branch)
     else
       # 理由: --no-track が無いと、git は派生元を push 先にする
-      run_git(main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, base)
+      run_git(main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, from)
     end
   end
 
-  def remove_worktree(worktree, force)
+  def remove(worktree, force:)
     run_git(main_checkout, "worktree", "remove", *(force ? ["--force"] : []), worktree.path)
   end
 
-  def delete_branch(branch, force)
+  def delete_branch(branch, force:)
     if force || commits_exist_elsewhere?(branch)
       run_git(main_checkout, "branch", "-D", branch)
     else
@@ -269,6 +282,16 @@ class Recipe
     @file = File.join(repository.main_checkout, ".wt.sh")
   end
 
+  def set_up(worktree)
+    run("wt_setup", worktree)
+  end
+
+  def tear_down(worktree)
+    run("wt_teardown", worktree)
+  end
+
+  private
+
   def run(function, worktree)
     return true unless File.exist?(@file)
     announce "running #{function} (log: #{worktree.log_file})"
@@ -277,12 +300,10 @@ class Recipe
     succeeded
   end
 
-  private
-
   def run_in_shell(function, worktree)
-    script = '. "$WT_RECIPE"; if command -v "$WT_FUNCTION" > /dev/null; then "$WT_FUNCTION"; fi'
-    env = { "WT_RECIPE" => @file, "WT_FUNCTION" => function }
-    system(env, "sh", "-ec", script, chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
+    load_file_then_call_function = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
+    system("sh", "-ec", load_file_then_call_function, @file, function,
+           chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
   end
 end
 
