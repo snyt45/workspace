@@ -34,7 +34,7 @@ workspace = 9
 [[rules]]
 bundle_id = "md.obsidian"
 action = "route"
-workspace = 3
+workspace = 7
 
 [[rules]]
 bundle_id = "dev.herdr.app"

@@ -104,7 +104,7 @@ SlimBlade Pro トラックボール用アプリ
 
 #### Raycast
 
-- ホットキー設定（Cmd+Space など）
+- ホットキー設定（Option+Space）
 - Spotlight のホットキーを無効化
 
 #### Slack
