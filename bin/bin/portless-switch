@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+import json
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+USAGE = """usage: portless-switch <name> [main-port]
+Point http://<name>.localhost at a running <worktree>.<name>.localhost, or at localhost:<main-port> (default 3000)."""
+
+
+def current_target(route, running):
+    if route is None:
+        return "none"
+    if "upstream" not in route:
+        return f"localhost:{route['port']}"
+    host = route["upstream"]["host"]
+    return host if host.split(":")[0] in running else f"{host} (not running)"
+
+
+def alias_args(url):
+    parts = urlsplit(url)
+    proxy_port = parts.port or (443 if parts.scheme == "https" else 80)
+    return [str(proxy_port), "--upstream", url]
+
+
+def main(argv):
+    if len(argv) not in (1, 2) or argv[0].startswith("-"):
+        print(USAGE, file=sys.stderr)
+        return 2
+    name = argv[0]
+    main_port = argv[1] if len(argv) == 2 else "3000"
+    host = f"{name}.localhost"
+
+    listed = subprocess.run(["portless", "list", "--json"], stdout=subprocess.PIPE, text=True)
+    if listed.returncode != 0:
+        return listed.returncode
+    routes = {r["hostname"]: r for r in json.loads(listed.stdout)["routes"]}
+    worktrees = sorted(h for h in routes if h.partition(".")[2] == host)
+
+    choices = {f"main  localhost:{main_port}": (f"localhost:{main_port}", [main_port])}
+    for h in worktrees:
+        choices[f"{h.partition('.')[0]}  {h}"] = (h, alias_args(routes[h]["url"]))
+
+    picked = subprocess.run(
+        ["fzf", "--height=~50%", "--reverse", f"--header={host} -> {current_target(routes.get(host), worktrees)}"],
+        input="\n".join(choices),
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    if picked.returncode != 0:
+        return picked.returncode
+    target, args = choices[picked.stdout.rstrip("\n")]
+
+    aliased = subprocess.run(["portless", "alias", name, *args], stdout=subprocess.DEVNULL)
+    if aliased.returncode != 0:
+        return aliased.returncode
+    print(f"{host} -> {target}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
