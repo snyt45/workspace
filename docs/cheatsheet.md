@@ -17,7 +17,7 @@
 | `cx` | Claude Code |
 | `wt new/rm <branch>`・`wt ls`・`wt cd [branch]` | worktree を作る・消す・並べる・移る。herdr の中なら `new`・`rm` は space も開け閉めする。出る `url` は、`switch` のコマンド（例: `portless-switch web.toypo`）で向けてから開く（全体は `docs/wt.md`、使い方は `wt --help`） |
 | `.wt.sh` を置く | リポジトリ直下に `wt_setup`・`wt_teardown` を書き、`.git/info/exclude` に `.wt.sh`（toypo-api は `docker-compose.override.yml` も）を足す。約束は `wt --help` |
-| `hc-bg start/wait/restart/stop` | いまのフォルダ（git のトップ）の裏の端末を名前（例: `feat-a-rails`）を付けて起動する・URL の応答を待つ・同じコマンドで起動し直す（例: `hc-bg restart rails`）・まとめて止める（`hc-bg` だけで使い方）。`.wt.sh` が使い、端末へのつなぎ方は `wt ls` に出る |
+| `hc-bg start/wait/restart/stop` | いまのフォルダ（git のトップ）の裏の端末を名前（例: `feat-a-rails`）を付けて起動する・URL の応答を待つ・同じコマンドで起動し直す（例: `hc-bg restart feat-a-rails`、どのフォルダでも動く）・まとめて止めて hc から消す（`hc-bg` だけで使い方）。`.wt.sh` が使い、端末へのつなぎ方は `wt ls` に出る |
 | `portless-switch <name>` | `http://<name>.localhost` の向き先を、動いている worktree から fzf で選ぶ。例: `portless-switch api.toypo`（フロントは `web.toypo`・`lma.toypo`） |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
