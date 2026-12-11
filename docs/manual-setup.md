@@ -154,7 +154,7 @@ op read "op://Development/anthropic/credential"
 
 ### herdr-app の mod
 
-外から入れる mod（git-graph・herdr-nvim・helm）は、Herdr を開いた状態で `mise run herdr-mods` で入る（`mise run setup` にも入っている）。版は `herdr-mods.txt` のコミットで決まる。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない（herdr-nvim のインストーラは、開いている nvim を閉じるため）。
+自分の mod・テーマ・背景と、ほかの人の mod（git-graph・herdr-nvim）は、herdr-mods のリポジトリの `install.sh` が入れる。dotfiles はそのリポジトリと版（コミット）を `herdr-mods.txt` に1行で持つ。Herdr を開いた状態で `mise run herdr-mods` を打つ（`mise run setup` にも入っている）。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない（herdr-nvim のインストーラは、開いている nvim を閉じるため）。レイアウト・キー・設定は dotfiles に残り、リンクで入る。
 
 ### Claude Code の本番ガード
 
