@@ -3,10 +3,6 @@
 このドキュメントは、自動化できない設定項目をまとめたものです。  
 `mise run setup` 実行後に、このガイドに従って設定を行ってください。
 
-## 📍 システム設定
-
-なし
-
 ## 📦 手動インストールが必要なアプリ
 
 ### Amphetamine
@@ -129,8 +125,4 @@ SlimBlade Pro トラックボール用アプリ
 
 ### herdr-app の mod
 
-自分の mod・テーマ・背景と、ほかの人の mod（git-graph・herdr-nvim）は、herdr-mods のリポジトリの `install.sh` が入れる。dotfiles はそのリポジトリと版（コミット）を `herdr-mods.txt` に1行で持つ。Herdr を開いた状態で `mise run herdr-mods` を打つ（`mise run setup` にも入っている）。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない（herdr-nvim のインストーラは、開いている nvim を閉じるため）。レイアウト・キー・設定は dotfiles に残り、リンクで入る。
-
-### Claude Code の本番ガード
-
-`~/.claude/hooks/guard_bash/guard_bash.sh` は、同じフォルダの `production-words` に1行1語で書いた本番の語（クラスタ名・AWS アカウント ID）を含むコマンドを止める。見本の `claude/.claude/hooks/guard_bash/production-words.sample` を同じフォルダの `production-words` に写し、値を書き換えてから `mise run link` する。`production-words` は .gitignore 済みで、GitHub には上がらない。無いか空のあいだは、Claude Code の Bash が全部止まる。
+自分の mod・テーマ・背景と、ほかの人の mod は、herdr-mods のリポジトリの `install.sh` が入れる。dotfiles はそのリポジトリと版（コミット）を `herdr-mods.txt` に1行で持つ。Herdr を開いた状態で `mise run herdr-mods` を打つ（`mise run setup` にも入っている）。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない（herdr-nvim のインストーラは、開いている nvim を閉じるため）。レイアウト・キー・設定は dotfiles に残り、リンクで入る。

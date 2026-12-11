@@ -1,4 +1,3 @@
-.tool-versions
 .ruby-lsp/
 claude/.claude/hooks/guard_bash/production-words
 __pycache__/

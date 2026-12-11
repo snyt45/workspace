@@ -1,17 +1,12 @@
 # brief_check のテスト。Pieces は手で作った小さな依頼文。LabeledBriefs はユーザーが評価したページの依頼文で、
-# 例のフォルダ（PAGE_BRIEF_EXAMPLES、非公開なのでリポジトリには置かない）があるときだけ走る。
+# 例のフォルダ（置き場は examples.py）があるときだけ走り、無ければ場所を出して飛ばす。
 # 実行: python3 -B -m unittest discover -s ~/.dotfiles/claude/.claude/skills/doc/scripts -v
 from __future__ import annotations
 
-import os
 import unittest
 
 import brief_check
-
-EXAMPLES = os.environ.get(
-    "PAGE_BRIEF_EXAMPLES",
-    "/private/tmp/claude-501/-Users-snyt45--dotfiles/adcf67d9-73de-4690-b5e7-66dc9589f4f8/scratchpad/doccheck",
-)
+import examples
 
 # 依頼文の名前 → 止まるはずの検査。右は、その依頼文から書かれたページへのユーザーの評価
 EXPECT_NG = {
@@ -59,10 +54,10 @@ class SmallBriefs(unittest.TestCase):
         self.assertEqual(stopped("1. 問い（手がかり）\n"), {"品質の指示の欠け"})
 
 
-@unittest.skipUnless(os.path.isdir(os.path.join(EXAMPLES, "briefs")), "例のフォルダが無い")
+@examples.needs("briefs")
 class LabeledBriefs(unittest.TestCase):
     def brief(self, name: str) -> str:
-        with open(os.path.join(EXAMPLES, "briefs", f"{name}.md"), encoding="utf-8") as f:
+        with open(examples.path("briefs", f"{name}.md"), encoding="utf-8") as f:
             return f.read()
 
     def test_each_brief_stops_exactly_where_expected(self) -> None:

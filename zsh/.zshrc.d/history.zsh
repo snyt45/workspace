@@ -1,9 +1,8 @@
 # 履歴の重複を避ける
-setopt HIST_IGNORE_ALL_DUPS   # 同じコマンドを履歴に残さない
-setopt HIST_SAVE_NO_DUPS      # 重複するコマンドを保存しない
-setopt HIST_IGNORE_DUPS       # 連続する同じコマンドを無視
-setopt HIST_FIND_NO_DUPS      # 履歴検索時に重複を無視
-setopt HIST_REDUCE_BLANKS     # 余分な空白を削除してから履歴に追加
+setopt HIST_IGNORE_ALL_DUPS
+setopt HIST_SAVE_NO_DUPS
+setopt HIST_FIND_NO_DUPS
+setopt HIST_REDUCE_BLANKS
 
 # history検索(C-r)
 function history-search-fzf() {

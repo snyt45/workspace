@@ -9,7 +9,7 @@
 
 | レイヤー | ツール |
 |----------|--------|
-| エージェントマルチプレクサ | herdr / herdr-app |
+| エージェントマルチプレクサ | herdr-app |
 | エディタ(CLI) | Neovim |
 | Git UI (TUI) | lazygit / lazydocker |
 | PRレビュー | diffview-plus.nvim + gitsigns |
@@ -52,7 +52,7 @@ git clone https://github.com/snyt45/workspace.git $HOME/.dotfiles
 ### 4. setup の前に2つ
 
 - GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
-- guard_bash の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。書き方は [手動セットアップガイド](docs/manual-setup.md) の「Claude Code の本番ガード」）
+- guard_bash の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
 
 ```sh
 cp claude/.claude/hooks/guard_bash/production-words.sample claude/.claude/hooks/guard_bash/production-words
@@ -100,12 +100,3 @@ brew upgrade
 - スキル: `claude/.claude/skills/` に置き、`~/.claude/skills` へリンクする（外部由来は vendor 方式: 上流からコピーして取り込み、更新は再コピー）
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）
-
-## mise (ランタイムバージョン管理)
-
-| コマンド | 説明 |
-|----------|------|
-| `mise install` | .tool-versionsに従ってランタイムインストール |
-| `mise use node@24` | Node.js 24を使用 |
-| `mise ls` | インストール済みランタイム一覧 |
-| `mise run <task>` | タスク実行 |
