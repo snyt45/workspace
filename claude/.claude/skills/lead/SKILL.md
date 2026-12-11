@@ -89,7 +89,7 @@ PC の再起動などで作業者が消えたら、`--resume` しない（長い
 3. `hc read` で、立てた作業者が入力待ちになったことを確かめる。フォルダの信頼の確認で止まっていたら、自分では答えず、ユーザーに知らせる
 4. 立てた作業者に名前を付ける。`~/.config/herdr-app/mods/agent-cards/characters.json` の role が worker の name から、どの space でもまだ使っていないもの（`hc ls --json --label name=<name>` の terminals が空）を1つ選び、`pane.rename` と `hc label <番号> name=<name>` の両方に同じ名前を付ける（前者は Agents 欄の絵と名前、後者は呼び出し用）。「mossに送って」と言われたら `hc ls --json --label name=moss` で番号を引く
    経験値は名前ごとに貯まるので、名前は全 space で1人だけにする。空きが無ければ重ねて付けず、ユーザーに知らせる
-5. 自分（リード）にも、role が lead の name から同じ形で付ける
+5. 自分（リード）の名前は選ばず、`~/.claude/skills/lead/scripts/lead_name.py <リポジトリのフォルダ>` が返すものを、同じ2つに付ける。リポジトリごとに決まった名前が返る。空きが無いと言われたら、付けずにユーザーに知らせる
 6. 立てた作業者に「作業者の決まり」を送る
 
 ## 作業者の決まり
