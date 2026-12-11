@@ -18,6 +18,12 @@ HOOK_LABEL = "【hook comment_check】"
 SHEBANG_MARKERS = {"sh": HASH, "bash": HASH, "zsh": HASH, "python": HASH, "python3": HASH, "ruby": HASH, "node": SLASH}
 EXAMPLE = re.compile(r"例[:：]")
 REASON = re.compile(r"理由[:：]")
+QUESTIONS = {
+    "理由": (REASON, "外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。"
+             "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"),
+    "例": (EXAMPLE, "処理の説明ではなく、出力や値の具体的な例か確かめる。説明なら、名前と構造で表して消す。"
+           "確かめて具体的な例だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"),
+}
 TOOL_DIRECTIVE = re.compile(
     r"(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|"
     r"frozen_string_literal:|rubocop:|typed:|type: ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|fmt: ?(on|off|skip)|"
@@ -49,9 +55,9 @@ def is_banned_comment_line(line: str, markers: tuple[str, ...]) -> bool:
     return body is not None and not (EXAMPLE.match(body) or REASON.match(body) or TOOL_DIRECTIVE.match(body))
 
 
-def is_reason_comment_line(line: str, markers: tuple[str, ...]) -> bool:
+def is_comment_line_starting(prefix: re.Pattern, line: str, markers: tuple[str, ...]) -> bool:
     body = comment_body(line, markers)
-    return body is not None and bool(REASON.match(body))
+    return body is not None and bool(prefix.match(body))
 
 
 def added_lines(before: str, after: str) -> list[str]:
@@ -60,10 +66,10 @@ def added_lines(before: str, after: str) -> list[str]:
     return list((new - old).elements())
 
 
-def reasons_not_yet_questioned(session_id: str, path: Path, reasons: list[str]) -> list[str]:
+def not_yet_questioned(session_id: str, path: Path, lines: list[str]) -> list[str]:
     record = Path(tempfile.gettempdir()) / "claude-comment_check" / f"{session_id}.json"
     questioned = set(json.loads(record.read_text(encoding="utf-8"))) if record.exists() else set()
-    first_time = [line for line in reasons if f"{path}\t{line}" not in questioned]
+    first_time = [line for line in lines if f"{path}\t{line}" not in questioned]
     if first_time:
         record.parent.mkdir(parents=True, exist_ok=True)
         questioned.update(f"{path}\t{line}" for line in first_time)
@@ -85,8 +91,7 @@ def main() -> None:
     markers = markers_for(path, after if hook["tool_name"] == "Write" else "")
     added = added_lines(before, after)
     banned = [line for line in added if is_banned_comment_line(line, markers)]
-    reasons = [line for line in added if is_reason_comment_line(line, markers)]
-    unconfirmed = reasons_not_yet_questioned(hook.get("session_id") or "no-session", path, reasons)
+    session_id = hook.get("session_id") or "no-session"
     findings = []
     if banned:
         findings.append(
@@ -96,17 +101,21 @@ def main() -> None:
             "ほかは、消すか、名前と構造で表す。"
             "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
         )
-    if unconfirmed:
-        findings.append(
-            f"{path} に「理由: 」のコメントを足した:\n"
-            + "\n".join(f"- {line}" for line in unconfirmed)
-            + "\n外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。"
-            "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"
-        )
+    unconfirmed_count = 0
+    for label, (prefix, question) in QUESTIONS.items():
+        labeled = [line for line in added if is_comment_line_starting(prefix, line, markers)]
+        unconfirmed = not_yet_questioned(session_id, path, labeled)
+        if unconfirmed:
+            unconfirmed_count += len(unconfirmed)
+            findings.append(
+                f"{path} に「{label}: 」のコメントを足した:\n"
+                + "\n".join(f"- {line}" for line in unconfirmed)
+                + f"\n{question}"
+            )
     if not findings:
         return
     reason = HOOK_LABEL + "\n\n".join(findings) + "\n直す前に「（hook comment_check の指摘で直す）」と1行書く。"
-    notice = f"{HOOK_LABEL}足されたコメント {len(banned) + len(unconfirmed)} 行を差し戻した"
+    notice = f"{HOOK_LABEL}足されたコメント {len(banned) + unconfirmed_count} 行を差し戻した"
     print(json.dumps({"systemMessage": notice, "decision": "block", "reason": reason}, ensure_ascii=False))
 
 

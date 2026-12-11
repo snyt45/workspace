@@ -89,9 +89,9 @@ class CommentCheckTest(unittest.TestCase):
         self.assertIsNone(edit("/x/a.py", "# 説明\nx = 1", "x = 1"))
         self.assertIsNone(write("/x/a.py", "# 説明\n", original="# 説明\n"))
 
-    def test_shebang_tool_directives_and_examples_pass(self) -> None:
+    def test_shebang_and_tool_directives_pass(self) -> None:
         cases = {
-            "a.sh": ["#!/bin/sh", "# shellcheck disable=SC2086", "# 例: ~/work/toypo-api"],
+            "a.sh": ["#!/bin/sh", "# shellcheck disable=SC2086"],
             "a.py": ["x = 1", "# type: ignore", "# noqa: E501", "# -*- coding: utf-8 -*-"],
             "a.rb": ["# frozen_string_literal: true", "# rubocop:disable Style/Foo"],
             "a.ts": [
@@ -115,6 +115,22 @@ class CommentCheckTest(unittest.TestCase):
         self.assertIn("（hook comment_check の指摘で直す）", first["reason"])
         self.assertIsNone(edit("/x/a.ts", reason, ""))
         self.assertIsNone(edit("/x/a.ts", "", f"  {reason}"))
+
+    def test_an_example_is_questioned_the_first_time_and_passes_the_second(self) -> None:
+        example = "# 例: ~/work/toypo-api"
+        first = edit("/x/a.sh", "", example)
+        self.assertEqual(first["decision"], "block")
+        self.assertIn(f"- {example}", first["reason"])
+        self.assertIn("出力や値の具体的な例か確かめる", first["reason"])
+        self.assertNotIn("外の道具の癖", first["reason"])
+        self.assertIsNone(edit("/x/a.sh", example, ""))
+        self.assertIsNone(edit("/x/a.sh", "", example))
+
+    def test_a_new_example_and_a_new_reason_each_get_their_own_question(self) -> None:
+        out = edit("/x/a.py", "", "# 例: 1\n# 理由: A")
+        self.assertIn("出力や値の具体的な例か確かめる", out["reason"])
+        self.assertIn("自分のコードでは直せない物か確かめる", out["reason"])
+        self.assertEqual(out["systemMessage"], "【hook comment_check】足されたコメント 2 行を差し戻した")
 
     def test_a_confirmed_reason_does_not_cover_another_line_file_or_session(self) -> None:
         edit("/x/a.py", "", "# 理由: A")
