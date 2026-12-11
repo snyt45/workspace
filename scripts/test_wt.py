@@ -92,7 +92,7 @@ class WtTest(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", "only here", cwd=self.folder("feat-x"))
         r = self.wt("rm", "feat/x")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("残しました", r.stderr)
+        self.assertIn("kept branch feat/x", r.stderr)
         self.assertIn("feat/x", self.git("branch", "--list", "feat/x"))
 
     def test_teardown_runs_before_removal(self) -> None:
@@ -120,14 +120,14 @@ class WtTest(unittest.TestCase):
     def test_copy_from_main_stops_in_the_main_checkout(self) -> None:
         r = self.wt("copy-from-main", ".env")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("メイン以外の worktree の中で", r.stderr)
+        self.assertIn("inside a worktree other than the main checkout", r.stderr)
 
     def test_stops_outside_a_git_repository(self) -> None:
         outside = self.root / "plain"
         outside.mkdir()
         r = self.wt("ls", cwd=outside)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("git リポジトリの中で実行してください", r.stderr)
+        self.assertIn("run this inside a git repository", r.stderr)
 
     def test_stops_with_usage_when_arguments_are_wrong(self) -> None:
         for args in (("new",), ("new", "-b"), ("new", "a", "b"), ("rm",), ("path",), ("copy-from-main",), ("nonsense",)):
@@ -139,13 +139,13 @@ class WtTest(unittest.TestCase):
         self.wt("new", "feat/x")
         r = self.wt("new", "feat/x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("もうあります", r.stderr)
+        self.assertIn("already has a worktree", r.stderr)
 
     def test_stops_when_two_branches_would_share_a_folder_name(self) -> None:
         self.wt("new", "feat/x")
         r = self.wt("new", "feat-x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("もう使われています", r.stderr)
+        self.assertIn("already exists", r.stderr)
         self.assertEqual(self.git("branch", "--list", "feat-x"), "")
 
     def test_rm_stops_on_uncommitted_changes_unless_forced(self) -> None:
@@ -153,7 +153,7 @@ class WtTest(unittest.TestCase):
         (self.folder("feat-x") / "dirty.txt").write_text("x", encoding="utf-8")
         r = self.wt("rm", "feat/x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("未コミットの変更があります", r.stderr)
+        self.assertIn("uncommitted changes", r.stderr)
         self.assertTrue(self.folder("feat-x").is_dir())
         self.assertEqual(self.wt("rm", "-f", "feat/x").returncode, 0)
         self.assertFalse(self.folder("feat-x").exists())
@@ -162,7 +162,7 @@ class WtTest(unittest.TestCase):
         for args in (("rm", "nope"), ("path", "nope")):
             r = self.wt(*args)
             self.assertEqual(r.returncode, 1, args)
-            self.assertIn("worktree がありません", r.stderr)
+            self.assertIn("no worktree for branch", r.stderr)
 
     def test_new_and_rm_report_their_stages_on_stderr_and_keep_stdout_for_json(self) -> None:
         self.recipe("wt_setup() { echo installing; }\nwt_teardown() { :; }\n")
@@ -200,7 +200,7 @@ class WtTest(unittest.TestCase):
         self.recipe("wt_setup() { echo boom >&2; return 1; }\n")
         r = self.wt("new", "feat/x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("セットアップに失敗しました", r.stderr)
+        self.assertIn("setup failed", r.stderr)
         self.assertTrue(self.folder("feat-x").is_dir())
 
     def test_failing_teardown_stops_unless_forced(self) -> None:
@@ -208,7 +208,7 @@ class WtTest(unittest.TestCase):
         self.wt("new", "feat/x")
         r = self.wt("rm", "feat/x")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("後始末に失敗しました", r.stderr)
+        self.assertIn("teardown failed", r.stderr)
         self.assertTrue(self.folder("feat-x").is_dir())
         self.assertEqual(self.wt("rm", "-f", "feat/x").returncode, 0)
 

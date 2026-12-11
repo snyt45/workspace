@@ -21,7 +21,7 @@ main() {
 
 cmd_new() {
   base=$(default_base)
-  usage="使い方: wt new [-b <base>] <branch>"
+  usage="usage: wt new [-b <base>] <branch>"
   if [ "${1:-}" = "-b" ]; then
     [ $# -ge 2 ] || die "$usage"
     base=$2
@@ -31,16 +31,16 @@ cmd_new() {
   branch=$1
 
   path=$(worktree_path_of_branch "$branch")
-  [ -z "$path" ] || die "ブランチ $branch の worktree はもうあります: $path"
+  [ -z "$path" ] || die "branch $branch already has a worktree: $path"
   path=$(path_for_new_worktree "$branch")
-  [ ! -e "$path" ] || die "$path はもう使われています（${branch} と同じフォルダ名になる別のブランチか、残ったフォルダ）"
+  [ ! -e "$path" ] || die "$path already exists (a leftover folder, or another branch with the same folder name as $branch)"
 
   select_worktree "$path" "$branch"
   announce "creating worktree: $path"
   create_worktree "$base"
   if ! run_recipe wt_setup; then
     tail -5 "$(log_file)" >&2
-    die "セットアップに失敗しました。worktree は残しています（消すなら wt rm -f ${branch}）。全文: $(log_file)"
+    die "setup failed; the worktree is kept (remove it with: wt rm -f $branch). full log: $(log_file)"
   fi
   save_info_from_log
   describe_worktree
@@ -50,19 +50,19 @@ cmd_new() {
 cmd_rm() {
   force=no
   if [ "${1:-}" = "-f" ]; then force=yes; shift; fi
-  [ $# -eq 1 ] || die "使い方: wt rm [-f] <branch>"
+  [ $# -eq 1 ] || die "usage: wt rm [-f] <branch>"
   branch=$1
 
   path=$(worktree_path_of_branch "$branch")
-  [ -n "$path" ] || die "ブランチ $branch の worktree がありません"
+  [ -n "$path" ] || die "no worktree for branch $branch"
   select_worktree "$path" "$branch"
 
   if [ "$force" = no ] && has_uncommitted_changes; then
-    die "未コミットの変更があります。捨てて消すなら: wt rm -f $branch"
+    die "there are uncommitted changes; to discard them and remove: wt rm -f $branch"
   fi
   if ! run_recipe wt_teardown; then
     tail -5 "$(log_file)" >&2
-    [ "$force" = yes ] || die "後始末に失敗しました。worktree は残しています（それでも消すなら wt rm -f ${branch}）。全文: $(log_file)"
+    [ "$force" = yes ] || die "teardown failed; the worktree is kept (remove it anyway with: wt rm -f $branch). full log: $(log_file)"
   fi
   announce "removing worktree: $path"
   remove_worktree "$force"
@@ -77,19 +77,19 @@ cmd_ls() {
 }
 
 cmd_path() {
-  [ $# -eq 1 ] || die "使い方: wt path <branch>"
+  [ $# -eq 1 ] || die "usage: wt path <branch>"
   path=$(worktree_path_of_branch "$1")
   if [ -z "$path" ] && [ "$1" = "$(git -C "$main_checkout" branch --show-current)" ]; then
     path=$main_checkout
   fi
-  [ -n "$path" ] || die "ブランチ $1 の worktree がありません（一覧: wt ls）"
+  [ -n "$path" ] || die "no worktree for branch $1 (list them with: wt ls)"
   echo "$path"
 }
 
 cmd_copy_from_main() {
-  [ $# -ge 1 ] || die "使い方: wt copy-from-main <path>..."
+  [ $# -ge 1 ] || die "usage: wt copy-from-main <path>..."
   current_worktree=$(git rev-parse --show-toplevel)
-  [ "$current_worktree" != "$main_checkout" ] || die "メイン以外の worktree の中で実行してください"
+  [ "$current_worktree" != "$main_checkout" ] || die "run this inside a worktree other than the main checkout"
   for path in "$@"; do
     [ -e "$main_checkout/$path" ] || continue
     parent=$current_worktree/$(dirname "$path")
@@ -179,7 +179,7 @@ delete_branch() { # <force: yes|no>
   if [ "$1" = yes ] || is_kept_elsewhere "$worktree_branch"; then
     git -C "$main_checkout" branch -D "$worktree_branch" >&2
   else
-    echo "wt: ブランチ $worktree_branch には、ほかのどこにも無いコミットがあるので残しました。消すなら: git branch -D $worktree_branch" >&2
+    announce "kept branch $worktree_branch: it has commits that exist nowhere else (delete it with: git branch -D $worktree_branch)"
   fi
 }
 
@@ -194,7 +194,7 @@ is_kept_elsewhere() { # <branch>
 # どの worktree から呼ばれても、メインのチェックアウトを基準にする
 locate_repository() {
   git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2> /dev/null) ||
-    die "git リポジトリの中で実行してください"
+    die "run this inside a git repository"
   main_checkout=$(dirname "$git_common_dir")
   repository_name=$(basename "$main_checkout")
 }
@@ -237,17 +237,17 @@ has_uncommitted_changes() { [ -n "$(git -C "$worktree_path" status --porcelain)"
 
 print_usage() {
   cat >&2 << 'EOF'
-wt — 作業ごとの環境（worktree と、そこで動かすサービス）を作って消す
+wt - create and remove per-task environments (a worktree and the services it runs)
 
-  wt new [-b <base>] <branch>   worktree を作ってセットアップし、場所を JSON で返す
-  wt rm  [-f] <branch>          後始末をして、worktree とブランチを消す
-  wt ls                         このリポジトリの作業の一覧を JSON で返す
-  wt path <branch>              そのブランチの作業場所を1行で返す（メインで開いている branch ならメインのチェックアウト）
+  wt new [-b <base>] <branch>   create a worktree, set it up, and print it as JSON
+  wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
+  wt ls                         list this repository's worktrees as JSON
+  wt path <branch>              print the folder of a branch (the main checkout if it is open there)
 
-.wt.sh の wt_setup / wt_teardown から呼ぶ
+Called from wt_setup / wt_teardown in .wt.sh
 
-  wt copy-from-main <path>...   メインのチェックアウトから、いまの worktree の同じ場所へコピーする（無いものは飛ばす）
-  wt trust-mise                 いまの worktree の mise の設定を信頼する
+  wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
+  wt trust-mise                 trust the mise config of this worktree
 EOF
 }
 
