@@ -1,4 +1,5 @@
 require "fileutils"
+require "json"
 require "open3"
 require "tmpdir"
 
@@ -10,24 +11,43 @@ class Sandbox
     "GIT_COMMITTER_EMAIL" => "t@example.com",
   }.freeze
 
-  Run = Struct.new(:stdout, :stderr, :status) do
+  Run = Struct.new(:stdout, :stderr, :exit_code) do
     def success?
-      status.success?
-    end
-
-    def exit_code
-      status.exitstatus
+      exit_code.zero?
     end
 
     def output
       stdout + stderr
     end
+
+    def json
+      stdout.empty? ? nil : JSON.parse(stdout)
+    end
   end
+
+  FAKE_COMMAND = <<~'RUBY'.freeze
+    #!/usr/bin/ruby
+    require "json"
+    folder = File.dirname(__FILE__)
+    name = File.basename(__FILE__)
+    File.open(File.join(folder, "#{name}.calls"), "a") { |calls| calls.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
+    script = JSON.parse(File.read(File.join(folder, "#{name}.json")))
+    words = ARGV.dup
+    words.pop until words.empty? || script["replies"].key?(words.join(" "))
+    print script["replies"].fetch(words.join(" "), "")
+    if script["reads_input"]
+      input = STDIN.read
+      File.write(File.join(folder, "#{name}.input"), input)
+      exit 130 unless script["picks"]
+      print input.lines.find { |line| line.include?(script["picks"]) }
+    end
+  RUBY
 
   attr_reader :root
 
   def initialize
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
+    FileUtils.mkdir_p(path("bin"))
   end
 
   def cleanup
@@ -36,6 +56,11 @@ class Sandbox
 
   def path(*parts)
     File.join(@root, *parts)
+  end
+
+  def folder(*parts)
+    FileUtils.mkdir_p(path(*parts))
+    path(*parts)
   end
 
   def write(relative, text, executable: false)
@@ -50,8 +75,21 @@ class Sandbox
     File.read(path(relative))
   end
 
-  def fake_command(relative, body)
-    write(relative, "#!/bin/sh\n#{body}\n", executable: true)
+  def fake_command(name, replies: {}, exit_code: 0, reads_input: false, picks: nil, then_ruby: "")
+    write("bin/#{name}", "#{FAKE_COMMAND}#{then_ruby}\nexit #{exit_code}\n", executable: true)
+    write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)
+  end
+
+  def calls(name)
+    recorded_calls(name).map { |call| call["argv"] }
+  end
+
+  def call_folders(name)
+    recorded_calls(name).map { |call| call["cwd"] }
+  end
+
+  def input(name)
+    File.exist?(path("bin/#{name}.input")) ? read("bin/#{name}.input") : ""
   end
 
   def git(dir, *args, env: {})
@@ -60,8 +98,21 @@ class Sandbox
     out.strip
   end
 
-  def run(command, env: {}, chdir: @root)
-    out, err, status = Open3.capture3(env, *command, chdir: chdir)
-    Run.new(out, err, status)
+  def git_repository(*parts)
+    git(folder(*parts), "init", "-q", "-b", "main")
+    path(*parts)
+  end
+
+  def run(command, env: {}, chdir: @root, input: nil)
+    env = GIT_IDENTITY.merge("PATH" => "#{path('bin')}:#{ENV['PATH']}").merge(env)
+    out, err, status = Open3.capture3(env, *command, chdir: chdir, stdin_data: input.to_s)
+    Run.new(out, err, status.exitstatus)
+  end
+
+  private
+
+  def recorded_calls(name)
+    file = path("bin/#{name}.calls")
+    File.exist?(file) ? File.readlines(file).map { |line| JSON.parse(line) } : []
   end
 end
