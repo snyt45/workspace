@@ -1,12 +1,12 @@
 app=api.toypo
 work_name=$(wt name)
-compose_project="wt-toypo-api-$work_name"
 
 wt_setup() {
   wt copy-from-main .env .bundle .tool-versions .claude vendor
   postgis_port=$(wt free-port 20000)
   redis_port=$(wt free-port 21000)
   rails_port=$(wt free-port 22000)
+  compose_project="wt-toypo-api-$work_name"
 
   # 例: Rails → localhost:20000 → db-postgis:5432
   cat > docker-compose.override.yml << EOF
@@ -52,5 +52,5 @@ EOF
 
 wt_teardown() {
   hc-bg stop
-  docker compose -p "$compose_project" down -v
+  docker compose down -v
 }

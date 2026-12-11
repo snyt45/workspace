@@ -13,18 +13,18 @@ USAGE = <<~TEXT
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
     wt cd [<branch>]              move there (a zsh function over wt path; no branch: pick with fzf)
 
-  .wt.sh, in the main checkout and listed in .git/info/exclude, runs the services of a worktree
+  .wt.sh runs the services of a worktree. Its rules, one per line:
 
-    wt_setup                      run by wt new after the worktree is created
-    wt_teardown                   run by wt rm before the worktree is removed
-                                  a missing function is skipped. both run at the top of the worktree
-                                  with sh -e; a failure stops wt and shows the last 5 lines of the log.
-                                  output goes to the log (.git/worktrees/<folder>/wt.log), not the screen.
-                                  a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
-                                  write commands from top to bottom, with no branches or arithmetic
-                                  (only an until-sleep loop to wait for a server). take values with
-                                  $(...) and name them inside wt_setup; other functions read no
-                                  variables of wt_setup. show used ports as localhost:<port> in wt-info
+    - put it in the main checkout and list it in .git/info/exclude
+    - wt_setup runs after wt new creates the worktree; wt_teardown runs before wt rm removes it
+    - a missing function is skipped
+    - both run at the top of the worktree with sh -e; a failure stops wt and shows the last 5 log lines
+    - their output goes to .git/worktrees/<folder>/wt.log, not the screen
+    - a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
+    - show each port you use as localhost:<port> in wt-info (wt free-port skips them)
+    - name values that both functions use at the top of the file
+    - name values that only wt_setup uses inside wt_setup, taking them with $(...)
+    - write commands from top to bottom, with no branches or arithmetic (an until-sleep wait is fine)
 
   Called from wt_setup / wt_teardown in .wt.sh
 
