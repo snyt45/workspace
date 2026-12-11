@@ -61,5 +61,7 @@
 
 ## 残したこと
 
+- 持ち主に見える文（systemMessage・reason・stderr）は before-polish-2026-12-12 と同じに戻した（reply_check の reason の1行目 No evidence for lines that say you checked:、quiz_grade の stderr の quiz-grade:）。新旧の比較で残る違いは、壊れた入力で落ちない所と、返答や編集に U+2028・\v などの Unicode の行区切りがある時だけ（行の分け方を \r\n・\n・\r に絞ったため）
+
 - quiz_grade は 59→80 行（--help の使い方と、自由回答を言う free_answer?）。1.5倍以内なので骨組みを残した
 - hooks の support は 5本で 255 行。テストの it と確かめる中身を変えない範囲で、二巡目では reply_check の分だけ削った

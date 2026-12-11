@@ -76,5 +76,5 @@ end
 begin
   main
 rescue StandardError => e
-  warn "quiz_grade: #{e.message}"
+  warn "quiz-grade: #{e.message}"
 end

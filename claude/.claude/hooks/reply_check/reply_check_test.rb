@@ -162,7 +162,7 @@ describe "reply_check" do
       assert_equal 0, result.status
       assert_equal %w[systemMessage decision reason], json.keys
       assert_equal ["【hook reply_check】check 0/1 (NNms) ✗", "block"], json.values_at("systemMessage", "decision")
-      assert json["reason"].start_with?("【hook reply_check】確かめたと書いた行に根拠が無い:\n- 照合できない: #{BAD}\n"), json["reason"]
+      assert json["reason"].start_with?("【hook reply_check】No evidence for lines that say you checked:\n- 照合できない: #{BAD}\n"), json["reason"]
       assert_includes json["reason"], "`コマンド` → `出力の一部`"
       assert_includes json["reason"], "（hook reply_check の指摘で直す）"
     end

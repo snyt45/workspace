@@ -66,7 +66,7 @@ def report(verdicts, elapsed_ms, stop_hook_active)
   return { "systemMessage" => "#{summary} ✗\n#{failures}" } if stop_hook_active
   # 理由: Claude Code は block の reason を画面にも出すので、systemMessage は1行だけにする
   { "systemMessage" => "#{summary} ✗", "decision" => "block",
-    "reason" => "#{HOOK_LABEL}確かめたと書いた行に根拠が無い:\n#{failures}\n#{REWRITE_REQUEST}" }
+    "reason" => "#{HOOK_LABEL}No evidence for lines that say you checked:\n#{failures}\n#{REWRITE_REQUEST}" }
 end
 
 # 例: [["mise run check:wt", "[check:wt]okwt5/5"]]

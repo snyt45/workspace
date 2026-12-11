@@ -47,6 +47,6 @@ describe "quiz_grade" do
 
     assert_equal 0, result.status
     assert_equal "", result.stdout
-    assert_includes result.stderr, "quiz_grade:"
+    assert_includes result.stderr, "quiz-grade:"
   end
 end
