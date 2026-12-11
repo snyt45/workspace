@@ -71,6 +71,18 @@ function detachedId(cwd, cx) {
   return e.id;
 }
 
+// 選んでいるペインの見出しの両端に置く金の鋲（4×4 ドットを 2px で描いた 8px。テーマ themes/dungeon.json の小物）。
+// 鋲の分の余白はどのペインにも取っておき、選び替えで名前の位置が動かないようにする
+const RIVET = "mods/pane-header/rivet-gold.svg";
+const RIVET_SIZE = 8;
+const RIVET_INSET = 4;                          // 見出しの端から鋲まで
+const PAD_X = RIVET_INSET + RIVET_SIZE + 4;     // 見出しの左右の余白
+const HEADER_HEIGHT = 32;                       // layout に高さが無いとき
+
+// 鋲は整数の px に置く（半端な px だとドットがにじむ）
+const rivet = (side, height) => image(RIVET).size(RIVET_SIZE).absolute()
+  .top(Math.round((height - RIVET_SIZE) / 2))[side](RIVET_INSET);
+
 function folder(cwd) {
   if (!cwd) return "";
   const h = home();
@@ -107,11 +119,14 @@ class Pane extends View {
     const st = p.status;
     const pane = p.pane;
     const branch = p.branch || (p.terminal ? detachedId(p.cwd, cx) : null);
-    const bottom = paneFrame(layout())?.header?.position === "bottom";
+    const header = paneFrame(layout())?.header;
+    const bottom = header?.position === "bottom";
+    const height = header?.height ?? HEADER_HEIGHT;
     return h_flex()
       .id(`pane-head-${pane}`)
+      .relative()
       .size_full()
-      .px(10)
+      .px(PAD_X)
       .gap(8)
       .items_center()
       .bg(t.background)
@@ -121,6 +136,7 @@ class Pane extends View {
       .text_size(12)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
+      .when(p.focused, (el) => el.child(rivet("left", height)).child(rivet("right", height)))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .child(div().min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))

@@ -241,6 +241,10 @@
             "props": {
               "part": "top"
             }
+          },
+          "background": {
+            "image": "backgrounds/c-side-top-v2.png",
+            "fit": "cover"
           }
         },
         {
@@ -265,6 +269,11 @@
                 "props": {
                   "part": "spaces"
                 }
+              },
+              "background": "canvas",
+              "border": {
+                "width": 1,
+                "color": "#0a0604"
               }
             },
             {
@@ -276,9 +285,20 @@
               "min": 90,
               "content": {
                 "mod": "agent-cards"
+              },
+              "background": "canvas",
+              "border": {
+                "width": 1,
+                "color": "#0a0604"
               }
             }
-          ]
+          ],
+          "background": {
+            "image": "backgrounds/c-side-dirt.png",
+            "fit": "cover"
+          },
+          "padding": 8,
+          "gap": 8
         },
         {
           "id": "sidebar-footer",
@@ -291,6 +311,10 @@
             "props": {
               "part": "foot"
             }
+          },
+          "background": {
+            "image": "backgrounds/c-side-foot.png",
+            "fit": "cover"
           }
         }
       ]
@@ -351,7 +375,11 @@
                 }
               }
             }
-          ]
+          ],
+          "background": {
+            "image": "backgrounds/c-tabs-sky-v2.png",
+            "fit": "cover"
+          }
         },
         {
           "id": "work-body",
@@ -371,15 +399,6 @@
               "id": "sheet",
               "type": "row",
               "background": "background",
-              "corners": {
-                "radii": [
-                  11,
-                  11,
-                  11,
-                  11
-                ],
-                "outside": "chrome"
-              },
               "children": [
                 {
                   "id": "main",
@@ -497,7 +516,11 @@
               "size": {
                 "px": 8
               },
-              "children": []
+              "children": [],
+              "background": {
+                "image": "backgrounds/c-margin-right.png",
+                "fit": "cover"
+              }
             }
           ]
         },
@@ -507,7 +530,11 @@
           "size": {
             "px": 8
           },
-          "children": []
+          "children": [],
+          "background": {
+            "image": "backgrounds/c-margin-bottom.png",
+            "fit": "cover"
+          }
         }
       ]
     }
