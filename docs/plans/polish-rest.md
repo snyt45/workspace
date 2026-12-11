@@ -73,3 +73,27 @@
 - zsh: `.zshrc.d` を名前順に読む順番（env → tools が shims を前へ → work が最後に PATH を足す）が効いているのに、どこにも書いていない。番号を付けた名前にするか
 - zsh: `tools.zsh` で autosuggestions だけ有無を確かめている。`work.zsh` の `JVM_ARGS`（24g）の理由
 - `workflows/doc.js`・`pr.js` の `args` の形がコメントで書かれている。Workflow の台本は JS でないと動かないので、形の書き方だけ決める
+
+### 残りの設定の診断（読むだけ。nvim はエージェントが headless で確かめ、主な所は私も確かめた）
+
+`nvim --headless '+qa'` → 出力なしで exit 0。lazy-lock.json と入っているプラグイン（18）、treesitter のパーサ、mason の LSP は過不足なし。herdr-app のレイアウトが使う mod は全部 `~/.config/herdr-app/mods/` にある。
+
+nvim（場所・何が・直す案）:
+- `nvim/.config/nvim/lsp/ruby_lsp.lua`・`lua/config/lsp.lua:7`: Ruby の版が決まっていない場所（dotfiles の hooks の .rb など）で .rb を開くと ruby_lsp が毎回落ちる（`ruby-lsp --version` → `mise ERROR No version is set for shim: ruby-lsp`。今夜 Ruby のファイルが増えたので目に付く）。案: `root_markers` を Gemfile だけにするか、mise にグローバルの ruby を入れる
+- `lua/plugins/tiny-cmdline.lua:9`: ui2 に `msg = { target = "msg" }` を渡しているが、0.13 が読むのは `targets`（複数形）。効いておらず、cheatsheet の「メッセージは右下に出て4秒で消える」と違う（たぶん）。案: `targets` に直す
+- `lua/config/keymaps.lua:9`: 挿入モードの `Ctrl+e` が `<End>` なので、補完の候補を閉じると同時に行末へ飛ぶ。cheatsheet は「候補を閉じる」。案: 候補が出ている時だけ `<C-e>` を通す expr マップにする（cheatsheet は直していない。直すべきは設定の側と思われるため）
+- `lua/plugins/conform.lua:22-27`: prettierd も prettier も入っていない（`command -v` で見つからず、Brewfile・mise にも無い）。node_modules の無い場所の json・markdown は整形されない。`lua/config/runtime.lua:9` のコメントも実物と違う。案: `mise use -g npm:@fsouza/prettierd@<版>` で入れるか、外す
+- `lua/features/preview.lua:42-54` の herdr-nvim 向けの分岐は、たぶんどこからも通らない（呼ぶのは herdr-mods の pane-header の plain のペインだけ）。案: 消す
+- `scripts/test_nvim_keys.py`: headless では UIEnter が起きず、VeryLazy で付く textobjects のキー（`af`・`]m` など）を見ていない。案: LUA の先頭で UIEnter を起こしてから集める
+- ui2.enable を `tiny-cmdline.lua:9` と `herdr-nvim.lua:16` の2か所で呼ぶ（2回目は空の opts）。案: opts を1か所に置いて両方で使う
+- Catppuccin の "mocha" を3か所（catppuccin・incline・treesitter-context）に書いている。案: 後の2つは `get_palette()` を引数なしで
+- cursorline を `options.lua:3` と `modes.lua:6`（既定と同じ値）で2回決めている。案: modes 側を消す
+- `options.lua` の incsearch・hlsearch・autoread は Neovim の既定と同じ。案: 消す
+- `snacks.lua` の `gitbrowse = {}`・`gh_issue = {}`・`gh_pr = {}` は既定と同じ。案: 消す
+- `gitsigns.lua:15-16`: Diffview の中でも `]c`／`[c` が gitsigns の hunk 移動になり、画面の差分とずれる（たぶん。押しては確かめていない）。案: `vim.wo.diff` の時は標準の `]c` を使う
+
+ほかの設定:
+- Spaceman の `config.toml` が Obsidian・Gather・PLaMo翻訳を前提にしている（どれも /Applications にある）が、Brewfile にも manual-setup.md にも無い。新しい Mac では入らない。案: Brewfile（`cask "obsidian"` など）か manual-setup に足す
+- `git/.gitconfig` の `[branch] sort = -committerdate` と git-bc の `--sort=-committerdate` が同じことを2か所で言っている（害はない）
+
+README・cheatsheet は今夜の変更と照らして直した（3601806 と、`,ai` のモードを n/v に）。wt・hc-bg・portless-switch・obs の行は実物の使い方と合っていた
