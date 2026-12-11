@@ -191,7 +191,7 @@ class ToypoApiPortsTest(unittest.TestCase):
                 (fake_commands / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
                 (fake_commands / name).chmod(0o755)
             r = subprocess.run(
-                ["sh", "-ec", '. "$0"; choose_free_ports; echo $postgis_port $redis_port', str(TOYPO_API_RECIPE)],
+                ["sh", "-ec", '. "$0"; choose_free_ports; echo $postgis_port $redis_port $rails_port', str(TOYPO_API_RECIPE)],
                 cwd=worktree,
                 env={**os.environ, "PATH": f"{fake_commands}{os.pathsep}{os.environ['PATH']}"},
                 capture_output=True,
@@ -201,11 +201,16 @@ class ToypoApiPortsTest(unittest.TestCase):
             return r.stdout.strip()
 
     def test_ports_come_from_the_worktree_name(self) -> None:
-        self.assertEqual(self.chosen_ports([{"branch": "x"}]), "20290 21290")
+        self.assertEqual(self.chosen_ports([{"branch": "x"}]), "20290 21290 22290")
 
     def test_skips_ports_assigned_to_other_worktrees_even_when_nothing_listens(self) -> None:
-        others = [{"db": "localhost:20290"}, {"redis": "localhost:21291"}, {"branch": "no-database"}]
-        self.assertEqual(self.chosen_ports(others), "20292 21292")
+        others = [
+            {"db": "localhost:20290"},
+            {"redis": "localhost:21291"},
+            {"local": "http://localhost:22292"},
+            {"branch": "no-database"},
+        ]
+        self.assertEqual(self.chosen_ports(others), "20293 21293 22293")
 
 
 if __name__ == "__main__":
