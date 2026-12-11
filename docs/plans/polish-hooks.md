@@ -48,7 +48,7 @@
 
 ## 確かめたこと
 
-- テスト: comment_check 17件、guard_bash 17件、reply_check 19件、quiz_grade 7件、obsidian_link 3件、すべて通る。`mise run test` → `20 files, 0 failed`
+- テスト: comment_check 17件、guard_bash 17件、reply_check 22件、quiz_grade 7件、obsidian_link 3件、すべて通る。`mise run test` → `20 files, 0 failed`
 - 新旧の比較: guard_bash は過去の会話の Bash のコマンド 2137件（二巡目の後にも 2463件）で終了コードと stderr が全部一致。comment_check は12通り、reply_check は本物の会話の記録3本で74通り、quiz_grade 6通り、obsidian_link 5通りで、出力の JSON の中身が一致
 - 登録先のパス（`~/.claude/hooks/...`）から、本物の production-words で: ふつうのコマンドは通り、`terraform apply` と本番の語は exit 2 で止まる
 
@@ -57,7 +57,7 @@
 - 出力の JSON は `JSON.generate`（区切りの空白が詰まる）。Claude Code は JSON として読むので、古い Python の `", "` には合わせない
 - comment_check の一度問うた行の記録は `Dir.tmpdir` の下（古い Python の gettempdir の探し方には合わせない。セッションごとの記録なので、切り替えの前後で1回問い直すだけ）
 - hook は `--help` で PURPOSE を出す。名前は全部 `<名前>/<名前>.rb` の形に揃えた（`obsidian-link.sh` → `obsidian_link/obsidian_link.rb`、`quiz-grade.py` → `quiz_grade/quiz_grade.rb`）
-- 失敗の扱いは今のまま: comment_check・quiz_grade は例外を stderr に1行出して会話を止めない。guard_bash は止める時だけ exit 2。reply_check・obsidian_link は例外を受けない
+- 失敗しても会話を止めない: comment_check・quiz_grade・reply_check は例外を stderr に1行出して exit 0（reply_check は元は落ちていた）、obsidian_link は読めない入力で何もしない。guard_bash は止める時だけ exit 2
 
 ## 残したこと
 
