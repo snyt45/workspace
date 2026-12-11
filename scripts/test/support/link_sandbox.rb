@@ -1,27 +1,23 @@
 require_relative "sandbox"
 
-class LinkWorld
+class LinkSandbox < Sandbox
   LINK = File.expand_path("../../link.rb", __dir__)
 
   def initialize
-    @sandbox = Sandbox.new
-    FileUtils.mkdir_p(@sandbox.path("home"))
-  end
-
-  def cleanup
-    @sandbox.cleanup
+    super
+    folder("home")
   end
 
   def dotfiles_file(relative, text = "正本\n")
-    @sandbox.write("dotfiles/#{relative}", text)
+    write("dotfiles/#{relative}", text)
   end
 
   def remove_dotfiles_file(relative)
-    File.delete(@sandbox.path("dotfiles", relative))
+    File.delete(path("dotfiles", relative))
   end
 
   def home_file(relative, text)
-    @sandbox.write("home/#{relative}", text)
+    write("home/#{relative}", text)
   end
 
   def home_link(relative, to:)
@@ -30,16 +26,15 @@ class LinkWorld
   end
 
   def outside_file(text)
-    @sandbox.write("outside", text)
+    write("outside", text)
   end
 
-  def run(*args)
-    env = { "HOME" => @sandbox.path("home"), "DOTFILES_DIR" => @sandbox.path("dotfiles"), "XDG_STATE_HOME" => nil }
-    @sandbox.run([LINK, *args], env: env)
+  def link(*args)
+    run([LINK, *args], env: { "HOME" => path("home"), "DOTFILES_DIR" => path("dotfiles"), "XDG_STATE_HOME" => nil })
   end
 
   def home_points_at_dotfiles?(relative, package:)
-    File.symlink?(home(relative)) && File.readlink(home(relative)) == @sandbox.path("dotfiles", package, relative)
+    File.symlink?(home(relative)) && File.readlink(home(relative)) == path("dotfiles", package, relative)
   end
 
   def home_has?(relative)
@@ -57,6 +52,6 @@ class LinkWorld
   private
 
   def home(relative)
-    @sandbox.path("home", relative)
+    path("home", relative)
   end
 end
