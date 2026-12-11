@@ -1,5 +1,3 @@
 .tool-versions
-# ruby-lspインデクサが生成する
 .ruby-lsp/
-# 本番の語（値）。公開リポジトリに上げない。書き方は同じフォルダの production-words.sample
 claude/.claude/hooks/guard_bash/production-words
