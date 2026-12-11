@@ -40,7 +40,7 @@ class GuardBash(unittest.TestCase):
         """止まり、理由が stderr に出る。says があれば、理由にその語が入っている"""
         p = self.run_hook(command)
         self.assertEqual(p.returncode, STOP, f"止まらなかった: {command}")
-        self.assertTrue(p.stderr.startswith("guard-bash: "), p.stderr)
+        self.assertTrue(p.stderr.startswith("【hook guard_bash】"), p.stderr)
         self.assertIn(says, p.stderr)
 
     def assert_passes(self, command: str) -> None:

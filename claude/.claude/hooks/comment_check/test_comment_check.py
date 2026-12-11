@@ -32,6 +32,9 @@ class CommentCheckTest(unittest.TestCase):
         out = edit("/x/a.py", "x = 1", "# 一時的な回避策\nx = 1")
         self.assertEqual(out["decision"], "block")
         self.assertIn("- # 一時的な回避策", out["reason"])
+        self.assertTrue(out["reason"].startswith("【hook comment_check】"))
+        self.assertIn("（hook comment_check の指摘で直す）", out["reason"])
+        self.assertEqual(out["systemMessage"], "【hook comment_check】足されたコメント 1 行を差し戻した")
 
     def test_each_language_has_its_own_marker(self) -> None:
         cases = {

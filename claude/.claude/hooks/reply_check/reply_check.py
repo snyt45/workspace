@@ -19,6 +19,7 @@ import time
 CLAIM = re.compile(
     r"(確かめました|確認しました|確認済み)|(確かめた|確認した)(?=[。、）)\s]|$|ところ)"
 )
+HOOK_LABEL = "【hook reply_check】"
 QUOTE = re.compile(r"「[^」]*」")
 CERT = re.compile(r"`([^`]+)`\s*→\s*`([^`]+)`")
 
@@ -75,7 +76,7 @@ def main() -> None:
     results = check(hook.get("last_assistant_message") or "", hook["transcript_path"])
     ms = (time.perf_counter() - t0) * 1000
     bad = [(l, r) for l, r in results if r != "ok"]
-    summary = f"照合 {len(results) - len(bad)}/{len(results)}（{ms:.0f}ms）"
+    summary = f"{HOOK_LABEL}照合 {len(results) - len(bad)}/{len(results)}（{ms:.0f}ms）"
     if not results:
         return
     if not bad:
@@ -90,9 +91,11 @@ def main() -> None:
         out = {
             "systemMessage": summary + " ✗",
             "decision": "block",
-            "reason": "確かめた、と書いた行に、照合できる根拠がない:\n"
+            "reason": HOOK_LABEL
+            + "確かめた、と書いた行に、照合できる根拠がない:\n"
             + why
-            + "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。",
+            + "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。"
+            "\n直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。",
         }
     print(json.dumps(out, ensure_ascii=False))
 

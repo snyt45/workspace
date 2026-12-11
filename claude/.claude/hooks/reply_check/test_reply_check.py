@@ -381,7 +381,7 @@ class MainInProcess(WithTranscript):
 
     def test_all_verified_message_is_exact(self) -> None:
         self.assertEqual(
-            self.call(self.hook(self.GOOD)), {"systemMessage": "照合 1/1（12ms） ✓"}
+            self.call(self.hook(self.GOOD)), {"systemMessage": "【hook reply_check】照合 1/1（12ms） ✓"}
         )
 
     def test_block_message_and_reason_are_exact(self) -> None:
@@ -389,18 +389,19 @@ class MainInProcess(WithTranscript):
         self.assertEqual(
             out,
             {
-                "systemMessage": "照合 0/1（12ms） ✗",
+                "systemMessage": "【hook reply_check】照合 0/1（12ms） ✗",
                 "decision": "block",
-                "reason": "確かめた、と書いた行に、照合できる根拠がない:\n- 照合できない: "
+                "reason": "【hook reply_check】確かめた、と書いた行に、照合できる根拠がない:\n- 照合できない: "
                 + self.BAD
-                + "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。",
+                + "\n実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。"
+                "\n直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。",
             },
         )
 
     def test_second_time_shows_the_lines_and_does_not_block(self) -> None:
         out = self.call(self.hook(self.BAD, stop_hook_active=True))
         self.assertEqual(
-            out, {"systemMessage": "照合 0/1（12ms） ✗\n- 照合できない: " + self.BAD}
+            out, {"systemMessage": "【hook reply_check】照合 0/1（12ms） ✗\n- 照合できない: " + self.BAD}
         )
 
     def test_output_keeps_japanese_as_is_and_is_one_line(self) -> None:
@@ -419,7 +420,7 @@ class MainInProcess(WithTranscript):
             self.hook("  " + self.GOOD + "\n" + self.BAD + "\n確認しました。")
         )
         assert out is not None
-        self.assertEqual(out["systemMessage"], "照合 1/3（12ms） ✗")
+        self.assertEqual(out["systemMessage"], "【hook reply_check】照合 1/3（12ms） ✗")
         self.assertIn(
             "- 照合できない: " + self.BAD + "\n- 根拠なし: 確認しました。",
             out["reason"],

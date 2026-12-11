@@ -14,7 +14,7 @@ PRODUCTION_WORDS="${0%/*}/production-words"
 cmd=$(jq -r '.tool_input.command // ""')
 
 stop() {
-  echo "guard-bash: $1" >&2
+  echo "【hook guard_bash】$1" >&2
   exit 2
 }
 

@@ -13,6 +13,7 @@ MARKERS = {
     **dict.fromkeys([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs", ".swift"], SLASH),
     ".lua": DASH,
 }
+HOOK_LABEL = "【hook comment_check】"
 SHEBANG_MARKERS = {"sh": HASH, "bash": HASH, "zsh": HASH, "python": HASH, "python3": HASH, "ruby": HASH, "node": SLASH}
 EXAMPLE_OR_REASON = re.compile(r"(例|理由)[:：]")
 TOOL_DIRECTIVE = re.compile(
@@ -64,12 +65,15 @@ def main() -> None:
     if not found:
         return
     reason = (
-        f"{path} にコメントを足した:\n"
+        f"{HOOK_LABEL}{path} にコメントを足した:\n"
         + "\n".join(f"- {line}" for line in found)
-        + "\n消すか、名前と構造で表す。外の道具の癖など、コードで表せない理由だけは「理由: 」で始めて残してよい"
-        "（出力の例は「例: 」）。"
+        + "\n回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。"
+        "ほかは、消すか、名前と構造で表す。"
+        "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
+        "\n直す前に「（hook comment_check の指摘で直す）」と1行書く。"
     )
-    print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
+    notice = f"{HOOK_LABEL}足されたコメント {len(found)} 行を差し戻した"
+    print(json.dumps({"systemMessage": notice, "decision": "block", "reason": reason}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
