@@ -30,7 +30,7 @@ describe "herdr_mods.rb" do
     @world.herdr_is_up
     @world.run
     result = @world.run
-    assert_includes result.stdout, "== fake 入れ済み"
+    assert_includes result.stdout, "== sample-mod 入れ済み"
     assert_equal 1, @world.install_runs
   end
 
@@ -57,17 +57,17 @@ describe "herdr_mods.rb" do
     @world.publish(HerdrModsWorld::BROKEN_INSTALL)
     result = @world.run
     assert_equal 1, result.exit_code
-    assert_includes result.stderr, "herdr_mods.rb: fake: 入れ方が失敗しました"
+    assert_includes result.stderr, "herdr_mods.rb: sample-mod: 入れ方が失敗しました"
     assert_nil @world.recorded_commit
   end
 
-  it "~/.config/herdr-app に入れたときは、最後に link.rb でリンクを張り直す" do
+  it "~/.config/herdr-app に入れたときは、入れ方が実ファイルに替えた keys.json を、最後に link.rb でリンクに戻す" do
     @world.install_into_the_default_app_home
-    @world.herdr_is_up
-    @world.dotfiles_file(".config/herdr-app/keys.json")
+    @world.keys_json_in_dotfiles
+    @world.publish(HerdrModsWorld::INSTALL_REPLACING_KEYS_LINK)
     result = @world.run
     assert_equal 0, result.exit_code, result.output
-    assert @world.home_has_link?(".config/herdr-app/keys.json")
+    assert @world.keys_json_is_a_link?
   end
 
   it "--help で使い方を出す" do

@@ -5,27 +5,29 @@ USAGE = <<~TEXT
   usage: run_tests.rb
 
   Runs every test file of the git repository you are in, one process per file,
-  from the top of the repository. Exits 1 when any file fails.
+  from the top of the repository.
 
     *_test.rb   runs with /usr/bin/ruby <file>  (files under support/ are helpers, not tests)
     test_*.py   runs with python3 -B <file>
 
   Files come from git: tracked and untracked ones. Ignored files are left out.
+  Exits 0 when all pass, 1 when any file fails or on a wrong argument.
 TEXT
 
 def main(args)
-  return puts(USAGE) if args == ["-h"] || args == ["--help"]
-  raise ToolError, "unknown argument: #{args.first}" unless args.empty?
-
-  exit(run_all ? 0 : 1)
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  when [] then cmd_run
+  else raise Failure, "unknown argument: #{args.first}"
+  end
 end
 
-def run_all
+def cmd_run
   repository = Repository.current
   results = repository.test_files.map { |test_file| run_and_report(repository, test_file) }
   failed = results.reject(&:passed)
   puts "#{results.size} files, #{failed.size} failed"
-  failed.empty?
+  exit 1 unless failed.empty?
 end
 
 def run_and_report(repository, test_file)
@@ -39,7 +41,7 @@ def run_and_report(repository, test_file)
   result
 end
 
-class ToolError < StandardError; end
+class Failure < StandardError; end
 
 TestResult = Struct.new(:passed, :output)
 
@@ -74,7 +76,7 @@ end
 class Repository
   def self.current
     top, status = Open3.capture2e("git", "rev-parse", "--show-toplevel")
-    raise ToolError, "not inside a git repository" unless status.success?
+    raise Failure, "not inside a git repository" unless status.success?
     new(top.strip)
   end
 
@@ -94,15 +96,19 @@ class Repository
   private
 
   def git_files
-    out, status = Open3.capture2("git", "ls-files", "--cached", "--others", "--exclude-standard", chdir: @top)
-    raise ToolError, "git ls-files failed" unless status.success?
-    out.lines.map(&:chomp).uniq.select { |path| File.file?(File.join(@top, path)) }
+    out, status = Open3.capture2("git", "ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", chdir: @top)
+    raise Failure, "git ls-files failed" unless status.success?
+    out.lines.map(&:chomp).reject { |path| deleted_but_still_tracked?(path) }
+  end
+
+  def deleted_but_still_tracked?(path)
+    !File.file?(File.join(@top, path))
   end
 end
 
 begin
   main(ARGV)
-rescue ToolError => e
+rescue Failure => e
   warn "run_tests.rb: #{e.message}"
-  exit 2
+  exit 1
 end

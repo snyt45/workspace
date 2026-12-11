@@ -6,64 +6,68 @@ USAGE = <<~TEXT
   usage: herdr_mods.rb
 
   Installs the herdr-app parts listed in herdr-mods.txt, at the commit written there.
-  Running it again changes nothing.
 
   Each line of the list is: <name> <repository> <commit> <how to install>
-    1. The repository is cloned to ~/.cache/herdr-mods/<name> and checked out at the commit
-    2. <how to install> runs with sh -c inside it. The install goes to $HERDR_APP_HOME
-       (default ~/.config/herdr-app)
-    3. The commit is recorded in $HERDR_APP_HOME/.herdr-mods/<name>. A recorded commit is skipped
+    1. A line whose commit is recorded in $HERDR_APP_HOME/.herdr-mods/<name> is skipped
+    2. The repository is cloned to $XDG_CACHE_HOME/herdr-mods/<name> (default ~/.cache)
+       and checked out at the commit. A commit missing there is fetched from origin
+    3. Herdr is opened in the background if it is not running, and waited for
+    4. <how to install> runs with sh -c inside the checkout, with HERDR_APP_HOME set
+       (default ~/.config/herdr-app). On success the commit is recorded
 
-  Some parts (herdr-nvim) install only while Herdr is running. Herdr is opened in the
-  background and waited for. If it still does not answer, a failing install is skipped
-  with a note (not recorded, so the next run installs it). A failing install while
-  Herdr answers stops the run with exit 1.
+  Some parts (herdr-nvim) install only while Herdr is running. When the install fails
+  and Herdr does not answer, the line is skipped with a note and not recorded, so the
+  next run installs it. When it fails while Herdr answers, the run stops.
 
-  When installing into ~/.config/herdr-app, link.rb runs at the end, because the
+  When the parts go to ~/.config/herdr-app, link.rb runs at the end, because the
   herdr-nvim installer replaces the keys.json link with a real file.
 
+  Exits 0 when done or skipped, 1 on a failure or a wrong argument.
   HERDR_MODS_LIST (the list) and HERDR_WAIT_SECONDS (default 60) are for tests.
 TEXT
 
 def main(args)
-  return puts(USAGE) if args == ["-h"] || args == ["--help"]
-  raise ToolError, "unknown argument: #{args.first}" unless args.empty?
-
-  install_all
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  when [] then cmd_install
+  else raise Failure, "unknown argument: #{args.first}"
+  end
 end
 
-def install_all
-  ENV["HERDR_APP_HOME"] = app_home
+def cmd_install
   herdr = Herdr.new(Integer(ENV.fetch("HERDR_WAIT_SECONDS", "60")))
   records = InstallRecords.new(app_home)
   checkouts = Checkouts.new(File.join(cache_home, "herdr-mods"))
-  skipped = ModList.read(list_path).reject { |mod| install(mod, herdr, records, checkouts) }
-  relink_keys if app_home == default_app_home
-  return if skipped.empty?
+  outcomes = ModList.read(list_path).map { |mod| install(mod, herdr, records, checkouts) }
+  relink_dotfiles if app_home == default_app_home
+  return unless outcomes.include?(:skipped)
   puts "Herdr が動いていないため、入っていない物があります。Herdr を開いてから mise run herdr-mods を打ってください"
 end
 
 def install(mod, herdr, records, checkouts)
   if records.installed?(mod)
     puts "== #{mod.name} 入れ済み"
-    return true
+    return :already
   end
   dir = checkouts.at_commit(mod)
   puts "== #{mod.name} #{git_summary(dir)}"
   herdr.start
-  return records.record(mod) if run_install(mod.how, dir)
-  raise ToolError, "#{mod.name}: 入れ方が失敗しました" if herdr.ready?
+  if run_install(mod.how, dir)
+    records.record(mod)
+    return :installed
+  end
+  raise Failure, "#{mod.name}: 入れ方が失敗しました" if herdr.ready?
 
   warn "== #{mod.name}: Herdr が動いていないので、一部は入っていません。Herdr を開いてから mise run herdr-mods"
-  false
+  :skipped
 end
 
-def relink_keys
+def relink_dotfiles
   return if system(File.join(__dir__, "link.rb"), out: File::NULL)
-  raise ToolError, "link.rb failed"
+  raise Failure, "link.rb failed. Run mise run link to see why"
 end
 
-class ToolError < StandardError; end
+class Failure < StandardError; end
 
 Mod = Struct.new(:name, :repo, :commit, :how)
 
@@ -87,7 +91,7 @@ class InstallRecords
   def record(mod)
     FileUtils.mkdir_p(@dir)
     File.write(stamp(mod), "#{mod.commit}\n")
-    true
+    nil
   end
 
   private
@@ -121,7 +125,7 @@ class Herdr
   end
 
   def start
-    return if ready?
+    return if ready? || !command_on_path?("herdr-app")
     return unless quiet_success?("open", "-g", "-a", "Herdr")
     @wait_seconds.times do
       return if ready?
@@ -147,11 +151,11 @@ def list_path
 end
 
 def run_install(how, dir)
-  system("sh", "-c", how, chdir: dir)
+  system({ "HERDR_APP_HOME" => app_home }, "sh", "-c", how, chdir: dir)
 end
 
 def git(*args)
-  raise ToolError, "git #{args.join(' ')} failed" unless system("git", *args)
+  raise Failure, "git #{args.join(' ')} failed" unless system("git", *args)
 end
 
 def git_ok?(*args)
@@ -162,13 +166,17 @@ def git_summary(dir)
   Open3.capture2("git", "-C", dir, "log", "-1", "--format=%h %cs").first.strip
 end
 
+def command_on_path?(name)
+  ENV.fetch("PATH", "").split(":").any? { |dir| File.executable?(File.join(dir, name)) }
+end
+
 def quiet_success?(*command)
   system(*command, out: File::NULL, err: File::NULL) == true
 end
 
 begin
   main(ARGV)
-rescue ToolError => e
+rescue Failure => e
   warn "herdr_mods.rb: #{e.message}"
   exit 1
 end

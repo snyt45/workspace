@@ -8,56 +8,59 @@ USAGE = <<~TEXT
   A package is a top folder of the dotfiles, except docs, scripts and hidden folders.
 
     OK     the link points at the dotfiles file
-    NG     a real file with different content is in the way. It is kept, and the run exits 1
-           (take it into the dotfiles first). A real file with the same content becomes a link
-    PRUNE  a link made by the last run whose dotfiles file is gone is removed
+    NG     a real file with different content is in the way. It is kept (take it into
+           the dotfiles first). A real file with the same content becomes a link
+    PRUNE  a link made by the last run whose dotfiles file is gone is removed,
+           and its folder too when it is left empty
 
   __pycache__, .DS_Store and *.swp are not linked.
   The links made are kept in $XDG_STATE_HOME/dotfiles/links.txt for the next PRUNE.
   DOTFILES_DIR (default ~/.dotfiles) and HOME choose both sides.
+  Exits 0 when all is OK, 1 on NG, a failure or a wrong argument.
 TEXT
 
 def main(args)
-  return puts(USAGE) if args == ["-h"] || args == ["--help"]
-  raise ToolError, "unknown argument: #{args.first}" unless args.empty?
-
-  exit(link_all ? 0 : 1)
+  case args
+  when ["-h"], ["--help"] then puts USAGE
+  when [] then cmd_link
+  else raise Failure, "unknown argument: #{args.first}"
+  end
 end
 
-def link_all
+def cmd_link
   dotfiles = Dotfiles.new(ENV.fetch("DOTFILES_DIR", File.join(Dir.home, ".dotfiles")))
   manifest = Manifest.new(state_home)
-  tally = Tally.new
   puts "dotfilesのシンボリックリンクを作成中..."
-  manifest.links_into(dotfiles.root).select(&:broken?).each { |link| prune(link, tally) }
-  manifest.save(dotfiles.links.select { |link| place(link, tally) })
-  report(tally)
+  pruned = manifest.links_into(dotfiles.root).select(&:broken?).each { |link| prune(link) }
+  by_outcome = dotfiles.links.group_by { |link| place(link) }
+  made = by_outcome.fetch(:ok, [])
+  manifest.save(made)
+  all_ok = report(ok: made.size, ng: by_outcome.fetch(:ng, []).size, pruned: pruned.size)
+  exit 1 unless all_ok
 end
 
-def prune(link, tally)
+def prune(link)
   puts "  PRUNE: #{shown(link.dest)} -> #{link.source}"
   link.remove
-  tally.pruned += 1
 end
 
-def place(link, tally)
+def place(link)
   if link.blocked_by_real_file?
     puts "  NG(実ファイルの中身が違う。先に dotfiles へ取り込む): #{shown(link.dest)}"
+    :ng
   elsif link.make
     puts "  OK: #{shown(link.dest)}"
-    tally.ok += 1
-    return true
+    :ok
   else
     puts "  NG: #{shown(link.dest)}"
+    :ng
   end
-  tally.ng += 1
-  false
 end
 
-def report(tally)
+def report(ok:, ng:, pruned:)
   puts
-  puts "合計: OK=#{tally.ok} NG=#{tally.ng} PRUNED=#{tally.pruned}"
-  if tally.ng > 0
+  puts "合計: OK=#{ok} NG=#{ng} PRUNED=#{pruned}"
+  if ng > 0
     puts "一部リンクに失敗しています。確認してください。"
     return false
   end
@@ -65,13 +68,7 @@ def report(tally)
   true
 end
 
-class ToolError < StandardError; end
-
-Tally = Struct.new(:ok, :ng, :pruned) do
-  def initialize
-    super(0, 0, 0)
-  end
-end
+class Failure < StandardError; end
 
 class Link
   attr_reader :source, :dest
@@ -99,15 +96,24 @@ class Link
 
   def remove
     File.delete(dest)
+    remove_folder_if_empty
+  rescue SystemCallError => e
+    raise Failure, e.message
+  end
+
+  private
+
+  def remove_folder_if_empty
     Dir.rmdir(File.dirname(dest))
-  rescue SystemCallError
+  rescue Errno::ENOTEMPTY, Errno::ENOENT
     nil
   end
 end
 
 class Dotfiles
   NOT_PACKAGES = %w[docs scripts].freeze
-  NOT_LINKED = %w[__pycache__ .DS_Store].freeze
+  NOT_LINKED_NAMES = %w[__pycache__ .DS_Store].freeze
+  NOT_LINKED_EXTENSIONS = %w[.swp].freeze
 
   attr_reader :root
 
@@ -133,11 +139,14 @@ class Dotfiles
   end
 
   def files_under(dir)
-    Dir.children(dir).sort.flat_map do |name|
+    Dir.children(dir).sort.select { |name| linked?(name) }.flat_map do |name|
       path = File.join(dir, name)
-      next [] if NOT_LINKED.include?(name) || name.end_with?(".swp")
       File.directory?(path) ? files_under(path) : [path]
     end
+  end
+
+  def linked?(name)
+    !NOT_LINKED_NAMES.include?(name) && !NOT_LINKED_EXTENSIONS.include?(File.extname(name))
   end
 end
 
@@ -148,6 +157,7 @@ class Manifest
 
   def links_into(dotfiles_root)
     return [] unless File.file?(@path)
+
     File.readlines(@path, chomp: true)
         .select { |dest| File.symlink?(dest) }
         .map { |dest| Link.new(File.readlink(dest), dest) }
@@ -170,7 +180,7 @@ end
 
 begin
   main(ARGV)
-rescue ToolError => e
+rescue Failure => e
   warn "link.rb: #{e.message}"
-  exit 2
+  exit 1
 end
