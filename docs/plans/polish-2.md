@@ -64,4 +64,4 @@ test/
 - 新旧を並べて確かめた: lint は 208 通り、evidence は evidence.json 5本で出力が一致
 
 残したこと:
-- `mise.toml` の ruby 3.3.14（nvim の ruby-lsp 用）はそのまま。4.0 の書き方（ブロックの `it` など）を ruby-lsp が読めないなら、持ち主が版を上げるか、ruby-lsp を Homebrew の Ruby に入れる
+- `mise.toml` の ruby 3.3.14（nvim の ruby-lsp 0.26.11、prism 1.9.0）はそのままでよい。nvim --headless で `bin/bin/wt` と `test/bin/wt_test.rb` を開き、ruby_lsp に `textDocument/diagnostic` を直接たずねると、どちらも 0 件。同じ手順で wt のバッファだけに `def broken(` を足すと 8 件出るので、構文エラーは拾える状態で、4.0 の書き方（`it`・`def name = …`・`force:`）は構文エラーにならない。決めてほしいことは無し
