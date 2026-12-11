@@ -73,3 +73,12 @@
 - 633565b `.wt.sh` の約束の正本を `wt --help` に（`wt cd` の行も）。`wt name` は24文字まで。3本の `.wt.sh` は `hc-bg start "$work_name-<役>"`、toypo-api のファイル書きと起動は `wt_setup` の中へ、LMA は `$(cd … && hc-bg start …)`。docs/wt.md と cheatsheet は `--help` を指す1行、`wt path`・`lma` を足す。free-port の usage を1つに。`run_in_shell` に `例:` の1行
 - 確かめ: `mise run test` → `20 files, 0 failed`。toypo4store-web で `command wt new wtcheck-n9` → 端末 `wtcheck-n9-store`、`wt rm` の後 `hc ls --all` に wtcheck は 0 件
 - 残したこと: `.wt.sh` に関数が無くても「running wt_setup」と出る（低、そのまま）。`main` だけ `cmd_` を通らない（低、そのまま）。テストの `. "$0"; wt_setup` は wt 本体の呼び方と少し違う（関数の有無を見ない）が、関数がある `.wt.sh` だけを読むので残す。高1（support の作り直し）はまだ
+
+## テストの support の作り直し（高1）
+
+- 前: 17 個・名前の系統3つ（`Sandbox`／`BinToolWorld`・`LinkWorld`・`HerdrModsWorld`・`RunTestsWorld`・`LaunchctlWorld`／`FakeCommands`・`HookRunner`、ほかに `WtSandbox`・`WtRecipeSandbox`・`HcBgSandbox`・`PortlessSwitchSandbox`・hooks の5つ）。後片づけは `cleanup`・`remove`・`clean_up`、結果の Struct は4つ、偽のコマンドの作り方は5つ
+- 今: 土台 `Sandbox`（`scripts/test/support/sandbox.rb`）1つと、それを継ぐ `<道具>Sandbox` 14 個（BinTool・Link・HerdrMods・RunTests・PortlessProxy・Wt・WtRecipe・HcBg・PortlessSwitch・CommentCheck・GuardBash・ObsidianLink・QuizGrade・ReplyCheck）。後片づけは `cleanup`、結果は `Sandbox::Run`（`exit_code` は数・`stdout`・`stderr`・`output`・`json`）、偽のコマンドは `fake_command(名前, replies:, exit_code:, reads_input:, picks:, then_ruby:)` の1つ（引数と場所を `calls`・`call_folders` で読む）。テストの変数は全部 `sandbox`（`let`）
+- 決めたこと: hooks の support も同じ土台を `require_relative "../../../../scripts/test/support/sandbox"` で継ぐ（同じ言葉を2か所に持たない）。テストはリポジトリからだけ走るので、~/.claude 側のリンクからは読まない。テスト用の環境変数（`FZF_PICKS`・`OPEN_STARTS_HERDR`・`BOOTSTRAP_FAILS`・`RUNS_FILE`）は、sandbox の中のファイルに置き換えた。偽のコマンドの「状態」（herdr が起きているか、launchctl に入っているか）は `then_ruby` の数行で書く
+- コミット: 129f4e3・2df75c5・3fcb74c・9366913・ee775c7・8ce4e1c。it の文と確かめる中身は変えていない（変えたのは変数名・メソッド名・`status` → `exit_code`）
+- 本物: toypo4store-web で `command wt new wtcheck-last` → 直接の URL 200 → `hc-bg restart wtcheck-last-store` → `hc-bg wait` 通過 → `wt rm`。toypo-api で `wtcheck-last-api` → `localhost:22000` 301 → restart と wait 通過 → `wt rm`。残りはコンテナ 0・ボリューム 0・hc の端末 0・portless の経路 0・ブランチ 0・フォルダ 0
+- 残したこと: アサーション用のモジュール2つ（`CommentCheckAssertions`・`GuardBashAssertions`）はそのまま。`WtSandbox#wt_on_a_terminal` だけは PTY のため `run` を通さない
