@@ -22,6 +22,7 @@ run = 'brew bundle --file=Brewfile'
 
 [tasks.link]
 description = "シンボリックリンク作成"
+depends = ["packages"]
 run = './scripts/link.rb'
 
 [tasks.herdr-mods]
@@ -31,5 +32,5 @@ run = './scripts/herdr_mods.rb'
 
 
 [tasks.test]
-description = "リポジトリのテストを全部流す（*_test.rb と test_*.py）"
+description = "リポジトリのテスト（*_test.rb）を全部流す"
 run = './scripts/run_tests.rb'

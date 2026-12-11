@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 require "open3"
 
 USAGE = "git-bc - choose a branch with fzf and check it out (remotes/origin/x checks out x)\nusage: git bc".freeze

@@ -26,8 +26,7 @@ class Sandbox
     end
   end
 
-FAKE_COMMAND = <<~'RUBY'.freeze
-  #!/usr/bin/ruby
+  FAKE_COMMAND = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   require "json"
   BIN = File.dirname(__FILE__)
   NAME = File.basename(__FILE__)
@@ -135,7 +134,7 @@ RUBY
   end
 
   def run_ruby(file, *args, input: nil, env: {})
-    run(["/usr/bin/ruby", file, *args], input: input, env: env)
+    run([RbConfig.ruby, file, *args], input: input, env: env)
   end
 
   def run(command, env: {}, chdir: @root, input: nil)

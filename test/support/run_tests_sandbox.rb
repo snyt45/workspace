@@ -4,7 +4,6 @@ class RunTestsSandbox < Sandbox
   RUN_TESTS = File.join(DOTFILES, "scripts/run_tests.rb")
   PASSING_RUBY = "exit 0\n".freeze
   FAILING_RUBY = "puts 'broken here'\nexit 1\n".freeze
-  PASSING_PYTHON = "import sys\nsys.exit(0)\n".freeze
 
   def initialize
     super
@@ -12,7 +11,7 @@ class RunTestsSandbox < Sandbox
   end
 
   def passing_test(relative)
-    write(relative, relative.end_with?(".py") ? PASSING_PYTHON : PASSING_RUBY)
+    write(relative, PASSING_RUBY)
   end
 
   def failing_test(relative)

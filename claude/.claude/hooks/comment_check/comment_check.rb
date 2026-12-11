@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 require "json"
 require "tmpdir"

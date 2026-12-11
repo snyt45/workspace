@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 require "json"
 require "open3"
@@ -63,7 +63,7 @@ def cmd_new(repository, args)
   repository.create(worktree, from: base)
   raise Failure, setup_failed(worktree) unless Recipe.new(repository).set_up(worktree)
   worktree.save_info_from_log
-  print_json(worktree.description)
+  puts JSON.pretty_generate(worktree.description)
 end
 
 def cmd_rm(repository, args)
@@ -79,7 +79,7 @@ def cmd_rm(repository, args)
 end
 
 def cmd_ls(repository)
-  print_json(repository.worktrees.map(&:description))
+  puts JSON.pretty_generate(repository.worktrees.map(&:description))
 end
 
 def cmd_path(repository, args)
@@ -321,7 +321,6 @@ def copy_with_clones(source, destination)
   system("cp", "-cR", source, "#{File.dirname(destination)}/") || raise(Failure, "could not copy #{source}")
 end
 
-# 理由: Ruby 2.6 の Socket.tcp は connect_timeout を付けると、閉じたポートにもつながったと返す
 def listening?(port)
   ["127.0.0.1", "::1"].any? do |address|
     TCPSocket.new(address, port).close
@@ -329,11 +328,6 @@ def listening?(port)
   rescue SystemCallError
     false
   end
-end
-
-# 理由: Ruby 2.6 の JSON は空の配列を "[\n\n]" と整形する（jq と同じ "[]" にそろえる）
-def print_json(value)
-  puts(value.empty? ? JSON.generate(value) : JSON.pretty_generate(value))
 end
 
 # 例: "  12s Installing rails 7.1.3"

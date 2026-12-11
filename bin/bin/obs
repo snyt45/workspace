@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 require "erb"
 
 USAGE = "obs - open the file in Obsidian, in the vault that holds it\nusage: obs <file>".freeze

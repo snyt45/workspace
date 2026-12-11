@@ -1,0 +1,19 @@
+require "minitest/autorun"
+require_relative "support/sandbox"
+
+describe "Ruby の道具" do
+  shebang = "#!/opt/homebrew/opt/ruby/bin/ruby"
+  files = Dir.chdir(Sandbox::DOTFILES) { `git ls-files -z`.split("\0") }.map { File.join(Sandbox::DOTFILES, it) }
+  ruby_tools = files.select { File.file?(it) && File.foreach(it).first.to_s.match?(/\A#!.*ruby/) }
+
+  it "どれも Homebrew の Ruby を1行目に書き、そのまま実行できる" do
+    assert_operator ruby_tools.size, :>, 10
+    assert_equal [], ruby_tools.reject { File.foreach(it).first.chomp == shebang && File.executable?(it) }
+  end
+
+  it "hook とステータス行の登録に Ruby の場所を書かない（1行目に任せる）" do
+    settings = File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))
+
+    assert_equal [], settings.scan(%r{"[^"]*/bin/ruby [^"]*"})
+  end
+end

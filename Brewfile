@@ -12,6 +12,7 @@ brew "mise"
 brew "neovim"
 brew "portless"
 brew "ripgrep"
+brew "ruby" # dotfiles の道具・hook・テストの Ruby（1行目の #!/opt/homebrew/opt/ruby/bin/ruby）
 brew "pure"
 brew "zoxide"
 brew "tree-sitter-cli"

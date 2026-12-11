@@ -5,13 +5,14 @@ describe "run_tests.rb" do
   let(:sandbox) { RunTestsSandbox.new }
   after { sandbox.cleanup }
 
-  it "Ruby の *_test.rb と Python の test_*.py を両方走らせ、全部通れば 0 で終わる" do
+  it "どの深さの *_test.rb も走らせ、全部通れば 0 で終わる。ほかの名前のファイルは走らせない" do
     sandbox.passing_test("a/one_test.rb")
-    sandbox.passing_test("b/test_two.py")
+    sandbox.passing_test("b/c/two_test.rb")
+    sandbox.failing_test("b/test_three.rb")
     result = sandbox.run_tests
     assert_equal 0, result.exit_code, result.output
     assert_includes result.stdout, "ok    a/one_test.rb"
-    assert_includes result.stdout, "ok    b/test_two.py"
+    assert_includes result.stdout, "ok    b/c/two_test.rb"
     assert_includes result.stdout, "2 files, 0 failed"
   end
 

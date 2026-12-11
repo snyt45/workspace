@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 
 USAGE = <<~TEXT.freeze
   brief_check.rb - ページを書かせる依頼文（Markdown）を、作業者に渡す前に数で調べる。判断はしない

@@ -103,7 +103,7 @@
           },
           {
             "type": "command",
-            "command": "/usr/bin/ruby ~/.claude/hooks/reply_check/reply_check.rb",
+            "command": "~/.claude/hooks/reply_check/reply_check.rb",
             "timeout": 10
           }
         ]
@@ -115,7 +115,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/ruby ~/.claude/hooks/guard_bash/guard_bash.rb",
+            "command": "~/.claude/hooks/guard_bash/guard_bash.rb",
             "timeout": 10
           }
         ]
@@ -127,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/ruby ~/.claude/hooks/comment_check/comment_check.rb",
+            "command": "~/.claude/hooks/comment_check/comment_check.rb",
             "timeout": 10
           }
         ]
@@ -137,7 +137,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/ruby ~/.claude/hooks/obsidian_link/obsidian_link.rb",
+            "command": "~/.claude/hooks/obsidian_link/obsidian_link.rb",
             "timeout": 10
           }
         ]
@@ -147,7 +147,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/ruby ~/.claude/hooks/quiz_grade/quiz_grade.rb",
+            "command": "~/.claude/hooks/quiz_grade/quiz_grade.rb",
             "timeout": 10
           }
         ]

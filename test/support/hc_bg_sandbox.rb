@@ -1,5 +1,5 @@
 require "json"
-require "webrick"
+require "socket"
 require_relative "sandbox"
 
 class HcBgSandbox < Sandbox
@@ -15,15 +15,18 @@ class HcBgSandbox < Sandbox
   end
 
   def cleanup
-    @server&.shutdown
+    @server&.close
     super
   end
 
   def answering_url
-    @server = WEBrick::HTTPServer.new(Port: 0, Logger: WEBrick::Log.new(File::NULL), AccessLog: [])
-    @server.mount_proc("/") { |_request, response| response.body = "ok" }
-    Thread.new { @server.start }
-    "http://127.0.0.1:#{@server.config[:Port]}/"
+    @server = TCPServer.new("127.0.0.1", 0)
+    Thread.new do
+      loop { answer_ok(@server.accept) }
+    rescue IOError
+      nil
+    end
+    "http://127.0.0.1:#{@server.addr[1]}/"
   end
 
   def hc_bg(*args, cwd: @project, env: {})
@@ -65,5 +68,11 @@ class HcBgSandbox < Sandbox
 
   def listing(addresses)
     { "terminals" => addresses.map { |address| { "address" => address } } }.to_json
+  end
+
+  def answer_ok(client)
+    client.gets
+    client.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+    client.close
   end
 end

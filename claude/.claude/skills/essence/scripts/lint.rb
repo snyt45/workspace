@@ -1,4 +1,4 @@
-#!/usr/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby
 
 USAGE = <<~TEXT.freeze
   lint.rb - essence の検査。外に出す日本語の文章（Markdown）から、くり返し指摘されたことを機械で拾う。直さない

@@ -92,10 +92,10 @@ brew upgrade
 | `mise run link` | シンボリックリンク作成（dotfiles 由来の切れたリンクも掃除） |
 | `mise run system` | macOS 設定・Rosetta・GitHub 認証・portless の proxy（初回のみ） |
 | `mise run herdr-mods` | herdr-app の mod を `herdr-mods.txt` の版どおりに入れる |
-| `mise run test` | リポジトリのテストを全部流す（`*_test.rb` と `test_*.py`。落ちたファイルの出力を出す） |
+| `mise run test` | リポジトリのテスト（`test/` の下の `*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |
 
-道具とテストは macOS の `/usr/bin/ruby`（2.6）で動く。`mise.toml` の ruby 3.3.14 は、nvim の ruby-lsp を dotfiles の中で動かすためだけに入れている。
+道具とテストは Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`、Brewfile の `ruby`）で動くので、`packages` の後でないと動かない。`mise.toml` の ruby 3.3.14 は、nvim の ruby-lsp を dotfiles の中で動かすためだけに入れている。
 
 ## シンボリックリンクの仕組み
 
