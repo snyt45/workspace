@@ -40,7 +40,7 @@ class Failure < StandardError; end
 
 def main(args)
   command = args.shift
-  return puts(USAGE) if ["help", "-h", "--help"].include?(command)
+  return puts(USAGE) if ["-h", "--help"].include?(command)
   repository = Repository.locate
   case command
   when "new" then cmd_new(repository, args)
@@ -51,7 +51,7 @@ def main(args)
   when "main" then puts repository.main_checkout
   when "name" then cmd_name(repository)
   when "free-port" then cmd_free_port(repository, args)
-  else abort(USAGE)
+  else raise Failure, "usage: wt new|rm|ls|path|copy-from-main|main|name|free-port ... (see wt --help)"
   end
 end
 

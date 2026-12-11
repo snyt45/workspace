@@ -3,6 +3,7 @@ require "fileutils"
 require "open3"
 
 USAGE = <<~TEXT
+  herdr_mods.rb - install the herdr-app parts listed in herdr-mods.txt
   usage: herdr_mods.rb
 
   Installs each herdr-app part in herdr-mods.txt (<name> <repository> <commit> <how to install>)

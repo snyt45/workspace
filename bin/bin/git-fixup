@@ -1,12 +1,12 @@
 #!/usr/bin/ruby
 require "open3"
 
-USAGE = "usage: git fixup   choose one of the last 50 commits with fzf and make a fixup commit for it".freeze
+USAGE = "git-fixup - choose one of the last 50 commits with fzf and make a fixup commit for it\nusage: git fixup".freeze
 if ARGV == ["-h"] || ARGV == ["--help"]
   puts USAGE
   exit
 end
-abort "git-fixup: #{USAGE}" unless ARGV.empty?
+abort "git-fixup: usage: git fixup" unless ARGV.empty?
 abort "git-fixup: not inside a git repository" unless system("git rev-parse --git-dir > /dev/null 2>&1")
 
 commits = `git log -n 50 --pretty=format:'%h %s' --no-merges`

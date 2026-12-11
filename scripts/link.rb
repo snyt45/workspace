@@ -2,6 +2,7 @@
 require "fileutils"
 
 USAGE = <<~TEXT
+  link.rb - link the files of the dotfiles packages into $HOME
   usage: link.rb
 
   Links each file of the dotfiles packages into $HOME at the same relative path.

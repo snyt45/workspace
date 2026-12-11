@@ -1,16 +1,16 @@
 #!/usr/bin/env zsh
 set -e
 
-echo "macOS システム設定..."
+echo "macOS settings..."
 ./scripts/macos.sh
 
-echo "Rosetta 2 インストール..."
+echo "installing Rosetta 2..."
 /usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license
 
-echo "GitHub CLI 認証..."
+echo "logging in to the GitHub CLI..."
 gh auth status 2>/dev/null || gh auth login
 
-echo "portless の proxy（HTTP）をログイン時に立てる..."
+echo "starting the portless proxy (HTTP) at login..."
 ./scripts/portless-proxy/install.sh
 
-echo "システム設定完了"
+echo "system setup done"

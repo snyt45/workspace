@@ -2,6 +2,7 @@
 require "open3"
 
 USAGE = <<~TEXT
+  run_tests.rb - run every test of the repository you are in
   usage: run_tests.rb
 
   Runs every test file of the git repository you are in (tracked and untracked, not ignored),

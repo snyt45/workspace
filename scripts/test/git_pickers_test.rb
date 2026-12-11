@@ -87,7 +87,7 @@ describe "git-bc と git-fixup の使い方" do
 
   it "--help は使い方を stdout に出して 0、知らない引数は「道具: usage:」で 1 で終わる" do
     %w[git-bc git-fixup].each do |tool|
-      assert_match(/\Ausage: git /, sandbox.run_tool(tool, "--help").stdout)
+      assert_match(/\A#{tool} - .*\nusage: git /, sandbox.run_tool(tool, "--help").stdout)
       wrong = sandbox.run_tool(tool, "extra")
       assert_equal 1, wrong.exit_code
       assert_match(/\A#{tool}: usage: git /, wrong.stderr)

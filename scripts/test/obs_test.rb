@@ -27,6 +27,6 @@ describe "obs" do
   it "--help は使い方を stdout に出して 0 で終わる" do
     result = sandbox.run_tool("obs", "--help")
     assert_equal 0, result.exit_code
-    assert_match(/\Ausage: obs <file>/, result.stdout)
+    assert_match(/\Aobs - .*\nusage: obs <file>/, result.stdout)
   end
 end

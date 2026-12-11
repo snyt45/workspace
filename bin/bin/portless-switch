@@ -3,6 +3,7 @@ require "json"
 require "open3"
 
 USAGE = <<~TEXT
+  portless-switch - point http://<name>.localhost at one of the running worktrees
   usage: portless-switch <name>
   Point http://<name>.localhost at a running <worktree>.<name>.localhost, picked with fzf.
   The one it points at now comes first, marked with ●. If it points somewhere not listed,

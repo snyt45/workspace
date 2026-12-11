@@ -1,12 +1,12 @@
 #!/usr/bin/ruby
 require "open3"
 
-USAGE = "usage: git bc   choose a branch with fzf and check it out (remotes/origin/x checks out x)".freeze
+USAGE = "git-bc - choose a branch with fzf and check it out (remotes/origin/x checks out x)\nusage: git bc".freeze
 if ARGV == ["-h"] || ARGV == ["--help"]
   puts USAGE
   exit
 end
-abort "git-bc: #{USAGE}" unless ARGV.empty?
+abort "git-bc: usage: git bc" unless ARGV.empty?
 abort "git-bc: not inside a git repository" unless system("git rev-parse --git-dir > /dev/null 2>&1")
 
 branches = `git branch -a --sort=-committerdate`.lines.reject { |line| line.include?("HEAD ->") || line.include?("(HEAD ") }
