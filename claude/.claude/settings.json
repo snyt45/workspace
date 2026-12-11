@@ -129,11 +129,6 @@
           },
           {
             "type": "command",
-            "command": "python3 ~/.claude/hooks/md-log.py",
-            "timeout": 10
-          },
-          {
-            "type": "command",
             "command": "python3 ~/.claude/hooks/reply_check/reply_check.py",
             "timeout": 10
           }
@@ -159,16 +154,6 @@
           {
             "type": "command",
             "command": "sh ~/.claude/hooks/guard-bash.sh",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ~/.claude/hooks/md-log.py",
             "timeout": 10
           }
         ]
