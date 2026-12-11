@@ -18,218 +18,133 @@ BANNED_ADVICE = "回避策を説明するコメントなら、コメントを名
                 "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。".freeze
 FIX_FIRST = "直す前に「（hook comment_check の指摘で直す）」と1行書く。".freeze
 
-Label = Struct.new(:name, :prefix, :question)
+LABELS = {
+  "理由" => [/\A理由[:：]/,
+           "外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。" \
+           "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"],
+  "例" => [/\A例[:：]/,
+          "処理の説明ではなく、出力や値の具体的な例か確かめる。説明なら、名前と構造で表して消す。" \
+          "確かめて具体的な例だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"]
+}.freeze
 
-LABELS = [
-  Label.new("理由", /\A理由[:：]/,
-            "外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。" \
-            "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"),
-  Label.new("例", /\A例[:：]/,
-            "処理の説明ではなく、出力や値の具体的な例か確かめる。説明なら、名前と構造で表して消す。" \
-            "確かめて具体的な例だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。")
-].freeze
+TOOL_DIRECTIVE = %r{\A(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|
+                     frozen_string_literal:|rubocop:|typed:|type:\ ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|
+                     fmt:\ ?(on|off|skip)|coding[:=])}x.freeze
+
+HASH = ["#"].freeze
+SLASH = ["//", "/*", "{/*"].freeze
+DASH = ["--"].freeze
+MARKERS_BY_SUFFIX = {
+  ".sh" => HASH, ".bash" => HASH, ".zsh" => HASH, ".py" => HASH, ".rb" => HASH, ".rake" => HASH,
+  ".js" => SLASH, ".jsx" => SLASH, ".mjs" => SLASH, ".cjs" => SLASH, ".ts" => SLASH, ".tsx" => SLASH,
+  ".go" => SLASH, ".rs" => SLASH, ".swift" => SLASH,
+  ".lua" => DASH
+}.freeze
+MARKERS_BY_INTERPRETER = {
+  "sh" => HASH, "bash" => HASH, "zsh" => HASH, "python" => HASH, "python3" => HASH, "ruby" => HASH, "node" => SLASH
+}.freeze
+SHEBANG = "#!".freeze
+BODY_START = %r{\A[#/*\- ]+}.freeze
+HEAD_CHARS = 200
 
 def main
   return puts(PURPOSE) if ARGV.include?("--help")
-  hook = read_hook
-  change = Change.from_hook(hook)
-  session_id = session_of(hook)
-  labeled = LABELS.map { |label| first_time_labeled(label, change, session_id) }
-  findings = [banned_comments(change), *labeled].compact
+  hook = JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8))
+  path = hook.fetch("tool_input").fetch("file_path")
+  before, after = before_and_after(hook)
+  markers = markers_for(path) { hook.fetch("tool_name") == "Edit" ? first_line_on_disk(path) : first_line(after) }
+  comments = added_lines(before, after).map { |line| [line, comment_body(line, markers)] }.select(&:last)
+  session_id = hook["session_id"].to_s
+  session_id = "no-session" if session_id.empty?
+
+  findings = []
+  banned = comments.reject { |_, body| labeled?(body) || TOOL_DIRECTIVE.match?(body) }.map(&:first)
+  findings << [banned, "#{path} にコメントを足した:\n#{bullets(banned)}\n#{BANNED_ADVICE}"] unless banned.empty?
+  LABELS.each do |name, (prefix, question)|
+    labeled = comments.select { |_, body| prefix.match?(body) }.map(&:first)
+    first_time = mark_questioned(session_id, path, labeled)
+    next if first_time.empty?
+    findings << [first_time, "#{path} に「#{name}: 」のコメントを足した:\n#{bullets(first_time)}\n#{question}"]
+  end
   send_back(findings) unless findings.empty?
 end
 
-def banned_comments(change)
-  comments = change.added_comments.reject do |comment|
-    LABELS.any? { |label| comment.labeled?(label) } || comment.tool_directive?
+def before_and_after(hook)
+  input = hook.fetch("tool_input")
+  return [input.fetch("old_string"), input.fetch("new_string")] if hook.fetch("tool_name") == "Edit"
+  [(hook["tool_response"] || {})["originalFile"] || "", input.fetch("content")]
+end
+
+def markers_for(path)
+  suffix = suffix_of(File.basename(path))
+  return MARKERS_BY_SUFFIX.fetch(suffix, []) unless suffix.empty?
+  first_line = yield
+  return [] unless first_line.start_with?(SHEBANG)
+  interpreter = first_line[SHEBANG.size..].split.last.sub(%r{\A.*/}, "")
+  MARKERS_BY_INTERPRETER.fetch(interpreter, [])
+end
+
+# 例: a.rb → .rb、a.tar.gz → .gz、a. → .、.gitconfig → ""、..rb → ""、wt → ""
+def suffix_of(name)
+  stem = name.sub(/\A\.+/, "")
+  dot = stem.rindex(".")
+  dot ? stem[dot..] : ""
+end
+
+def first_line_on_disk(path)
+  return "" unless File.file?(path)
+  first_line(File.read(path, encoding: "UTF-8").scrub("")[0, HEAD_CHARS])
+end
+
+def first_line(text)
+  text[/\A[^\n]*/]
+end
+
+# 例: before "x\n  # a" after "# a\n# a\n  b" → ["# a", "b"]
+def added_lines(before, after)
+  before_counts = counts_ignoring_indent(before)
+  counts_ignoring_indent(after).flat_map do |line, count|
+    Array.new([count - before_counts[line], 0].max, line)
   end
-  return nil if comments.empty?
-  Finding.new(comments, "#{change.path} にコメントを足した:\n#{bullets(comments)}\n#{BANNED_ADVICE}")
 end
 
-def first_time_labeled(label, change, session_id)
-  labeled = change.added_comments.select { |comment| comment.labeled?(label) }
-  comments = Record.mark_questioned(session_id, change.path, labeled)
-  return nil if comments.empty?
-  Finding.new(comments, "#{change.path} に「#{label.name}: 」のコメントを足した:\n#{bullets(comments)}\n#{label.question}")
+def counts_ignoring_indent(text)
+  text.split(/\r\n|\n|\r/).each_with_object(Hash.new(0)) do |line, counts|
+    counts[line.gsub(/\A[[:space:]]+|[[:space:]]+\z/, "")] += 1
+  end
 end
 
-def bullets(comments)
-  comments.map { |comment| "- #{comment.line}" }.join("\n")
+def comment_body(line, markers)
+  marker = markers.find { |candidate| line.start_with?(candidate) }
+  return nil if marker.nil? || line.start_with?(SHEBANG)
+  line[marker.size..].sub(BODY_START, "")
 end
 
-def session_of(hook)
-  id = hook["session_id"].to_s
-  id.empty? ? "no-session" : id
+def labeled?(body)
+  LABELS.values.any? { |prefix, _| prefix.match?(body) }
+end
+
+def mark_questioned(session_id, path, lines)
+  file = File.join(Dir.tmpdir, "claude-comment_check", "#{session_id}.json")
+  questioned = File.exist?(file) ? JSON.parse(File.read(file, encoding: "UTF-8")) : []
+  first_time = lines.reject { |line| questioned.include?("#{path}\t#{line}") }
+  return first_time if first_time.empty?
+  FileUtils.mkdir_p(File.dirname(file))
+  File.write(file, JSON.generate((questioned + first_time.map { |line| "#{path}\t#{line}" }).uniq.sort))
+  first_time
+end
+
+def bullets(lines)
+  lines.map { |line| "- #{line}" }.join("\n")
 end
 
 def send_back(findings)
-  line_count = findings.sum { |finding| finding.comments.size }
-  print_json(
+  line_count = findings.sum { |lines, _| lines.size }
+  puts JSON.generate(
     "systemMessage" => "#{HOOK_LABEL}足されたコメント #{line_count} 行を差し戻した",
     "decision" => "block",
-    "reason" => HOOK_LABEL + findings.map(&:text).join("\n\n") + "\n" + FIX_FIRST
+    "reason" => HOOK_LABEL + findings.map(&:last).join("\n\n") + "\n" + FIX_FIRST
   )
-end
-
-Finding = Struct.new(:comments, :text)
-
-class Comment
-  TOOL_DIRECTIVE = %r{\A(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|
-                       frozen_string_literal:|rubocop:|typed:|type:\ ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|
-                       fmt:\ ?(on|off|skip)|coding[:=])}x.freeze
-
-  attr_reader :line
-
-  def initialize(line, body)
-    @line = line
-    @body = body
-  end
-
-  def labeled?(label)
-    label.prefix.match?(@body)
-  end
-
-  def tool_directive?
-    TOOL_DIRECTIVE.match?(@body)
-  end
-end
-
-class Change
-  LINE_BREAK = /\r\n|\n|\r/.freeze
-  SPACE_AT_EDGES = /\A[[:space:]]+|[[:space:]]+\z/.freeze
-  HEAD_CHARS = 200
-
-  attr_reader :path
-
-  def self.from_hook(hook)
-    input = hook.fetch("tool_input")
-    return from_edit(input) if hook.fetch("tool_name") == "Edit"
-    from_write(input, hook["tool_response"] || {})
-  end
-
-  def self.from_edit(input)
-    path = input.fetch("file_path")
-    syntax = CommentSyntax.of(path) { first_line_on_disk(path) }
-    new(path, input.fetch("old_string"), input.fetch("new_string"), syntax)
-  end
-
-  def self.from_write(input, response)
-    path = input.fetch("file_path")
-    after = input.fetch("content")
-    new(path, response["originalFile"] || "", after, CommentSyntax.of(path) { first_line(after) })
-  end
-
-  def self.first_line_on_disk(path)
-    return "" unless File.file?(path)
-    first_line(File.read(path, encoding: "UTF-8").scrub("")[0, HEAD_CHARS])
-  end
-
-  def self.first_line(text)
-    text[/\A[^\n]*/]
-  end
-
-  def initialize(path, before, after, syntax)
-    @path = path
-    @before = before
-    @after = after
-    @syntax = syntax
-  end
-
-  def added_comments
-    added_lines_ignoring_indent.map { |line| @syntax.comment(line) }.compact
-  end
-
-  private
-
-  # 例: before "x\n  # a" after "# a\n# a\n  b" → ["# a", "b"]
-  def added_lines_ignoring_indent
-    before = counts_ignoring_indent(@before)
-    counts_ignoring_indent(@after).flat_map do |line, count|
-      times_added = count - before[line]
-      Array.new([times_added, 0].max, line)
-    end
-  end
-
-  def counts_ignoring_indent(text)
-    text.split(LINE_BREAK).each_with_object(Hash.new(0)) { |line, counts| counts[line.gsub(SPACE_AT_EDGES, "")] += 1 }
-  end
-end
-
-class CommentSyntax
-  HASH = ["#"].freeze
-  SLASH = ["//", "/*", "{/*"].freeze
-  DASH = ["--"].freeze
-  BY_SUFFIX = {
-    ".sh" => HASH, ".bash" => HASH, ".zsh" => HASH, ".py" => HASH, ".rb" => HASH, ".rake" => HASH,
-    ".js" => SLASH, ".jsx" => SLASH, ".mjs" => SLASH, ".cjs" => SLASH, ".ts" => SLASH, ".tsx" => SLASH,
-    ".go" => SLASH, ".rs" => SLASH, ".swift" => SLASH,
-    ".lua" => DASH
-  }.freeze
-  BY_INTERPRETER = {
-    "sh" => HASH, "bash" => HASH, "zsh" => HASH, "python" => HASH, "python3" => HASH, "ruby" => HASH, "node" => SLASH
-  }.freeze
-  SHEBANG = "#!".freeze
-  BODY_START = %r{\A[#/*\- ]+}.freeze
-
-  def self.of(path)
-    suffix = suffix_of(File.basename(path))
-    return new(BY_SUFFIX.fetch(suffix, [])) unless suffix.empty?
-    by_shebang(yield)
-  end
-
-  # 例: a.rb → .rb、a.tar.gz → .gz、a. → .、.gitconfig → ""、..rb → ""、wt → ""
-  def self.suffix_of(name)
-    stem = name.sub(/\A\.+/, "")
-    dot = stem.rindex(".")
-    dot ? stem[dot..] : ""
-  end
-
-  # 例: "#!/usr/bin/env zsh" → HASH、"#!/usr/local/bin/node" → SLASH
-  def self.by_shebang(first_line)
-    return new([]) unless first_line.start_with?(SHEBANG)
-    interpreter = first_line[SHEBANG.size..].split.last.sub(%r{\A.*/}, "")
-    new(BY_INTERPRETER.fetch(interpreter, []))
-  end
-
-  def initialize(markers)
-    @markers = markers
-  end
-
-  def comment(line)
-    marker = @markers.find { |candidate| line.start_with?(candidate) }
-    return nil if marker.nil? || line.start_with?(SHEBANG)
-    Comment.new(line, line[marker.size..].sub(BODY_START, ""))
-  end
-end
-
-module Record
-  module_function
-
-  def mark_questioned(session_id, path, comments)
-    file = File.join(Dir.tmpdir, "claude-comment_check", "#{session_id}.json")
-    questioned = File.exist?(file) ? JSON.parse(File.read(file, encoding: "UTF-8")) : []
-    first_time = comments.reject { |comment| questioned.include?(key(path, comment)) }
-    write(file, questioned + first_time.map { |comment| key(path, comment) }) unless first_time.empty?
-    first_time
-  end
-
-  def write(file, keys)
-    FileUtils.mkdir_p(File.dirname(file))
-    File.write(file, JSON.generate(keys.uniq.sort))
-  end
-
-  def key(path, comment)
-    "#{path}\t#{comment.line}"
-  end
-end
-
-def read_hook
-  JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8))
-end
-
-def print_json(object)
-  puts JSON.generate(object)
 end
 
 begin

@@ -9,8 +9,6 @@ class ReplyCheckSandbox
 
   Verdicts = Struct.new(:score, :failures)
 
-  attr_reader :transcript_path
-
   def initialize
     @folder = Dir.mktmpdir("reply_check")
     @transcript_path = File.join(@folder, "transcript.jsonl")
@@ -42,7 +40,8 @@ class ReplyCheckSandbox
   end
 
   def reply_check(reply, **extra)
-    HookRunner.run(HOOK, { "transcript_path" => @transcript_path, "last_assistant_message" => reply }.merge(stringify(extra)))
+    input = { "transcript_path" => @transcript_path, "last_assistant_message" => reply }
+    HookRunner.run(HOOK, input.merge(extra.map { |key, value| [key.to_s, value] }.to_h))
   end
 
   def reply_check_without_reply
@@ -55,13 +54,9 @@ class ReplyCheckSandbox
   end
 
   # 例: "【hook reply_check】check 1/1 (12ms) ✓" → "【hook reply_check】check 1/1 (NNms) ✓"
-  def without_time(text)
-    text.gsub(/\(\d+ms\)/, "(NNms)")
-  end
-
   def json_without_time(result)
     json = result.json
-    json && json.map { |key, value| [key, without_time(value)] }.to_h
+    json && json.map { |key, value| [key, value.gsub(/\(\d+ms\)/, "(NNms)")] }.to_h
   end
 
   # 例: Verdicts.new("1/2", [["根拠なし", "lint も確認しました。"]])
@@ -69,16 +64,7 @@ class ReplyCheckSandbox
     json = reply_check(reply).json
     return Verdicts.new(nil, []) unless json
     score = json["systemMessage"][/check (\d+\/\d+)/, 1]
-    Verdicts.new(score, failures_in(json["reason"] || json["systemMessage"]))
-  end
-
-  private
-
-  def failures_in(text)
-    text.split("\n").map { |line| FAILURE_LINE.match(line) }.compact.map(&:captures)
-  end
-
-  def stringify(extra)
-    extra.map { |key, value| [key.to_s, value] }.to_h
+    failures = (json["reason"] || json["systemMessage"]).split("\n").map { |line| FAILURE_LINE.match(line) }.compact
+    Verdicts.new(score, failures.map(&:captures))
   end
 end
