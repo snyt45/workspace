@@ -20,13 +20,13 @@ wt_teardown() {
   docker compose -p "$compose_project" down -v
 }
 
-# 例: feat-a → postgis_port=20290 redis_port=21290 rails_port=22290
+# 例: 1つ目の worktree → postgis_port=20000 redis_port=21000 rails_port=22000
 choose_free_ports() {
-  ports_assigned_to_other_worktrees=$(wt ls | jq -r '.[] | .db, .redis, .local | select(.) | split(":") | last')
-  checksum=$(printf %s "$work_name" | cksum | cut -d' ' -f1)
-  offset=$((checksum % 1000))
-  while any_port_assigned_or_listening $((20000 + offset)) $((21000 + offset)) $((22000 + offset)); do
-    offset=$(((offset + 1) % 1000))
+  rails_ports_of_other_worktrees=$(wt ls | jq -r '.[].local // empty | split(":") | last')
+  offset=0
+  while echo "$rails_ports_of_other_worktrees" | grep -qx $((22000 + offset)) ||
+    nc -z localhost $((20000 + offset)) 2> /dev/null; do
+    offset=$((offset + 1))
   done
   postgis_port=$((20000 + offset))
   redis_port=$((21000 + offset))
@@ -34,16 +34,8 @@ choose_free_ports() {
   rails_url="http://localhost:$rails_port"
 }
 
-any_port_assigned_or_listening() {
-  for port in "$@"; do
-    if echo "$ports_assigned_to_other_worktrees" | grep -qx "$port"; then return 0; fi
-    if nc -z localhost "$port" 2> /dev/null; then return 0; fi
-  done
-  return 1
-}
-
-# 例: Rails → localhost:20290 → db-postgis:5432
-# 例: Rails → localhost:21290 → redis:6379
+# 例: Rails → localhost:20000 → db-postgis:5432
+# 例: Rails → localhost:21000 → redis:6379
 use_own_ports() {
   cat > docker-compose.override.yml << EOF
 services:

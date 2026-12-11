@@ -181,13 +181,13 @@ class WtTest(unittest.TestCase):
 
 
 class ToypoApiPortsTest(unittest.TestCase):
-    def chosen_ports(self, worktrees: list[dict[str, str]]) -> str:
+    def chosen_ports(self, worktrees: list[dict[str, str]], listening: int = 0) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             fake_commands = Path(tmp) / "bin"
             worktree = Path(tmp) / "feat-a"
             fake_commands.mkdir()
             worktree.mkdir()
-            for name, script in (("wt", f"echo '{json.dumps(worktrees)}'"), ("nc", "exit 1")):
+            for name, script in (("wt", f"echo '{json.dumps(worktrees)}'"), ("nc", f'[ "$3" = {listening} ]')):
                 (fake_commands / name).write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
                 (fake_commands / name).chmod(0o755)
             r = subprocess.run(
@@ -200,17 +200,15 @@ class ToypoApiPortsTest(unittest.TestCase):
             )
             return r.stdout.strip()
 
-    def test_ports_come_from_the_worktree_name(self) -> None:
-        self.assertEqual(self.chosen_ports([{"branch": "x"}]), "20290 21290 22290")
+    def test_the_first_worktree_gets_the_first_ports(self) -> None:
+        self.assertEqual(self.chosen_ports([{"branch": "x"}]), "20000 21000 22000")
 
     def test_skips_ports_assigned_to_other_worktrees_even_when_nothing_listens(self) -> None:
-        others = [
-            {"db": "localhost:20290"},
-            {"redis": "localhost:21291"},
-            {"local": "http://localhost:22292"},
-            {"branch": "no-database"},
-        ]
-        self.assertEqual(self.chosen_ports(others), "20293 21293 22293")
+        others = [{"local": "http://localhost:22000"}, {"local": "http://localhost:22001"}, {"branch": "no-database"}]
+        self.assertEqual(self.chosen_ports(others), "20002 21002 22002")
+
+    def test_skips_a_database_port_that_is_listening_but_not_listed(self) -> None:
+        self.assertEqual(self.chosen_ports([], listening=20000), "20001 21001 22001")
 
 
 if __name__ == "__main__":
