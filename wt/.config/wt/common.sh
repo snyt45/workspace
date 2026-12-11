@@ -1,15 +1,20 @@
-# 各リポジトリの .wt.sh が読み込む共通の部品（実体: ~/.dotfiles/wt/.config/wt/common.sh）
-# worktree の中で読み込む
+# 各リポジトリの .wt.sh が読み込む
 
-main_checkout=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+# 例: ~/work/toypo-api
+main_checkout() {
+  shared_git_dir=$(git rev-parse --path-format=absolute --git-common-dir)
+  dirname "$shared_git_dir"
+}
 
-# メインの同じ相対パスへ持ってくる。メインに無いものは飛ばす。-c: APFS の copy-on-write で速い
-copy_from_main() { # <ファイルやフォルダ…>
-  for file in "$@"; do
-    if [ -e "$main_checkout/$file" ]; then
-      mkdir -p "$(dirname "$file")"
-      cp -cRH "$main_checkout/$file" "$(dirname "$file")/"
-    fi
+# 例: copy_from_main apps/core-spa/.env.local
+#     ~/work/toypo-lma-builder/apps/core-spa/.env.local → ./apps/core-spa/.env.local
+copy_from_main() { # <メインからの相対パス…>
+  for path in "$@"; do
+    source="$(main_checkout)/$path"
+    [ -e "$source" ] || continue
+    parent=$(dirname "$path")
+    mkdir -p "$parent"
+    cp -cR "$source" "$parent/"
   done
 }
 
