@@ -3,14 +3,14 @@ require_relative "support/wt_sandbox"
 
 describe "wt" do
   let(:sandbox) { WtSandbox.new }
-  after { sandbox.clean_up }
+  after { sandbox.cleanup }
 
   describe "new" do
     it "worktree を作り、ブランチとフォルダを JSON で返す" do
       result = sandbox.wt("new", "feat/x")
-      assert result.status.success?, result.stderr
-      assert_equal({ "branch" => "feat/x", "path" => sandbox.folder("feat-x") }, result.json)
-      assert File.directory?(sandbox.folder("feat-x"))
+      assert result.success?, result.stderr
+      assert_equal({ "branch" => "feat/x", "path" => sandbox.worktree_folder("feat-x") }, result.json)
+      assert File.directory?(sandbox.worktree_folder("feat-x"))
     end
 
     it "wt_setup の wt-info: の行を JSON に足す" do
@@ -32,7 +32,7 @@ describe "wt" do
     it "端末なら、wt_setup の間ログの最後の行を出す" do
       sandbox.recipe("wt_setup() { echo downloading-gems; sleep 2; }\n")
       result = sandbox.wt_on_a_terminal("new", "feat/x")
-      assert result.status.success?, result.stderr
+      assert result.success?, result.stderr
       assert_equal "feat/x", result.json["branch"]
       assert_match(/\d+s downloading-gems/, result.stderr)
     end
@@ -40,25 +40,25 @@ describe "wt" do
     it "wt_setup が失敗したら止まり、worktree は残す" do
       sandbox.recipe("wt_setup() { echo boom >&2; return 1; }\n")
       result = sandbox.wt("new", "feat/x")
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "boom"
       assert_includes result.stderr, "setup failed"
-      assert File.directory?(sandbox.folder("feat-x"))
+      assert File.directory?(sandbox.worktree_folder("feat-x"))
     end
 
     it "ブランチに worktree がもうあれば止まる" do
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("new", "feat/x")
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "already has a worktree"
     end
 
     it "2つのブランチが同じフォルダ名になるなら止まり、ブランチも作らない" do
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("new", "feat-x")
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "already exists"
-      assert_equal "", sandbox.git("branch", "--list", "feat-x")
+      assert_equal "", sandbox.repo_git("branch", "--list", "feat-x")
     end
   end
 
@@ -66,25 +66,25 @@ describe "wt" do
     it "worktree と、失う物の無いブランチを消す" do
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("rm", "feat/x")
-      assert result.status.success?, result.stderr
-      refute File.exist?(sandbox.folder("feat-x"))
-      assert_equal "", sandbox.git("branch", "--list", "feat/x")
+      assert result.success?, result.stderr
+      refute File.exist?(sandbox.worktree_folder("feat-x"))
+      assert_equal "", sandbox.repo_git("branch", "--list", "feat/x")
     end
 
     it "ほかに無いコミットを持つブランチは残す" do
       sandbox.wt("new", "feat/x")
-      sandbox.git("commit", "-q", "--allow-empty", "-m", "only here", cwd: sandbox.folder("feat-x"))
+      sandbox.repo_git("commit", "-q", "--allow-empty", "-m", "only here", cwd: sandbox.worktree_folder("feat-x"))
       result = sandbox.wt("rm", "feat/x")
-      assert result.status.success?, result.stderr
+      assert result.success?, result.stderr
       assert_includes result.stderr, "kept branch feat/x"
-      assert_includes sandbox.git("branch", "--list", "feat/x"), "feat/x"
+      assert_includes sandbox.repo_git("branch", "--list", "feat/x"), "feat/x"
     end
 
     it "消す前に、worktree の中で wt_teardown を動かす" do
       marker = File.join(sandbox.root, "torn-down")
       sandbox.recipe(%(wt_teardown() { git branch --show-current > "#{marker}"; }\n))
       sandbox.wt("new", "feat/x")
-      assert sandbox.wt("rm", "feat/x").status.success?
+      assert sandbox.wt("rm", "feat/x").success?
       assert_equal "feat/x\n", File.read(marker)
     end
 
@@ -98,21 +98,21 @@ describe "wt" do
 
     it "未コミットの変更があれば止まり、-f なら消す" do
       sandbox.wt("new", "feat/x")
-      sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
+      sandbox.touch(File.join(sandbox.worktree_folder("feat-x"), "dirty.txt"))
       result = sandbox.wt("rm", "feat/x")
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "uncommitted changes"
-      assert sandbox.wt("rm", "-f", "feat/x").status.success?
-      refute File.exist?(sandbox.folder("feat-x"))
+      assert sandbox.wt("rm", "-f", "feat/x").success?
+      refute File.exist?(sandbox.worktree_folder("feat-x"))
     end
 
     it "wt_teardown が失敗したら止まり、-f なら消す" do
       sandbox.recipe("wt_teardown() { return 1; }\n")
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("rm", "feat/x")
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "teardown failed"
-      assert sandbox.wt("rm", "-f", "feat/x").status.success?
+      assert sandbox.wt("rm", "-f", "feat/x").success?
     end
   end
 
@@ -120,7 +120,7 @@ describe "wt" do
     it "ls は worktree を並べ、path はそのフォルダを返す" do
       sandbox.wt("new", "feat/x")
       assert_equal ["feat/x"], sandbox.wt("ls").json.map { |worktree| worktree["branch"] }
-      assert_equal "#{sandbox.folder('feat-x')}\n", sandbox.wt("path", "feat/x").stdout
+      assert_equal "#{sandbox.worktree_folder('feat-x')}\n", sandbox.wt("path", "feat/x").stdout
     end
 
     it "ls は worktree が無ければ空の配列を返す" do
@@ -129,8 +129,8 @@ describe "wt" do
 
     it "worktree の中からも使える" do
       sandbox.wt("new", "feat/x")
-      result = sandbox.wt("ls", cwd: sandbox.folder("feat-x"))
-      assert result.status.success?, result.stderr
+      result = sandbox.wt("ls", cwd: sandbox.worktree_folder("feat-x"))
+      assert result.success?, result.stderr
       assert_equal ["feat/x"], result.json.map { |worktree| worktree["branch"] }
     end
 
@@ -141,7 +141,7 @@ describe "wt" do
     it "rm と path は知らないブランチで止まる" do
       [["rm", "nope"], ["path", "nope"]].each do |args|
         result = sandbox.wt(*args)
-        assert_equal 1, result.status.exitstatus, args
+        assert_equal 1, result.exit_code, args
         assert_includes result.stderr, "no worktree for branch", args
       end
     end
@@ -150,7 +150,7 @@ describe "wt" do
   describe ".wt.sh から呼ぶ物" do
     it "main はどこからでも main のフォルダを返す" do
       sandbox.wt("new", "feat/x")
-      [sandbox.main, sandbox.folder("feat-x")].each do |cwd|
+      [sandbox.main, sandbox.worktree_folder("feat-x")].each do |cwd|
         assert_equal "#{sandbox.main}\n", sandbox.wt("main", cwd: cwd).stdout
       end
     end
@@ -159,41 +159,41 @@ describe "wt" do
       %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { |name| sandbox.touch(File.join(sandbox.main, name)) }
       sandbox.recipe("wt_setup() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
       result = sandbox.wt("new", "feat/x")
-      assert result.status.success?, result.stderr
+      assert result.success?, result.stderr
       %w[.env apps/web/.env.local vendor/lib/a .claude/local].each do |name|
-        assert File.file?(File.join(sandbox.folder("feat-x"), name)), name
+        assert File.file?(File.join(sandbox.worktree_folder("feat-x"), name)), name
       end
       assert_includes File.read(sandbox.log_of("feat-x")), "wt: skipped no-such-file: not in the main checkout"
     end
 
     it "copy-from-main は追跡中のファイルがあるフォルダにも入れ子を作らない" do
       sandbox.touch(File.join(sandbox.main, ".claude/tracked"))
-      sandbox.git("add", ".claude/tracked")
-      sandbox.git("commit", "-q", "-m", "tracked")
+      sandbox.repo_git("add", ".claude/tracked")
+      sandbox.repo_git("commit", "-q", "-m", "tracked")
       sandbox.touch(File.join(sandbox.main, ".claude/local"))
       sandbox.recipe("wt_setup() { wt copy-from-main .claude; }\n")
       sandbox.wt("new", "feat/x")
-      assert File.file?(File.join(sandbox.folder("feat-x"), ".claude/local"))
-      refute File.exist?(File.join(sandbox.folder("feat-x"), ".claude/.claude"))
+      assert File.file?(File.join(sandbox.worktree_folder("feat-x"), ".claude/local"))
+      refute File.exist?(File.join(sandbox.worktree_folder("feat-x"), ".claude/.claude"))
     end
 
     it "name は今の worktree の名前を URL に使える形で返す" do
       sandbox.wt("new", "feat/Foo_bar")
-      subfolder = File.join(sandbox.folder("feat-Foo_bar"), "sub")
+      subfolder = File.join(sandbox.worktree_folder("feat-Foo_bar"), "sub")
       FileUtils.mkdir_p(subfolder)
       assert_equal "feat-foo-bar\n", sandbox.wt("name", cwd: subfolder).stdout
     end
 
     it "name は24文字までに切る" do
       sandbox.wt("new", "feat/a-very-long-branch-name-for-names")
-      result = sandbox.wt("name", cwd: sandbox.folder("feat-a-very-long-branch-name-for-names"))
+      result = sandbox.wt("name", cwd: sandbox.worktree_folder("feat-a-very-long-branch-name-for-names"))
       assert_equal "feat-a-very-long-branch-\n", result.stdout
     end
 
     it "copy-from-main と name は main では止まる" do
       [["copy-from-main", ".env"], ["name"]].each do |args|
         result = sandbox.wt(*args)
-        assert_equal 1, result.status.exitstatus, args
+        assert_equal 1, result.exit_code, args
         assert_includes result.stderr, "inside a worktree other than the main checkout", args
       end
     end
@@ -218,21 +218,21 @@ describe "wt" do
       outside = File.join(sandbox.root, "plain")
       FileUtils.mkdir_p(outside)
       result = sandbox.wt("ls", cwd: outside)
-      assert_equal 1, result.status.exitstatus
+      assert_equal 1, result.exit_code
       assert_includes result.stderr, "run this inside a git repository"
     end
 
     it "引数が違えば使い方を出して止まる" do
       [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[nonsense]].each do |args|
         result = sandbox.wt(*args)
-        assert_equal 1, result.status.exitstatus, args
+        assert_equal 1, result.exit_code, args
         refute_empty result.stderr.strip, args
       end
     end
 
     it "--help は使い方を stdout に出す" do
       result = sandbox.wt("--help")
-      assert result.status.success?
+      assert result.success?
       assert_includes result.stdout, "wt new [-b <base>] <branch>"
     end
   end
@@ -240,7 +240,7 @@ end
 
 describe "wt（zsh の関数）" do
   let(:sandbox) { WtSandbox.new }
-  after { sandbox.clean_up }
+  after { sandbox.cleanup }
 
   def rm_from(start, *args)
     result = sandbox.zsh(%(wt rm #{args.join(' ')} > /dev/null 2>&1; echo $?; pwd), cwd: start)
@@ -248,51 +248,51 @@ describe "wt（zsh の関数）" do
   end
 
   it "herdr の中の new は、フォーカスを動かさずに space を開き、JSON も出す" do
-    calls = sandbox.fake_herdr_with_spaces
+    sandbox.herdr_has_spaces
     result = sandbox.zsh("wt new feat/x", in_herdr: true)
     assert_equal "feat/x", result.json["branch"]
-    assert_equal "do space.new --name feat/x --folder #{sandbox.folder('feat-x')} --focus false\n", File.read(calls)
+    assert_equal ["do space.new --name feat/x --folder #{sandbox.worktree_folder('feat-x')} --focus false"], sandbox.herdr_actions
   end
 
   it "herdr の中の rm は、その worktree の space だけを閉じる" do
-    calls = sandbox.fake_herdr_with_spaces
+    sandbox.herdr_has_spaces
     sandbox.wt("new", "feat/x")
     sandbox.zsh("wt rm feat/x", in_herdr: true)
-    assert_equal "do space.close --id sp-task --confirmed true\n", File.read(calls)
+    assert_equal ["do space.close --id sp-task --confirmed true"], sandbox.herdr_actions
   end
 
   it "失敗した rm は space を残す" do
-    calls = sandbox.fake_herdr_with_spaces
+    sandbox.herdr_has_spaces
     sandbox.wt("new", "feat/x")
-    sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
+    sandbox.touch(File.join(sandbox.worktree_folder("feat-x"), "dirty.txt"))
     sandbox.zsh("wt rm feat/x", in_herdr: true)
-    refute File.exist?(calls)
+    assert_empty sandbox.herdr_actions
   end
 
   it "herdr の外では space に触らない" do
-    calls = sandbox.fake_herdr_with_spaces
+    sandbox.herdr_has_spaces
     sandbox.zsh("wt new feat/x && wt rm feat/x")
-    refute File.exist?(calls)
+    assert_empty sandbox.herdr_actions
   end
 
   it "worktree の中から rm すると、main のフォルダに移る" do
     sandbox.wt("new", "feat/x")
-    subfolder = File.join(sandbox.folder("feat-x"), "sub")
+    subfolder = File.join(sandbox.worktree_folder("feat-x"), "sub")
     FileUtils.mkdir_p(subfolder)
     assert_equal ["0", sandbox.main], rm_from(subfolder, "-f", "feat/x")
-    refute File.exist?(sandbox.folder("feat-x"))
+    refute File.exist?(sandbox.worktree_folder("feat-x"))
   end
 
   it "失敗した rm は、元のフォルダに残る" do
     sandbox.wt("new", "feat/x")
-    sandbox.touch(File.join(sandbox.folder("feat-x"), "dirty.txt"))
-    assert_equal ["1", sandbox.folder("feat-x")], rm_from(sandbox.folder("feat-x"), "feat/x")
+    sandbox.touch(File.join(sandbox.worktree_folder("feat-x"), "dirty.txt"))
+    assert_equal ["1", sandbox.worktree_folder("feat-x")], rm_from(sandbox.worktree_folder("feat-x"), "feat/x")
   end
 
   it "ほかの worktree から rm しても移らない" do
     sandbox.wt("new", "feat/x")
     sandbox.wt("new", "feat/x-2")
-    assert_equal ["0", sandbox.folder("feat-x-2")], rm_from(sandbox.folder("feat-x-2"), "feat/x")
-    refute File.exist?(sandbox.folder("feat-x"))
+    assert_equal ["0", sandbox.worktree_folder("feat-x-2")], rm_from(sandbox.worktree_folder("feat-x-2"), "feat/x")
+    refute File.exist?(sandbox.worktree_folder("feat-x"))
   end
 end
