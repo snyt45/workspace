@@ -9,7 +9,6 @@
 
 | レイヤー | ツール |
 |----------|--------|
-| ターミナル | Ghostty |
 | エージェントマルチプレクサ | herdr / herdr-app |
 | エディタ(CLI) | Neovim |
 | Git UI (TUI) | lazygit / lazydocker |

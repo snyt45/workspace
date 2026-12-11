@@ -97,29 +97,12 @@ Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` で�
 | クリップボードの履歴 | `Cmd+Ctrl+V` |
 | Claude | `Option+C` |
 | Gather | `Option+G` |
-| Ghostty | `Option+T` |
 | Chrome | `Option+B` |
 | Herdr | `Option+H`（Spaceman のフォーカス移動とぶつかる） |
 | Obsidian | `Option+O` |
 | PLaMo翻訳 | `Option+P` |
 | Slack | `Option+S` |
 
-## Ghostty
-
-| キー | 説明 |
-|------|------|
-| `Cmd + D` | 垂直分割 |
-| `Cmd + Shift + D` | 水平分割 |
-| `Cmd + T` | 新規タブ |
-| `Cmd + W` | タブを閉じる |
-| `Cmd + [` / `Cmd + ]` | ペイン移動 |
-| `Cmd + Shift + [` / `Cmd + Shift + ]` | タブ移動 |
-
-### リンク（OSC 8 ハイパーリンク）
-
-| キー | 説明 |
-|------|------|
-| `Cmd + クリック` | リンクを開く |
 ## herdr
 
 Prefix = `C-t`。デフォルトから変更したキー:
@@ -153,7 +136,7 @@ Prefix = `C-t`。デフォルトから変更したキー:
 | `Prefix - g` | goto（ペイン選択オーバーレイ。`hjkl`=ペイン、`↑↓`=workspace、`1-9`=タブ） |
 | `Prefix - r` | リサイズモード（`hjkl` で境界移動、`Esc` で抜ける） |
 
-ペインの履歴（Ghostty の検索は herdr が描いている画面しか見えない。履歴の上限は config.toml の `scrollback_limit_bytes` で 100MB にしている）:
+ペインの履歴（上限は config.toml の `scrollback_limit_bytes` で 100MB にしている）:
 
 | キー/コマンド | 説明 |
 |---------------|------|

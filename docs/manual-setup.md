@@ -152,15 +152,6 @@ op read "op://Development/anthropic/credential"
 
 ## 🖥️ 開発環境
 
-### Ghostty
-
-設定ファイルは dotfiles で管理（`ghostty/.config/ghostty/config`）。`mise run link` でシンボリックリンクが作成される。
-
-#### フォント設定
-
-- [HackGen](https://github.com/yuru7/HackGen/releases/latest)から`HackGen_NF_vx.x.x.zip`をダウンロード
-- `HackGenConsoleNF-Regular.ttf`をインストール
-
 ### herdr-app の mod
 
 Herdr を一度起動してから、Agent に頼む。Git ボタンは任意の手順なので、聞かれたら入れないと答える（タブの右の Git ボタンは、dotfiles の `graph-toggle` が出す）。
