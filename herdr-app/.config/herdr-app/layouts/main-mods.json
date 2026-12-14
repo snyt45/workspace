@@ -535,7 +535,7 @@
         }
       },
       "edge": "bottom",
-      "align": "end"
+      "align": "center"
     },
     {
       "id": "notice",
@@ -546,7 +546,7 @@
         }
       },
       "edge": "bottom",
-      "align": "start"
+      "align": "end"
     },
     {
       "id": "herdr-nvim-sync",
