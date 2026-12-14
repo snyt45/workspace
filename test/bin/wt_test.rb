@@ -229,17 +229,17 @@ describe "wt" do
     end
 
     it "引数が違えば使い方を出して止まる" do
-      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[nonsense]].each do |args|
+      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[nonsense], %w[ls extra], %w[rm --help], %w[ls --version], %w[new -v x]].each do |args|
         result = sandbox.wt(*args)
         assert_equal 1, result.exit_code, args
-        refute_empty result.stderr.strip, args
+        assert_match(/\Awt: usage: wt .*\n\z/, result.stderr, args)
       end
     end
 
     it "--help は使い方を stdout に出す" do
       result = sandbox.wt("--help")
       assert result.success?
-      assert_includes result.stdout, "wt new [-b <base>] <branch>"
+      assert_includes result.stdout, "wt new <branch>"
     end
   end
 end

@@ -2,12 +2,13 @@
 require "fileutils"
 require "json"
 require "open3"
+require "optparse"
 require "socket"
 
 USAGE = <<~TEXT
   wt - create and remove per-task environments (a worktree and the services it runs)
 
-    wt new [-b <base>] <branch>   create a worktree, set it up, and print it as JSON
+    wt new <branch>               create a worktree, set it up, and print it as JSON
     wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
     wt ls                         list this repository's worktrees as JSON
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
@@ -37,43 +38,61 @@ USAGE = <<~TEXT
                                   and no other worktree shows as localhost:<port> in its wt-info
 TEXT
 
+ARGUMENTS = {
+  "new" => "<branch>", "rm" => "[-f] <branch>", "ls" => "", "path" => "<branch>",
+  "copy-from-main" => "<path>...", "main" => "", "name" => "", "free-port" => "<port>",
+}
+
 class Failure < StandardError; end
 
 def main(args)
+  return puts(USAGE) if ["-h", "--help"].include?(args.first)
   command = args.shift
-  return puts(USAGE) if ["-h", "--help"].include?(command)
+  force = false
+  OptionParser::Officious.clear
+  options = OptionParser.new
+  options.on("-f") { force = true } if command == "rm"
+  options.order!(args)
   repository = Repository.locate
-  case command
-  when "new" then cmd_new(repository, args)
-  when "rm" then cmd_rm(repository, args)
-  when "ls" then cmd_ls(repository)
-  when "path" then cmd_path(repository, args)
-  when "copy-from-main" then cmd_copy_from_main(repository, args)
-  when "main" then puts repository.main_checkout
-  when "name" then cmd_name(repository)
-  when "free-port" then cmd_free_port(repository, args)
-  else raise Failure, "usage: wt new|rm|ls|path|copy-from-main|main|name|free-port ... (see wt --help)"
+  case [command, *args]
+  in ["new", branch] then cmd_new(repository, branch)
+  in ["rm", branch] then cmd_rm(repository, branch, force:)
+  in ["ls"] then cmd_ls(repository)
+  in ["path", branch] then cmd_path(repository, branch)
+  in ["copy-from-main", _, *] then cmd_copy_from_main(repository, args)
+  in ["main"] then puts repository.main_checkout
+  in ["name"] then puts repository.current_worktree.url_name
+  in ["free-port", /\A\d+\z/ => port] then cmd_free_port(repository, port.to_i)
+  else raise Failure, usage_of(command)
   end
+rescue OptionParser::ParseError
+  raise Failure, usage_of(command)
 end
 
-def cmd_new(repository, args)
-  base = take_option(args, "-b") || repository.default_base
-  branch = only_argument(args, "usage: wt new [-b <base>] <branch>")
+def usage_of(command)
+  return "usage: wt #{ARGUMENTS.keys.join('|')} ... (see wt --help)" unless ARGUMENTS.key?(command)
+  "usage: wt #{command} #{ARGUMENTS[command]}".rstrip
+end
+
+def cmd_new(repository, branch)
   worktree = repository.choose_place_for(branch)
   announce "creating worktree: #{worktree.path}"
-  repository.create(worktree, from: base)
-  raise Failure, setup_failed(worktree) unless Recipe.new(repository).set_up(worktree)
+  repository.create(worktree)
+  unless Recipe.new(repository).set_up(worktree)
+    raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
+  end
   worktree.save_info_from_log
   puts JSON.pretty_generate(worktree.description)
 end
 
-def cmd_rm(repository, args)
-  force = take_flag(args, "-f")
-  branch = only_argument(args, "usage: wt rm [-f] <branch>")
+def cmd_rm(repository, branch, force:)
   worktree = repository.worktree_of(branch) || raise(Failure, "no worktree for branch #{branch}")
-  raise Failure, uncommitted_changes(worktree) if !force && worktree.uncommitted_changes?
-  torn_down = Recipe.new(repository).tear_down(worktree)
-  raise Failure, teardown_failed(worktree) unless torn_down || force
+  if !force && worktree.uncommitted_changes?
+    raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
+  end
+  unless Recipe.new(repository).tear_down(worktree) || force
+    raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
+  end
   announce "removing worktree: #{worktree.path}"
   repository.remove(worktree, force:)
   repository.delete_branch(branch, force:)
@@ -81,8 +100,7 @@ end
 
 def cmd_ls(repository) = puts(JSON.pretty_generate(repository.worktrees.map(&:description)))
 
-def cmd_path(repository, args)
-  branch = only_argument(args, "usage: wt path <branch>")
+def cmd_path(repository, branch)
   worktree = repository.worktree_of(branch)
   return puts(worktree.path) if worktree
   return puts(repository.main_checkout) if branch == repository.main_branch
@@ -90,7 +108,6 @@ def cmd_path(repository, args)
 end
 
 def cmd_copy_from_main(repository, paths)
-  raise Failure, "usage: wt copy-from-main <path>..." if paths.empty?
   worktree = repository.current_worktree
   paths.each do |path|
     source = File.join(repository.main_checkout, path)
@@ -99,43 +116,10 @@ def cmd_copy_from_main(repository, paths)
   end
 end
 
-def cmd_name(repository) = puts(repository.current_worktree.url_name)
-
-def cmd_free_port(repository, args)
-  usage = "usage: wt free-port <port>"
-  first_port = Integer(only_argument(args, usage), exception: false) || raise(Failure, usage)
+def cmd_free_port(repository, first_port)
   taken = repository.worktrees.flat_map(&:local_ports)
   free_port = (first_port..65535).find { !taken.include?(it) && !listening?(it) }
   puts free_port
-end
-
-def setup_failed(worktree)
-  "setup failed; the worktree is kept (remove it with: wt rm -f #{worktree.branch}). full log: #{worktree.log_file}"
-end
-
-def uncommitted_changes(worktree)
-  "there are uncommitted changes; to discard them and remove: wt rm -f #{worktree.branch}"
-end
-
-def teardown_failed(worktree)
-  "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{worktree.branch}). full log: #{worktree.log_file}"
-end
-
-def take_option(args, option)
-  return nil unless args.first == option
-  args.shift
-  args.shift
-end
-
-def take_flag(args, flag)
-  return false unless args.first == flag
-  args.shift
-  true
-end
-
-def only_argument(args, usage)
-  raise Failure, usage unless args.size == 1
-  args.first
 end
 
 class Repository < Data.define(:main_checkout)
@@ -160,7 +144,6 @@ class Repository < Data.define(:main_checkout)
   end
 
   def main_branch = git_output(main_checkout, "branch", "--show-current")
-  def default_base = git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
 
   def choose_place_for(branch)
     existing = worktree_of(branch)
@@ -170,13 +153,13 @@ class Repository < Data.define(:main_checkout)
     Worktree.new(path, branch)
   end
 
-  def create(worktree, from:)
+  def create(worktree)
     FileUtils.mkdir_p(File.dirname(worktree.path))
     if branch_exists?(worktree.branch)
       run_git(main_checkout, "worktree", "add", worktree.path, worktree.branch)
     else
       # 理由: --no-track が無いと、git は派生元を push 先にする
-      run_git(main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, from)
+      run_git(main_checkout, "worktree", "add", "--no-track", "-b", worktree.branch, worktree.path, default_base)
     end
   end
 
@@ -193,6 +176,8 @@ class Repository < Data.define(:main_checkout)
   end
 
   private
+
+  def default_base = git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
 
   def branch_exists?(branch) = !git_output(main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
 
