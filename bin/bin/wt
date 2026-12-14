@@ -12,7 +12,8 @@ USAGE = <<~TEXT
     wt rm  [-f] <branch>          stop it, clean up, then remove the worktree and its branch
     wt start [<branch>]           start a checkout and print it as JSON (no branch: the one you are in)
     wt stop [<branch>]            stop it (no branch: the one you are in)
-    wt ls                         list this repository's worktrees as JSON
+    wt ls                         list the main checkout (first, "main": true) and the worktrees as JSON
+                                  each with wt_log, the file the .wt.sh functions write to
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
     wt cd [<branch>]              move there (a zsh function over wt path; no branch: pick with fzf)
 
@@ -35,7 +36,7 @@ USAGE = <<~TEXT
   Called from .wt.sh
 
     wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
-    wt info <key>=<value>...      add to the JSON of this checkout
+    wt info <key>=<value>...      add to the JSON of this checkout (branch, path, main and wt_log are taken)
     wt main                       print the folder of the main checkout
     wt name                       print this checkout's name for URLs and terminals: main for the main checkout,
                                   else lowercase letters, digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
@@ -90,7 +91,7 @@ def cmd_new(repository, branch)
   unless recipe.run("wt_prepare", worktree) && recipe.run("wt_start", worktree)
     raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
   end
-  puts JSON.pretty_generate(worktree.description)
+  puts JSON.pretty_generate(repository.describe(worktree))
 end
 
 def cmd_rm(repository, branch, force:)
@@ -112,10 +113,10 @@ def cmd_run(repository, action, checkout)
   unless Recipe.new(repository).run("wt_#{action}", checkout)
     raise Failure, "wt_#{action} failed. full log: #{checkout.log_file}"
   end
-  puts JSON.pretty_generate(checkout.description) if action == "start"
+  puts JSON.pretty_generate(repository.describe(checkout)) if action == "start"
 end
 
-def cmd_ls(repository) = puts(JSON.pretty_generate(repository.worktrees.map(&:description)))
+def cmd_ls(repository) = puts(JSON.pretty_generate(repository.checkouts.map { repository.describe(it) }))
 
 def cmd_path(repository, branch) = puts(repository.checkout_of(branch).path)
 
@@ -148,9 +149,18 @@ class Repository < Data.define(:main_checkout)
   end
 
   def worktree_of(branch) = worktrees.find { it.branch == branch }
+  def main = Worktree.new(main_checkout, git_output(main_checkout, "branch", "--show-current"))
+  def checkouts = [main, *worktrees]
+  def main?(checkout) = checkout.path == main_checkout
+
+  def describe(checkout)
+    fixed = { "branch" => checkout.branch, "path" => checkout.path }
+    fixed["main"] = true if main?(checkout)
+    fixed.merge("wt_log" => checkout.log_file, **checkout.info)
+  end
 
   def checkout_of(branch)
-    return Worktree.new(main_checkout, branch) if branch == git_output(main_checkout, "branch", "--show-current")
+    return main if branch == main.branch
     worktree_of(branch) || raise(Failure, "no worktree for branch #{branch} (list them with: wt ls)")
   end
 
@@ -161,11 +171,11 @@ class Repository < Data.define(:main_checkout)
 
   def current_worktree
     checkout = current_checkout
-    raise Failure, "run this inside a worktree other than the main checkout" if checkout.path == main_checkout
+    raise Failure, "run this inside a worktree other than the main checkout" if main?(checkout)
     checkout
   end
 
-  def url_name_of(checkout) = checkout.path == main_checkout ? "main" : checkout.url_name
+  def url_name_of(checkout) = main?(checkout) ? "main" : checkout.url_name
 
   def choose_place_for(branch)
     existing = worktree_of(branch)
@@ -214,8 +224,6 @@ class Worktree < Data.define(:path, :branch)
   def self.folder_name_for(branch) = branch.gsub(/[^A-Za-z0-9._-]+/, "-").gsub(/\A-+|-+\z/, "")
 
   def url_name = File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")[0, 24]
-  def description = { "branch" => branch, "path" => path }.merge(info)
-
   # 例: local=http://localhost:22000 と db=localhost:20000 → [22000, 20000]
   def local_ports = info.values.flat_map { it.scan(/localhost:(\d+)/).flatten.map(&:to_i) }
 
@@ -225,12 +233,12 @@ class Worktree < Data.define(:path, :branch)
 
   def add_info(pairs) = File.write(info_file, pairs.map { "#{it}\n" }.join, mode: "a")
 
-  private
-
   def info
     return {} unless File.exist?(info_file)
     File.readlines(info_file, chomp: true).select { it.include?("=") }.to_h { it.split("=", 2) }
   end
+
+  private
 
   def info_file = File.join(admin_folder, "wt-info")
 

@@ -9,7 +9,7 @@ describe "wt" do
     it "worktree を作り、ブランチとフォルダを JSON で返す" do
       result = sandbox.wt("new", "feat/x")
       assert result.success?, result.stderr
-      assert_equal({ "branch" => "feat/x", "path" => sandbox.worktree_folder("feat-x") }, result.json)
+      assert_equal({ "branch" => "feat/x", "path" => sandbox.worktree_folder("feat-x"), "wt_log" => sandbox.log_of("feat-x") }, result.json)
       assert File.directory?(sandbox.worktree_folder("feat-x"))
     end
 
@@ -18,7 +18,7 @@ describe "wt" do
       created = sandbox.wt("new", "feat/x").json
       assert_equal "http://localhost:3000", created["url"]
       assert_equal "a b=c", created["note"]
-      assert_equal [created], sandbox.wt("ls").json
+      assert_equal [created], sandbox.wt("ls").json.drop(1)
     end
 
     it "PATH に wt の置き場が無くても、.wt.sh から wt と hc-bg を呼べる" do
@@ -154,7 +154,7 @@ describe "wt" do
     it "main の wt info は wt start の JSON に出る" do
       sandbox.recipe("wt_start() { wt info url=http://api.localhost; }\n")
       assert_equal "http://api.localhost", sandbox.wt("start").json["url"]
-      assert_equal "[]\n", sandbox.wt("ls").stdout
+      assert_equal "http://api.localhost", sandbox.wt("ls").json.first["url"]
     end
 
     it "start が失敗したらそう言う" do
@@ -193,19 +193,34 @@ describe "wt" do
   describe "ls と path" do
     it "ls は worktree を並べ、path はそのフォルダを返す" do
       sandbox.wt("new", "feat/x")
-      assert_equal ["feat/x"], sandbox.wt("ls").json.map { it["branch"] }
+      assert_equal ["main", "feat/x"], sandbox.wt("ls").json.map { it["branch"] }
       assert_equal "#{sandbox.worktree_folder('feat-x')}\n", sandbox.wt("path", "feat/x").stdout
     end
 
-    it "ls は worktree が無ければ空の配列を返す" do
-      assert_equal "[]\n", sandbox.wt("ls").stdout
+    it "ls は main を先頭に置き、main の印と wt.log の場所を出す" do
+      main = { "branch" => "main", "path" => sandbox.main, "main" => true, "wt_log" => File.join(sandbox.main, ".git/wt.log") }
+      assert_equal [main], sandbox.wt("ls").json
+
+      sandbox.wt("new", "feat/x")
+      listed = sandbox.wt("ls", cwd: sandbox.worktree_folder("feat-x")).json
+
+      assert_equal main, listed.first
+      assert_equal [nil, sandbox.log_of("feat-x")], [listed.last["main"], listed.last["wt_log"]]
+    end
+
+    it "rm は main のブランチを断り、main を残す" do
+      result = sandbox.wt("rm", "-f", "main")
+
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr, "no worktree for branch main"
+      assert File.directory?(File.join(sandbox.main, ".git"))
     end
 
     it "worktree の中からも使える" do
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("ls", cwd: sandbox.worktree_folder("feat-x"))
       assert result.success?, result.stderr
-      assert_equal ["feat/x"], result.json.map { it["branch"] }
+      assert_equal ["main", "feat/x"], result.json.map { it["branch"] }
     end
 
     it "path は main で開いているブランチなら main のフォルダを返す" do
