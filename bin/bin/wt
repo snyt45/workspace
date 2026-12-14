@@ -22,8 +22,8 @@ USAGE = <<~TEXT
     - wt and the tools beside it (hc-bg) are found even when their folder is not on PATH
     - both run at the top of the worktree with sh -e; a failure stops wt and shows the last 5 log lines
     - their output goes to .git/worktrees/<folder>/wt.log, not the screen
-    - a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
-    - show each port you use as localhost:<port> in wt-info (wt free-port skips them)
+    - wt info key=value adds key to the JSON of wt new and wt ls
+    - show each port you use as localhost:<port> in wt info (wt free-port skips them)
     - name values that both functions use at the top of the file
     - name values that only wt_setup uses inside wt_setup, taking them with $(...)
     - write commands from top to bottom, with no branches or arithmetic (an until-sleep wait is fine)
@@ -31,16 +31,17 @@ USAGE = <<~TEXT
   Called from wt_setup / wt_teardown in .wt.sh
 
     wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
+    wt info <key>=<value>...      add to the JSON of this worktree in wt new and wt ls
     wt main                       print the folder of the main checkout
     wt name                       print this worktree's name for URLs and terminals: lowercase letters,
                                   digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
     wt free-port <port>           print the first port from <port> up that nothing listens on
-                                  and no other worktree shows as localhost:<port> in its wt-info
+                                  and no other worktree shows as localhost:<port> in its info
 TEXT
 
 ARGUMENTS = {
   "new" => "<branch>", "rm" => "[-f] <branch>", "ls" => "", "path" => "<branch>",
-  "copy-from-main" => "<path>...", "main" => "", "name" => "", "free-port" => "<port>",
+  "copy-from-main" => "<path>...", "info" => "<key>=<value>...", "main" => "", "name" => "", "free-port" => "<port>",
 }
 
 class Failure < StandardError; end
@@ -60,6 +61,7 @@ def main(args)
   in ["ls"] then cmd_ls(repository)
   in ["path", branch] then cmd_path(repository, branch)
   in ["copy-from-main", _, *] then cmd_copy_from_main(repository, args)
+  in ["info", _, *] if args.all?(/\A[^=]+=/) then repository.current_worktree.add_info(args)
   in ["main"] then puts repository.main_checkout
   in ["name"] then puts repository.current_worktree.url_name
   in ["free-port", /\A\d+\z/ => port] then cmd_free_port(repository, port.to_i)
@@ -81,7 +83,6 @@ def cmd_new(repository, branch)
   unless Recipe.new(repository).set_up(worktree)
     raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
   end
-  worktree.save_info_from_log
   puts JSON.pretty_generate(worktree.description)
 end
 
@@ -201,9 +202,7 @@ class Worktree < Data.define(:path, :branch)
   def log_file = File.join(admin_folder, "wt.log")
   def log_lines = File.exist?(log_file) ? File.readlines(log_file, chomp: true) : []
 
-  def save_info_from_log
-    File.write(info_file, log_lines.grep(/\Awt-info: /).map { "#{it.sub('wt-info: ', '')}\n" }.join)
-  end
+  def add_info(pairs) = File.write(info_file, pairs.map { "#{it}\n" }.join, mode: "a")
 
   private
 

@@ -19,7 +19,7 @@ class WtRecipeSandbox < Sandbox
 
   def run_wt_setup
     result = run(["sh", "-ec", '. "$0"; wt_setup', @recipe], chdir: @worktree)
-    info = result.stdout.lines(chomp: true).grep(/\Awt-info: /).to_h { it.delete_prefix("wt-info: ").split("=", 2) }
+    info = calls("wt").select { it.first == "info" }.flat_map { it.drop(1) }.to_h { it.split("=", 2) }
     hc_bg_calls = calls("hc-bg").zip(call_folders("hc-bg")).map { |argv, cwd| HcBgCall.new(folder: File.basename(cwd), args: argv.join(" ")) }
     Setup.new(info:, hc_bg_calls:, exit_code: result.exit_code)
   end

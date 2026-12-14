@@ -38,17 +38,10 @@ EOF
   sidekiq_terminal=$(hc-bg start "$work_name-sidekiq" mise exec -- bundle exec sidekiq -C config/sidekiq.yml)
   hc-bg wait "$rails_terminal" "http://localhost:$rails_port"
 
-  cat << EOF
-wt-info: url=http://$app.localhost
-wt-info: switch=portless-switch $app
-wt-info: rails=hc attach $rails_terminal
-wt-info: sidekiq=hc attach $sidekiq_terminal
-wt-info: restart=hc-bg restart $rails_terminal
-wt-info: log=$PWD/log/development.log
-wt-info: local=http://localhost:$rails_port
-wt-info: db=localhost:$postgis_port
-wt-info: redis=localhost:$redis_port
-EOF
+  wt info url="http://$app.localhost" switch="portless-switch $app" \
+    rails="hc attach $rails_terminal" sidekiq="hc attach $sidekiq_terminal" \
+    restart="hc-bg restart $rails_terminal" log="$PWD/log/development.log" \
+    local="http://localhost:$rails_port" db="localhost:$postgis_port" redis="localhost:$redis_port"
 }
 
 wt_teardown() {

@@ -8,12 +8,8 @@ wt_setup() {
   mise exec -- yarn install --frozen-lockfile
   store_terminal=$(hc-bg start "$work_name-store" env BROWSER=none mise exec -- portless run --name "$app" --prefix "$work_name" yarn start)
   hc-bg wait "$store_terminal" "$dev_url"
-  cat << EOF
-wt-info: url=http://$app.localhost
-wt-info: switch=portless-switch $app
-wt-info: store=hc attach $store_terminal
-wt-info: restart=hc-bg restart $store_terminal
-EOF
+  wt info url="http://$app.localhost" switch="portless-switch $app" \
+    store="hc attach $store_terminal" restart="hc-bg restart $store_terminal"
 }
 
 wt_teardown() {

@@ -13,15 +13,16 @@ describe "wt" do
       assert File.directory?(sandbox.worktree_folder("feat-x"))
     end
 
-    it "wt_setup の wt-info: の行を JSON に足す" do
-      sandbox.recipe(%(wt_setup() { echo installing; echo "wt-info: url=http://localhost:3000"; }\n))
+    it "wt_setup の wt info で足した値を JSON に出す" do
+      sandbox.recipe(%(wt_setup() { echo installing; wt info url=http://localhost:3000; wt info "note=a b=c"; }\n))
       created = sandbox.wt("new", "feat/x").json
       assert_equal "http://localhost:3000", created["url"]
+      assert_equal "a b=c", created["note"]
       assert_equal [created], sandbox.wt("ls").json
     end
 
     it "PATH に wt の置き場が無くても、.wt.sh から wt と hc-bg を呼べる" do
-      sandbox.recipe(%(wt_setup() { echo "wt-info: found=$(command -v wt) $(command -v hc-bg)"; }\n))
+      sandbox.recipe(%(wt_setup() { wt info "found=$(command -v wt) $(command -v hc-bg)"; }\n))
       found = sandbox.wt_with_path("/usr/bin:/bin", "new", "feat/x").json["found"]
       assert_equal "#{WtSandbox::TOOLS}/wt #{WtSandbox::TOOLS}/hc-bg", found
     end
@@ -196,16 +197,16 @@ describe "wt" do
       assert_equal "feat-a-very-long-branch-\n", result.stdout
     end
 
-    it "copy-from-main と name は main では止まる" do
-      [["copy-from-main", ".env"], ["name"]].each do |args|
+    it "copy-from-main と info と name は main では止まる" do
+      [["copy-from-main", ".env"], ["info", "a=b"], ["name"]].each do |args|
         result = sandbox.wt(*args)
         assert_equal 1, result.exit_code, args
         assert_includes result.stderr, "inside a worktree other than the main checkout", args
       end
     end
 
-    it "free-port は、ほかの worktree の wt-info にある localhost のポートを飛ばす" do
-      sandbox.recipe(%(wt_setup() { echo "wt-info: local=http://localhost:42100"; echo "wt-info: db=localhost:42101"; }\n))
+    it "free-port は、ほかの worktree の wt info にある localhost のポートを飛ばす" do
+      sandbox.recipe(%(wt_setup() { wt info local=http://localhost:42100 db=localhost:42101; }\n))
       sandbox.wt("new", "feat/x")
       assert_equal "42102\n", sandbox.wt("free-port", "42100").stdout
     end
@@ -229,7 +230,7 @@ describe "wt" do
     end
 
     it "引数が違えば使い方を出して止まる" do
-      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[nonsense], %w[ls extra], %w[rm --help], %w[ls --version], %w[new -v x]].each do |args|
+      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[info], %w[info url], %w[info =x], %w[nonsense], %w[ls extra], %w[rm --help], %w[ls --version], %w[new -v x]].each do |args|
         result = sandbox.wt(*args)
         assert_equal 1, result.exit_code, args
         assert_match(/\Awt: usage: wt .*\n\z/, result.stderr, args)

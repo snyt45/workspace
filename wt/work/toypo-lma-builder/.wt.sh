@@ -11,11 +11,7 @@ wt_setup() {
   lma_terminal=$(cd apps/core-spa && hc-bg start "$work_name-lma" env PROXY_TARGET=http://api.toypo.localhost \
     mise exec -- portless run --name "$app" --prefix "$work_name" pnpm exec vite)
   hc-bg wait "$lma_terminal" "$dev_url"
-  cat << EOF
-wt-info: url=$dev_url
-wt-info: lma=hc attach $lma_terminal
-wt-info: restart=hc-bg restart $lma_terminal
-EOF
+  wt info url="$dev_url" lma="hc attach $lma_terminal" restart="hc-bg restart $lma_terminal"
 }
 
 wt_teardown() {
