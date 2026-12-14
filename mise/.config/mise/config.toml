@@ -1,5 +1,4 @@
 [tools]
-ast-grep = "0.51"
 node = "24"
 
 [settings]

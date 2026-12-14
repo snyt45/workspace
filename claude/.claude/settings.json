@@ -129,11 +129,6 @@
             "type": "command",
             "command": "~/.claude/hooks/comment_check/comment_check.rb",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/shape_check/shape_check.rb",
-            "timeout": 10
           }
         ]
       },
