@@ -18,7 +18,7 @@ describe "wt" do
       created = sandbox.wt("new", "feat/x").json
       assert_equal "http://localhost:3000", created["url"]
       assert_equal "a b=c", created["note"]
-      assert_equal [created], sandbox.wt("ls").json.drop(1)
+      assert_equal [created], sandbox.wt("ls").json.drop(1).map { it.except("state", "down") }
     end
 
     it "PATH に wt の置き場が無くても、.wt.sh から wt と hc-bg を呼べる" do
@@ -208,6 +208,47 @@ describe "wt" do
       assert_equal [nil, sandbox.log_of("feat-x")], [listed.last["main"], listed.last["wt_log"]]
     end
 
+    def listening_server = TCPServer.new("127.0.0.1", 0)
+
+    def state_of_main(info)
+      sandbox.recipe("wt_start() { wt info #{info}; }\n")
+      sandbox.wt("start")
+      sandbox.wt("ls").json.first.slice("state", "down")
+    end
+
+    it "ls は info のポートが全部待ち受けていれば running" do
+      server = listening_server
+      port = server.addr[1]
+
+      assert_equal({ "state" => "running" }, state_of_main("local=http://localhost:#{port}"))
+    ensure
+      server&.close
+    end
+
+    it "ls は info のポートがどれも待ち受けていなければ stopped" do
+      server = listening_server
+      port = server.addr[1]
+      server.close
+
+      assert_equal({ "state" => "stopped" }, state_of_main("local=http://localhost:#{port}"))
+    end
+
+    it "ls は一部だけ待ち受けていれば partial で、待ち受けていない物を down に並べる" do
+      up, closed = listening_server, listening_server
+      up_port, closed_port = up.addr[1], closed.addr[1]
+      closed.close
+
+      state = state_of_main("local=http://localhost:#{up_port} redis=localhost:#{closed_port}")
+
+      assert_equal({ "state" => "partial", "down" => ["redis=localhost:#{closed_port}"] }, state)
+    ensure
+      up&.close
+    end
+
+    it "ls はポートが1つも無い行には state を出さない" do
+      assert_equal({}, state_of_main("url=http://api.localhost"))
+    end
+
     it "rm は main のブランチを断り、main を残す" do
       result = sandbox.wt("rm", "-f", "main")
 
@@ -292,6 +333,16 @@ describe "wt" do
       sandbox.recipe(%(wt_prepare() { wt info local=http://localhost:42100 db=localhost:42101; }\n))
       sandbox.wt("new", "feat/x")
       assert_equal "42102\n", sandbox.wt("free-port", "42100").stdout
+    end
+
+    it "free-port は、main の wt info のポートも飛ばし、自分の wt info のポートは飛ばさない" do
+      sandbox.recipe("wt_start() { wt info local=http://localhost:42200; }\n")
+      sandbox.wt("start")
+      sandbox.recipe("")
+      sandbox.wt("new", "feat/x")
+
+      assert_equal "42200\n", sandbox.wt("free-port", "42200").stdout
+      assert_equal "42201\n", sandbox.wt("free-port", "42200", cwd: sandbox.worktree_folder("feat-x")).stdout
     end
 
     it "free-port は、何かが待ち受けているポートを飛ばす" do

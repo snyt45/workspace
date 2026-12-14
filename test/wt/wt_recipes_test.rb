@@ -67,6 +67,18 @@ describe ".wt.sh" do
     end
   end
 
+  { "toypo4store-web" => 23000, "toypo-lma-builder" => 24000 }.each do |repository, first_port|
+    describe "#{repository} のポート" do
+      let(:sandbox) { WtRecipeSandbox.new(repository) }
+
+      it "start は wt free-port で選んだポートで起動し、portless が使っているポートを出す" do
+        started = sandbox.call("wt_start")
+        assert_includes started.hc_bg_calls.first.args, "--app-port #{first_port}"
+        assert_equal "http://localhost:4321", started.info["local"]
+      end
+    end
+  end
+
   describe "toypo-lma-builder の場所" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-lma-builder") }
 

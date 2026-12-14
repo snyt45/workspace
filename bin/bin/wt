@@ -14,6 +14,9 @@ USAGE = <<~TEXT
     wt stop [<branch>]            stop it (no branch: the one you are in)
     wt ls                         list the main checkout (first, "main": true) and the worktrees as JSON
                                   each with wt_log, the file the .wt.sh functions write to
+                                  state: what the localhost:<port> values in its info are doing now
+                                  (running: all listen, stopped: none, partial: some, and down lists
+                                  the others as <key>=localhost:<port>; no port, no state)
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
     wt cd [<branch>]              move there (a zsh function over wt path; no branch: pick with fzf)
 
@@ -28,7 +31,7 @@ USAGE = <<~TEXT
     - each runs at the top of the checkout with sh -e; a failure stops wt and shows the last 5 log lines
     - their output goes to wt.log in the checkout's git folder (git rev-parse --git-dir), not the screen
     - wt info key=value adds key to the JSON of wt new, wt start and wt ls
-    - show each port you use as localhost:<port> in wt info (wt free-port skips them)
+    - show each port you use as localhost:<port> in wt info (wt ls checks them, wt free-port skips them)
     - name values that several functions use at the top of the file
     - name values that only one function uses inside it, taking them with $(...)
     - write commands from top to bottom, with no branches or arithmetic (an until-sleep wait is fine)
@@ -36,12 +39,12 @@ USAGE = <<~TEXT
   Called from .wt.sh
 
     wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
-    wt info <key>=<value>...      add to the JSON of this checkout (branch, path, main and wt_log are taken)
+    wt info <key>=<value>...      add to the JSON of this checkout (branch, path, main, wt_log, state and down are taken)
     wt main                       print the folder of the main checkout
     wt name                       print this checkout's name for URLs and terminals: main for the main checkout,
                                   else lowercase letters, digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
     wt free-port <port>           print the first port from <port> up that nothing listens on
-                                  and no other worktree shows as localhost:<port> in its info
+                                  and no other checkout shows as localhost:<port> in its info
 TEXT
 
 ARGUMENTS = {
@@ -116,7 +119,10 @@ def cmd_run(repository, action, checkout)
   puts JSON.pretty_generate(repository.describe(checkout)) if action == "start"
 end
 
-def cmd_ls(repository) = puts(JSON.pretty_generate(repository.checkouts.map { repository.describe(it) }))
+def cmd_ls(repository)
+  listed = repository.checkouts.map { repository.describe(it).merge(it.server_state) }
+  puts JSON.pretty_generate(listed)
+end
 
 def cmd_path(repository, branch) = puts(repository.checkout_of(branch).path)
 
@@ -130,7 +136,9 @@ def cmd_copy_from_main(repository, paths)
 end
 
 def cmd_free_port(repository, first_port)
-  taken = repository.worktrees.flat_map(&:local_ports)
+  # 理由: 自分の前のポートを飛ばすと、起動し直すたびにポートが変わる
+  current = repository.current_checkout.path
+  taken = repository.checkouts.reject { it.path == current }.flat_map(&:local_ports)
   free_port = (first_port..65535).find { !taken.include?(it) && !listening?(it) }
   puts free_port
 end
@@ -225,7 +233,21 @@ class Worktree < Data.define(:path, :branch)
 
   def url_name = File.basename(path).downcase.gsub(/[^a-z0-9]/, "-")[0, 24]
   # 例: local=http://localhost:22000 と db=localhost:20000 → [22000, 20000]
-  def local_ports = info.values.flat_map { it.scan(/localhost:(\d+)/).flatten.map(&:to_i) }
+  def local_ports = ports_by_key.map(&:last)
+
+  def ports_by_key
+    info.flat_map { |key, value| value.scan(/localhost:(\d+)/).flatten.map { [key, it.to_i] } }
+  end
+
+  # 例: { "state" => "partial", "down" => ["redis=localhost:21000"] }
+  def server_state
+    ports = ports_by_key
+    return {} if ports.empty?
+    down = ports.reject { |_, port| listening?(port) }
+    return { "state" => "running" } if down.empty?
+    return { "state" => "stopped" } if down.size == ports.size
+    { "state" => "partial", "down" => down.map { |key, port| "#{key}=localhost:#{port}" } }
+  end
 
   def uncommitted_changes? = !git_output(path, "status", "--porcelain").to_s.empty?
   def log_file = File.join(admin_folder, "wt.log")

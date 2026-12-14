@@ -1,3 +1,4 @@
+require "json"
 require_relative "sandbox"
 
 class WtRecipeSandbox < Sandbox
@@ -15,6 +16,7 @@ class WtRecipeSandbox < Sandbox
     fake_command("hc-bg", then_ruby: log_to_order + '; print ARGV[1] if ARGV.first == "start"')
     fake_command("portless-switch", then_ruby: log_to_order)
     fake_command("mise")
+    fake_command("portless", replies: { "list" => routes(repository) })
     fake_command("docker", then_ruby: log_to_order)
   end
 
@@ -28,6 +30,11 @@ class WtRecipeSandbox < Sandbox
   end
 
   private
+
+  def routes(repository)
+    app = { "toypo4store-web" => "web.toypo", "toypo-lma-builder" => "lma.toypo" }[repository]
+    JSON.generate("routes" => [{ "url" => "http://feat-a.#{app}.localhost", "port" => 4321 }])
+  end
 
   def log_to_order = %(File.open(#{path("order").dump}, "a") { it.puts([NAME, *ARGV].join(" ")) })
 end
