@@ -527,22 +527,22 @@
       "align": "end"
     },
     {
-      "id": "approve-badge",
-      "content": {
-        "mod": "approve",
-        "props": {
-          "role": "badge"
-        }
-      },
-      "edge": "bottom",
-      "align": "center"
-    },
-    {
       "id": "notice",
       "content": {
         "mod": "notice",
         "props": {
           "role": "stack"
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
+    },
+    {
+      "id": "approve-badge",
+      "content": {
+        "mod": "approve",
+        "props": {
+          "role": "badge"
         }
       },
       "edge": "bottom",
