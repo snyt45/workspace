@@ -1,6 +1,11 @@
 app=api.toypo
 work_name=$(wt name)
 
+start_services() {
+  docker compose up -d db-postgis redis
+  until docker compose exec -T db-postgis pg_isready -U root -q; do sleep 1; done
+}
+
 wt_prepare() {
   wt copy-from-main .env .bundle .tool-versions .claude vendor
   postgis_port=$(wt free-port 20000)
@@ -12,10 +17,8 @@ wt_prepare() {
   cat > docker-compose.override.yml << EOF
 services:
   db-postgis:
-    restart: unless-stopped
     ports: !override ["$postgis_port:5432"]
   redis:
-    restart: unless-stopped
     ports: !override ["$redis_port:6379"]
 EOF
   cat >> .env << EOF
@@ -26,8 +29,7 @@ REDIS_URL=redis://localhost:$redis_port
 DEFAULT_URL=http://localhost:$rails_port
 EOF
 
-  docker compose up -d db-postgis redis
-  until docker compose exec -T db-postgis pg_isready -U root -q; do sleep 1; done
+  start_services
   mise trust -q
   PATH="/opt/homebrew/opt/libpq/bin:$PATH" mise exec -- bin/rails db:prepare
   wt info db="localhost:$postgis_port" redis="localhost:$redis_port" local="http://localhost:$rails_port"
@@ -37,6 +39,7 @@ wt_start() {
   # 理由: メインの .env には PORT が無いので、Rails のポートは DEFAULT_URL から読み、無ければ 3000 にする
   rails_port=$(sed -n 's|^DEFAULT_URL=http://localhost:\([0-9]*\).*|\1|p' .env | tail -n 1)
   rails_port=${rails_port:-3000}
+  start_services
 
   # 理由: RAILS_DEVELOPMENT_HOSTS は .env に書くと Rails の読み込みが間に合わない
   # 理由: LMA の開発サーバーを経由した呼び出しは、LMA のホスト名が X-Forwarded-Host として Rails に届く
@@ -57,6 +60,7 @@ wt_start() {
 wt_stop() {
   portless-switch "$app" --stopped "$work_name"
   hc-bg stop
+  docker compose stop db-postgis redis
 }
 
 wt_cleanup() {

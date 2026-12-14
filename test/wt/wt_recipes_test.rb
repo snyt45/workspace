@@ -29,14 +29,14 @@ describe ".wt.sh" do
         assert_equal "hc-bg restart feat-a-#{role}", info["restart"]
       end
 
-      it "stop は決まった名前を戻してから端末を止め、コンテナには触らない" do
+      it "stop は決まった名前を戻してから端末を止める" do
         stopped = sandbox.call("wt_stop")
-        assert_equal ["portless-switch #{app} --stopped feat-a", "hc-bg stop"], stopped.commands
+        assert_equal ["portless-switch #{app} --stopped feat-a", "hc-bg stop"], stopped.commands.first(2)
       end
     end
   end
 
-  describe "toypo-api のポート" do
+  describe "toypo-api のコンテナとポート" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-api") }
 
     it "prepare は 20000・21000・22000 を wt free-port に渡して選び、start はそのポートで起動する" do
@@ -49,6 +49,17 @@ describe ".wt.sh" do
 
     it ".env に DEFAULT_URL が無ければ 3000 で起動する" do
       assert_includes sandbox.call("wt_start").hc_bg_calls.first.args, "--app-port 3000"
+    end
+
+    it "start は db-postgis と redis だけを起こし、応えてから Rails を起動する。db:prepare は走らせない" do
+      commands = sandbox.call("wt_start").commands
+      assert_equal ["docker compose up -d db-postgis redis", "docker compose exec -T db-postgis pg_isready -U root -q"], commands.first(2)
+      assert_operator commands.index { it.start_with?("docker compose exec") }, :<, commands.index { it.start_with?("hc-bg start") }
+      assert_empty commands.grep(/db:prepare/)
+    end
+
+    it "stop はアプリを止めた後でコンテナを止め、volume は残す" do
+      assert_equal ["hc-bg stop", "docker compose stop db-postgis redis"], sandbox.call("wt_stop").commands.last(2)
     end
 
     it "cleanup はコンテナと volume を消す" do
