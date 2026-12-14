@@ -11,6 +11,8 @@ USAGE = <<~TEXT
   括弧の注記      文末の（〜の調査）（〜時点）のような出どころの注記
   よそを探させる  「付録の〜の印」「〜章の表」のように、読み手に別の場所を探させる言い方
   印と凡例        表のマスに同じ注記がくり返し付く、または「「〜」が付いた〜は」と印を文で説明している
+  比喩の言葉      「本丸」「肝」「目玉」「柱」のような比喩のビジネス表現（引用の行は除く）
+  硬い言葉        「正本」「帰結」のような、業務文書で常用しない語（引用の行は除く）
   箇条書きの後    箇条書きの直後に空行なしで段落が続く（Markdown がその段落を最後の項目に入れる）
   見つかったら「<file>:<行>: <指摘>」を 1 行ずつ出して exit 1
 TEXT
@@ -21,6 +23,12 @@ PROCESS = %w[
   ご要望 ご指摘 要望に 指摘を受け 前回 先ほど さきほど 引き継いだ 読み直して
   プロトタイプでは このセクションは 整理中
 ]
+METAPHOR = /本丸|目玉|肝(?![心臓要炎])|(?<=の|本)柱/
+HARD = {
+  "正本" => "元になるデータ、基準になるファイル", "導出" => "計算する、求める", "表出" => "見つかる、表に出る",
+  "退行" => "以前動いていた機能が動かなくなる", "帰結" => "結果", "所与" => "決まっている、前提の", "毀損" => "損なう、下げる"
+}
+QUOTE = /\A[[:space:]]*>/
 SOURCE_NOTE = /（[^（）]*(?:調査|時点|確認済み)[^（）]*）/
 ELSEWHERE = /(?:付録|[0-9０-９]+ ?章|別紙|後述|前述|上記|下記)[^。]{0,24}(?:印|表|一覧)(?:を付けた|の|に)/
 LEGEND = /「[^」]{1,30}」(?:が付いた|の付いた|のある|が付く)/
@@ -64,6 +72,7 @@ def check(name, text)
 
     plain = strip_inline(line)
     found.concat(word_findings(plain).map { [n, it] })
+    found.concat(wording_findings(plain).map { [n, it] }) unless line.match?(QUOTE)
     if lstripped(plain).start_with?("|")
       plain.scan(NOTE_IN_CELL) { notes[Regexp.last_match(0)] << n }
       found.concat(cell_findings(plain).map { [n, it] })
@@ -84,6 +93,11 @@ def word_findings(plain)
     matches(plain, SOURCE_NOTE).map { "出どころの注記「#{it}」: 要るなら本文の 1 文に、要らないなら消す" } +
     matches(plain, LEGEND).map { "印の説明「#{it}」: 印と凡例をやめ、表の列にする" } +
     matches(plain, ELSEWHERE).map { "よそを探させる「#{it}」: 読み手が要るものは、使う場所に置く" }
+end
+
+def wording_findings(plain)
+  matches(plain, METAPHOR).uniq.map { "比喩の言葉「#{it}」: 何が大事か、何を変えるかを具体的に書く" } +
+    HARD.select { |word, _| plain.include?(word) }.map { |word, plainer| "硬い言葉「#{word}」: 「#{plainer}」のように言い換える" }
 end
 
 def cell_findings(plain)

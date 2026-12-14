@@ -42,6 +42,18 @@ describe "essence の lint" do
     assert_equal [":3: 表のマスに同じ注記「（注）」が 3 回: その注記を列にする"], sandbox.lint(table)
   end
 
+  it "比喩のビジネス表現を拾う（肝心・電柱のような別の語は除く）" do
+    assert_equal [":1: 比喩の言葉「本丸」: 何が大事か、何を変えるかを具体的に書く"], sandbox.lint("ここが本丸です。\n")
+    assert_equal [":1: 比喩の言葉「肝」: 何が大事か、何を変えるかを具体的に書く"], sandbox.lint("この設計の肝は順番です。\n")
+    assert_equal [":1: 比喩の言葉「柱」: 何が大事か、何を変えるかを具体的に書く"], sandbox.lint("3本柱で進めます。\n")
+    assert_empty sandbox.lint("肝心な所は、電柱の位置です。\n")
+  end
+
+  it "業務文書で常用しない硬い言葉を、言い換えの例つきで拾う（引用の行は除く）" do
+    assert_equal [":1: 硬い言葉「帰結」: 「結果」のように言い換える"], sandbox.lint("これはその帰結です。\n")
+    assert_empty sandbox.lint("> 仕様書の正本は、これが本丸です。\n")
+  end
+
   it "箇条書きの直後に空行なしで続く段落を拾う（入れ子と表は除く）" do
     assert_equal [":2: 箇条書きの直後に空行が無い: この行が前の項目に入る。間に空行を入れる"], sandbox.lint("- 項目\n続きの段落\n")
     assert_empty sandbox.lint("- 項目\n  入れ子\n- 次\n| 表 |\n")
