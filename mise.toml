@@ -27,7 +27,8 @@ run = './scripts/link.rb'
 
 [tasks.herdr-mods]
 description = "herdr-app の mod を herdr-mods.txt の版どおりに入れる"
-depends = ["packages", "link"]
+depends = ["link"]
+wait_for = ["packages"]
 run = './scripts/herdr_mods.rb'
 
 
