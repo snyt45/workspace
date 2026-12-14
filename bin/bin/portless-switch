@@ -5,11 +5,14 @@ require "uri"
 
 USAGE = <<~TEXT
   portless-switch - point http://<name>.localhost at a running worktree or at any URL
-  usage: portless-switch [<name> [<worktree> | <url>]]
+  usage: portless-switch [<name> [<worktree> | <url> | --stopped <worktree>]]
     portless-switch                    list the names and where each one points
     portless-switch <name>             pick a running <worktree>.<name>.localhost with fzf
     portless-switch <name> <worktree>  point at the running <worktree>.<name>.localhost
     portless-switch <name> <url>       point at an http://<host>[:<port>] URL, running or not
+    portless-switch <name> --stopped <worktree>
+                                       if it points at <worktree>, move to the running one that started
+                                       last, or to nothing when none runs
   The list has every name that was pointed somewhere or has a running worktree.
   In fzf the one it points at now comes first, marked with ●. If it points somewhere
   not listed, the header says where. Closing fzf changes nothing.
@@ -25,9 +28,10 @@ def main(args)
   case args
   in [] then list_targets
   in [name] unless name.start_with?("-") then pick_and_switch(name)
+  in [name, "--stopped", worktree] unless name.start_with?("-") then leave(name, worktree)
   in [name, %r{\Ahttp://[^/]+/?\z} => url] unless name.start_with?("-") then point_at_url(name, URI(url))
   in [name, worktree] unless name.start_with?("-") || worktree.match?(%r{\A-|[/:]}) then point_at_worktree(name, worktree)
-  else abort "portless-switch: usage: portless-switch [<name> [<worktree> | <url>]]"
+  else abort "portless-switch: usage: portless-switch [<name> [<worktree> | <url> | --stopped <worktree>]]"
   end
 end
 
@@ -61,6 +65,17 @@ def point_at_worktree(name, worktree)
   route = worktrees_of(all_routes, host).find { worktree_name(it) == worktree }
   abort "portless-switch: #{worktree} is not a running worktree of http://#{host}" unless route
   point_at(name, url_of(route))
+end
+
+def leave(name, worktree)
+  host = "#{name}.localhost"
+  routes = all_routes
+  stopped = "http://#{worktree}.#{host}"
+  return unless target_of(routes.find { it["hostname"] == host }) == stopped
+  running = routes.select { worktree_of?(it, host) && it["pid"] != 0 && url_of(it) != stopped }
+  return point_at(name, url_of(running.max_by { it["registeredAt"] })) unless running.empty?
+  run("portless", "alias", "--remove", name)
+  puts "http://#{host} -> (not set)"
 end
 
 def point_at_url(name, url)

@@ -15,10 +15,10 @@
 | `vd` | nvim +DiffviewOpen |
 | `vdh` | nvim +DiffviewFileHistory |
 | `cx` | Claude Code |
-| `wt new/rm <branch>`・`wt ls`・`wt cd [branch]` | worktree を作る・消す・並べる・移る。herdr の中なら `new`・`rm` は space も開け閉めする。出る `url` は決まった名前で、`new` でその worktree に向き、`rm` でメインに戻る（使い方は `wt --help`） |
+| `wt new/rm <branch>`・`wt start/stop [branch]`・`wt ls`・`wt cd [branch]` | worktree を作る・消す、サーバーを起動する・止める（branch 省略は今いるチェックアウト。メインも使える）・並べる・移る。herdr の中なら `new`・`rm` は space も開け閉めする。出る `url` は決まった名前で、最後に起動したものに向く。止めると、残っている中で一番新しく起動したものに戻る（使い方は `wt --help`） |
 | `.wt.sh` を置く | 約束は `wt --help`（toypo-api は `docker-compose.override.yml` も `.git/info/exclude` へ） |
 | `hc-bg start/wait/restart/stop` | 渡された名前（例: `feat-a-rails`）の裏の端末を、いまのフォルダ（git のトップ）の札を付けて起動する・URL の応答を待つ・同じコマンドで起動し直す（例: `hc-bg restart feat-a-rails`、どのフォルダでも動く）・まとめて止めて hc から消す（`hc-bg --help` で使い方）。`.wt.sh` が使い、端末へのつなぎ方は `wt ls` に出る |
-| `portless-switch [<name> [<worktree> \| <url>]]` | `http://<name>.localhost` の向き先を変える。引数なしで一覧、`<name>` だけなら fzf。例: `portless-switch api.toypo feat-a`・`portless-switch api.toypo http://localhost:3000`（フロントは `web.toypo`・`lma.toypo`） |
+| `portless-switch [<name> [<worktree> \| <url> \| --stopped <worktree>]]` | `http://<name>.localhost` の向き先を変える。引数なしで一覧、`<name>` だけなら fzf。例: `portless-switch api.toypo feat-a`・`portless-switch api.toypo http://localhost:3000`（フロントは `web.toypo`・`lma.toypo`） |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
 ## よく使うキー（ウィンドウ・ペイン・アプリ）

@@ -6,41 +6,45 @@ require "optparse"
 require "socket"
 
 USAGE = <<~TEXT
-  wt - create and remove per-task environments (a worktree and the services it runs)
+  wt - create and remove per-task worktrees, and run the services of a checkout
 
-    wt new <branch>               create a worktree, set it up, and print it as JSON
-    wt rm  [-f] <branch>          tear down, then remove the worktree and its branch
+    wt new <branch>               create a worktree, prepare it, start it, and print it as JSON
+    wt rm  [-f] <branch>          stop it, clean up, then remove the worktree and its branch
+    wt start [<branch>]           start a checkout and print it as JSON (no branch: the one you are in)
+    wt stop [<branch>]            stop it (no branch: the one you are in)
     wt ls                         list this repository's worktrees as JSON
     wt path <branch>              print the folder of a branch (the main checkout if it is open there)
     wt cd [<branch>]              move there (a zsh function over wt path; no branch: pick with fzf)
 
-  .wt.sh runs the services of a worktree. Its rules, one per line:
+  .wt.sh runs the services of a checkout. Its rules, one per line:
 
     - put it in the main checkout and list it in .git/info/exclude
-    - wt_setup runs after wt new creates the worktree; wt_teardown runs before wt rm removes it
+    - wt_prepare runs once, when wt new creates a worktree (never in the main checkout)
+    - wt_start starts the servers and wt_stop stops them, in a worktree and in the main checkout alike
+    - wt_cleanup removes what wt_prepare made outside the folder, before wt rm removes the worktree
     - a missing function is skipped
     - wt and the tools beside it (hc-bg) are found even when their folder is not on PATH
-    - both run at the top of the worktree with sh -e; a failure stops wt and shows the last 5 log lines
-    - their output goes to .git/worktrees/<folder>/wt.log, not the screen
-    - wt info key=value adds key to the JSON of wt new and wt ls
+    - each runs at the top of the checkout with sh -e; a failure stops wt and shows the last 5 log lines
+    - their output goes to wt.log in the checkout's git folder (git rev-parse --git-dir), not the screen
+    - wt info key=value adds key to the JSON of wt new, wt start and wt ls
     - show each port you use as localhost:<port> in wt info (wt free-port skips them)
-    - name values that both functions use at the top of the file
-    - name values that only wt_setup uses inside wt_setup, taking them with $(...)
+    - name values that several functions use at the top of the file
+    - name values that only one function uses inside it, taking them with $(...)
     - write commands from top to bottom, with no branches or arithmetic (an until-sleep wait is fine)
 
-  Called from wt_setup / wt_teardown in .wt.sh
+  Called from .wt.sh
 
     wt copy-from-main <path>...   copy from the main checkout to the same place here (missing ones are skipped)
-    wt info <key>=<value>...      add to the JSON of this worktree in wt new and wt ls
+    wt info <key>=<value>...      add to the JSON of this checkout
     wt main                       print the folder of the main checkout
-    wt name                       print this worktree's name for URLs and terminals: lowercase letters,
-                                  digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
+    wt name                       print this checkout's name for URLs and terminals: main for the main checkout,
+                                  else lowercase letters, digits and -, at most 24 characters (feat-Foo_bar -> feat-foo-bar)
     wt free-port <port>           print the first port from <port> up that nothing listens on
                                   and no other worktree shows as localhost:<port> in its info
 TEXT
 
 ARGUMENTS = {
-  "new" => "<branch>", "rm" => "[-f] <branch>", "ls" => "", "path" => "<branch>",
+  "new" => "<branch>", "rm" => "[-f] <branch>", "start" => "[<branch>]", "stop" => "[<branch>]", "ls" => "", "path" => "<branch>",
   "copy-from-main" => "<path>...", "info" => "<key>=<value>...", "main" => "", "name" => "", "free-port" => "<port>",
 }
 
@@ -58,12 +62,14 @@ def main(args)
   case [command, *args]
   in ["new", branch] then cmd_new(repository, branch)
   in ["rm", branch] then cmd_rm(repository, branch, force:)
+  in ["start" | "stop" => action] then cmd_run(repository, action, repository.current_checkout)
+  in ["start" | "stop" => action, branch] then cmd_run(repository, action, repository.checkout_of(branch))
   in ["ls"] then cmd_ls(repository)
   in ["path", branch] then cmd_path(repository, branch)
   in ["copy-from-main", _, *] then cmd_copy_from_main(repository, args)
-  in ["info", _, *] if args.all?(/\A[^=]+=/) then repository.current_worktree.add_info(args)
+  in ["info", _, *] if args.all?(/\A[^=]+=/) then repository.current_checkout.add_info(args)
   in ["main"] then puts repository.main_checkout
-  in ["name"] then puts repository.current_worktree.url_name
+  in ["name"] then puts repository.url_name_of(repository.current_checkout)
   in ["free-port", /\A\d+\z/ => port] then cmd_free_port(repository, port.to_i)
   else raise Failure, usage_of(command)
   end
@@ -80,7 +86,8 @@ def cmd_new(repository, branch)
   worktree = repository.choose_place_for(branch)
   announce "creating worktree: #{worktree.path}"
   repository.create(worktree)
-  unless Recipe.new(repository).set_up(worktree)
+  recipe = Recipe.new(repository)
+  unless recipe.run("wt_prepare", worktree) && recipe.run("wt_start", worktree)
     raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
   end
   puts JSON.pretty_generate(worktree.description)
@@ -91,22 +98,26 @@ def cmd_rm(repository, branch, force:)
   if !force && worktree.uncommitted_changes?
     raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
   end
-  unless Recipe.new(repository).tear_down(worktree) || force
-    raise Failure, "teardown failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
+  recipe = Recipe.new(repository)
+  %w[wt_stop wt_cleanup].each do |function|
+    next if recipe.run(function, worktree) || force
+    raise Failure, "#{function} failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
   end
   announce "removing worktree: #{worktree.path}"
   repository.remove(worktree, force:)
   repository.delete_branch(branch, force:)
 end
 
+def cmd_run(repository, action, checkout)
+  unless Recipe.new(repository).run("wt_#{action}", checkout)
+    raise Failure, "wt_#{action} failed. full log: #{checkout.log_file}"
+  end
+  puts JSON.pretty_generate(checkout.description) if action == "start"
+end
+
 def cmd_ls(repository) = puts(JSON.pretty_generate(repository.worktrees.map(&:description)))
 
-def cmd_path(repository, branch)
-  worktree = repository.worktree_of(branch)
-  return puts(worktree.path) if worktree
-  return puts(repository.main_checkout) if branch == repository.main_branch
-  raise Failure, "no worktree for branch #{branch} (list them with: wt ls)"
-end
+def cmd_path(repository, branch) = puts(repository.checkout_of(branch).path)
 
 def cmd_copy_from_main(repository, paths)
   worktree = repository.current_worktree
@@ -138,13 +149,23 @@ class Repository < Data.define(:main_checkout)
 
   def worktree_of(branch) = worktrees.find { it.branch == branch }
 
-  def current_worktree
-    path = git_output(Dir.pwd, "rev-parse", "--show-toplevel")
-    raise Failure, "run this inside a worktree other than the main checkout" if path == main_checkout
-    Worktree.new(path, nil)
+  def checkout_of(branch)
+    return Worktree.new(main_checkout, branch) if branch == git_output(main_checkout, "branch", "--show-current")
+    worktree_of(branch) || raise(Failure, "no worktree for branch #{branch} (list them with: wt ls)")
   end
 
-  def main_branch = git_output(main_checkout, "branch", "--show-current")
+  def current_checkout
+    path = git_output(Dir.pwd, "rev-parse", "--show-toplevel")
+    Worktree.new(path, git_output(path, "branch", "--show-current"))
+  end
+
+  def current_worktree
+    checkout = current_checkout
+    raise Failure, "run this inside a worktree other than the main checkout" if checkout.path == main_checkout
+    checkout
+  end
+
+  def url_name_of(checkout) = checkout.path == main_checkout ? "main" : checkout.url_name
 
   def choose_place_for(branch)
     existing = worktree_of(branch)
@@ -222,11 +243,6 @@ class Recipe
     @file = File.join(repository.main_checkout, ".wt.sh")
   end
 
-  def set_up(worktree) = run("wt_setup", worktree)
-  def tear_down(worktree) = run("wt_teardown", worktree)
-
-  private
-
   def run(function, worktree)
     return true unless File.exist?(@file)
     announce "running #{function} (log: #{worktree.log_file})"
@@ -235,12 +251,14 @@ class Recipe
     succeeded
   end
 
-  # 例: sh -ec '. "$0"; …' ~/work/toypo-api/.wt.sh wt_setup
+  private
+
+  # 例: sh -ec '. "$0"; …' ~/work/toypo-api/.wt.sh wt_start
   def run_in_shell(function, worktree)
     load_file_then_call_function = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
     path = "#{ENV['PATH']}:#{__dir__}"
     system({ "PATH" => path }, "sh", "-ec", load_file_then_call_function, @file, function,
-           chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
+           chdir: worktree.path, out: [worktree.log_file, "a"], err: [:child, :out])
   end
 
   def showing_last_log_line(worktree)

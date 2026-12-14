@@ -61,8 +61,8 @@ _wt_in_herdr() {
 
 _wt() {
   if (( CURRENT == 2 )); then
-    compadd new rm ls path cd
-  elif [[ $words[2] == (cd|path|rm) ]]; then
+    compadd new rm start stop ls path cd
+  elif [[ $words[2] == (cd|path|rm|start|stop) ]]; then
     local -a branches
     branches=(${(f)"$(git worktree list --porcelain 2>/dev/null | sed -n 's|^branch refs/heads/||p')"})
     compadd -a branches

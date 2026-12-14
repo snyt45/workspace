@@ -8,83 +8,59 @@ describe ".wt.sh" do
     WtRecipeSandbox::HcBgCall.new(folder, args)
   end
 
-  describe "toypo4store-web" do
-    let(:sandbox) { WtRecipeSandbox.new("toypo4store-web") }
+  def switches(run) = run.commands.grep(/\Aportless-switch /)
 
-    it "決まった名前を、setup で worktree に、teardown の最初にメインへ向ける" do
-      assert_equal [%w[web.toypo feat-a]], sandbox.run_wt_setup.switches
-      teardown = sandbox.run_wt_teardown
-      assert_equal 0, teardown.exit_code
-      assert_equal ["portless-switch web.toypo http://localhost:3001", "hc-bg stop"], teardown.commands.last(2)
-    end
+  { "toypo4store-web" => ["web.toypo", "store"], "toypo-api" => ["api.toypo", "rails"], "toypo-lma-builder" => ["lma.toypo", "lma"] }.each do |repository, (app, role)|
+    describe repository do
+      let(:sandbox) { WtRecipeSandbox.new(repository) }
 
-    it "開いて使える URL と、そこへ向けるコマンドを出す" do
-      result = sandbox.run_wt_setup
-      assert_equal 0, result.exit_code
-      assert_equal "http://web.toypo.localhost", result.info["url"]
-      assert_equal "portless-switch web.toypo", result.info["switch"]
-    end
+      it "start は作業名つきの URL が応えるまで待ってから、決まった名前を向ける" do
+        started = sandbox.call("wt_start")
+        assert_equal 0, started.exit_code
+        assert_includes started.hc_bg_calls.map(&:args), "wait feat-a-#{role} http://feat-a.#{app}.localhost"
+        assert_equal ["portless-switch #{app} feat-a"], switches(started)
+        assert_operator started.commands.index { it.start_with?("hc-bg wait") }, :<, started.commands.index { it.start_with?("portless-switch") }
+      end
 
-    it "作業名つきの URL が応えるまで待ち、起動し直しは端末の名前で出す" do
-      result = sandbox.run_wt_setup
-      assert_includes result.hc_bg_calls, hc_bg_call("feat-a", "wait feat-a-store http://feat-a.web.toypo.localhost")
-      assert_equal "hc-bg restart feat-a-store", result.info["restart"]
-    end
+      it "start は、決まった名前の URL と起動し直すコマンドを出す" do
+        info = sandbox.call("wt_start").info
+        assert_equal "http://#{app}.localhost", info["url"]
+        assert_equal "portless-switch #{app}", info["switch"]
+        assert_equal "hc-bg restart feat-a-#{role}", info["restart"]
+      end
 
-    it "端末の名前は wt name と役から付ける" do
-      result = sandbox.run_wt_setup
-      assert_match(/\Astart feat-a-store /, result.hc_bg_calls.first.args)
+      it "stop は決まった名前を戻してから端末を止め、コンテナには触らない" do
+        stopped = sandbox.call("wt_stop")
+        assert_equal ["portless-switch #{app} --stopped feat-a", "hc-bg stop"], stopped.commands
+      end
     end
   end
 
-  describe "toypo-api" do
+  describe "toypo-api のポート" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-api") }
 
-    it "決まった名前を、setup で worktree に、teardown の最初にメインへ向ける" do
-      assert_equal [%w[api.toypo feat-a]], sandbox.run_wt_setup.switches
-      teardown = sandbox.run_wt_teardown
-      assert_equal 0, teardown.exit_code
-      after_setup = teardown.commands.drop_while { !it.start_with?("portless-switch api.toypo http") }
-      assert_equal ["portless-switch api.toypo http://localhost:3000", "hc-bg stop", "docker compose down -v"], after_setup
+    it "prepare は 20000・21000・22000 を wt free-port に渡して選び、start はそのポートで起動する" do
+      run = sandbox.call("wt_prepare", "wt_start")
+      assert_equal "localhost:20000", run.info["db"]
+      assert_equal "localhost:21000", run.info["redis"]
+      assert_equal "http://localhost:22000", run.info["local"]
+      assert_includes run.hc_bg_calls.first.args, "--app-port 22000"
     end
 
-    it "開いて使える URL と、そこへ向けるコマンドを出す" do
-      result = sandbox.run_wt_setup
-      assert_equal 0, result.exit_code
-      assert_equal "http://api.toypo.localhost", result.info["url"]
-      assert_equal "portless-switch api.toypo", result.info["switch"]
+    it ".env に DEFAULT_URL が無ければ 3000 で起動する" do
+      assert_includes sandbox.call("wt_start").hc_bg_calls.first.args, "--app-port 3000"
     end
 
-    it "ポートは 20000・21000・22000 を wt free-port に渡して選ぶ" do
-      result = sandbox.run_wt_setup
-      assert_equal "localhost:20000", result.info["db"]
-      assert_equal "localhost:21000", result.info["redis"]
-      assert_equal "http://localhost:22000", result.info["local"]
-    end
-
-    it "Rails が応えるまで待ち、起動し直しは端末の名前で出す" do
-      result = sandbox.run_wt_setup
-      assert_includes result.hc_bg_calls, hc_bg_call("feat-a", "wait feat-a-rails http://localhost:22000")
-      assert_equal "hc-bg restart feat-a-rails", result.info["restart"]
+    it "cleanup はコンテナと volume を消す" do
+      assert_equal ["docker compose down -v"], sandbox.call("wt_cleanup").commands
     end
   end
 
-  describe "toypo-lma-builder" do
+  describe "toypo-lma-builder の場所" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-lma-builder") }
 
-    it "url は決まった名前で、setup で worktree に、teardown でメインへ向ける" do
-      setup = sandbox.run_wt_setup
-      assert_equal "http://lma.toypo.localhost", setup.info["url"]
-      assert_equal [%w[lma.toypo feat-a]], setup.switches
-      assert_includes sandbox.run_wt_teardown.commands, "portless-switch lma.toypo http://localhost:5173"
-    end
-
-    it "開発サーバーは apps/core-spa で起動し、作業名つきの URL が応えるまで待つ" do
-      result = sandbox.run_wt_setup
-      assert_equal 0, result.exit_code
-      assert_equal "core-spa", result.hc_bg_calls.first.folder
-      assert_includes result.hc_bg_calls, hc_bg_call("feat-a", "wait feat-a-lma http://feat-a.lma.toypo.localhost")
-      assert_equal "hc-bg restart feat-a-lma", result.info["restart"]
+    it "開発サーバーは apps/core-spa で起動する" do
+      assert_equal "core-spa", sandbox.call("wt_start").hc_bg_calls.first.folder
     end
   end
 end

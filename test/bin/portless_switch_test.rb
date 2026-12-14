@@ -141,6 +141,41 @@ describe "portless-switch <name> <worktree か URL>" do
   end
 end
 
+describe "portless-switch <name> --stopped <worktree>" do
+  let(:sandbox) { PortlessSwitchSandbox.new }
+  after { sandbox.cleanup }
+
+  def app(worktree, started:) = sandbox.route("#{worktree}.api.localhost").merge("registeredAt" => started)
+
+  it "向いていた worktree を止めたら、残りで一番新しく起動したものへ向ける" do
+    sandbox.running(sandbox.api_pointing_at("b.api.localhost"), app("main", started: 1), app("a", started: 3),
+                    app("c", started: 2), app("b", started: 4))
+
+    result = sandbox.switch("api", "--stopped", "b")
+
+    assert_equal "http://api.localhost -> http://a.api.localhost\n", result.stdout
+    assert_equal [%w[alias api 80 --upstream http://a.api.localhost]], sandbox.aliases
+  end
+
+  it "ほかに動いていなければ、向き先を消す" do
+    sandbox.running(sandbox.api_pointing_at("b.api.localhost"), app("b", started: 1))
+
+    result = sandbox.switch("api", "--stopped", "b")
+
+    assert_equal "http://api.localhost -> (not set)\n", result.stdout
+    assert_equal [%w[alias --remove api]], sandbox.aliases
+  end
+
+  it "ほかを向いているか、どこも向いていなければ何も変えない" do
+    sandbox.running(sandbox.api_pointing_at("a.api.localhost"), app("a", started: 1), app("b", started: 2))
+    assert_equal 0, sandbox.switch("api", "--stopped", "b").exit_code
+    sandbox.running(app("a", started: 1))
+    assert_equal 0, sandbox.switch("api", "--stopped", "a").exit_code
+
+    assert_empty sandbox.aliases
+  end
+end
+
 describe "portless-switch（引数なし）" do
   let(:sandbox) { PortlessSwitchSandbox.new }
   after { sandbox.cleanup }

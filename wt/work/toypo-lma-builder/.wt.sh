@@ -1,12 +1,14 @@
 app=lma.toypo
-main_url=http://localhost:5173
 work_name=$(wt name)
 dev_url="http://$work_name.$app.localhost"
 
-wt_setup() {
+wt_prepare() {
   wt copy-from-main config.json .env apps/core-spa/.env.local
   mise trust -q
   mise exec -- pnpm install
+}
+
+wt_start() {
   # 理由: vite.config.ts は PROXY_TARGET を .env から読まないので、起動するときに渡す
   # 理由: pnpm dev だと portless がポートを渡せず、vite が 5173 で立つ
   lma_terminal=$(cd apps/core-spa && hc-bg start "$work_name-lma" env PROXY_TARGET=http://api.toypo.localhost \
@@ -16,7 +18,7 @@ wt_setup() {
   wt info url="http://$app.localhost" switch="portless-switch $app" lma="hc attach $lma_terminal" restart="hc-bg restart $lma_terminal"
 }
 
-wt_teardown() {
-  portless-switch "$app" "$main_url"
+wt_stop() {
+  portless-switch "$app" --stopped "$work_name"
   hc-bg stop
 }

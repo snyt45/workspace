@@ -13,8 +13,8 @@ describe "wt" do
       assert File.directory?(sandbox.worktree_folder("feat-x"))
     end
 
-    it "wt_setup の wt info で足した値を JSON に出す" do
-      sandbox.recipe(%(wt_setup() { echo installing; wt info url=http://localhost:3000; wt info "note=a b=c"; }\n))
+    it "wt_prepare の wt info で足した値を JSON に出す" do
+      sandbox.recipe(%(wt_prepare() { echo installing; wt info url=http://localhost:3000; wt info "note=a b=c"; }\n))
       created = sandbox.wt("new", "feat/x").json
       assert_equal "http://localhost:3000", created["url"]
       assert_equal "a b=c", created["note"]
@@ -22,30 +22,30 @@ describe "wt" do
     end
 
     it "PATH に wt の置き場が無くても、.wt.sh から wt と hc-bg を呼べる" do
-      sandbox.recipe(%(wt_setup() { wt info "found=$(command -v wt) $(command -v hc-bg)"; }\n))
+      sandbox.recipe(%(wt_prepare() { wt info "found=$(command -v wt) $(command -v hc-bg)"; }\n))
       found = sandbox.wt_with_path("/usr/bin:/bin", "new", "feat/x").json["found"]
       assert_equal "#{WtSandbox::TOOLS}/wt #{WtSandbox::TOOLS}/hc-bg", found
     end
 
     it "段階を stderr に出し、stdout は JSON だけにする" do
-      sandbox.recipe("wt_setup() { echo installing; }\n")
+      sandbox.recipe("wt_prepare() { echo installing; }\n")
       result = sandbox.wt("new", "feat/x")
       result.json
       assert_includes result.stderr, "wt: creating worktree: "
-      assert_includes result.stderr, "wt: running wt_setup (log: "
+      assert_includes result.stderr, "wt: running wt_prepare (log: "
       refute_includes result.stderr, "installing"
     end
 
-    it "端末なら、wt_setup の間ログの最後の行を出す" do
-      sandbox.recipe("wt_setup() { echo downloading-gems; sleep 2; }\n")
+    it "端末なら、wt_prepare の間ログの最後の行を出す" do
+      sandbox.recipe("wt_prepare() { echo downloading-gems; sleep 2; }\n")
       result = sandbox.wt_on_a_terminal("new", "feat/x")
       assert result.success?, result.stderr
       assert_equal "feat/x", result.json["branch"]
       assert_match(/\d+s downloading-gems/, result.stderr)
     end
 
-    it "wt_setup が失敗したら止まり、worktree は残す" do
-      sandbox.recipe("wt_setup() { echo boom >&2; return 1; }\n")
+    it "wt_prepare が失敗したら止まり、worktree は残す" do
+      sandbox.recipe("wt_prepare() { echo boom >&2; return 1; }\n")
       result = sandbox.wt("new", "feat/x")
       assert_equal 1, result.exit_code
       assert_includes result.stderr, "boom"
@@ -87,19 +87,19 @@ describe "wt" do
       assert_includes sandbox.repo_git("branch", "--list", "feat/x"), "feat/x"
     end
 
-    it "消す前に、worktree の中で wt_teardown を動かす" do
+    it "消す前に、worktree の中で wt_stop を動かす" do
       marker = File.join(sandbox.root, "torn-down")
-      sandbox.recipe(%(wt_teardown() { git branch --show-current > "#{marker}"; }\n))
+      sandbox.recipe(%(wt_stop() { git branch --show-current > "#{marker}"; }\n))
       sandbox.wt("new", "feat/x")
       assert sandbox.wt("rm", "feat/x").success?
       assert_equal "feat/x\n", File.read(marker)
     end
 
     it "段階を stderr に出す" do
-      sandbox.recipe("wt_teardown() { :; }\n")
+      sandbox.recipe("wt_stop() { :; }\n")
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("rm", "feat/x")
-      assert_includes result.stderr, "wt: running wt_teardown (log: "
+      assert_includes result.stderr, "wt: running wt_stop (log: "
       assert_includes result.stderr, "wt: removing worktree: "
     end
 
@@ -113,13 +113,80 @@ describe "wt" do
       refute File.exist?(sandbox.worktree_folder("feat-x"))
     end
 
-    it "wt_teardown が失敗したら止まり、-f なら消す" do
-      sandbox.recipe("wt_teardown() { return 1; }\n")
+    it "wt_stop が失敗したら止まり、-f なら消す" do
+      sandbox.recipe("wt_stop() { return 1; }\n")
       sandbox.wt("new", "feat/x")
       result = sandbox.wt("rm", "feat/x")
       assert_equal 1, result.exit_code
-      assert_includes result.stderr, "teardown failed"
+      assert_includes result.stderr, "wt_stop failed"
       assert sandbox.wt("rm", "-f", "feat/x").success?
+    end
+  end
+
+  describe "役目ごとの関数" do
+    def logging(functions)
+      log = File.join(sandbox.root, "ran")
+      sandbox.recipe(functions.map { %(#{it}() { echo "#{it} $(wt name)" >> "#{log}"; }\n) }.join)
+      -> { File.readlines(log, chomp: true).tap { File.delete(log) } }
+    end
+
+    let(:all) { %w[wt_prepare wt_start wt_stop wt_cleanup] }
+
+    it "new は prepare と start、rm は stop と cleanup をこの順に呼ぶ" do
+      ran = logging(all)
+      assert sandbox.wt("new", "feat/x").success?
+      assert_equal ["wt_prepare feat-x", "wt_start feat-x"], ran.call
+      assert sandbox.wt("rm", "feat/x").success?
+      assert_equal ["wt_stop feat-x", "wt_cleanup feat-x"], ran.call
+    end
+
+    it "start と stop は、その関数だけを main でも worktree でも呼ぶ" do
+      ran = logging(all)
+      sandbox.wt("new", "feat/x")
+      ran.call
+      assert_equal "main", sandbox.wt("start").json["branch"]
+      assert sandbox.wt("stop", "main", cwd: sandbox.worktree_folder("feat-x")).success?
+      assert sandbox.wt("start", "feat/x").success?
+      assert sandbox.wt("stop", cwd: sandbox.worktree_folder("feat-x")).success?
+      assert_equal ["wt_start main", "wt_stop main", "wt_start feat-x", "wt_stop feat-x"], ran.call
+    end
+
+    it "main の wt info は wt start の JSON に出る" do
+      sandbox.recipe("wt_start() { wt info url=http://api.localhost; }\n")
+      assert_equal "http://api.localhost", sandbox.wt("start").json["url"]
+      assert_equal "[]\n", sandbox.wt("ls").stdout
+    end
+
+    it "start が失敗したらそう言う" do
+      sandbox.recipe("wt_start() { return 1; }\n")
+      result = sandbox.wt("start")
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr, "wt_start failed"
+    end
+
+    it "prepare が失敗したら start を呼ばない" do
+      marker = File.join(sandbox.root, "started")
+      sandbox.recipe(%(wt_prepare() { return 1; }\nwt_start() { touch "#{marker}"; }\n))
+      assert_equal 1, sandbox.wt("new", "feat/x").exit_code
+      refute File.exist?(marker)
+    end
+
+    it "stop が失敗したら cleanup を呼ばず、-f なら呼ぶ" do
+      marker = File.join(sandbox.root, "cleaned")
+      sandbox.recipe(%(wt_stop() { return 1; }\nwt_cleanup() { touch "#{marker}"; }\n))
+      sandbox.wt("new", "feat/x")
+      assert_equal 1, sandbox.wt("rm", "feat/x").exit_code
+      refute File.exist?(marker)
+      assert sandbox.wt("rm", "-f", "feat/x").success?
+      assert File.exist?(marker)
+    end
+
+    it "start と stop は知らないブランチで止まる" do
+      %w[start stop].each do |command|
+        result = sandbox.wt(command, "nope")
+        assert_equal 1, result.exit_code, command
+        assert_includes result.stderr, "no worktree for branch", command
+      end
     end
   end
 
@@ -164,7 +231,7 @@ describe "wt" do
 
     it "copy-from-main はファイルもフォルダも同じ場所へ写し、無い物はログに1行出して飛ばす" do
       %w[.env apps/web/.env.local vendor/lib/a .claude/local].each { sandbox.touch(File.join(sandbox.main, it)) }
-      sandbox.recipe("wt_setup() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
+      sandbox.recipe("wt_prepare() { wt copy-from-main .env apps/web/.env.local vendor .claude no-such-file; }\n")
       result = sandbox.wt("new", "feat/x")
       assert result.success?, result.stderr
       %w[.env apps/web/.env.local vendor/lib/a .claude/local].each do |name|
@@ -178,7 +245,7 @@ describe "wt" do
       sandbox.repo_git("add", ".claude/tracked")
       sandbox.repo_git("commit", "-q", "-m", "tracked")
       sandbox.touch(File.join(sandbox.main, ".claude/local"))
-      sandbox.recipe("wt_setup() { wt copy-from-main .claude; }\n")
+      sandbox.recipe("wt_prepare() { wt copy-from-main .claude; }\n")
       sandbox.wt("new", "feat/x")
       assert File.file?(File.join(sandbox.worktree_folder("feat-x"), ".claude/local"))
       refute File.exist?(File.join(sandbox.worktree_folder("feat-x"), ".claude/.claude"))
@@ -197,8 +264,9 @@ describe "wt" do
       assert_equal "feat-a-very-long-branch-\n", result.stdout
     end
 
-    it "copy-from-main と info と name は main では止まる" do
-      [["copy-from-main", ".env"], ["info", "a=b"], ["name"]].each do |args|
+    it "name は main では main を返し、copy-from-main は main では止まる" do
+      assert_equal "main\n", sandbox.wt("name").stdout
+      [["copy-from-main", ".env"]].each do |args|
         result = sandbox.wt(*args)
         assert_equal 1, result.exit_code, args
         assert_includes result.stderr, "inside a worktree other than the main checkout", args
@@ -206,7 +274,7 @@ describe "wt" do
     end
 
     it "free-port は、ほかの worktree の wt info にある localhost のポートを飛ばす" do
-      sandbox.recipe(%(wt_setup() { wt info local=http://localhost:42100 db=localhost:42101; }\n))
+      sandbox.recipe(%(wt_prepare() { wt info local=http://localhost:42100 db=localhost:42101; }\n))
       sandbox.wt("new", "feat/x")
       assert_equal "42102\n", sandbox.wt("free-port", "42100").stdout
     end
@@ -230,7 +298,7 @@ describe "wt" do
     end
 
     it "引数が違えば使い方を出して止まる" do
-      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[info], %w[info url], %w[info =x], %w[nonsense], %w[ls extra], %w[rm --help], %w[ls --version], %w[new -v x]].each do |args|
+      [%w[new], %w[new -b], %w[new a b], %w[rm], %w[path], %w[copy-from-main], %w[free-port], %w[free-port x], %w[info], %w[info url], %w[info =x], %w[nonsense], %w[ls extra], %w[start a b], %w[stop a b], %w[rm --help], %w[ls --version], %w[new -v x]].each do |args|
         result = sandbox.wt(*args)
         assert_equal 1, result.exit_code, args
         assert_match(/\Awt: usage: wt .*\n\z/, result.stderr, args)
