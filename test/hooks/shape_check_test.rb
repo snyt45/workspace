@@ -35,6 +35,24 @@ describe "shape_check" do
     end
   end
 
+  describe "逃げ道" do
+    it "同じセッションの同じファイルの同じ関数の同じ物差しは、1回目だけ差し戻し、2回目は通す" do
+      first = sandbox.write_tool("a.rb", method_of(21))
+
+      assert_includes first["reason"], "同じ編集をもう一度する（2回目は通る）"
+      assert_nil sandbox.write_tool("a.rb", method_of(21))
+    end
+
+    it "確かめ済みは、別の関数・別の物差し・別のファイル・別のセッションには効かない" do
+      sandbox.write_tool("a.rb", method_of(21))
+
+      assert_equal "block", sandbox.write_tool("a.rb", ShapeCheckSandbox.ruby_method("other", lines: 21))["decision"]
+      assert_equal "block", sandbox.write_tool("a.rb", "def long(a, b, c, d) = 1\n")["decision"]
+      assert_equal "block", sandbox.write_tool("b.rb", method_of(21))["decision"]
+      assert_equal "block", sandbox.write_tool("a.rb", method_of(21), session_id: "s2")["decision"]
+    end
+  end
+
   describe "通すもの" do
     it "上限ちょうどの関数は通す" do
       assert_nil sandbox.write_tool("a.rb", "#{method_of(20)}def f(a, b, c) = [1].each { if a then while b do c end end }\n")
@@ -45,6 +63,13 @@ describe "shape_check" do
 
       assert_nil sandbox.edit("a.rb", on_disk:, old: "def f = 1", new: "def f = 2")
       assert_nil sandbox.write_tool("a.rb", method_of(25), original: method_of(30))
+    end
+
+    it "TSX は JSX の行を行数に数えず、ts の同じ行数は差し戻す" do
+      body = "  return (\n    <div>\n#{"      <p />\n" * 30}    </div>\n  );\n"
+
+      assert_nil sandbox.write_tool("a.tsx", "function C() {\n#{body}}\n")
+      assert_equal "block", sandbox.write_tool("a.tsx", "function C() {\n#{"  x();\n" * 21}}\n")["decision"]
     end
 
     it "対応表に無い言語と文書のファイルは見ない" do

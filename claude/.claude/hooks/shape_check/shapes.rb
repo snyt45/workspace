@@ -11,7 +11,7 @@ module Shapes
     Counts with ast-grep; the languages are the rows of Shapes::LANGUAGES.
   TEXT
 
-  Language = Data.define(:grammar, :suffixes, :interpreters, :functions, :assigned_to, :positional, :nesting)
+  Language = Data.define(:grammar, :suffixes, :interpreters, :functions, :assigned_to, :positional, :nesting, :skipped)
   Shape = Data.define(:name, :line, :lines, :depth, :positional)
   Node = Data.define(:rule, :from, :to, :line, :last_line, :name) do
     def contains?(other) = from <= other.from && other.to <= to
@@ -19,6 +19,7 @@ module Shapes
   end
 
   TYPESCRIPT = Language.new(
+    skipped: [],
     grammar: "typescript", suffixes: %w[.ts .mts .cts], interpreters: %w[],
     functions: %w[function_declaration generator_function_declaration method_definition arrow_function function_expression],
     assigned_to: { "variable_declarator" => "name", "public_field_definition" => "name", "pair" => "key" },
@@ -34,7 +35,7 @@ module Shapes
 
   LANGUAGES = [
     Language.new(
-      grammar: "ruby", suffixes: %w[.rb .rake], interpreters: %w[ruby],
+      skipped: [], grammar: "ruby", suffixes: %w[.rb .rake], interpreters: %w[ruby],
       functions: %w[method singleton_method],
       assigned_to: {},
       positional: [{ any: %w[identifier optional_parameter destructured_parameter].map { { kind: it } },
@@ -42,7 +43,7 @@ module Shapes
       nesting: %w[if unless while until for case case_match begin do_block block lambda].map { { kind: it } }
     ),
     TYPESCRIPT,
-    TYPESCRIPT.with(grammar: "tsx", suffixes: %w[.tsx])
+    TYPESCRIPT.with(grammar: "tsx", suffixes: %w[.tsx], skipped: %w[jsx_element jsx_self_closing_element])
   ]
 
   module_function
@@ -62,13 +63,20 @@ module Shapes
     names = nodes.select { it.rule.start_with?("name") }.to_h { [[it.from, it.to], it.name] }
     parameters = nodes.select { it.rule == "positional" }
     nesting = nodes.select { it.rule == "nesting" }
+    skipped = nodes.select { it.rule == "skipped" }
     functions.map do |function|
       Shape.new(name: names.fetch([function.from, function.to], "(anonymous)"),
                 line: function.line + 1,
-                lines: function.last_line - function.line + 1,
+                lines: counted_lines(function, skipped),
                 depth: depth_in(function, nesting),
                 positional: parameters.count { innermost(functions, it) == function })
     end
+  end
+
+  def counted_lines(function, skipped)
+    own = (function.line..function.last_line).to_a
+    inside = skipped.select { function.contains?(it) }.flat_map { (it.line..it.last_line).to_a }
+    (own - inside).size
   end
 
   def depth_in(function, nesting)
@@ -100,7 +108,8 @@ module Shapes
       { id: "name", rule: functions.merge(has: { field: "name", pattern: "$NAME" }) },
       *assigned,
       { id: "positional", rule: { any: language.positional } },
-      { id: "nesting", rule: { any: language.nesting } }
+      { id: "nesting", rule: { any: language.nesting } },
+      *(language.skipped.empty? ? [] : [{ id: "skipped", rule: { any: language.skipped.map { { kind: it } } } }])
     ].map { JSON.generate(it.merge(language: language.grammar)) }.join("\n---\n")
   end
 

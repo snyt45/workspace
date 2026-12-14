@@ -15,7 +15,7 @@
 | `vd` | nvim +DiffviewOpen |
 | `vdh` | nvim +DiffviewFileHistory |
 | `cx` | Claude Code |
-| `wt new/rm <branch>`・`wt ls`・`wt cd [branch]` | worktree を作る・消す・並べる・移る。herdr の中なら `new`・`rm` は space も開け閉めする。出る `url` は、`switch` のコマンド（例: `portless-switch web.toypo`）で向けてから開く（全体は `docs/wt.md`、使い方は `wt --help`） |
+| `wt new/rm <branch>`・`wt ls`・`wt cd [branch]` | worktree を作る・消す・並べる・移る。herdr の中なら `new`・`rm` は space も開け閉めする。出る `url` は、`switch` のコマンド（例: `portless-switch web.toypo`）で向けてから開く（使い方は `wt --help`） |
 | `.wt.sh` を置く | 約束は `wt --help`（toypo-api は `docker-compose.override.yml` も `.git/info/exclude` へ） |
 | `hc-bg start/wait/restart/stop` | 渡された名前（例: `feat-a-rails`）の裏の端末を、いまのフォルダ（git のトップ）の札を付けて起動する・URL の応答を待つ・同じコマンドで起動し直す（例: `hc-bg restart feat-a-rails`、どのフォルダでも動く）・まとめて止めて hc から消す（`hc-bg --help` で使い方）。`.wt.sh` が使い、端末へのつなぎ方は `wt ls` に出る |
 | `portless-switch <name>` | `http://<name>.localhost` の向き先を、動いている worktree から fzf で選ぶ。例: `portless-switch api.toypo`（フロントは `web.toypo`・`lma.toypo`） |

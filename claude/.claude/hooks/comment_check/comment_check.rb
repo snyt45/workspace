@@ -1,7 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
-require "fileutils"
 require "json"
-require "tmpdir"
+require_relative "../lib/questioned"
 
 USAGE = <<~TEXT
   comment_check - Claude Code の PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。
@@ -135,13 +134,8 @@ end
 def labeled?(body) = LABELS.any? { it.prefix.match?(body) }
 
 def mark_questioned(session_id, path, lines)
-  file = File.join(Dir.tmpdir, "claude-comment_check", "#{session_id}.json")
-  questioned = File.exist?(file) ? JSON.parse(File.read(file, encoding: "UTF-8")) : []
-  first_time = lines.reject { questioned.include?("#{path}\t#{it}") }
-  return first_time if first_time.empty?
-  FileUtils.mkdir_p(File.dirname(file))
-  File.write(file, JSON.generate((questioned + first_time.map { "#{path}\t#{it}" }).uniq.sort))
-  first_time
+  keys = lines.to_h { ["#{path}\t#{it}", it] }
+  Questioned.first_time("comment_check", session_id, keys.keys).map { keys.fetch(it) }
 end
 
 def bullets(lines) = lines.map { "- #{it}" }.join("\n")

@@ -57,6 +57,15 @@ describe "shapes.rb" do
     end
   end
 
+  describe "TSX" do
+    it "JSX の行は行数から外し、ts では外さない" do
+      source = "function C() {\n  const a = 1;\n  return (\n    <div>\n      <p />\n    </div>\n  );\n}\n"
+
+      assert_equal [%w[C 1 5 0 0]], sandbox.shapes("a.tsx", source)
+      assert_equal [%w[C 1 8 0 0]], sandbox.shapes("a.ts", source.sub("<div>", "div").sub("<p />", "p").sub("</div>", "d"))
+    end
+  end
+
   it "対応表に無い言語のファイルは出さない" do
     assert_empty sandbox.shapes("a.py", "def f(a, b, c, d):\n  pass\n")
   end
