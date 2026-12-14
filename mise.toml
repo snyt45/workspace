@@ -22,7 +22,7 @@ run = 'brew bundle --file=Brewfile'
 
 [tasks.link]
 description = "シンボリックリンク作成"
-depends = ["packages"]
+wait_for = ["packages"]
 run = './scripts/link.rb'
 
 [tasks.herdr-mods]
