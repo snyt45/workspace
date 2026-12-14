@@ -18,6 +18,7 @@ USAGE = <<~TEXT
     - put it in the main checkout and list it in .git/info/exclude
     - wt_setup runs after wt new creates the worktree; wt_teardown runs before wt rm removes it
     - a missing function is skipped
+    - wt and the tools beside it (hc-bg) are found even when their folder is not on PATH
     - both run at the top of the worktree with sh -e; a failure stops wt and shows the last 5 log lines
     - their output goes to .git/worktrees/<folder>/wt.log, not the screen
     - a line "wt-info: key=value" adds key to the JSON of wt new and wt ls
@@ -253,7 +254,8 @@ class Recipe
   # 例: sh -ec '. "$0"; …' ~/work/toypo-api/.wt.sh wt_setup
   def run_in_shell(function, worktree)
     load_file_then_call_function = '. "$0"; if command -v "$1" > /dev/null; then "$1"; fi'
-    system("sh", "-ec", load_file_then_call_function, @file, function,
+    path = "#{ENV['PATH']}:#{__dir__}"
+    system({ "PATH" => path }, "sh", "-ec", load_file_then_call_function, @file, function,
            chdir: worktree.path, out: worktree.log_file, err: [:child, :out])
   end
 

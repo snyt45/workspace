@@ -20,6 +20,12 @@ describe "wt" do
       assert_equal [created], sandbox.wt("ls").json
     end
 
+    it "PATH に wt の置き場が無くても、.wt.sh から wt と hc-bg を呼べる" do
+      sandbox.recipe(%(wt_setup() { echo "wt-info: found=$(command -v wt) $(command -v hc-bg)"; }\n))
+      found = sandbox.wt_with_path("/usr/bin:/bin", "new", "feat/x").json["found"]
+      assert_equal "#{WtSandbox::TOOLS}/wt #{WtSandbox::TOOLS}/hc-bg", found
+    end
+
     it "段階を stderr に出し、stdout は JSON だけにする" do
       sandbox.recipe("wt_setup() { echo installing; }\n")
       result = sandbox.wt("new", "feat/x")
