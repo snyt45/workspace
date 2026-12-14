@@ -1,4 +1,5 @@
 app=api.toypo
+main_url=http://localhost:3000
 work_name=$(wt name)
 
 wt_setup() {
@@ -38,6 +39,7 @@ EOF
   sidekiq_terminal=$(hc-bg start "$work_name-sidekiq" mise exec -- bundle exec sidekiq -C config/sidekiq.yml)
   hc-bg wait "$rails_terminal" "http://localhost:$rails_port"
 
+  portless-switch "$app" "$work_name"
   wt info url="http://$app.localhost" switch="portless-switch $app" \
     rails="hc attach $rails_terminal" sidekiq="hc attach $sidekiq_terminal" \
     restart="hc-bg restart $rails_terminal" log="$PWD/log/development.log" \
@@ -45,6 +47,7 @@ EOF
 }
 
 wt_teardown() {
+  portless-switch "$app" "$main_url"
   hc-bg stop
   docker compose down -v
 }

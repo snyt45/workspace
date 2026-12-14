@@ -13,10 +13,11 @@ class PortlessSwitchSandbox < Sandbox
   def switch(*args) = run([PORTLESS_SWITCH, *args])
   def running(*routes) = fake_command("portless", replies: { "list" => { "routes" => routes }.to_json })
   def portless_fails = fake_command("portless", exit_code: 1)
-  def route(hostname) = { "hostname" => hostname, "port" => 4000, "url" => "http://#{hostname}" }
+  def route(hostname) = { "hostname" => hostname, "port" => 4000, "pid" => 100, "url" => "http://#{hostname}" }
+  def alias_to_port(hostname, port) = route(hostname).merge("port" => port, "pid" => 0)
 
   def api_pointing_at(hostname)
-    { "hostname" => "api.localhost", "port" => 80, "url" => "http://api.localhost",
+    { "hostname" => "api.localhost", "port" => 80, "pid" => 0, "url" => "http://api.localhost",
       "upstream" => { "tls" => false, "host" => hostname } }
   end
 

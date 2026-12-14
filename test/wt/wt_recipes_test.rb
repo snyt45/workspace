@@ -11,6 +11,13 @@ describe ".wt.sh" do
   describe "toypo4store-web" do
     let(:sandbox) { WtRecipeSandbox.new("toypo4store-web") }
 
+    it "決まった名前を、setup で worktree に、teardown の最初にメインへ向ける" do
+      assert_equal [%w[web.toypo feat-a]], sandbox.run_wt_setup.switches
+      teardown = sandbox.run_wt_teardown
+      assert_equal 0, teardown.exit_code
+      assert_equal ["portless-switch web.toypo http://localhost:3001", "hc-bg stop"], teardown.commands.last(2)
+    end
+
     it "開いて使える URL と、そこへ向けるコマンドを出す" do
       result = sandbox.run_wt_setup
       assert_equal 0, result.exit_code
@@ -32,6 +39,14 @@ describe ".wt.sh" do
 
   describe "toypo-api" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-api") }
+
+    it "決まった名前を、setup で worktree に、teardown の最初にメインへ向ける" do
+      assert_equal [%w[api.toypo feat-a]], sandbox.run_wt_setup.switches
+      teardown = sandbox.run_wt_teardown
+      assert_equal 0, teardown.exit_code
+      after_setup = teardown.commands.drop_while { !it.start_with?("portless-switch api.toypo http") }
+      assert_equal ["portless-switch api.toypo http://localhost:3000", "hc-bg stop", "docker compose down -v"], after_setup
+    end
 
     it "開いて使える URL と、そこへ向けるコマンドを出す" do
       result = sandbox.run_wt_setup
@@ -56,6 +71,13 @@ describe ".wt.sh" do
 
   describe "toypo-lma-builder" do
     let(:sandbox) { WtRecipeSandbox.new("toypo-lma-builder") }
+
+    it "url は決まった名前で、setup で worktree に、teardown でメインへ向ける" do
+      setup = sandbox.run_wt_setup
+      assert_equal "http://lma.toypo.localhost", setup.info["url"]
+      assert_equal [%w[lma.toypo feat-a]], setup.switches
+      assert_includes sandbox.run_wt_teardown.commands, "portless-switch lma.toypo http://localhost:5173"
+    end
 
     it "開発サーバーは apps/core-spa で起動し、作業名つきの URL が応えるまで待つ" do
       result = sandbox.run_wt_setup

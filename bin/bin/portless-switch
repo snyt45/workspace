@@ -1,13 +1,18 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
 require "open3"
+require "uri"
 
 USAGE = <<~TEXT
-  portless-switch - point http://<name>.localhost at one of the running worktrees
-  usage: portless-switch <name>
-  Point http://<name>.localhost at a running <worktree>.<name>.localhost, picked with fzf.
-  The one it points at now comes first, marked with ●. If it points somewhere not listed,
-  the header says where. Closing fzf changes nothing.
+  portless-switch - point http://<name>.localhost at a running worktree or at any URL
+  usage: portless-switch [<name> [<worktree> | <url>]]
+    portless-switch                    list the names and where each one points
+    portless-switch <name>             pick a running <worktree>.<name>.localhost with fzf
+    portless-switch <name> <worktree>  point at the running <worktree>.<name>.localhost
+    portless-switch <name> <url>       point at an http://<host>[:<port>] URL, running or not
+  The list has every name that was pointed somewhere or has a running worktree.
+  In fzf the one it points at now comes first, marked with ●. If it points somewhere
+  not listed, the header says where. Closing fzf changes nothing.
 TEXT
 
 FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"]
@@ -17,16 +22,64 @@ def main(args)
     puts USAGE
     exit
   end
-  abort "portless-switch: usage: portless-switch <name>" if args.size != 1 || args.first.start_with?("-")
-  name = args.first
+  case args
+  in [] then list_targets
+  in [name] unless name.start_with?("-") then pick_and_switch(name)
+  in [name, %r{\Ahttp://[^/]+/?\z} => url] unless name.start_with?("-") then point_at_url(name, URI(url))
+  in [name, worktree] unless name.start_with?("-") || worktree.match?(%r{\A-|[/:]}) then point_at_worktree(name, worktree)
+  else abort "portless-switch: usage: portless-switch [<name> [<worktree> | <url>]]"
+  end
+end
+
+def list_targets
+  routes = all_routes
+  hosts = named_hosts(routes)
+  return puts("no names yet: none points anywhere and no worktree is running") if hosts.empty?
+  width = hosts.map(&:size).max
+  hosts.each do |host|
+    puts "http://#{host.ljust(width)} -> #{target_of(routes.find { it['hostname'] == host }) || '(not set)'}"
+  end
+end
+
+# 例: alias の api.localhost と、起動中の a.web.localhost → ["api.localhost", "web.localhost"]
+def named_hosts(routes)
+  aliases, apps = routes.partition { it["pid"] == 0 }
+  parents = apps.map { it["hostname"].split(".", 2).last }.select { it.include?(".") }
+  (aliases.map { it["hostname"] } + parents).uniq.sort
+end
+
+def pick_and_switch(name)
   host = "#{name}.localhost"
-  routes = JSON.parse(run("portless", "list", "--json")).fetch("routes")
+  routes = all_routes
+  worktrees = worktrees_of(routes, host)
+  current_target = target_of(routes.find { it["hostname"] == host })
+  point_at(name, url_of(pick(name, worktrees, current_target, header(host, current_target, worktrees))))
+end
+
+def point_at_worktree(name, worktree)
+  host = "#{name}.localhost"
+  route = worktrees_of(all_routes, host).find { worktree_name(it) == worktree }
+  abort "portless-switch: #{worktree} is not a running worktree of http://#{host}" unless route
+  point_at(name, url_of(route))
+end
+
+def point_at_url(name, url)
+  return point_at(name, url_of_port(url.port), port: url.port) if url.host == "localhost"
+  point_at(name, "http://#{url.host}:#{url.port}".delete_suffix(":80"))
+end
+
+def point_at(name, target, port: nil)
+  destination = port ? [port.to_s] : ["80", "--upstream", target]
+  run("portless", "alias", name, *destination)
+  puts "http://#{name}.localhost -> #{target}"
+end
+
+def all_routes = JSON.parse(run("portless", "list", "--json")).fetch("routes")
+
+def worktrees_of(routes, host)
   worktrees = routes.select { worktree_of?(it, host) }.sort_by { it["hostname"] }
   abort "portless-switch: no running worktree of http://#{host}" if worktrees.empty?
-  current_target = target_of(routes.find { it["hostname"] == host })
-  picked = pick(name, worktrees, current_target, header(host, current_target, worktrees))
-  run("portless", "alias", name, "80", "--upstream", url_of(picked))
-  puts "http://#{host} -> #{url_of(picked)}"
+  worktrees
 end
 
 def pick(name, worktrees, current_target, header)
@@ -59,11 +112,12 @@ end
 def worktree_of?(route, host) = route["hostname"].split(".", 2).last == host
 def worktree_name(route) = route["hostname"].split(".", 2).first
 def url_of(route) = "http://#{route['hostname']}"
+def url_of_port(port) = "http://localhost:#{port}"
 
 def target_of(route)
   return nil unless route
   upstream = route.dig("upstream", "host")
-  upstream ? "http://#{upstream.split(':').first}" : "http://localhost:#{route['port']}"
+  upstream ? "http://#{upstream.delete_suffix(':80')}" : url_of_port(route["port"])
 end
 
 def run(*command)

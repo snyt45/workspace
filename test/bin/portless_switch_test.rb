@@ -89,16 +89,77 @@ describe "portless-switch <name>" do
       result = sandbox.switch(option)
 
       assert_equal 0, result.exit_code, option
-      assert_includes result.stdout, "usage: portless-switch <name>", option
+      assert_includes result.stdout, "usage: portless-switch [<name>", option
     end
   end
 
   it "引数が違えば、使い方を stderr に出して exit 1" do
-    [[], ["api", "3000"], ["--verbose"]].each do |args|
+    [["api", "a", "b"], ["--verbose"], ["api", "--verbose"], ["api", "https://example.com"], ["api", "http://localhost:3000/path"]].each do |args|
       result = sandbox.switch(*args)
 
       assert_equal 1, result.exit_code, args.inspect
-      assert_includes result.stderr, "portless-switch: usage: portless-switch <name>", args.inspect
+      assert_includes result.stderr, "portless-switch: usage: portless-switch [<name>", args.inspect
+      assert_empty sandbox.aliases, args.inspect
     end
+  end
+end
+
+describe "portless-switch <name> <worktree か URL>" do
+  let(:sandbox) { PortlessSwitchSandbox.new }
+  after { sandbox.cleanup }
+
+  it "worktree の名前なら、fzf を出さずにそのホスト名へ向ける" do
+    sandbox.running(sandbox.route("a.api.localhost"), sandbox.route("b.api.localhost"))
+
+    result = sandbox.switch("api", "b")
+
+    assert_equal "http://api.localhost -> http://b.api.localhost\n", result.stdout
+    assert_equal [%w[alias api 80 --upstream http://b.api.localhost]], sandbox.aliases
+  end
+
+  it "動いていない worktree の名前ならそう言い、何も変えない" do
+    sandbox.running(sandbox.route("a.api.localhost"))
+
+    result = sandbox.switch("api", "gone")
+
+    assert_equal 1, result.exit_code
+    assert_includes result.stderr, "gone is not a running worktree of http://api.localhost"
+    assert_empty sandbox.aliases
+  end
+
+  it "localhost の URL は、何も動いていなくてもそのポートへ向ける" do
+    result = sandbox.switch("api.toypo", "http://localhost:3000")
+
+    assert_equal "http://api.toypo.localhost -> http://localhost:3000\n", result.stdout
+    assert_equal [%w[alias api.toypo 3000]], sandbox.aliases
+  end
+
+  it "ほかのホストの URL は upstream にする" do
+    sandbox.switch("api", "http://dev.local:8080/")
+
+    assert_equal [%w[alias api 80 --upstream http://dev.local:8080]], sandbox.aliases
+  end
+end
+
+describe "portless-switch（引数なし）" do
+  let(:sandbox) { PortlessSwitchSandbox.new }
+  after { sandbox.cleanup }
+
+  it "向けた名前と worktree が動いている名前を、今の向き先と並べる" do
+    sandbox.running(sandbox.alias_to_port("web.toypo.localhost", 3001), sandbox.api_pointing_at("a.api.localhost"),
+                    sandbox.route("a.api.localhost"), sandbox.route("a.lma.toypo.localhost"), sandbox.route("myapp.localhost"))
+
+    assert_equal <<~TEXT, sandbox.switch.stdout
+      http://api.localhost       -> http://a.api.localhost
+      http://lma.toypo.localhost -> (not set)
+      http://web.toypo.localhost -> http://localhost:3001
+    TEXT
+  end
+
+  it "何も無ければそう言う" do
+    result = sandbox.switch
+
+    assert_equal 0, result.exit_code
+    assert_equal "no names yet: none points anywhere and no worktree is running\n", result.stdout
   end
 end
