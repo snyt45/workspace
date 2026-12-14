@@ -20,13 +20,11 @@ SKILL.md の各項目を、herdr ではこうやる、だけを書く。決ま�
 ## 流れの1（いまの状態を見る）
 
 - `herdr-app ls` で、自分（`$HC_TERMINAL_ID`）のいるタブが `lead` でなければ、そのタブの id を指して `tab.rename --id <id> --name lead` にする（id を省くと、ユーザーの見ているタブが変わる）。同じ ls で workers タブと作業者を見る
-- 分けてある環境は `wt ls`
 - 使用量は `~/.claude/statusline.rb usage`。自分の画面のステータス行から `5h 47% 7d 56%` の形で返す。読めないときは理由を言って止まるので、そのままユーザーに伝える。モデルごとの枠（Fable の使用量）は出ない
 
 ## 場所
 
-- herdr の中では、`wt new` / `wt rm` が space も開け閉めする。作業者は workers タブに立て、worktree の path で作業させる
-- helm で見る作業は、ブランチごとに worktree を分ける（`wt new <branch>`）。worktree を作ってから、その中で `~/.config/herdr-app/mods/helm/helm-stack new --agent <作業者の番号>` で helm を作るか、画面の Menu → Create helm で作る
+- helm で見る作業は、ブランチごとに場所を分ける（SKILL.md の「場所の決まり」の手段で）。分けてから、その中で `~/.config/herdr-app/mods/helm/helm-stack new --agent <作業者の番号>` で helm を作るか、画面の Menu → Create helm で作る
 
 ## 作業者の立て方
 
