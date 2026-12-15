@@ -1,0 +1,109 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+require "tempfile"
+
+HISTORY_LINES = 3000
+
+USAGE = <<~TEXT
+  peek - look at an hc terminal from this pane, without touching it
+  usage: peek [-r | -o] [<name or address>]
+    peek            attach to the terminal (you can type; its size follows this pane;
+                    #{HISTORY_LINES} lines from before you joined can be scrolled back)
+    peek -o         attach watch-only (hc attach --observe): nothing you type reaches it, its size does not change
+    peek -r         read what it printed so far, in nvim (read-only, at the end, :q to leave)
+    peek wren       skip fzf: the terminal called wren (its hc name, its label name, or an address like t1pt)
+  Without a name, fzf lists the live terminals (leads first, this one left out) with the end of each screen as a preview.
+  Ctrl+\\ leaves an attached terminal (Ctrl+¥ on a JIS keyboard); it keeps running.
+  Closing fzf does nothing.
+TEXT
+
+USAGE_LINE = "peek: usage: peek [-r | -o] [<name or address>] (peek --help)"
+PREVIEW_LINES = 40
+FZF_OPTIONS = ["--height=80%", "--reverse", "--info=hidden", "--no-separator", "--prompt=peek> ",
+               "--preview=hc read --lines #{PREVIEW_LINES} {-1}", "--preview-window=down,60%"]
+
+def main(args)
+  case args
+  in ["-h" | "--help"] then puts USAGE
+  in ["-r", *query] then read(choose(query))
+  in ["-o", *query] then watch(choose(query), "--observe")
+  in [*query] then watch(choose(query), "--history", HISTORY_LINES.to_s)
+  end
+end
+
+def choose(query)
+  case query
+  in [] then pick(terminals)
+  in [name] unless name.start_with?("-") then find(terminals, name)
+  else abort USAGE_LINE
+  end
+end
+
+def watch(terminal, *options) = exec("hc", "attach", *options, terminal.fetch("address"))
+
+# 理由: 読み終えるまで nvim が file を開いているので、exec せず、終わってから消す
+def read(terminal)
+  text, status = Open3.capture2("hc", "read", "--lines", HISTORY_LINES.to_s, terminal.fetch("address"))
+  abort "peek: hc read failed" unless status.success?
+  Tempfile.create(["peek", ".txt"]) do |file|
+    file.write(text)
+    file.flush
+    system("nvim", "-R", "+normal! G", file.path)
+  end
+end
+
+# 生きている端末から、自分自身を除いて、リードを先頭に並べる
+def terminals
+  live = hc_json("ls", "--json").fetch("terminals").select { it["state"] == "live" && it["address"] != ENV["HC_TERMINAL_ID"] }
+  # 理由: hc ls の要約には札の name と title が無いので、1つずつ hc get で読む
+  details = live.map { |summary| summary.merge(hc_json("get", summary["address"], "--json").slice("labels", "title")) }
+  abort "peek: no live terminal to look at" if details.empty?
+  details.sort_by.with_index { |terminal, index| [role_of(terminal) == "lead" ? 0 : 1, index] }
+end
+
+def name_of(terminal) = terminal.dig("labels", "name") || terminal["name"]
+
+# where は "<space> / <タブ名>"。space はリポジトリのフォルダ名など
+def space_of(terminal) = terminal["where"].to_s.split(" / ", 2).first.to_s
+
+def role_of(terminal)
+  tab = terminal["where"].to_s.split(" / ", 2)[1].to_s
+  case tab
+  when "lead" then "lead"
+  when /\Aworkers\b/ then "worker"
+  else "-"
+  end
+end
+
+def find(terminals, query)
+  terminals.find { [it["address"], it["name"], name_of(it)].include?(query) } ||
+    abort("peek: no live terminal called #{query}")
+end
+
+def pick(terminals)
+  choices = menu_lines(terminals)
+  line, status = Open3.capture2("fzf", *FZF_OPTIONS, stdin_data: choices.keys.join("\n"))
+  exit 1 unless status.success?
+  choices.fetch(line.chomp)
+end
+
+# 例: {"wren  lead  .dotfiles  working  形の検査器の試作  t1pt" => terminal}（番号は右端、fzf の preview が使う）
+def menu_lines(terminals)
+  rows = terminals.map do |terminal|
+    [name_of(terminal) || "-", role_of(terminal), space_of(terminal), terminal["status"] || "-", terminal["title"].to_s, terminal["address"]]
+  end
+  widths = (0..3).map { |i| rows.map { it[i].size }.max }
+  terminals.zip(rows).to_h do |terminal, row|
+    padded = row[0..3].each_with_index.map { |cell, i| cell.ljust(widths[i]) }
+    [(padded + row[4..]).join("  "), terminal]
+  end
+end
+
+def hc_json(*args)
+  output, status = Open3.capture2("hc", *args)
+  abort "peek: hc #{args.first} failed" unless status.success?
+  JSON.parse(output)
+end
+
+main(ARGV)
