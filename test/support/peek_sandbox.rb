@@ -16,8 +16,8 @@ class PeekSandbox < Sandbox
   def read_calls = hc_calls.select { it.first == "read" }
 
   # 例: terminal("t1", where: "app / lead", label_name: "wren", status: "done", title: "T")
-  def terminal(address, where: nil, name: nil, label_name: nil, status: nil, title: nil, state: "live")
-    summary = { "address" => address, "state" => state, "where" => where, "name" => name, "status" => status }.compact
+  def terminal(address, where: nil, name: nil, label_name: nil, status: nil, title: nil, state: "live", agent: "claude-code")
+    summary = { "address" => address, "agent" => agent, "state" => state, "where" => where, "name" => name, "status" => status }.compact
     detail = { "labels" => { "name" => label_name }.compact, "title" => title }.compact
     [summary, detail]
   end

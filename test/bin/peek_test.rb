@@ -7,7 +7,8 @@ describe "peek" do
 
   let(:lead) { sandbox.terminal("t1", where: "app / lead", label_name: "wren", status: "done", title: "リード") }
   let(:worker) { sandbox.terminal("t2", where: "app / workers app", label_name: "fizz", status: "working", title: "作業") }
-  let(:shell) { sandbox.terminal("t3", where: "app / 1") }
+  let(:shell) { sandbox.terminal("t3", where: "app / 1", agent: "zsh") }
+  let(:background) { sandbox.terminal("t6", name: "feat-rails", agent: "env") }
 
   describe "引数なし" do
     it "fzf で選んだ端末に、さかのぼれる行数を付けて attach する" do
@@ -24,10 +25,28 @@ describe "peek" do
 
       sandbox.peek
 
-      assert_equal 3, sandbox.menu.size
+      assert_equal 2, sandbox.menu.size
       assert_match(/\Awren +lead +app +done +リード +t1\z/, sandbox.menu[0])
       assert_match(/\Afizz +worker +app +working +作業 +t2\z/, sandbox.menu[1])
-      assert_match(/\A- +- +app +- +t3\z/, sandbox.menu[2])
+    end
+
+    it "既定ではシェルや裏の端末を出さない（claude-code だけ）" do
+      sandbox.hc_knows(lead, shell, background)
+
+      sandbox.peek
+
+      assert_equal 1, sandbox.menu.size
+    end
+
+    it "-a ではシェルも裏の端末も出し、場所の無い裏の端末には [bg] を付ける" do
+      sandbox.hc_knows(shell, background, lead)
+
+      sandbox.peek("-a")
+
+      assert_equal 3, sandbox.menu.size
+      assert_match(/\Awren +lead /, sandbox.menu[0])
+      assert_match(/\A- +- +app +- +t3\z/, sandbox.menu[1])
+      assert_match(/\Afeat-rails +- +\[bg\] +- +t6\z/, sandbox.menu[2])
     end
 
     it "選ぶ前に中身で見分けられるよう、右端の番号の画面の終わりを preview に出す" do
@@ -67,6 +86,15 @@ describe "peek" do
   end
 
   describe "<名前か番号>" do
+    it "シェルや裏の端末も、名前や番号で指せば -a なしで映す" do
+      sandbox.hc_knows(lead, shell, background)
+
+      sandbox.peek("t3")
+      sandbox.peek("feat-rails")
+
+      assert_equal [%w[attach --history 3000 t3], %w[attach --history 3000 t6]], sandbox.attach_calls
+    end
+
     before { sandbox.hc_knows(lead, worker, sandbox.terminal("t5", name: "main-api")) }
 
     it "札の name で attach する（fzf は出さない）" do
@@ -117,6 +145,15 @@ describe "peek" do
       assert_empty sandbox.attach_calls
     end
 
+    it "-a と一緒に使える" do
+      sandbox.hc_knows(shell, screen: "x\n")
+      sandbox.fzf_picks("t3")
+
+      sandbox.peek("-r", "-a")
+
+      assert_equal [%w[read --lines 3000 t3]], sandbox.read_calls
+    end
+
     it "名前を渡せば fzf を出さずに読む" do
       sandbox.hc_knows(lead, screen: "x\n")
 
@@ -143,7 +180,7 @@ describe "peek" do
   end
 
   it "知らない引数は usage を1行出して失敗する" do
-    ["--x", "-r --x", "-o --x", "a b"].each do |args|
+    ["--x", "-r --x", "-o --x", "-r -o", "a b"].each do |args|
       result = sandbox.peek(*args.split)
 
       assert_equal 1, result.exit_code
