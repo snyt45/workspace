@@ -6,7 +6,7 @@ return {
 		vim.o.cmdheight = 0
 		pcall(function()
 			-- メッセージは右下の一時ウィンドウに出す（4秒で消える。g< で pager に開いて読める）
-			require("vim._core.ui2").enable({ msg = { target = "msg" } })
+			require("vim._core.ui2").enable({ msg = { targets = "msg" } })
 		end)
 	end,
 	opts = {

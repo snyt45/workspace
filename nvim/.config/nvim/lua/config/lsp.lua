@@ -43,7 +43,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
 			vim.cmd.vsplit()
 			vim.lsp.buf.definition()
 		end, { buffer = buf, desc = "[LSP] 縦分割して定義ジャンプ" })
-		vim.keymap.set("n", "K", vim.lsp.buf.hover, { buffer = buf, desc = "[LSP] ホバー" })
 		vim.keymap.set("n", "gy", vim.lsp.buf.type_definition, { buffer = buf, desc = "[LSP] 型定義" })
 		vim.keymap.set("n", "gl", vim.diagnostic.open_float, { buffer = buf, desc = "[LSP] diagnostic" })
 	end,

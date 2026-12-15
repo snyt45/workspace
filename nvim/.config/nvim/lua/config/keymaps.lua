@@ -33,8 +33,6 @@ map("n", "<C-b>", "<C-b>zz")
 map("n", "<leader>x", "<cmd>bdelete<cr>", { desc = "[Buffer] バッファを閉じる" })
 
 -- quickfix
-map("n", "]q", "<cmd>cnext<cr>", { desc = "[Quickfix] 次のquickfix" })
-map("n", "[q", "<cmd>cprev<cr>", { desc = "[Quickfix] 前のquickfix" })
 map("n", "<leader>q", function()
 	local wins = vim.fn.getqflist({ winid = 0 }).winid
 	if wins ~= 0 then
