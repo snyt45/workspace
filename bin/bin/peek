@@ -7,19 +7,18 @@ HISTORY_LINES = 3000
 
 USAGE = <<~TEXT
   peek - look at an hc terminal from this pane, without touching it
-  usage: peek [-r | -o] [-a] [<name or address>]
+  usage: peek [-r | -o] [<name or address>]
     peek            attach to the terminal (you can type; its size follows this pane;
                     #{HISTORY_LINES} lines from before you joined can be scrolled back)
     peek -o         attach watch-only (hc attach --observe): nothing you type reaches it, its size does not change
     peek -r         read what it printed so far, in nvim (read-only, at the end, :q to leave)
-    peek -a         also list plain shells and background programs (Rails and the like, marked [bg] when no pane shows them)
     peek wren       skip fzf: the terminal called wren (its hc name, its label name, or an address like t1pt)
-  Without a name, fzf lists the live claude-code terminals (leads first, this one left out) with the end of each screen as a preview.
+  Without a name, fzf lists the live claude terminals (leads first, this one left out) with the end of each screen as a preview.
   Ctrl+\\ leaves an attached terminal (Ctrl+¥ on a JIS keyboard); it keeps running.
   Closing fzf does nothing.
 TEXT
 
-USAGE_LINE = "peek: usage: peek [-r | -o] [-a] [<name or address>] (peek --help)"
+USAGE_LINE = "peek: usage: peek [-r | -o] [<name or address>] (peek --help)"
 PREVIEW_LINES = 40
 FZF_OPTIONS = ["--height=80%", "--reverse", "--info=hidden", "--no-separator", "--prompt=peek> ",
                "--preview=hc read --lines #{PREVIEW_LINES} {-1}", "--preview-window=down,60%"]
@@ -27,17 +26,16 @@ FZF_OPTIONS = ["--height=80%", "--reverse", "--info=hidden", "--no-separator", "
 def main(args)
   return puts USAGE if args == ["-h"] || args == ["--help"]
   flags, query = args.partition { it.start_with?("-") }
-  abort USAGE_LINE unless (flags - %w[-r -o -a]).empty? && flags.uniq == flags && !(flags.include?("-r") && flags.include?("-o")) && query.size <= 1
-  terminal = choose(query.first, all: flags.include?("-a"))
+  abort USAGE_LINE unless (flags - %w[-r -o]).empty? && flags.uniq == flags && !(flags.include?("-r") && flags.include?("-o")) && query.size <= 1
+  terminal = choose(query.first)
   if flags.include?("-r") then read(terminal)
   elsif flags.include?("-o") then watch(terminal, "--observe")
   else watch(terminal, "--history", HISTORY_LINES.to_s)
   end
 end
 
-def choose(name, all:)
-  # 理由: 名前や番号で指すときは、シェルや裏の端末でも映す
-  name ? find(terminals(all: true), name) : pick(terminals(all:))
+def choose(name)
+  name ? find(terminals, name) : pick(terminals)
 end
 
 def watch(terminal, *options) = exec("hc", "attach", *options, terminal.fetch("address"))
@@ -54,23 +52,22 @@ def read(terminal)
 end
 
 # 生きている端末から、自分自身を除いて、リードを先頭に並べる
-def terminals(all:)
-  live = hc_json("ls", "--json").fetch("terminals").select { shown?(it, all) }
+def terminals
+  live = hc_json("ls", "--json").fetch("terminals").select { shown?(it) }
   # 理由: hc ls の要約には札の name と title が無いので、1つずつ hc get で読む
   details = live.map { |summary| summary.merge(hc_json("get", summary["address"], "--json").slice("labels", "title")) }
   abort "peek: no live terminal to look at" if details.empty?
   details.sort_by.with_index { |terminal, index| [role_of(terminal) == "lead" ? 0 : 1, index] }
 end
 
-# 理由: 既定は claude-code だけ。シェルや裏のサーバーは -a のときだけ出す（名前で指すときは -a が要る）
-def shown?(terminal, all)
-  terminal["state"] == "live" && terminal["address"] != ENV["HC_TERMINAL_ID"] && (all || terminal["agent"] == "claude-code")
+def shown?(terminal)
+  terminal["state"] == "live" && terminal["address"] != ENV["HC_TERMINAL_ID"] && terminal["agent"] == "claude-code"
 end
 
 def name_of(terminal) = terminal.dig("labels", "name") || terminal["name"]
 
 # where は "<space> / <タブ名>"。space はリポジトリのフォルダ名など
-def space_of(terminal) = terminal["where"].to_s.empty? ? "[bg]" : terminal["where"].split(" / ", 2).first
+def space_of(terminal) = terminal["where"].to_s.split(" / ", 2).first.to_s
 
 def role_of(terminal)
   tab = terminal["where"].to_s.split(" / ", 2)[1].to_s

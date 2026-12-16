@@ -30,23 +30,12 @@ describe "peek" do
       assert_match(/\Afizz +worker +app +working +作業 +t2\z/, sandbox.menu[1])
     end
 
-    it "既定ではシェルや裏の端末を出さない（claude-code だけ）" do
+    it "claude の端末だけ出す（シェルや裏の端末は出さない）" do
       sandbox.hc_knows(lead, shell, background)
 
       sandbox.peek
 
       assert_equal 1, sandbox.menu.size
-    end
-
-    it "-a ではシェルも裏の端末も出し、場所の無い裏の端末には [bg] を付ける" do
-      sandbox.hc_knows(shell, background, lead)
-
-      sandbox.peek("-a")
-
-      assert_equal 3, sandbox.menu.size
-      assert_match(/\Awren +lead /, sandbox.menu[0])
-      assert_match(/\A- +- +app +- +t3\z/, sandbox.menu[1])
-      assert_match(/\Afeat-rails +- +\[bg\] +- +t6\z/, sandbox.menu[2])
     end
 
     it "選ぶ前に中身で見分けられるよう、右端の番号の画面の終わりを preview に出す" do
@@ -86,16 +75,15 @@ describe "peek" do
   end
 
   describe "<名前か番号>" do
-    it "シェルや裏の端末も、名前や番号で指せば -a なしで映す" do
+    before { sandbox.hc_knows(lead, worker, sandbox.terminal("t5", name: "main-api")) }
+
+    it "シェルや裏の端末は、名前や番号で指しても見つからない" do
       sandbox.hc_knows(lead, shell, background)
 
-      sandbox.peek("t3")
-      sandbox.peek("feat-rails")
-
-      assert_equal [%w[attach --history 3000 t3], %w[attach --history 3000 t6]], sandbox.attach_calls
+      assert_equal 1, sandbox.peek("t3").exit_code
+      assert_equal 1, sandbox.peek("feat-rails").exit_code
+      assert_empty sandbox.attach_calls
     end
-
-    before { sandbox.hc_knows(lead, worker, sandbox.terminal("t5", name: "main-api")) }
 
     it "札の name で attach する（fzf は出さない）" do
       sandbox.peek("wren")
@@ -143,15 +131,6 @@ describe "peek" do
       assert_equal "line1\nline2\n", sandbox.nvim_saw
       assert_equal ["-R", "+normal! G"], sandbox.nvim_calls.first.first(2)
       assert_empty sandbox.attach_calls
-    end
-
-    it "-a と一緒に使える" do
-      sandbox.hc_knows(shell, screen: "x\n")
-      sandbox.fzf_picks("t3")
-
-      sandbox.peek("-r", "-a")
-
-      assert_equal [%w[read --lines 3000 t3]], sandbox.read_calls
     end
 
     it "名前を渡せば fzf を出さずに読む" do
