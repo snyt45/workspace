@@ -1,0 +1,21 @@
+/* reads で読む HTML の土台（色・行の幅・表とコード）。図や配置は、各 HTML の <style> と SVG で自由に足す */
+:root { color-scheme: light dark; --bg: #fdfcf8; --fg: #1f1d1a; --muted: #6b665e; --accent: #2f6f5e; --line: #ddd8ce; --panel: #f3f0e8; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1a18; --fg: #ece8e1; --muted: #a39d92; --accent: #7cc2ad; --line: #3a3732; --panel: #262421; }
+}
+body { margin: 0; padding: 32px 16px 64px; background: var(--bg); color: var(--fg); font: 16px/1.75 -apple-system, "Hiragino Sans", sans-serif; }
+main { max-width: 720px; margin: 0 auto; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.4; }
+h1 { font-size: 22px; color: var(--accent); }
+h2 { font-size: 18px; margin-top: 2em; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 16px; }
+a { color: var(--accent); }
+table { display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--panel); }
+code, pre { font-family: ui-monospace, Menlo, monospace; font-size: 13.5px; }
+code { background: var(--panel); border-radius: 4px; padding: 1px 4px; }
+pre { background: var(--panel); border-radius: 6px; padding: 12px 14px; overflow-x: auto; line-height: 1.55; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 16px 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted); }
+img, svg { max-width: 100%; height: auto; }

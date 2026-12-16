@@ -1,8 +1,11 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 require "open3"
+require "uri"
 
 KEEP_LINES = 200
+# 読ませる HTML の土台の CSS。HTML は href="reads.css" と書くだけにして、足す時に写しの隣へ置く
+SHARED_CSS = File.join(File.dirname(File.realpath(__FILE__)), "reads.css")
 
 USAGE = <<~TEXT
   reads - the files agents showed, newest first; pick one and read it in herdr's preview
@@ -14,7 +17,11 @@ USAGE = <<~TEXT
     reads add [--from <name>] <file> <title>
                                                    add a line to the history (the same file moves to the top).
                                                    A file under /tmp is copied now and the copy is opened later
-                                                   (/tmp is gone after a restart); add it again after changing it
+                                                   (/tmp is gone after a restart); add it again after changing it.
+                                                   For HTML, the files it links by a relative path (link href, src)
+                                                   inside its folder are copied with it.
+                                                   HTML that links reads.css gets the shared look: it is copied
+                                                   (wherever it is) and reads.css is put beside the copy
       --from <name>  who showed it (the agent's name)
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
   It keeps the newest #{KEEP_LINES} lines.
@@ -25,7 +32,9 @@ HEAD_LINES = 60
 # 理由: herdr-app にプレビューを出す手順は nvim の preview.lua が持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
 # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
 TOGGLE_PREVIEW = "lua require('features.preview').toggle()"
-OPENED_BY_MACOS = %w[.html .htm .pdf]
+HTML = %w[.html .htm]
+OPENED_BY_MACOS = HTML + %w[.pdf]
+LINKED_FILE = /<(?:link\b[^>]*?\shref|(?:script|img|source|video|audio)\b[^>]*?\ssrc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
 MARKDOWN = %w[.md .markdown .mdx]
 IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 
@@ -62,7 +71,7 @@ def add(args)
   abort "reads: no such file: #{file}" unless File.file?(file)
   now = Time.now
   source = File.realpath(file)
-  path = gone_after_restart?(source) ? copy(source, now) : source
+  path = gone_after_restart?(source) || links_shared_css?(source) ? copy(source, now) : source
   kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
   write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
 end
@@ -77,19 +86,50 @@ def without_separators(text) = text.gsub(/[\t\r\n]+/, " ")
 
 def gone_after_restart?(real_path) = real_path.start_with?(File.realpath("/tmp") + "/")
 
+def html?(file) = HTML.include?(File.extname(file).downcase)
+def links_shared_css?(file) = html?(file) && links(file).include?("reads.css")
+
 def copy(file, now)
   FileUtils.mkdir_p(copies_dir)
-  path = File.join(copies_dir, "#{now.strftime('%Y%m%d-%H%M%S-%L')}-#{File.basename(file)}")
-  FileUtils.cp(file, path)
-  path
+  name = "#{now.strftime('%Y%m%d-%H%M%S-%L')}-#{File.basename(file)}"
+  return copy_with_linked_files(file, File.join(copies_dir, name)) if html?(file)
+  File.join(copies_dir, name).tap { FileUtils.cp(file, it) }
 end
+
+# 写しは1つのフォルダにして、HTML からの相対パスがそのまま通るようにする
+def copy_with_linked_files(html, folder)
+  [File.basename(html), *linked_files(html)].each do |relative|
+    target = File.join(folder, relative)
+    FileUtils.mkdir_p(File.dirname(target))
+    FileUtils.cp(File.join(File.dirname(html), relative), target)
+  end
+  own = File.join(folder, "reads.css")
+  FileUtils.cp(SHARED_CSS, own) if links_shared_css?(html) && !File.exist?(own)
+  File.join(folder, File.basename(html))
+end
+
+# HTML が相対パスで読む、同じフォルダの中のファイル（外の URL とフォルダの外は入らない）
+def linked_files(html)
+  folder = File.dirname(html) + "/"
+  links(html).filter_map do |link|
+    next if link.empty? || link.start_with?("/") || link.match?(/\A[a-z][a-z0-9+.-]*:/i)
+    target = File.expand_path(URI.decode_uri_component(link), folder)
+    next unless target.start_with?(folder) && File.file?(target) && File.realpath(target).start_with?(folder)
+    target.delete_prefix(folder)
+  end.uniq
+end
+
+def links(html) = File.read(html).scrub.scan(LINKED_FILE).map { it.compact.first.to_s.sub(/[?#].*/m, "") }
 
 def write_history_and_drop_unlisted_copies(list)
   FileUtils.mkdir_p(state_dir)
   File.write(history_file, list.map(&:history_line).join)
-  listed = list.map(&:path)
-  Dir.glob(File.join(copies_dir, "*")).each { File.delete(it) unless listed.include?(it) }
+  listed = list.filter_map { top_of_copy(it.path) }
+  Dir.children(copies_dir).each { FileUtils.rm_rf(File.join(copies_dir, it)) unless listed.include?(it) } if Dir.exist?(copies_dir)
 end
+
+# 写しのフォルダの直下の名前（写しでないパスは nil）
+def top_of_copy(path) = path.start_with?(copies_dir + "/") ? path.delete_prefix(copies_dir + "/").split("/").first : nil
 
 def pick
   list = entries.reverse

@@ -82,6 +82,72 @@ describe "reads" do
       end
     end
 
+    describe "/tmp の下の HTML" do
+      let(:tmp) { File.realpath(Dir.mktmpdir("reads-test-", "/tmp")) }
+      after { FileUtils.rm_rf(tmp) }
+
+      def put(relative, text = relative)
+        File.join(tmp, relative).tap do |file|
+          FileUtils.mkdir_p(File.dirname(file))
+          File.write(file, text)
+        end
+      end
+
+      def copied = Dir.glob("**/*", base: File.dirname(history.first[3])).select { File.file?(File.join(File.dirname(history.first[3]), it)) }.sort
+
+      it "相対パスで読む同じフォルダの中のファイルを、同じ並びで写す" do
+        %w[site/style.css site/js/app.js site/img/図.png site/unlinked.css].each { put(it) }
+        page = put("site/page.html", <<~HTML)
+          <link rel="stylesheet" href="style.css?v=2">
+          <script src='./js/app.js'></script>
+          <img alt="x" src="img/%E5%9B%B3.png#a">
+          <img src=missing.png>
+        HTML
+        reads("add", page, "ページ")
+
+        assert_equal %w[img/図.png js/app.js page.html style.css], copied
+      end
+
+      it "外の URL とフォルダの外は写さない" do
+        outside = put("outside.css")
+        put("site/https:/example.com/a.css")
+        FileUtils.ln_s(outside, File.join(tmp, "site/link.css"))
+        page = put("site/page.html", <<~HTML)
+          <link href="https://example.com/a.css"><link href="#{outside}"><link href="../outside.css">
+          <link href="link.css"><img src="data:image/png;base64,AAAA">
+        HTML
+        reads("add", page, "ページ")
+
+        assert_equal %w[page.html], copied
+      end
+
+      it "reads.css を読む HTML には、共通の CSS を写しの隣に置く" do
+      page = put("site/page.html", %(<link rel="stylesheet" href="reads.css">))
+      reads("add", page, "ページ")
+
+      assert_equal File.read(File.join(BinToolSandbox::BIN, "reads.css")), File.read(File.join(File.dirname(history.first[3]), "reads.css"))
+    end
+
+    it "同じフォルダに自分の reads.css があれば、そちらを写す" do
+      put("site/reads.css", "body {}")
+      page = put("site/page.html", %(<link href="reads.css">))
+      reads("add", page, "ページ")
+
+      assert_equal "body {}", File.read(File.join(File.dirname(history.first[3]), "reads.css"))
+    end
+
+    it "足し直すと古い写しはフォルダごと消える" do
+        put("site/style.css")
+        page = put("site/page.html", %(<link href="style.css">))
+        reads("add", page, "1回目")
+        first_folder = File.dirname(history.first[3])
+        reads("add", page, "2回目")
+
+        refute File.exist?(first_folder)
+        assert_equal %w[page.html style.css], copied
+      end
+    end
+
     it "元のパスの列が無い古い行も読めて、同じファイルを足すと1行になる" do
       plan_a
       FileUtils.mkdir_p(state)
@@ -126,6 +192,16 @@ describe "reads" do
       assert_equal 1, result.exit_code
       assert_match(/\Areads: usage:/, result.stderr)
     end
+  end
+
+  it "reads.css を読む HTML は、/tmp の外でも写して共通の CSS を置く" do
+    skip "一時フォルダが /tmp の下" if sandbox.root.start_with?(File.realpath("/tmp") + "/")
+    sandbox.write("work/page.html", %(<link href="reads.css">))
+    reads("add", "page.html", "ページ")
+
+    path, source = history.first.values_at(3, 4)
+    assert_equal sandbox.path("work/page.html"), source
+    assert File.file?(File.join(File.dirname(path), "reads.css"))
   end
 
   describe "引数なし" do
