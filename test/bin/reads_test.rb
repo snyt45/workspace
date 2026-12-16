@@ -16,6 +16,12 @@ describe "reads" do
     sandbox.run([File.join(BinToolSandbox::BIN, "reads"), *args], env:, chdir: sandbox.work_dir)
   end
 
+  def pick_the_file(name, text, in_a_herdr_pane:)
+    sandbox.write("work/#{name}", text)
+    reads("add", name, name)
+    reads(fzf_picks: name, in_a_herdr_pane:)
+  end
+
   def history = File.readlines(File.join(state, "reads.tsv"), chomp: true).map { it.split("\t") }
   def menu = sandbox.fzf_input.lines(chomp: true)
 
@@ -39,20 +45,56 @@ describe "reads" do
       assert_equal [["B", plan_b], ["2回目", plan_a]], history.map { [it[2], it[3]] }
     end
 
-    it "--keep は写しを取り、写しのパスを残す（元が消えても読める）" do
-      plan_a
-      reads("add", "--keep", "plan-a.md", "案A")
-      File.delete(plan_a)
+    describe "/tmp の下のファイル" do
+      let(:tmp) { Dir.mktmpdir("reads-test-", "/tmp") }
+      let(:report) { File.join(tmp, "report.md").tap { File.write(it, "# 1版\n") } }
+      after { FileUtils.rm_rf(tmp) }
 
-      copy = history.first[3]
-      assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-plan-a\.md\z}, copy)
-      assert_equal "# 案A\n", File.read(copy)
+      it "写しのパスと元のパスを残す（元が消えても読める）" do
+        reads("add", report, "報告")
+        real_report = File.realpath(report)
+        File.delete(report)
+
+        path, source = history.first.values_at(3, 4)
+        assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-\d{3}-report\.md\z}, path)
+        assert_equal "# 1版\n", File.read(path)
+        assert_equal real_report, source
+      end
+
+      it "足し直すと1行のまま新しい写しになり、古い写しは消える" do
+        reads("add", report, "1回目")
+        first_copy = history.first[3]
+        File.write(report, "# 2版\n")
+        reads("add", report, "2回目")
+
+        assert_equal ["2回目"], history.map { it[2] }
+        assert_equal "# 2版\n", File.read(history.first[3])
+        refute File.exist?(first_copy)
+      end
+
+      it "同じ名前の別のファイルは、写しを上書きしない" do
+        other = File.join(FileUtils.mkdir_p(File.join(tmp, "other")).first, "report.md")
+        File.write(other, "# 別\n")
+        reads("add", report, "A")
+        reads("add", other, "B")
+
+        assert_equal ["# 1版\n", "# 別\n"], history.map { File.read(it[3]) }
+      end
+    end
+
+    it "元のパスの列が無い古い行も読めて、同じファイルを足すと1行になる" do
+      plan_a
+      FileUtils.mkdir_p(state)
+      File.write(File.join(state, "reads.tsv"), "2026-12-01 00:00\t-\t古い\t#{plan_a}\n")
+      reads("add", "plan-a.md", "新しい")
+
+      assert_equal ["新しい"], history.map { it[2] }
     end
 
     it "200行を超えたら古い行を落とし、落ちた行の写しも消す" do
-      plan_a && plan_b
-      reads("add", "--keep", "plan-a.md", "最初")
-      first_copy = history.first[3]
+      plan_b
+      first_copy = sandbox.write("state/reads/old.md", "# 古い\n")
+      File.write(File.join(state, "reads.tsv"), "2026-12-01 00:00\t-\t最初\t#{first_copy}\t/tmp/old.md\n")
       lines = (1..199).map { "2026-12-01 00:00\t-\t埋め#{it}\t#{plan_b}#{it}\n" }
       File.write(File.join(state, "reads.tsv"), File.read(File.join(state, "reads.tsv")) + lines.join)
 
@@ -124,6 +166,36 @@ describe "reads" do
       reads(fzf_picks: "案B")
 
       assert_equal [["-R", plan_b]], sandbox.calls("nvim")
+    end
+
+    it "HTML と PDF は、herdr-app の中でも外でも open で開く" do
+      pick_the_file("page.HTML", "<p>", in_a_herdr_pane: true)
+      pick_the_file("paper.pdf", "%PDF", in_a_herdr_pane: false)
+
+      assert_equal %w[page.HTML paper.pdf], sandbox.calls("open").map { File.basename(it.last) }
+      assert_empty sandbox.calls("nvim")
+    end
+
+    it "herdr-app の中では、preview.lua が描ける拡張子をすべてプレビューに回す" do
+      preview_lua = File.read(File.join(Sandbox::DOTFILES, "nvim/.config/nvim/lua/features/preview.lua"))
+      kinds = preview_lua[/local KINDS = \{(.*?)\}/m, 1].scan(/(\w+) = true/).flatten
+      refute_empty kinds
+
+      kinds.each { pick_the_file("x.#{it}", "x", in_a_herdr_pane: true) }
+
+      assert_equal kinds.size, sandbox.calls("nvim").count { it.first == "--headless" }
+    end
+
+    it "ほかの拡張子は、herdr-app の中でも nvim で読むだけで開く" do
+      pick_the_file("run.log", "log", in_a_herdr_pane: true)
+
+      assert_equal ["-R"], sandbox.calls("nvim").last[0...-1]
+    end
+
+    it "herdr-app の外では、画像は open で開く" do
+      pick_the_file("shot.png", "png", in_a_herdr_pane: false)
+
+      assert_equal ["shot.png"], sandbox.calls("open").map { File.basename(it.last) }
     end
 
     it "fzf を閉じたら、何も開かずに終わる" do

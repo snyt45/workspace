@@ -8,20 +8,26 @@ USAGE = <<~TEXT
   reads - the files agents showed, newest first; pick one and read it in herdr's preview
   usage:
     reads                                          pick with fzf (newest first, the file's head on the right);
-                                                   Enter shows it as a preview in this pane's place, q on the preview comes back
-    reads add [--keep] [--from <name>] <file> <title>
-                                                   add a line to the history (the same file moves to the top)
-      --keep         copy the file now and open the copy later (files under /private/tmp are gone after a restart)
+                                                   Enter opens it: HTML and PDF with open; Markdown and images as a preview
+                                                   in this pane's place (q comes back); anything else in nvim, read-only.
+                                                   Outside herdr-app: images with open, Markdown in nvim
+    reads add [--from <name>] <file> <title>
+                                                   add a line to the history (the same file moves to the top).
+                                                   A file under /tmp is copied now and the copy is opened later
+                                                   (/tmp is gone after a restart); add it again after changing it
       --from <name>  who showed it (the agent's name)
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
-  It keeps the newest #{KEEP_LINES} lines. Outside herdr-app, Enter opens the file in nvim, read-only.
+  It keeps the newest #{KEEP_LINES} lines.
 TEXT
 
-USAGE_LINE = "reads: usage: reads | reads add [--keep] [--from <name>] <file> <title> (reads --help)"
+USAGE_LINE = "reads: usage: reads | reads add [--from <name>] <file> <title> (reads --help)"
 HEAD_LINES = 60
 # 理由: herdr-app にプレビューを出す手順は nvim の preview.lua が持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
 # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
 TOGGLE_PREVIEW = "lua require('features.preview').toggle()"
+OPENED_BY_MACOS = %w[.html .htm .pdf]
+MARKDOWN = %w[.md .markdown .mdx]
+IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 
 def main(args)
   return puts USAGE if args == ["-h"] || args == ["--help"]
@@ -36,7 +42,7 @@ def state_dir = ENV["XDG_STATE_HOME"] || File.join(Dir.home, ".local/state")
 def history_file = File.join(state_dir, "reads.tsv")
 def copies_dir = File.join(state_dir, "reads")
 
-Entry = Data.define(:time, :from, :title, :path) do
+Entry = Data.define(:time, :from, :title, :path, :source) do
   def history_line = to_h.values.join("\t") + "\n"
 end
 
@@ -44,20 +50,21 @@ def entries
   return [] unless File.exist?(history_file)
   File.readlines(history_file, chomp: true).filter_map do |line|
     fields = line.split("\t", -1)
+    fields += [fields.last] if fields.size == Entry.members.size - 1
     Entry.new(*fields) if fields.size == Entry.members.size
   end
 end
 
 def add(args)
-  keep = args.delete("--keep")
   from = option(args, "--from") || "-"
   abort USAGE_LINE unless args.size == 2 && args.none? { it.start_with?("--") }
   file, title = File.absolute_path(args[0]), args[1]
   abort "reads: no such file: #{file}" unless File.file?(file)
   now = Time.now
-  path = keep ? copy(file, now) : file
-  kept = entries.reject { it.path == path }.last(KEEP_LINES - 1)
-  write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path)])
+  source = File.realpath(file)
+  path = gone_after_restart?(source) ? copy(source, now) : source
+  kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
+  write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
 end
 
 def option(args, name)
@@ -68,9 +75,11 @@ end
 
 def without_separators(text) = text.gsub(/[\t\r\n]+/, " ")
 
+def gone_after_restart?(real_path) = real_path.start_with?(File.realpath("/tmp") + "/")
+
 def copy(file, now)
   FileUtils.mkdir_p(copies_dir)
-  path = File.join(copies_dir, "#{now.strftime('%Y%m%d-%H%M%S')}-#{File.basename(file)}")
+  path = File.join(copies_dir, "#{now.strftime('%Y%m%d-%H%M%S-%L')}-#{File.basename(file)}")
   FileUtils.cp(file, path)
   path
 end
@@ -104,10 +113,14 @@ def menu_line(entry)
 end
 
 def read_file(path)
-  if ENV["HC_TERMINAL_ID"].to_s.empty?
-    exec("nvim", "-R", path)
-  else
+  kind = File.extname(path).downcase
+  in_herdr = !ENV["HC_TERMINAL_ID"].to_s.empty?
+  if OPENED_BY_MACOS.include?(kind) || (!in_herdr && IMAGES.include?(kind))
+    exec("open", path)
+  elsif in_herdr && (MARKDOWN + IMAGES).include?(kind)
     exec("nvim", "--headless", "-R", "-c", TOGGLE_PREVIEW, "-c", "qa!", path)
+  else
+    exec("nvim", "-R", path)
   end
 end
 
