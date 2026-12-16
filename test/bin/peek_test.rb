@@ -150,6 +150,46 @@ describe "peek" do
     end
   end
 
+  describe "このペインの端末の札 peek.origin" do
+    let(:own) { { "HC_TERMINAL_ID" => "t9" } }
+
+    it "attach している間だけ、映している番号を付ける（-o も同じ）" do
+      sandbox.hc_knows(lead)
+
+      sandbox.peek("wren", env: own)
+      sandbox.peek("-o", "wren", env: own)
+
+      one_time = [%w[label t9 peek.origin=t1], %w[label t9 peek.origin=]]
+      calls = sandbox.hc_calls.select { %w[label attach].include?(it.first) }
+      assert_equal one_time * 2, calls.reject { it.first == "attach" }
+      assert_equal %w[label attach label label attach label], calls.map(&:first)
+    end
+
+    it "ペインが閉じられて peek が落ちるときも消す" do
+      sandbox.hc_hangs_up_on_attach(lead)
+
+      sandbox.peek("wren", env: own)
+
+      assert_equal %w[label t9 peek.origin=], sandbox.label_calls.last
+    end
+
+    it "HC_TERMINAL_ID が無ければ、何も付けない" do
+      sandbox.hc_knows(lead)
+
+      sandbox.peek("wren", env: { "HC_TERMINAL_ID" => nil })
+
+      assert_empty sandbox.label_calls
+    end
+
+    it "-r では付けない" do
+      sandbox.hc_knows(lead)
+
+      sandbox.peek("-r", "wren", env: own)
+
+      assert_empty sandbox.label_calls
+    end
+  end
+
   it "--help に使い方と抜け方を出す" do
     result = sandbox.peek("--help")
 

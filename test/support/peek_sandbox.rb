@@ -22,10 +22,17 @@ class PeekSandbox < Sandbox
     [summary, detail]
   end
 
-  def hc_knows(*terminals, screen: "")
+  def hc_knows(*terminals, screen: "", then_ruby: "")
     replies = { "ls" => { "terminals" => terminals.map(&:first) }.to_json, "read" => screen }
     terminals.each { |summary, detail| replies["get #{summary['address']}"] = detail.to_json }
-    fake_command("hc", replies:)
+    fake_command("hc", replies:, then_ruby:)
+  end
+
+  def label_calls = hc_calls.select { it.first == "label" }
+
+  # attach の最中にペインが閉じられたときのように、peek に SIGHUP を送る
+  def hc_hangs_up_on_attach(*terminals)
+    hc_knows(*terminals, then_ruby: 'if ARGV.first == "attach" then Process.kill("HUP", Process.ppid); sleep 0.5 end')
   end
 
   def hc_fails = fake_command("hc", exit_code: 1)

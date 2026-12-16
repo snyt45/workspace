@@ -38,7 +38,23 @@ def choose(name)
   name ? find(terminals, name) : pick(terminals)
 end
 
-def watch(terminal, *options) = exec("hc", "attach", *options, terminal.fetch("address"))
+# attach している間、このペインの端末に peek.origin=<映している番号> を付ける（herdr-mods の agent-cards が読む）
+# 理由: 抜けた後に札を消すので、exec でなく system で待つ。ensure はペインを閉じたとき（SIGHUP）も通る
+def watch(terminal, *options)
+  address = terminal.fetch("address")
+  label_own_terminal("peek.origin=#{address}")
+  begin
+    attached = system("hc", "attach", *options, address)
+  ensure
+    label_own_terminal("peek.origin=")
+  end
+  exit(attached ? 0 : 1)
+end
+
+def label_own_terminal(label)
+  own = ENV["HC_TERMINAL_ID"].to_s
+  system("hc", "label", own, label, out: File::NULL) unless own.empty?
+end
 
 # 理由: 読み終えるまで nvim が file を開いているので、exec せず、終わってから消す
 def read(terminal)
