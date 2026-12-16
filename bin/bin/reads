@@ -5,23 +5,23 @@ require "open3"
 KEEP_LINES = 200
 
 USAGE = <<~TEXT
-  reads - the files leads reported, newest first; pick one and read it in herdr's preview
+  reads - the files agents showed, newest first; pick one and read it in herdr's preview
   usage:
     reads                                          pick with fzf (newest first, the file's head on the right);
                                                    Enter shows it as a preview in this pane's place, q on the preview comes back
     reads add [--keep] [--from <name>] <file> <title>
                                                    add a line to the history (the same file moves to the top)
       --keep         copy the file now and open the copy later (files under /private/tmp are gone after a restart)
-      --from <name>  who reported it (the lead's name)
+      --from <name>  who showed it (the agent's name)
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
   It keeps the newest #{KEEP_LINES} lines. Outside herdr-app, Enter opens the file in nvim, read-only.
 TEXT
 
 USAGE_LINE = "reads: usage: reads | reads add [--keep] [--from <name>] <file> <title> (reads --help)"
-PREVIEW_LINES = 60
+HEAD_LINES = 60
 # 理由: herdr-app にプレビューを出す手順は nvim の preview.lua が持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
 # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
-PREVIEW = "lua require('features.preview').toggle()"
+TOGGLE_PREVIEW = "lua require('features.preview').toggle()"
 
 def main(args)
   return puts USAGE if args == ["-h"] || args == ["--help"]
@@ -36,13 +36,15 @@ def state_dir = ENV["XDG_STATE_HOME"] || File.join(Dir.home, ".local/state")
 def history_file = File.join(state_dir, "reads.tsv")
 def copies_dir = File.join(state_dir, "reads")
 
-Entry = Data.define(:time, :from, :title, :path)
+Entry = Data.define(:time, :from, :title, :path) do
+  def history_line = to_h.values.join("\t") + "\n"
+end
 
 def entries
   return [] unless File.exist?(history_file)
   File.readlines(history_file, chomp: true).filter_map do |line|
     fields = line.split("\t", -1)
-    Entry.new(*fields) if fields.size == 4
+    Entry.new(*fields) if fields.size == Entry.members.size
   end
 end
 
@@ -75,24 +77,24 @@ end
 
 def write_history_and_drop_unlisted_copies(list)
   FileUtils.mkdir_p(state_dir)
-  File.write(history_file, list.map { [it.time, it.from, it.title, it.path].join("\t") + "\n" }.join)
+  File.write(history_file, list.map(&:history_line).join)
   listed = list.map(&:path)
   Dir.glob(File.join(copies_dir, "*")).each { File.delete(it) unless listed.include?(it) }
 end
 
 def pick
   list = entries.reverse
-  abort "reads: nothing yet (a lead adds files with reads add)" if list.empty?
+  abort "reads: nothing yet (agents add files with reads add)" if list.empty?
   line, status = Open3.capture2("fzf", *fzf_options, stdin_data: list.map { menu_line(it) }.join("\n"))
   exit 1 unless status.success?
   path = line.chomp.split("\t").last
   abort "reads: the file is gone: #{path}" unless File.file?(path)
-  open(path)
+  read_file(path)
 end
 
 def fzf_options
   ["--height=80%", "--reverse", "--info=hidden", "--no-separator", "--prompt=reads> ",
-   "--delimiter=\t", "--with-nth=1", "--preview=head -n #{PREVIEW_LINES} {2}", "--preview-window=right,60%"]
+   "--delimiter=\t", "--with-nth=1", "--preview=head -n #{HEAD_LINES} {2}", "--preview-window=right,60%"]
 end
 
 def menu_line(entry)
@@ -101,11 +103,11 @@ def menu_line(entry)
   [entry.time[5..].tr("-", "/"), entry.from, entry.title, name].join("  ") + "\t" + entry.path
 end
 
-def open(path)
+def read_file(path)
   if ENV["HC_TERMINAL_ID"].to_s.empty?
     exec("nvim", "-R", path)
   else
-    exec("nvim", "--headless", "-R", "-c", PREVIEW, "-c", "qa!", path)
+    exec("nvim", "--headless", "-R", "-c", TOGGLE_PREVIEW, "-c", "qa!", path)
   end
 end
 
