@@ -6,9 +6,6 @@
   },
   "type": "row",
   "toast": "notice",
-  "link_handlers": [
-    "md-preview"
-  ],
   "options": {
     "pane_gaps": {
       "kind": "choice",
