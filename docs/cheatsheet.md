@@ -19,7 +19,7 @@
 | `.wt.sh` を置く | 約束は `wt --help`（toypo-api は `docker-compose.override.yml` も `.git/info/exclude` へ） |
 | `hc-bg start/wait/restart/stop` | 渡された名前（例: `feat-a-rails`）の裏の端末を、いまのフォルダ（git のトップ）の札を付けて起動する・URL の応答を待つ・同じコマンドで起動し直す（例: `hc-bg restart feat-a-rails`、どのフォルダでも動く）・まとめて止めて hc から消す（`hc-bg --help` で使い方）。`.wt.sh` が使い、端末へのつなぎ方は `wt ls` に出る |
 | `peek [-r \| -o] [<名前か番号>]` | hc の端末に attach して、別の space の画面を横のペインに映す（打てる・大きさはこのペインに合う・つなぐ前の3000行までスクロールで読める）。`-o` は見るだけ（打っても届かず大きさも変えない）、`-r` は今までの出力を nvim で読み取り専用に開く。引数なしは fzf（claude の端末だけ。名前・役・space・状態・title、右に画面の終わり。リードが先頭、自分は出ない）。例: `peek wren`・`peek -o wren`・`peek -r wren`。抜けるのは Ctrl+\（JIS は Ctrl+¥）、端末は動いたまま |
-| `reads` | リードが示したファイルの履歴を fzf で選び（新しい順。日時・リード・題・ファイル名、右に中身の頭）、このペインの場所に herdr のプレビューで出す。`q` でシェルに戻る。消えたファイルは（消えた）。履歴は `~/.local/state/reads.tsv` で、リードが `reads add` で足す |
+| `reads` | エージェントが示したファイルの履歴を fzf で選び（新しい順。日時・示した相手の名前・題・ファイル名、右に中身の頭）、このペインの場所に herdr のプレビューで出す。`q` でシェルに戻る。消えたファイルは（消えた）。履歴は `~/.local/state/reads.tsv` で、エージェントが `reads add` で足す（[show-file](../claude/.claude/skills/show-file/SKILL.md)） |
 | `portless-switch [<name> [<worktree> \| <url> \| --stopped <worktree>]]` | `http://<name>.localhost` の向き先を変える。引数なしで一覧、`<name>` だけなら fzf。例: `portless-switch api.toypo feat-a`・`portless-switch api.toypo http://localhost:3000`（フロントは `web.toypo`・`lma.toypo`） |
 | `obs <file>` | ファイルを Obsidian で開く（Claude が vault にノートを新しく作ると自動で開き、開き直し用に `! obs "..."` を返す） |
 
