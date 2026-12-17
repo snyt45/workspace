@@ -3,7 +3,7 @@ ruby = "3.3.14"
 
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions"]
+depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions", "reads-render"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -35,6 +35,11 @@ run = './scripts/herdr_mods.rb'
 description = "gh の拡張を gh-extensions.txt の版どおりに入れる"
 wait_for = ["packages", "system"]
 run = './scripts/gh_extensions.rb'
+
+[tasks.reads-render]
+description = "reads add が comark の Markdown を描く道具（scripts/reads-render）を npm ci で入れる"
+depends = ["tools"]
+run = 'npm ci --prefix scripts/reads-render'
 
 [tasks.test]
 description = "リポジトリのテスト（*_test.rb）を全部流す"

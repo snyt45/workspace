@@ -1,11 +1,13 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 require "open3"
-require "uri"
 
 KEEP_LINES = 200
-# 読ませる HTML の土台の CSS。HTML は href="reads.css" と書くだけにして、足す時に写しの隣へ置く
-SHARED_CSS = File.join(File.dirname(File.realpath(__FILE__)), "reads.css")
+BIN_DIR = File.dirname(File.realpath(__FILE__))
+# 読ませる HTML の土台の CSS。足す時に写しの中（<style>）へ入れる。HTML は <link href="reads.css"> と書くだけでよい
+SHARED_CSS = File.join(BIN_DIR, "reads.css")
+# comark の Markdown を、部品と CSS を中に入れた1枚の HTML に描く道具（node。npm ci は mise run reads-render）
+RENDER = File.expand_path("../../scripts/reads-render/render.mjs", BIN_DIR)
 
 USAGE = <<~TEXT
   reads - the files agents showed, newest first; pick one and read it in herdr's preview
@@ -16,12 +18,12 @@ USAGE = <<~TEXT
                                                    Outside herdr-app: images with open, Markdown in nvim
     reads add [--from <name>] <file> <title>
                                                    add a line to the history (the same file moves to the top).
+                                                   A comark Markdown file (.md) is drawn to one HTML file (comark-ui parts and
+                                                   Mermaid, the CSS inside, no outside file) and the copy is opened later.
                                                    A file under /tmp is copied now and the copy is opened later
                                                    (/tmp is gone after a restart); add it again after changing it.
-                                                   For HTML, the files it links by a relative path (link href, src)
-                                                   inside its folder are copied with it.
                                                    HTML that links reads.css gets the shared look: it is copied
-                                                   (wherever it is) and reads.css is put beside the copy
+                                                   (wherever it is) with the CSS put inside as <style>
       --from <name>  who showed it (the agent's name)
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
   It keeps the newest #{KEEP_LINES} lines.
@@ -34,8 +36,9 @@ HEAD_LINES = 60
 TOGGLE_PREVIEW = "lua require('features.preview').toggle()"
 HTML = %w[.html .htm]
 OPENED_BY_MACOS = HTML + %w[.pdf]
-LINKED_FILE = /<(?:link\b[^>]*?\shref|(?:script|img|source|video|audio)\b[^>]*?\ssrc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i
 MARKDOWN = %w[.md .markdown .mdx]
+COMARK = %w[.md .markdown]
+SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"reads\.css"|'reads\.css'|reads\.css(?=[\s>\/]))[^>]*>/i
 IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 
 def main(args)
@@ -71,7 +74,7 @@ def add(args)
   abort "reads: no such file: #{file}" unless File.file?(file)
   now = Time.now
   source = File.realpath(file)
-  path = gone_after_restart?(source) || links_shared_css?(source) ? copy(source, now) : source
+  path = copy_needed?(source) ? copy(source, now, title) : source
   kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
   write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
 end
@@ -87,39 +90,28 @@ def without_separators(text) = text.gsub(/[\t\r\n]+/, " ")
 def gone_after_restart?(real_path) = real_path.start_with?(File.realpath("/tmp") + "/")
 
 def html?(file) = HTML.include?(File.extname(file).downcase)
-def links_shared_css?(file) = html?(file) && links(file).include?("reads.css")
+def comark?(file) = COMARK.include?(File.extname(file).downcase)
+def links_shared_css?(file) = html?(file) && File.read(file).scrub.match?(SHARED_CSS_LINK)
+def copy_needed?(file) = comark?(file) || gone_after_restart?(file) || links_shared_css?(file)
 
-def copy(file, now)
+def copy(file, now, title)
   FileUtils.mkdir_p(copies_dir)
   name = "#{now.strftime('%Y%m%d-%H%M%S-%L')}-#{File.basename(file)}"
-  return copy_with_linked_files(file, File.join(copies_dir, name)) if html?(file)
-  File.join(copies_dir, name).tap { FileUtils.cp(file, it) }
-end
-
-# 写しは1つのフォルダにして、HTML からの相対パスがそのまま通るようにする
-def copy_with_linked_files(html, folder)
-  [File.basename(html), *linked_files(html)].each do |relative|
-    target = File.join(folder, relative)
-    FileUtils.mkdir_p(File.dirname(target))
-    FileUtils.cp(File.join(File.dirname(html), relative), target)
+  return File.join(copies_dir, name.sub(/\.[^.]+\z/, ".html")).tap { File.write(it, render_comark(file, title)) } if comark?(file)
+  File.join(copies_dir, name).tap do |target|
+    html?(file) ? File.write(target, with_shared_css_inside(File.read(file).scrub)) : FileUtils.cp(file, target)
   end
-  own = File.join(folder, "reads.css")
-  FileUtils.cp(SHARED_CSS, own) if links_shared_css?(html) && !File.exist?(own)
-  File.join(folder, File.basename(html))
 end
 
-# HTML が相対パスで読む、同じフォルダの中のファイル（外の URL とフォルダの外は入らない）
-def linked_files(html)
-  folder = File.dirname(html) + "/"
-  links(html).filter_map do |link|
-    next if link.empty? || link.start_with?("/") || link.match?(/\A[a-z][a-z0-9+.-]*:/i)
-    target = File.expand_path(URI.decode_uri_component(link), folder)
-    next unless target.start_with?(folder) && File.file?(target) && File.realpath(target).start_with?(folder)
-    target.delete_prefix(folder)
-  end.uniq
-end
+# 写しの HTML は外のファイルを読まない1枚にする（GitHub の PR・issue に付ける時もそのまま使える）
+def with_shared_css_inside(html) = html.sub(SHARED_CSS_LINK) { "<style>#{File.read(SHARED_CSS)}</style>" }
 
-def links(html) = File.read(html).scrub.scan(LINKED_FILE).map { it.compact.first.to_s.sub(/[?#].*/m, "") }
+def render_comark(file, title)
+  abort "reads: run mise run reads-render first (no #{File.dirname(RENDER)}/node_modules)" unless File.directory?(File.join(File.dirname(RENDER), "node_modules"))
+  html, error, status = Open3.capture3("node", RENDER, file, title, SHARED_CSS)
+  abort "reads: could not draw #{file}: #{error.strip}" unless status.success?
+  html
+end
 
 def write_history_and_drop_unlisted_copies(list)
   FileUtils.mkdir_p(state_dir)

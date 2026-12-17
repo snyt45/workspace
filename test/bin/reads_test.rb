@@ -6,8 +6,8 @@ describe "reads" do
   after { sandbox.cleanup }
 
   let(:state) { sandbox.folder("state") }
-  let(:plan_a) { sandbox.write("work/plan-a.md", "# 案A\n") }
-  let(:plan_b) { sandbox.write("work/plan-b.md", "# 案B\n") }
+  let(:plan_a) { sandbox.write("work/plan-a.txt", "# 案A\n") }
+  let(:plan_b) { sandbox.write("work/plan-b.txt", "# 案B\n") }
 
   def reads(*args, fzf_picks: nil, in_a_herdr_pane: false)
     sandbox.fake_command("fzf", reads_input: true, picks: fzf_picks)
@@ -28,7 +28,7 @@ describe "reads" do
   describe "add" do
     it "日時・名前・題・絶対パスを1行足す" do
       plan_a
-      result = reads("add", "--from", "wren", "plan-a.md", "読む場所の案")
+      result = reads("add", "--from", "wren", "plan-a.txt", "読む場所の案")
 
       assert_equal 0, result.exit_code, result.output
       time, from, title, path = history.first
@@ -38,16 +38,16 @@ describe "reads" do
 
     it "同じファイルをもう一度足すと、古い行を消して下（新しい側）に置く" do
       plan_a && plan_b
-      reads("add", "plan-a.md", "1回目")
-      reads("add", "plan-b.md", "B")
-      reads("add", "plan-a.md", "2回目")
+      reads("add", "plan-a.txt", "1回目")
+      reads("add", "plan-b.txt", "B")
+      reads("add", "plan-a.txt", "2回目")
 
       assert_equal [["B", plan_b], ["2回目", plan_a]], history.map { [it[2], it[3]] }
     end
 
     describe "/tmp の下のファイル" do
       let(:tmp) { Dir.mktmpdir("reads-test-", "/tmp") }
-      let(:report) { File.join(tmp, "report.md").tap { File.write(it, "# 1版\n") } }
+      let(:report) { File.join(tmp, "report.txt").tap { File.write(it, "# 1版\n") } }
       after { FileUtils.rm_rf(tmp) }
 
       it "写しのパスと元のパスを残す（元が消えても読める）" do
@@ -56,7 +56,7 @@ describe "reads" do
         File.delete(report)
 
         path, source = history.first.values_at(3, 4)
-        assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-\d{3}-report\.md\z}, path)
+        assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-\d{3}-report\.txt\z}, path)
         assert_equal "# 1版\n", File.read(path)
         assert_equal real_report, source
       end
@@ -73,7 +73,7 @@ describe "reads" do
       end
 
       it "同じ名前の別のファイルは、写しを上書きしない" do
-        other = File.join(FileUtils.mkdir_p(File.join(tmp, "other")).first, "report.md")
+        other = File.join(FileUtils.mkdir_p(File.join(tmp, "other")).first, "report.txt")
         File.write(other, "# 別\n")
         reads("add", report, "A")
         reads("add", other, "B")
@@ -82,7 +82,7 @@ describe "reads" do
       end
     end
 
-    describe "/tmp の下の HTML" do
+    describe "HTML" do
       let(:tmp) { File.realpath(Dir.mktmpdir("reads-test-", "/tmp")) }
       after { FileUtils.rm_rf(tmp) }
 
@@ -93,58 +93,101 @@ describe "reads" do
         end
       end
 
-      def copied = Dir.glob("**/*", base: File.dirname(history.first[3])).select { File.file?(File.join(File.dirname(history.first[3]), it)) }.sort
+      def copy_text = File.read(history.first[3])
 
-      it "相対パスで読む同じフォルダの中のファイルを、同じ並びで写す" do
-        %w[site/style.css site/js/app.js site/img/図.png site/unlinked.css].each { put(it) }
-        page = put("site/page.html", <<~HTML)
-          <link rel="stylesheet" href="style.css?v=2">
-          <script src='./js/app.js'></script>
-          <img alt="x" src="img/%E5%9B%B3.png#a">
-          <img src=missing.png>
-        HTML
+      it "reads.css を読む HTML は、共通の CSS を <style> で中に入れた1枚にして写す" do
+        page = put("site/page.html", %(<title>x</title>\n<link rel="stylesheet" href="reads.css">\n<p>本文</p>))
         reads("add", page, "ページ")
 
-        assert_equal %w[img/図.png js/app.js page.html style.css], copied
+        assert_equal File.join(state, "reads"), File.dirname(history.first[3])
+        assert_includes copy_text, "<style>#{File.read(File.join(BinToolSandbox::BIN, 'reads.css'))}</style>"
+        refute_match(/reads\.css/, copy_text)
+        assert_includes copy_text, "<p>本文</p>"
       end
 
-      it "外の URL とフォルダの外は写さない" do
-        outside = put("outside.css")
-        put("site/https:/example.com/a.css")
-        FileUtils.ln_s(outside, File.join(tmp, "site/link.css"))
-        page = put("site/page.html", <<~HTML)
-          <link href="https://example.com/a.css"><link href="#{outside}"><link href="../outside.css">
-          <link href="link.css"><img src="data:image/png;base64,AAAA">
-        HTML
-        reads("add", page, "ページ")
+      it "シングルクォートや引用符なしの href でも CSS を入れる" do
+        put("a.html", "<link href='reads.css'>")
+        put("b.html", "<link rel=stylesheet href=reads.css>")
+        %w[a b].each { reads("add", File.join(tmp, "#{it}.html"), it) }
 
-        assert_equal %w[page.html], copied
+        history.each { assert_includes File.read(it[3]), "--bg:" }
       end
 
-      it "reads.css を読む HTML には、共通の CSS を写しの隣に置く" do
-      page = put("site/page.html", %(<link rel="stylesheet" href="reads.css">))
-      reads("add", page, "ページ")
-
-      assert_equal File.read(File.join(BinToolSandbox::BIN, "reads.css")), File.read(File.join(File.dirname(history.first[3]), "reads.css"))
-    end
-
-    it "同じフォルダに自分の reads.css があれば、そちらを写す" do
-      put("site/reads.css", "body {}")
-      page = put("site/page.html", %(<link href="reads.css">))
-      reads("add", page, "ページ")
-
-      assert_equal "body {}", File.read(File.join(File.dirname(history.first[3]), "reads.css"))
-    end
-
-    it "足し直すと古い写しはフォルダごと消える" do
+      it "CSS を読まない /tmp の HTML は、そのまま写す（同じフォルダのファイルは写さない）" do
+        page = put("site/page.html", %(<link href="style.css"><p>x</p>))
         put("site/style.css")
-        page = put("site/page.html", %(<link href="style.css">))
+        reads("add", page, "ページ")
+
+        assert_equal File.read(page), copy_text
+        assert_equal %w[page.html], Dir.children(File.dirname(history.first[3])).map { it.sub(/\A[\d-]+/, "") }.map { it.delete_prefix("-") }
+      end
+
+      it "足し直すと古い写しは消える" do
+        page = put("site/page.html", %(<link href="reads.css">))
         reads("add", page, "1回目")
-        first_folder = File.dirname(history.first[3])
+        first_copy = history.first[3]
         reads("add", page, "2回目")
 
-        refute File.exist?(first_folder)
-        assert_equal %w[page.html style.css], copied
+        refute File.exist?(first_copy)
+        assert_equal 1, history.size
+      end
+    end
+
+    describe "comark の Markdown" do
+      let(:tmp) { File.realpath(Dir.mktmpdir("reads-test-", "/tmp")) }
+      after { FileUtils.rm_rf(tmp) }
+
+      let(:page) do
+        File.join(tmp, "page.md").tap do
+          File.write(it, <<~MD)
+            # 見本
+
+            本文の1行。
+
+            ::card-group
+            :::card{title="カード"}
+            中身
+            :::
+            ::
+
+            ```mermaid
+            flowchart LR
+              A --> B
+            ```
+          MD
+        end
+      end
+
+      it "部品と Mermaid を描いた、外のファイルを読まない1枚の HTML にして写す" do
+        result = reads("add", page, "見本")
+
+        assert_equal 0, result.exit_code, result.output
+        copy = history.first[3]
+        assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-\d{3}-page\.html\z}, copy)
+        html = File.read(copy)
+        assert_includes html, "<title>見本</title>"
+        assert_includes html, "<svg"
+        assert_includes html, File.read(File.join(BinToolSandbox::BIN, "reads.css"))
+        markup = html.gsub(%r{<(script|style)\b.*?</\1>}m, "")
+        assert_empty markup.scan(/\s(?:href|src)\s*=\s*["']?(?!#)[^"'\s>]*/i), "外のファイルを読んでいる"
+        assert_equal File.realpath(page), history.first[4]
+      end
+
+      it "/tmp の外の md も写して描く（元のパスは md のまま。足し直すと1行）" do
+        skip "一時フォルダが /tmp の下" if sandbox.root.start_with?(File.realpath("/tmp") + "/")
+        outside = sandbox.write("work/doc.md", "# 外\n")
+        reads("add", outside, "1回目")
+        reads("add", outside, "2回目")
+
+        assert_equal ["2回目"], history.map { it[2] }
+        assert_equal outside, history.first[4]
+        assert_match(/\.html\z/, history.first[3])
+      end
+
+      it "題の HTML 記号はエスケープする" do
+        reads("add", page, "<b>&")
+
+        assert_includes File.read(history.first[3]), "<title>&lt;b&gt;&amp;</title>"
       end
     end
 
@@ -152,7 +195,7 @@ describe "reads" do
       plan_a
       FileUtils.mkdir_p(state)
       File.write(File.join(state, "reads.tsv"), "2026-12-01 00:00\t-\t古い\t#{plan_a}\n")
-      reads("add", "plan-a.md", "新しい")
+      reads("add", "plan-a.txt", "新しい")
 
       assert_equal ["新しい"], history.map { it[2] }
     end
@@ -164,7 +207,7 @@ describe "reads" do
       lines = (1..199).map { "2026-12-01 00:00\t-\t埋め#{it}\t#{plan_b}#{it}\n" }
       File.write(File.join(state, "reads.tsv"), File.read(File.join(state, "reads.tsv")) + lines.join)
 
-      reads("add", "plan-b.md", "最後")
+      reads("add", "plan-b.txt", "最後")
 
       assert_equal 200, history.size
       assert_equal "最後", history.last[2]
@@ -173,7 +216,7 @@ describe "reads" do
 
     it "題のタブと改行は空白にする（1行1件の区切りを守る）" do
       plan_a
-      reads("add", "plan-a.md", "題\tの\n続き")
+      reads("add", "plan-a.txt", "題\tの\n続き")
 
       assert_equal "題 の 続き", history.first[2]
     end
@@ -187,36 +230,36 @@ describe "reads" do
 
     it "題が無ければ使い方の1行を出して 1 で終わる" do
       plan_a
-      result = reads("add", "plan-a.md")
+      result = reads("add", "plan-a.txt")
 
       assert_equal 1, result.exit_code
       assert_match(/\Areads: usage:/, result.stderr)
     end
   end
 
-  it "reads.css を読む HTML は、/tmp の外でも写して共通の CSS を置く" do
+  it "reads.css を読む HTML は、/tmp の外でも写して共通の CSS を中に入れる" do
     skip "一時フォルダが /tmp の下" if sandbox.root.start_with?(File.realpath("/tmp") + "/")
     sandbox.write("work/page.html", %(<link href="reads.css">))
     reads("add", "page.html", "ページ")
 
     path, source = history.first.values_at(3, 4)
     assert_equal sandbox.path("work/page.html"), source
-    assert File.file?(File.join(File.dirname(path), "reads.css"))
+    assert_includes File.read(path), "<style>"
   end
 
   describe "引数なし" do
     before do
       plan_a && plan_b
-      reads("add", "--from", "wren", "plan-a.md", "案A")
-      reads("add", "--from", "moss", "plan-b.md", "案B")
+      reads("add", "--from", "wren", "plan-a.txt", "案A")
+      reads("add", "--from", "moss", "plan-b.txt", "案B")
     end
 
     it "fzf に新しい順で、日時・名前・題・ファイル名を並べ、パスはタブの後ろに隠す" do
       reads
 
       assert_equal 2, menu.size
-      assert_match(%r{\A\d\d/\d\d \d\d:\d\d  moss  案B  plan-b\.md\t#{plan_b}\z}, menu[0])
-      assert_match(/  wren  案A  plan-a\.md\t/, menu[1])
+      assert_match(%r{\A\d\d/\d\d \d\d:\d\d  moss  案B  plan-b\.txt\t#{plan_b}\z}, menu[0])
+      assert_match(/  wren  案A  plan-a\.txt\t/, menu[1])
       options = sandbox.calls("fzf").first
       assert_includes options, "--with-nth=1"
       assert_includes options, "--preview=head -n 60 {2}"
@@ -227,15 +270,26 @@ describe "reads" do
 
       result = reads(fzf_picks: "案A")
 
-      assert_includes menu[1], "plan-a.md（消えた）"
+      assert_includes menu[1], "plan-a.txt（消えた）"
       assert_equal 1, result.exit_code
       assert_empty sandbox.calls("nvim")
     end
 
     it "herdr-app の中では、画面の無い nvim で preview.lua のプレビューを出させて終える" do
-      reads(fzf_picks: "案B", in_a_herdr_pane: true)
+      shot = sandbox.write("work/shot.png", "png")
+      reads("add", shot, "画像")
+      reads(fzf_picks: "画像", in_a_herdr_pane: true)
 
-      assert_equal [["--headless", "-R", "-c", "lua require('features.preview').toggle()", "-c", "qa!", plan_b]], sandbox.calls("nvim")
+      assert_equal [["--headless", "-R", "-c", "lua require('features.preview').toggle()", "-c", "qa!", shot]], sandbox.calls("nvim")
+    end
+
+    it "comark の Markdown は HTML になるので、選ぶと open で開く" do
+      sandbox.write("work/note.md", "# 本文\n")
+      reads("add", "note.md", "ノート")
+      reads(fzf_picks: "ノート", in_a_herdr_pane: true)
+
+      assert_equal [".html"], sandbox.calls("open").map { File.extname(it.last) }
+      assert_empty sandbox.calls("nvim")
     end
 
     it "herdr-app の外では、nvim で読むだけで開く" do
@@ -257,9 +311,10 @@ describe "reads" do
       kinds = preview_lua[/local KINDS = \{(.*?)\}/m, 1].scan(/(\w+) = true/).flatten
       refute_empty kinds
 
-      kinds.each { pick_the_file("x.#{it}", "x", in_a_herdr_pane: true) }
+      previewed = kinds - %w[md markdown] # md・markdown は reads add が HTML に描くので、プレビューには回らない
+      previewed.each { pick_the_file("x.#{it}", "x", in_a_herdr_pane: true) }
 
-      assert_equal kinds.size, sandbox.calls("nvim").count { it.first == "--headless" }
+      assert_equal previewed.size, sandbox.calls("nvim").count { it.first == "--headless" }
     end
 
     it "ほかの拡張子は、herdr-app の中でも nvim で読むだけで開く" do
