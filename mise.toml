@@ -3,7 +3,7 @@ ruby = "3.3.14"
 
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr-mods"]
+depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -31,6 +31,10 @@ depends = ["link"]
 wait_for = ["packages"]
 run = './scripts/herdr_mods.rb'
 
+[tasks.gh-extensions]
+description = "gh の拡張を gh-extensions.txt の版どおりに入れる"
+wait_for = ["packages", "system"]
+run = './scripts/gh_extensions.rb'
 
 [tasks.test]
 description = "リポジトリのテスト（*_test.rb）を全部流す"

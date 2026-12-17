@@ -1,0 +1,4 @@
+# gh の拡張と、その版（タグ）。scripts/gh_extensions.rb がこの版に固定して入れる
+# （mise run gh-extensions。mise run setup からも呼ばれる）
+# 1行に: リポジトリ  タグ。版を上げるときはタグを書き換えて mise run gh-extensions（出て2週間以上たった版にする）
+github/gh-pr-artifact  v0.3.0
