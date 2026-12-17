@@ -1,0 +1,6 @@
+#!/bin/bash
+dir=$(cd "$(dirname "$0")" && pwd)
+specs=()
+for part in "${@:-*}"; do specs+=("$dir"/$part/*_spec.rb); done
+export BUNDLE_GEMFILE="$dir/Gemfile"
+exec /opt/homebrew/opt/ruby/bin/bundle exec rspec --format documentation "${specs[@]}"

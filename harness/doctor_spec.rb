@@ -1,0 +1,75 @@
+require_relative "spec_helper"
+require_relative "../test/support/sandbox"
+
+RSpec.describe "harness/doctor" do
+  let(:sandbox) { Sandbox.new }
+  after { sandbox.cleanup }
+
+  def part(body, name: "p")
+    %w[doctor spec_helper.rb Gemfile Gemfile.lock].each do |file|
+      sandbox.write("harness/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness", file)), executable: file == "doctor")
+    end
+    sandbox.write("harness/#{name}/#{name}_spec.rb", "require_relative \"../spec_helper\"\n\nRSpec.part \"#{name}\" do\n#{body}end\n")
+  end
+
+  def doctor(*args, chdir: sandbox.root) = sandbox.run([sandbox.path("harness/doctor"), *args], chdir:)
+
+  let(:passing) do
+    <<~RUBY
+      requirement "先の仕様" do
+        it("first") { expect(1).to eq 1 }
+        it("second") { expect(2).to eq 2 }
+      end
+
+      requirement "人が見る仕様" do
+        it("画面を見て決める", skip: "人が見るしかない") { }
+      end
+    RUBY
+  end
+
+  it "仕様ごとに it の文を出し、通れば exit 0。人が見る仕様は skip の理由つきで通す" do
+    part(passing)
+    result = doctor
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout).to include("p\n  先の仕様\n    first\n    second\n  人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
+    expect(result.stdout).to include("3 examples, 0 failures, 1 pending")
+  end
+
+  it "落ちる it があれば exit 1" do
+    part(passing + "\nrequirement \"後の仕様\" do\n  it(\"落ちるほう\") { expect(1).to eq 2 }\nend\n")
+    result = doctor
+    expect(result.exit_code).to eq 1
+    expect(result.stdout).to include("落ちるほう (FAILED - 1)")
+  end
+
+  it "部品の名前をつけると、その部品だけ走らせる" do
+    part(passing)
+    sandbox.write("harness/q/q_spec.rb", "require_relative \"../spec_helper\"\n\nRSpec.part \"q\" do\n  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    expect(doctor("q").stdout).not_to include("先の仕様")
+    expect(doctor("q").stdout).to include("別の仕様")
+  end
+
+  it "どのフォルダから打っても動く" do
+    part(passing)
+    expect(doctor(chdir: "/").exit_code).to eq 0
+  end
+
+  it "it が1つも無い requirement があれば、その文を出して exit 1" do
+    part("  requirement(\"空の仕様\") { }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
+    result = doctor
+    expect(result.exit_code).to eq 1
+    expect(result.output).to include("it が1つも無い requirement: 空の仕様 (./harness/p/p_spec.rb:4)")
+  end
+
+  it "requirement の外に it があれば、その文を出して exit 1" do
+    part("  it(\"外の it\") { expect(1).to eq 1 }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
+    result = doctor
+    expect(result.exit_code).to eq 1
+    expect(result.output).to include("requirement の外の it: p 外の it (./harness/p/p_spec.rb:4)")
+  end
+
+  it "it が1つも無ければ、exit 1" do
+    part("  requirement(\"空の仕様\") { }\n")
+    expect(doctor.exit_code).to eq 1
+  end
+end

@@ -6,7 +6,7 @@ USAGE = <<~TEXT
   usage: link.rb
 
   Links each file of the dotfiles packages into $HOME at the same relative path.
-  A package is a top folder of the dotfiles, except docs, scripts, test and hidden folders.
+  A package is a top folder of the dotfiles, except docs, harness, scripts, test and hidden folders.
     OK     the link points at the dotfiles file (a real file with the same content becomes a link)
     NG     a real file with different content is in the way; it is kept and the run exits 1
     PRUNE  a link the last run made whose dotfiles file is gone is removed, with its folder if empty
@@ -14,7 +14,7 @@ USAGE = <<~TEXT
   $XDG_STATE_HOME/dotfiles/links.txt. DOTFILES_DIR (default ~/.dotfiles) and HOME choose both sides.
 TEXT
 
-NOT_PACKAGES = %w[docs scripts test]
+NOT_PACKAGES = %w[docs harness scripts test]
 NOT_LINKED = %w[__pycache__ .DS_Store]
 
 def main

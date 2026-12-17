@@ -62,6 +62,12 @@ describe "link.rb" do
     %w[note.md tool.rb tool_test.rb config].each { refute sandbox.home_has?(it) }
   end
 
+  it "harness はパッケージにしない" do
+    sandbox.dotfiles_file("harness/gate/gate")
+    assert_equal 0, sandbox.link.exit_code
+    refute sandbox.home_has?("gate/gate")
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     assert_includes sandbox.link("--help").stdout, "usage: link.rb"
     result = sandbox.link("--what")

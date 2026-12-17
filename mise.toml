@@ -3,7 +3,7 @@ ruby = "3.3.14"
 
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions", "reads-render"]
+depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions", "reads-render", "harness-gems"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -40,6 +40,11 @@ run = './scripts/gh_extensions.rb'
 description = "reads add が comark の Markdown を描く道具（scripts/reads-render）を npm ci で入れる"
 depends = ["tools"]
 run = 'npm ci --prefix scripts/reads-render'
+
+[tasks.harness-gems]
+description = "harness の RSpec を harness/Gemfile.lock の版どおりに Homebrew の Ruby へ入れる"
+wait_for = ["packages"]
+run = 'BUNDLE_GEMFILE=harness/Gemfile /opt/homebrew/opt/ruby/bin/bundle install'
 
 [tasks.test]
 description = "リポジトリのテスト（*_test.rb）を全部流す"
