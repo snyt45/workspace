@@ -16,9 +16,9 @@ class PeekSandbox < Sandbox
   def read_calls = hc_calls.select { it.first == "read" }
 
   # 例: terminal("t1", where: "app / lead", label_name: "wren", status: "done", title: "T")
-  def terminal(address, where: nil, name: nil, label_name: nil, status: nil, title: nil, state: "live", agent: "claude-code")
+  def terminal(address, where: nil, name: nil, label_name: nil, status: nil, title: nil, state: "live", agent: "claude-code", status_ms: nil, message: nil)
     summary = { "address" => address, "agent" => agent, "state" => state, "where" => where, "name" => name, "status" => status }.compact
-    detail = { "labels" => { "name" => label_name }.compact, "title" => title }.compact
+    detail = { "labels" => { "name" => label_name }.compact, "title" => title, "status_ms" => status_ms, "status" => { "state" => status, "msg" => message }.compact }.compact
     [summary, detail]
   end
 
@@ -39,6 +39,14 @@ class PeekSandbox < Sandbox
   def fzf_picks(text) = fake_command("fzf", reads_input: true, picks: text)
   def fzf_is_closed = fake_command("fzf", reads_input: true)
   def menu = input("fzf").lines(chomp: true)
+  def plain_menu = menu.map { it.gsub(/\e\[[\d;]*m/, "") }
+
+  def preview_of(screen, lines: 100)
+    hc_knows(terminal("t1", where: "app / lead", label_name: "wren"), screen:)
+    peek
+    command = fzf_options.find { it.start_with?("--preview=") }.delete_prefix("--preview=").sub("{2}", "t1")
+    run(["sh", "-c", command], env: { "FZF_PREVIEW_LINES" => lines.to_s }).stdout
+  end
   def fzf_options = calls("fzf").first
 
   def nvim_calls = calls("nvim")

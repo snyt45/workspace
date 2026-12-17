@@ -9,10 +9,10 @@ describe "reads" do
   let(:plan_a) { sandbox.write("work/plan-a.txt", "# 案A\n") }
   let(:plan_b) { sandbox.write("work/plan-b.txt", "# 案B\n") }
 
-  def reads(*args, fzf_picks: nil, in_a_herdr_pane: false)
+  def reads(*args, fzf_picks: nil, in_a_herdr_pane: false, columns: "120")
     sandbox.fake_command("fzf", reads_input: true, picks: fzf_picks)
     sandbox.fake_command("nvim")
-    env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => in_a_herdr_pane ? "T-own" : nil }
+    env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => in_a_herdr_pane ? "T-own" : nil, "COLUMNS" => columns }
     sandbox.run([File.join(BinToolSandbox::BIN, "reads"), *args], env:, chdir: sandbox.work_dir)
   end
 
@@ -24,6 +24,7 @@ describe "reads" do
 
   def history = File.readlines(File.join(state, "reads.tsv"), chomp: true).map { it.split("\t") }
   def menu = sandbox.fzf_input.lines(chomp: true)
+  def plain_menu = menu.map { it.gsub(/\e\[[\d;]*m/, "") }
 
   describe "add" do
     it "日時・名前・題・絶対パスを1行足す" do
@@ -256,15 +257,50 @@ describe "reads" do
       reads("add", "--from", "moss", "plan-b.txt", "案B")
     end
 
-    it "fzf に新しい順で、日時・名前・題・ファイル名を並べ、パスはタブの後ろに隠す" do
+    it "fzf に新しい順で、経過・名前・題を並べ、パスはタブの後ろに隠す" do
       reads
 
       assert_equal 2, menu.size
-      assert_match(%r{\A\d\d/\d\d \d\d:\d\d  moss  案B  plan-b\.txt\t#{plan_b}\z}, menu[0])
-      assert_match(/  wren  案A  plan-a\.txt\t/, menu[1])
+      assert_match(%r{\A\d+s +moss +案B\t#{plan_b}\t#{plan_b}\t案B\z}, plain_menu[0])
+      assert_match(/\A\d+s +wren +案A\t/, plain_menu[1])
+      assert_includes sandbox.calls("fzf").first, "--with-nth=1"
+    end
+
+    it "画像と PDF のように開き方が違う物だけ、題の後ろに種類を出す" do
+      reads("add", sandbox.write("work/shot.png", "png"), "画像")
+      reads("add", plan_a, "案A")
+
+      reads
+
+      assert_match(/案A\t/, plain_menu.find { it.include?("案A") })
+      assert_match(/画像  png\t/, plain_menu.find { it.include?("画像") })
+    end
+
+    it "中身の枠の見出しに題を出す" do
+      reads
+
       options = sandbox.calls("fzf").first
-      assert_includes options, "--with-nth=1"
-      assert_includes options, "--preview=head -n 60 {2}"
+      assert_equal "案B", menu[0].split("\t")[3]
+      assert_includes options.find { it.start_with?("--bind=") }, "transform-preview-label(printf ' %s ' {4})"
+    end
+
+    it "中身には、HTML のタグを除いた文を出す（Markdown は元の md の頭）" do
+      html = sandbox.write("work/page.html", "<style>p{}</style><h1>見出し</h1>\n<p>本文</p>")
+      reads("add", html, "ページ")
+      reads
+
+      command = sandbox.calls("fzf").first.find { it.start_with?("--preview=") }.delete_prefix("--preview=")
+      shown = sandbox.run(["sh", "-c", command.sub("{3}", "'#{html}'").sub("{2}", "'#{html}'")]).stdout
+
+      assert_equal "見出し\n本文", shown.strip
+    end
+
+    it "100桁より狭いペインでは、中身を隠して始める" do
+      %w[80 120].each { |columns| reads(columns:) }
+
+      narrow, wide = sandbox.calls("fzf").map { |options| options.find { it.start_with?("--preview-window=") } }
+      assert_equal "--preview-window=right,50%,rounded,hidden", narrow
+      assert_equal "--preview-window=right,50%,rounded", wide
     end
 
     it "消えたファイルには（消えた）を付け、選んでも開かずに 1 で終わる" do
@@ -272,7 +308,7 @@ describe "reads" do
 
       result = reads(fzf_picks: "案A")
 
-      assert_includes menu[1], "plan-a.txt（消えた）"
+      assert_includes menu[1], "（消えた）"
       assert_equal 1, result.exit_code
       assert_empty sandbox.calls("nvim")
     end

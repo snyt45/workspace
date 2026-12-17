@@ -20,14 +20,14 @@ describe "peek" do
       assert_equal [%w[attach --history 3000 t2]], sandbox.attach_calls
     end
 
-    it "1行に、名前・役・space・状態・title を並べ、番号は右端に置き、リードを先頭に寄せる" do
+    it "1行に、状態・名前・役・space・title を並べ、番号は右の隠し列に置き、リードを先頭に寄せる" do
       sandbox.hc_knows(worker, shell, lead)
 
       sandbox.peek
 
       assert_equal 2, sandbox.menu.size
-      assert_match(/\Awren +lead +app +done +リード +t1\z/, sandbox.menu[0])
-      assert_match(/\Afizz +worker +app +working +作業 +t2\z/, sandbox.menu[1])
+      assert_match(/\Adone +wren +lead +app +リード\tt1\t/, sandbox.plain_menu[0])
+      assert_match(/\Aworking +  fizz +worker +app +作業\tt2\t/, sandbox.plain_menu[1])
     end
 
     it "claude の端末だけ出す（シェルや裏の端末は出さない）" do
@@ -43,7 +43,7 @@ describe "peek" do
 
       sandbox.peek
 
-      assert_includes sandbox.fzf_options, "--preview=hc read --lines 40 {-1}"
+      assert_includes sandbox.fzf_options.find { it.start_with?("--preview=") }, "hc read --lines 40 {2}"
     end
 
     it "自分自身の端末と、終わった端末は出さない" do
@@ -53,6 +53,62 @@ describe "peek" do
 
       assert_equal 1, sandbox.menu.size
       assert_includes sandbox.menu.first, "wren"
+    end
+
+    it "同じ space の作業者を、リードのすぐ下に字下げして並べる。リードのいない space の作業者も最後に残す" do
+      other_lead = sandbox.terminal("t7", where: "web / lead", label_name: "moss", status: "done", title: "別のリード")
+      web_worker = sandbox.terminal("t8", where: "web / workers web", label_name: "kai", status: "working", title: "web の作業")
+      orphan = sandbox.terminal("t9", where: "docs / workers docs", label_name: "pip", status: "working", title: "リード不在")
+      sandbox.hc_knows(worker, web_worker, orphan, lead, other_lead)
+
+      sandbox.peek
+
+      assert_equal %w[wren fizz moss kai pip], sandbox.plain_menu.map { it[/(?:done|working) +(\S+)/, 1] }
+      assert_match(/working +  fizz/, sandbox.plain_menu[1])
+      assert_match(/working +  pip/, sandbox.plain_menu[4])
+    end
+
+    it "状態が変わってからの経過を出し、終わった端末には、何をして終わったかを title の代わりに出す" do
+      five_minutes_ago = ((Time.now.to_f - 300) * 1000).to_i
+      done = sandbox.terminal("t1", where: "app / lead", label_name: "wren", status: "done", title: "リード", status_ms: five_minutes_ago, message: "テストを足した")
+      sandbox.hc_knows(done, worker)
+
+      sandbox.peek
+
+      assert_match(/\Adone +5m +wren +lead +app +テストを足した\t/, sandbox.plain_menu[0])
+      assert_match(/ fizz +worker +app +作業\t/, sandbox.plain_menu[1])
+    end
+
+    it "中身の枠の見出しに、選んでいる端末の「名前 · space」を出す" do
+      sandbox.hc_knows(lead)
+
+      sandbox.peek
+
+      assert_equal "wren · app", sandbox.menu.first.split("\t")[2]
+      assert_includes sandbox.fzf_options.find { it.start_with?("--bind=") }, "transform-preview-label(printf ' %s ' {3})"
+    end
+
+    describe "中身の画面" do
+      it "枠に入る行数だけ、終わりから出す（最後の発言が最初に見える）" do
+        assert_equal "d\ne\n", sandbox.preview_of("a\nb\nc\nd\ne\n", lines: 2)
+      end
+
+      it "終わりの空行と、入力欄から下（罫線・入力欄・ステータス行）を除き、最後の発言が見えるようにする" do
+        rule = "─" * 20
+        screen = "発言1\n最後の発言\n\n#{rule}\n❯ \n#{rule}\n  ⏵⏵ auto mode\n[hc] only its screen\n"
+
+        assert_equal "発言1\n最後の発言\n", sandbox.preview_of(screen)
+      end
+
+      it "選択肢の ❯ は入力欄と見なさず、そのまま見せる（罫線が上に無い）" do
+        screen = "実行しますか\n❯ 1. はい\n  2. いいえ\n\n\n"
+
+        assert_equal "実行しますか\n❯ 1. はい\n  2. いいえ\n", sandbox.preview_of(screen)
+      end
+
+      it "入力欄が見つからなければ、終わりの空行だけ除いて見せる" do
+        assert_equal "a\nb\n", sandbox.preview_of("a\nb\n\n\n")
+      end
     end
 
     it "fzf を閉じたら、何も映さずに終わる" do

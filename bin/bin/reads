@@ -1,6 +1,11 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
+require "io/console/size"
 require "open3"
+require "time"
+require_relative "fzf_list"
+
+include FzfList
 
 KEEP_LINES = 200
 BIN_DIR = File.dirname(File.realpath(__FILE__))
@@ -41,6 +46,15 @@ MARKDOWN = %w[.md .markdown .mdx]
 COMARK = %w[.md .markdown]
 SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"reads\.css"|'reads\.css'|reads\.css(?=[\s>\/]))[^>]*>/i
 IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
+NARROW_COLUMNS = 100
+PREVIEW = <<~'SH'.tr("\n", " ").gsub("HEAD", HEAD_LINES.to_s)
+  f={3}; [ -f "$f" ] || f={2};
+  case "$f" in
+    *.html|*.htm) perl -0pe 's/<(style|script)\b.*?<\/\1>//gis; s/<[^>]+>//g; s/\n\s*\n+/\n/g; s/^\s+//' "$f" | head -n HEAD;;
+    *.png|*.jpg|*.jpeg|*.gif|*.webp|*.bmp|*.ico|*.svg|*.pdf) echo "(image / pdf: Enter to open)";;
+    *) head -n HEAD "$f";;
+  esac
+SH
 
 def main(args)
   return puts USAGE if args == ["-h"] || args == ["--help"]
@@ -128,22 +142,39 @@ def top_of_copy(path) = path.start_with?(copies_dir + "/") ? path.delete_prefix(
 def pick
   list = entries.reverse
   abort "reads: nothing yet (agents add files with reads add)" if list.empty?
-  line, status = Open3.capture2("fzf", *fzf_options, stdin_data: list.map { menu_line(it) }.join("\n"))
+  header, lines = menu_lines(list)
+  line, status = Open3.capture2("fzf", *fzf_options(header), stdin_data: lines.join("\n"))
   exit 1 unless status.success?
-  path = line.chomp.split("\t").last
+  path = line.chomp.split("\t")[1]
   abort "reads: the file is gone: #{path}" unless File.file?(path)
   read_file(path)
 end
 
-def fzf_options
-  ["--height=80%", "--reverse", "--info=hidden", "--no-separator", "--prompt=reads> ",
-   "--delimiter=\t", "--with-nth=1", "--preview=head -n #{HEAD_LINES} {2}", "--preview-window=right,60%"]
+def fzf_options(header)
+  hidden = IO.console_size.last < NARROW_COLUMNS ? ",hidden" : ""
+  FzfList.options(label: "reads", header:, footer: "Enter open   Ctrl+/ preview   Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
 end
 
-def menu_line(entry)
-  name = File.basename(entry.path)
-  name += "（消えた）" unless File.file?(entry.path)
-  [entry.time[5..].tr("-", "/"), entry.from, entry.title, name].join("  ") + "\t" + entry.path
+# 例: "3m  wren  読む場所の2段目  png\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない
+def menu_lines(list)
+  rows = list.map { [age_of(it.time), it.from, it.title] }
+  widths = [rows.map { display_width(it[0]) }.max, [rows.map { display_width(it[1]) }.max, 8].min]
+  lines = list.zip(rows).map do |entry, (age, from, title)|
+    cells = [paint(pad(age, widths[0], right: true), :dim), paint(pad(clip(from, widths[1]), widths[1]), :bold), title, paint(opens_differently(entry.path), :dim), paint(File.file?(entry.path) ? "" : "（消えた）", :red)]
+    "#{cells.reject(&:empty?).join("  ")}\t#{entry.path}\t#{entry.source}\t#{entry.title}"
+  end
+  labels = [pad("when", widths[0], right: true), pad("from", widths[1]), "title"]
+  [paint(labels.join("  "), :dim), lines]
+end
+
+def opens_differently(path)
+  kind = File.extname(path).downcase
+  (IMAGES + %w[.pdf]).include?(kind) ? kind.delete_prefix(".") : ""
+end
+
+def age_of(time)
+  seconds = Time.now - Time.strptime(time, "%Y-%m-%d %H:%M")
+  seconds < 7 * 86_400 ? ago(seconds) : time[5..9].tr("-", "/")
 end
 
 def read_file(path)
