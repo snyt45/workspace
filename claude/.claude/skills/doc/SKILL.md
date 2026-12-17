@@ -35,6 +35,7 @@ workflow `pr` は PR に何も上げない。返った onePage を PR の Artifa
    gh pr-artifact create <PR> <写しの HTML>#<名前> --type embedded_html
    gh pr-artifact edit <PR> <番号> -F <写しの HTML>
    ```
+   名前は ASCII の英数字で始まり、英数字で終わる物にする（例: `PR overview`）。日本語の名前は弾かれる
 
 上げられるのは、GitHub の Feature Preview で Pull Request Artifacts を有効にしている時だけ。
 
