@@ -18,6 +18,15 @@ class RunTestsSandbox < Sandbox
     100.times { break if File.exist?(#{wait_for.inspect}); sleep 0.1 }
     exit(File.exist?(#{wait_for.inspect}) ? 0 : 1)
   RUBY
+  def hanging_test(relative, child_pid_file:) = write(relative, <<~RUBY)
+    puts "started"
+    $stdout.flush
+    child = 'trap("TERM", "IGNORE"); File.write(#{child_pid_file.inspect}, Process.pid); sleep'
+    Process.spawn(RbConfig.ruby, "-e", child, pgroup: true)
+    sleep 0.1 until File.exist?(#{child_pid_file.inspect})
+    trap("TERM", "IGNORE")
+    sleep
+  RUBY
   def gitignore(line) = write(".gitignore", "#{line}\n")
-  def run_tests(*args, from: ".") = run([RUN_TESTS, *args], chdir: path(from))
+  def run_tests(*args, from: ".", env: {}) = run([RUN_TESTS, *args], chdir: path(from), env:)
 end

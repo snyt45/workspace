@@ -65,6 +65,27 @@ describe "run_tests.rb" do
     assert_equal 0, result.exit_code, result.output
   end
 
+  it "上限を超えたファイルは、止めて FAIL と時間切れを出し、ほかは最後まで走らせる" do
+    sandbox.hanging_test("a_hang_test.rb", child_pid_file: sandbox.path("child.pid"))
+    sandbox.passing_test("b_pass_test.rb")
+    result = sandbox.run_tests(env: { "RUN_TESTS_TIME_LIMIT" => "2" })
+    assert_equal 1, result.exit_code
+    assert_includes result.stdout, "FAIL  a_hang_test.rb"
+    assert_includes result.stdout, "      started"
+    assert_includes result.stdout, "      timed out after 2 s"
+    assert_includes result.stdout, "ok    b_pass_test.rb"
+    assert_includes result.stdout, "2 files, 1 failed"
+  end
+
+  it "時間切れの時、そのテストが起動した子のプロセスも残さない" do
+    sandbox.hanging_test("hang_test.rb", child_pid_file: sandbox.path("child.pid"))
+    sandbox.run_tests(env: { "RUN_TESTS_TIME_LIMIT" => "3" })
+    child = File.read(sandbox.path("child.pid")).to_i
+    assert_operator child, :>, 0
+    50.times { break unless (Process.kill(0, child) rescue false); sleep 0.1 }
+    assert_raises(Errno::ESRCH) { Process.kill(0, child) }
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     assert_includes sandbox.run_tests("--help").stdout, "usage: run_tests.rb"
     result = sandbox.run_tests("--what")
