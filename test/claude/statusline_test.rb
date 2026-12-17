@@ -5,23 +5,70 @@ describe "statusline" do
   let(:sandbox) { StatuslineSandbox.new }
   after { sandbox.cleanup }
 
-  it "JSON からモデルと各欄を「名前 棒 N%」で並べ、渡されない欄は出さない" do
+  it "JSON からモデルと各欄を「名前 棒 N%」で並べ、渡されない欄は出さない（幅が取れなければ 1 段・棒10）" do
     expected = " Opus 5.5 \e[2m│\e[0m ctx \e[38;2;63;200;80m█▎░░░░░░░░ 12%\e[0m " \
-               "\e[2m│\e[0m 5h \e[38;2;255;150;60m██████▎░░░ 62%\e[0m "
+               "\e[2m│\e[0m 5h \e[38;2;255;150;60m██████▎░░░ 62%\e[0m " \
+               "\e[2m│\e[0m cpu \e[38;2;102;200;80m██░░░░░░░░ 20%\e[0m " \
+               "\e[2m│\e[0m mem \e[38;2;255;200;60m█████░░░░░ 50%\e[0m " \
+               "\e[2m│\e[0m disk \e[38;2;255;120;60m███████░░░ 70%\e[0m "
 
     assert_equal expected, sandbox.line(ctx: 12.5, five_hour: 62.5)
   end
 
-  it "モデルの名前が無ければ Claude と出す" do
-    result = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}")
+  # [段数, 1 段目の棒のマス数, cpu の棒のマス数]。0 は棒なし。ctx 12.5%・5h 62.5% のときの、各形が入る最小の幅
+  SHAPES = [[115, [1, 10, 10]], [90, [1, 5, 5]], [72, [1, 5, 0]], [60, [1, 0, 0]], [48, [2, 5, 5]], [0, [2, 0, 0]]].freeze
 
-    assert_equal " Claude ", result.stdout
+  def shape(out)
+    bar = ->(label) { out.gsub(/\e\[[0-9;]*m/, "")[/#{label} ([█▏▎▍▌▋▊▉░]+)/, 1].to_s.size }
+    [out.count("\n") + 1, bar["ctx"], bar["cpu"]]
+  end
+
+  it "端末の幅に入る最初の形（棒10・棒5・cpu 等は数字だけ・全部数字だけ・2段・2段で数字だけ）を選ぶ" do
+    SHAPES.each_with_index do |(width, expected), i|
+      assert_equal expected, shape(sandbox.line(ctx: 12.5, five_hour: 62.5, cols: [width, 20].max)), "幅 #{width}"
+      next if i.zero?
+
+      wider = SHAPES[i - 1]
+      assert_equal wider.last, shape(sandbox.line(ctx: 12.5, five_hour: 62.5, cols: wider.first)), "幅 #{wider.first}"
+      assert_equal expected, shape(sandbox.line(ctx: 12.5, five_hour: 62.5, cols: wider.first - 1)), "幅 #{wider.first - 1}"
+    end
+  end
+
+  it "幅が取れないときは先頭の形（1 段・棒10）を使う" do
+    assert_equal [1, 10, 10], shape(sandbox.line(ctx: 12.5, five_hour: 62.5))
+  end
+
+  it "モデルの名前が無ければ Claude と出す" do
+    assert_match(/\A Claude \e\[2m│\e\[0m cpu /, sandbox.line(model: "Claude"))
+  end
+
+  it "cpu・mem・disk は取った値を数秒キャッシュし、古くなったら取り直す" do
+    2.times { sandbox.line }
+    assert_equal 1, sandbox.calls("ps").size
+
+    sandbox.make_cache_stale
+    sandbox.line
+    assert_equal 2, sandbox.calls("ps").size
+  end
+
+  it "取れなかった欄は出さない" do
+    sandbox.fake_system_commands
+    sandbox.fake_command("df", exit_code: 1)
+    out = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}", env: { "TMPDIR" => sandbox.folder("tmp") }).stdout
+
+    assert_equal [true, false], [out.include?("mem"), out.include?("disk")]
   end
 
   it "usage は画面のステータス行から 5h と 7d を読む" do
     result = sandbox.usage(sandbox.screen_line(ctx: 20, five_hour: 47, seven_day: 56))
 
     assert_equal "5h 47% 7d 56%\n", result.stdout
+  end
+
+  it "usage は 2 段の画面でも、2 段目（cpu・mem・disk）に惑わされず 1 段目から読む" do
+    first, second = sandbox.line(ctx: 20, five_hour: 47, seven_day: 56, cols: 40).gsub(/\e\[[0-9;]*m/, "").split("\n")
+
+    assert_equal "5h 47% 7d 56%\n", sandbox.usage(first, second).stdout
   end
 
   it "usage は 0% の欄も読み、無い欄は 0% と読む" do

@@ -1,9 +1,10 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
 require "open3"
+require "tmpdir"
 
 USAGE = <<~TEXT
-  statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"
+  statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
   usage: statusline.rb                      print the line from the JSON Claude Code passes on stdin
          statusline.rb usage [<terminal>]   print "5h 47% 7d 56%" read from the status line on the hc screen
                                             (default $HC_TERMINAL_ID; a missing 5h or 7d field reads as 0%)
@@ -11,11 +12,24 @@ TEXT
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
 EMPTY = "░"
+# 形の表: 上から試し、端末の幅に入る最初の形を使う（上ほど広い）。rows は段数、main / system は棒のマス数（nil は数字だけ）。
+# main は 1 段目（モデル・ctx・5h・7d）、system は cpu・mem・disk。幅が取れないときは先頭、どれも入らなければ末尾
+LAYOUTS = [
+  { rows: 1, main: 10, system: 10 },
+  { rows: 1, main: 5, system: 5 },
+  { rows: 1, main: 5, system: nil },
+  { rows: 1, main: nil, system: nil },
+  { rows: 2, main: 5, system: 5 },
+  { rows: 2, main: nil, system: nil }
+].freeze
 SEP = "│"
 RESET = "\e[0m"
 DIM = "\e[2m"
 FIELDS = { "ctx" => %w[context_window], "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
 USAGE_LABELS = %w[5h 7d]
+DISK = "/System/Volumes/Data"
+SYSTEM_CACHE = File.join(Dir.tmpdir, "statusline-system.json")
+SYSTEM_TTL = 5
 
 def main(argv)
   if argv.empty?
@@ -30,12 +44,30 @@ def main(argv)
 end
 
 def cmd_line(status)
-  parts = [status.fetch("model", {}).fetch("display_name", "Claude")]
-  FIELDS.each do |label, place|
-    percent = status.dig(*place, "used_percentage")
-    parts << field(label, percent) unless percent.nil?
-  end
-  print parts.map { " #{it} " }.join("#{DIM}#{SEP}#{RESET}")
+  model = status.fetch("model", {}).fetch("display_name", "Claude")
+  main = FIELDS.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }
+  system = system_percents.to_a
+  cols = terminal_columns
+  rows = LAYOUTS.lazy.map { render(it, model, main, system) }.find { |rows| cols.nil? || rows.map { visible_width(it) }.max <= cols }
+  print((rows || render(LAYOUTS.last, model, main, system)).join("\n"))
+end
+
+def render(layout, model, main, system)
+  first = [model] + main.map { |label, percent| field(label, percent, layout[:main]) }
+  second = system.map { |label, percent| field(label, percent, layout[:system]) }
+  layout[:rows] == 1 ? [row(first + second)] : [row(first), row(second)].reject { it.empty? }
+end
+
+def row(parts) = parts.map { " #{it} " }.join("#{DIM}#{SEP}#{RESET}")
+
+def visible_width(text) = text.gsub(/\e\[[0-9;]*m/, "").size
+
+# herdr の中なら hc get の cols。外や失敗のときは nil（1 段で出す）
+def terminal_columns
+  id = ENV["HC_TERMINAL_ID"] or return
+  JSON.parse(sample("hc", "get", id).to_s)["cols"]
+rescue JSON::ParserError
+  nil
 end
 
 def cmd_usage(terminal)
@@ -46,7 +78,55 @@ def cmd_usage(terminal)
   puts percents.map { |label, percent| "#{label} #{percent}%" }.join(" ")
 end
 
-def field(label, percent) = "#{label} #{color(percent)}#{bar(percent)} #{percent.round(half: :even)}%#{RESET}"
+# cpu / mem / disk は数秒ごとにだけ取り直し、間は一時フォルダのキャッシュを使う。取れなかった欄は出さない
+def system_percents
+  cached = read_cache
+  return cached if cached
+
+  fresh = { "cpu" => sample_cpu, "mem" => sample_mem, "disk" => sample_disk }.compact
+  File.write(SYSTEM_CACHE, JSON.generate(fresh)) rescue nil
+  fresh
+end
+
+def read_cache
+  return unless File.exist?(SYSTEM_CACHE) && Time.now - File.mtime(SYSTEM_CACHE) < SYSTEM_TTL
+
+  JSON.parse(File.read(SYSTEM_CACHE))
+rescue JSON::ParserError
+  nil
+end
+
+def sample(*command)
+  out, _, status = Open3.capture3(*command)
+  status.success? ? out : nil
+rescue SystemCallError
+  nil
+end
+
+def sample_cpu
+  total = sample("ps", "-A", "-o", "%cpu")&.lines&.drop(1)&.sum { it.to_f }
+  cores = sample("sysctl", "-n", "hw.ncpu").to_i
+  (total / cores).clamp(0, 100) if total && cores.positive?
+end
+
+# Activity Monitor の「使用済みメモリ」: App メモリ（anonymous - purgeable）+ 確保済み + 圧縮
+def sample_mem
+  vm = sample("vm_stat")
+  total = sample("sysctl", "-n", "hw.memsize").to_i
+  return unless vm && total.positive?
+
+  page = vm[/page size of (\d+) bytes/, 1].to_i
+  pages = ->(name) { vm[/^#{name}:\s+(\d+)/, 1].to_i }
+  used = pages["Anonymous pages"] - pages["Pages purgeable"] + pages["Pages wired down"] + pages["Pages occupied by compressor"]
+  (used * page * 100.0 / total).clamp(0, 100)
+end
+
+def sample_disk = sample("df", "-k", DISK)&.lines&.last.to_s[/(\d+)%/, 1]&.to_f
+
+def field(label, percent, bar_width)
+  shown = [bar_width && bar(percent, bar_width), "#{percent.round(half: :even)}%"].compact.join(" ")
+  "#{label} #{color(percent)}#{shown}#{RESET}"
+end
 
 def color(percent)
   if percent < 50
@@ -56,12 +136,13 @@ def color(percent)
   end
 end
 
-def bar(percent, width = 10)
+def bar(percent, width)
   filled = percent.clamp(0, 100) * width / 100.0
   full = filled.to_i
   return "█" * width if full == width
 
-  "█" * full + BLOCKS[((filled - full) * 8).to_i] + EMPTY * (width - full - 1)
+  part = ((filled - full) * 8).to_i
+  "█" * full + (part.zero? ? EMPTY : BLOCKS[part]) + EMPTY * (width - full - 1)
 end
 
 def usage_on(lines)
@@ -72,6 +153,6 @@ def usage_on(lines)
   nil
 end
 
-def usage_pattern(label) = /#{SEP} #{Regexp.escape(label)} [#{Regexp.escape(BLOCKS + EMPTY)}]+ (\d+)%/
+def usage_pattern(label) = /#{SEP} #{Regexp.escape(label)} (?:[#{Regexp.escape(BLOCKS + EMPTY)}]+ )?(\d+)%/
 
 main(ARGV)
