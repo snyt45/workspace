@@ -238,9 +238,9 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "sheet-side",
+            "mod": "agent-cards",
             "props": {
-              "part": "top"
+              "part": "side"
             }
           },
           "background": {
@@ -333,37 +333,20 @@
           },
           "children": [
             {
-              "id": "tabs",
+              "id": "tabs-scene",
               "type": "block",
-              "window_drag": true,
-              "content": {
-                "mod": "sheet-tabs"
-              }
-            },
-            {
-              "id": "parade",
-              "type": "block",
-              "size": {
-                "weight": 0.5
-              },
               "window_drag": true,
               "content": {
                 "mod": "agent-cards",
                 "props": {
-                  "part": "parade"
-                }
-              }
-            },
-            {
-              "id": "helm-button",
-              "type": "block",
-              "size": {
-                "px": 78
-              },
-              "content": {
-                "mod": "helm",
-                "props": {
-                  "role": "button"
+                  "part": "row",
+                  "button": {
+                    "label": "Helm",
+                    "panel": "panel",
+                    "stack": "panel-body",
+                    "child": "helm",
+                    "count": "helm.waiting"
+                  }
                 }
               }
             }
