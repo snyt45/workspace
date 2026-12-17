@@ -87,7 +87,7 @@
       "~/work"
     ]
   },
-  "model": "fable",
+  "model": "opus",
   "hooks": {
     "Stop": [
       {
@@ -122,6 +122,11 @@
             "type": "command",
             "command": "~/.claude/hooks/leak_check/leak_check.rb",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/gate_guard/gate_guard.rb",
+            "timeout": 10
           }
         ]
       }
@@ -189,10 +194,10 @@
   "preferredNotifChannel": "terminal_bell",
   "autoCompactEnabled": false,
   "switchModelsOnFlag": true,
+  "autoContinueAtUsageLimit": true,
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true,
-  "voiceEnabled": true,
-  "autoContinueAtUsageLimit": true
+  "voiceEnabled": true
 }
