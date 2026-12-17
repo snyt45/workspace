@@ -48,6 +48,23 @@ describe "run_tests.rb" do
     assert_equal 0, result.exit_code, result.output
   end
 
+  it "前のファイルより先に終わっても、名前の順に出す" do
+    sandbox.waiting_test("a_test.rb", signal: "a_up", wait_for: "z_up")
+    sandbox.passing_test("z_test.rb")
+    sandbox.waiting_test("m_test.rb", signal: "z_up", wait_for: "a_up")
+    result = sandbox.run_tests
+    assert_equal 0, result.exit_code, result.output
+    assert_operator result.stdout.index("a_test.rb"), :<, result.stdout.index("m_test.rb")
+    assert_operator result.stdout.index("m_test.rb"), :<, result.stdout.index("z_test.rb")
+  end
+
+  it "ファイルを同時に走らせる（互いを待つ2つが、両方通る）" do
+    sandbox.waiting_test("a_test.rb", signal: "a_up", wait_for: "b_up")
+    sandbox.waiting_test("b_test.rb", signal: "b_up", wait_for: "a_up")
+    result = sandbox.run_tests
+    assert_equal 0, result.exit_code, result.output
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     assert_includes sandbox.run_tests("--help").stdout, "usage: run_tests.rb"
     result = sandbox.run_tests("--what")
