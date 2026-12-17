@@ -1,0 +1,154 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "digest"
+require "json"
+require "open3"
+require "optparse"
+
+USAGE = <<~TEXT
+  gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
+  usage:
+    gate start <名前> <glob>... --msg <コミットメッセージ> [--run <コマンド>]...
+    gate check
+    gate ok
+    gate abort
+  start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
+  check   範囲・コミット数・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
+  ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
+  abort   記録を捨てる（作業ツリーには触らない）
+  状態は .git/gate.json。開いている間、claude の git commit は hook（gate_guard）が止める。
+TEXT
+
+class Gate
+  Failed = Class.new(StandardError)
+
+  def initialize(dir = Dir.pwd)
+    @dir = dir
+    @state_file = File.join(git("rev-parse", "--absolute-git-dir").strip, "gate.json")
+  end
+
+  def start(name, files:, runs:, message:)
+    raise Failed, "すでに「#{state['name']}」が開いている。gate ok か gate abort で閉じる" if File.exist?(@state_file)
+    raise Failed, "範囲の glob が無い" if files.empty?
+    raise Failed, "--msg が無い" if message.to_s.empty?
+    carried = content_hashes(changed_paths)
+
+    save("name" => name, "base" => head, "files" => files, "runs" => runs, "msg" => message, "carried" => carried, "shown" => nil)
+    puts "開いた: #{name}（範囲: #{files.join(', ')}）"
+    puts "持ち込み（対象外）: #{carried.keys.join(', ')}" unless carried.empty?
+  end
+
+  def check
+    problems = problems_found
+    paths = own_paths
+    puts git("diff", "--stat", "HEAD", "--", *paths) unless paths.empty?
+    puts "未追跡: #{(untracked & paths).join(', ')}" unless (untracked & paths).empty?
+    save(state.merge("shown" => problems.empty? ? fingerprint(paths) : nil))
+    return puts("通った。ユーザーに差分を見せて ok をもらう") if problems.empty?
+
+    problems.each { warn "NG #{it}" }
+    raise Failed, "check が通らない"
+  end
+
+  def ok
+    raise Failed, "check が通っていない（gate check をやり直す）" unless state["shown"]
+    raise Failed, "HEAD が進んでいる" unless head == state["base"]
+    paths = own_paths
+    raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
+    raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
+    raise Failed, "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
+
+    git("add", "--", *paths)
+    git("commit", "-q", "-m", state["msg"], "--", *paths)
+    File.delete(@state_file)
+    puts "コミットした: #{git('log', '-1', '--format=%h %s').strip}"
+  end
+
+  def abort_gate
+    File.delete(@state_file) if File.exist?(@state_file)
+    puts "閉じた"
+  end
+
+  private
+
+  def problems_found
+    paths = own_paths
+    found = []
+    found << "HEAD が進んでいる（start 時 #{state['base'][0, 7]}、今 #{head[0, 7]}）" unless head == state["base"]
+    found << "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
+    found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
+    found << "差分が空" if paths.empty?
+    state["runs"].each { |command| found << "run 失敗: #{command}" unless system(command, chdir: @dir) }
+    found
+  end
+
+  def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
+
+  def allowed?(glob, path)
+    return path.start_with?(glob.delete_suffix("**")) if glob.end_with?("/**")
+    File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
+  end
+
+  def changed_paths
+    out = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+    out.split("\0").reject(&:empty?).map { it[3..] }.sort
+  end
+
+  def untracked = git("ls-files", "--others", "--exclude-standard").split("\n")
+
+  def own_paths = changed_paths - state["carried"].keys
+
+  def touched_carried = state["carried"].reject { |path, hash| content_hash(path) == hash }.keys
+
+  def fingerprint(paths) = Digest::SHA256.hexdigest(content_hashes(paths).to_json)
+
+  def content_hashes(paths) = paths.to_h { [it, content_hash(it)] }
+
+  def content_hash(path)
+    file = File.join(@dir, path)
+    File.file?(file) ? Digest::SHA256.file(file).hexdigest : "deleted"
+  end
+
+  def head = git("rev-parse", "HEAD").strip
+
+  def state
+    raise Failed, "gate が開いていない（gate start）" unless File.exist?(@state_file)
+    JSON.parse(File.read(@state_file))
+  end
+
+  def save(data) = File.write(@state_file, JSON.pretty_generate(data))
+
+  def git(*args)
+    out, err, status = Open3.capture3("git", *args, chdir: @dir)
+    raise Failed, "git #{args.first} が失敗: #{err.strip}" unless status.success?
+    out
+  end
+end
+
+def start_options(args)
+  options = { runs: [], message: nil }
+  parser = OptionParser.new do |o|
+    o.on("--run=COMMAND") { options[:runs] << it }
+    o.on("--msg=MESSAGE") { options[:message] = it }
+  end
+  name, *files = parser.permute(args)
+  [name, options.merge(files:)]
+end
+
+def main(argv)
+  command, *args = argv
+  case command
+  when nil, "-h", "--help" then puts USAGE
+  when "start"
+    name, options = start_options(args)
+    abort "gate: usage: gate start <名前> <glob>... --msg <メッセージ>" unless name
+    Gate.new.start(name, **options)
+  when "check" then Gate.new.check
+  when "ok" then Gate.new.ok
+  when "abort" then Gate.new.abort_gate
+  else abort "gate: usage: gate start|check|ok|abort（gate --help）"
+  end
+rescue Gate::Failed => e
+  abort "gate: #{e.message}"
+end
+
+main(ARGV)
