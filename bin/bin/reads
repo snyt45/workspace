@@ -46,6 +46,8 @@ MARKDOWN = %w[.md .markdown .mdx]
 COMARK = %w[.md .markdown]
 SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"reads\.css"|'reads\.css'|reads\.css(?=[\s>\/]))[^>]*>/i
 IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
+KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "mdx" => :cyan, "html" => :yellow, "pdf" => :magenta }
+IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
 NARROW_COLUMNS = 100
 PREVIEW = <<~'SH'.tr("\n", " ").gsub("HEAD", HEAD_LINES.to_s)
   f={3}; [ -f "$f" ] || f={2};
@@ -155,21 +157,21 @@ def fzf_options(header)
   FzfList.options(label: "reads", header:, footer: "Enter open   Ctrl+/ preview   Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
 end
 
-# 例: "3m  wren  読む場所の2段目  png\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない
+# 例: "3m  wren  md    読む場所の2段目\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない
 def menu_lines(list)
-  rows = list.map { [age_of(it.time), it.from, it.title] }
-  widths = [rows.map { display_width(it[0]) }.max, [rows.map { display_width(it[1]) }.max, 8].min]
-  lines = list.zip(rows).map do |entry, (age, from, title)|
-    cells = [paint(pad(age, widths[0], right: true), :dim), paint(pad(clip(from, widths[1]), widths[1]), :bold), title, paint(opens_differently(entry.path), :dim), paint(File.file?(entry.path) ? "" : "（消えた）", :red)]
+  rows = list.map { [age_of(it.time), it.from, kind_of(it), it.title] }
+  widths = [rows.map { display_width(it[0]) }.max, [rows.map { display_width(it[1]) }.max, 8].min, [rows.map { display_width(it[2]) }.max, 4].max]
+  lines = list.zip(rows).map do |entry, (age, from, kind, title)|
+    cells = [paint(pad(age, widths[0], right: true), :dim), paint(pad(clip(from, widths[1]), widths[1]), :bold), paint(pad(kind, widths[2]), KIND_COLORS.fetch(kind, :dim)), title, paint(File.file?(entry.path) ? "" : "（消えた）", :red)]
     "#{cells.reject(&:empty?).join("  ")}\t#{entry.path}\t#{entry.source}\t#{entry.title}"
   end
-  labels = [pad("when", widths[0], right: true), pad("from", widths[1]), "title"]
+  labels = [pad("when", widths[0], right: true), pad("from", widths[1]), pad("kind", widths[2]), "title"]
   [paint(labels.join("  "), :dim), lines]
 end
 
-def opens_differently(path)
-  kind = File.extname(path).downcase
-  (IMAGES + %w[.pdf]).include?(kind) ? kind.delete_prefix(".") : ""
+# 元のファイルの拡張子（Markdown は HTML に描いた写しでなく、元の md）。無ければ "-"
+def kind_of(entry)
+  File.extname(entry.source).delete_prefix(".").downcase.then { it.empty? ? "-" : it }
 end
 
 def age_of(time)

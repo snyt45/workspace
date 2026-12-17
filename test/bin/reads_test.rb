@@ -261,19 +261,32 @@ describe "reads" do
       reads
 
       assert_equal 2, menu.size
-      assert_match(%r{\A\d+s +moss +案B\t#{plan_b}\t#{plan_b}\t案B\z}, plain_menu[0])
-      assert_match(/\A\d+s +wren +案A\t/, plain_menu[1])
+      assert_match(%r{\A\d+s +moss +txt +案B\t#{plan_b}\t#{plan_b}\t案B\z}, plain_menu[0])
+      assert_match(/\A\d+s +wren +txt +案A\t/, plain_menu[1])
       assert_includes sandbox.calls("fzf").first, "--with-nth=1"
     end
 
-    it "画像と PDF のように開き方が違う物だけ、題の後ろに種類を出す" do
+    it "すべての行に、元のファイルの拡張子を種類として出す（見出しにも kind）" do
       reads("add", sandbox.write("work/shot.png", "png"), "画像")
-      reads("add", plan_a, "案A")
+      reads("add", sandbox.write("work/page.html", "<p>x</p>"), "ページ")
 
       reads
 
-      assert_match(/案A\t/, plain_menu.find { it.include?("案A") })
-      assert_match(/画像  png\t/, plain_menu.find { it.include?("画像") })
+      assert_match(/画像\t/, plain_menu.find { it.include?("画像") })
+      assert_match(/ png +画像\t/, plain_menu.find { it.include?("画像") })
+      assert_match(/ html +ページ\t/, plain_menu.find { it.include?("ページ") })
+      assert_match(/ txt +案A\t/, plain_menu.find { it.include?("案A") })
+      assert_match(/when +from +kind +title/, sandbox.calls("fzf").first.find { it.start_with?("--header=") }.gsub(/\e\[\d+m/, ""))
+    end
+
+    it "種類ごとに色を変える" do
+      reads("add", sandbox.write("work/shot.png", "png"), "画像")
+      reads("add", sandbox.write("work/page.html", "<p>x</p>"), "ページ")
+
+      reads
+
+      assert_match(/\e\[32mpng /, menu.find { it.include?("画像") })
+      assert_match(/\e\[33mhtml/, menu.find { it.include?("ページ") })
     end
 
     it "中身の枠の見出しに題を出す" do
