@@ -1,5 +1,5 @@
 -- メソッド・クラスを1つの単位として選ぶ・移動する（treesitter の構文木を使う）
--- 例: vaf でメソッド全体を選択 → ,ai で Claude に渡す / daf で削除 / ]m で次のメソッドへ
+-- 例: vaf でメソッド全体を選択 → ,A で Claude Code に渡す / daf で削除 / ]m で次のメソッドへ
 return {
 	"nvim-treesitter/nvim-treesitter-textobjects",
 	branch = "main",

@@ -13,6 +13,12 @@ describe "nvim のキーマップ" do
     end
   end
 
+  it "聞く・送るキーが付いていて、旧い ,a○ は無い" do
+    lhs = keys.select { it.scope == "global" }.map(&:lhs)
+    %w[,k ,K ,a ,A ,m ,M ,s ,S].each { assert_includes lhs, it }
+    assert_equal [], lhs.grep(/\A,a./)
+  end
+
   it "leader のキーどうしと、バッファのキーを含む組で、あるキーが別のキーの頭になっていない（短い方で timeoutlen 待たされる）" do
     assert_operator keys.count { it.lhs.start_with?(leader) }, :>, 5, "leader のキーを読めていない"
 

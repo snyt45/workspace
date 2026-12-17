@@ -1,58 +1,14 @@
 require "minitest/autorun"
 require_relative "../support/nvim_sandbox"
+require_relative "../support/nvim_drive"
 
 describe "nvim の ,k と ,K（別の Claude に聞く）" do
+  include NvimDrive
+
+  def hc_calls(sandbox) = sandbox.calls("hc")
+
   DIFFVIEW = File.expand_path("~/.local/share/nvim/lazy/diffview-plus.nvim")
-  ANSWER = { result: "これは答えです", session_id: "sess-1", is_error: false }.to_json
   RESUMED = { result: "続きの答えです", session_id: "sess-1", is_error: false }.to_json
-
-  def worktree_with_change(sandbox, repo)
-    sandbox.git(repo, "add", ".")
-    sandbox.git(repo, "commit", "-q", "-m", "first")
-    tree = File.join(sandbox.root, "tree")
-    sandbox.git(repo, "worktree", "add", "-q", tree, "-b", "side")
-    File.write(File.join(tree, "app.rb"), "alpha\nchanged\ngamma\n")
-    tree
-  end
-
-  def drive(sandbox, steps, claude_prints: ANSWER, claude_runs: "", timeout_ms: 120_000, repo_setup: nil)
-    sandbox.fake_command("claude", then_ruby: <<~RUBY)
-      File.write(File.join(BIN, "claude.input"), STDIN.read)
-      #{claude_runs}
-      print #{claude_prints.dump}
-    RUBY
-    repo = sandbox.git_repository("repo")
-    File.write(File.join(repo, "app.rb"), "alpha\nbeta\ngamma\n")
-    tree = repo_setup&.call(repo)
-    script = sandbox.write("drive.lua", <<~LUA)
-      vim.opt.rtp:append("#{File.join(Sandbox::DOTFILES, 'nvim/.config/nvim')}")
-      vim.g.mapleader = ","
-      local ask = require("features.ask")
-      ask.timeout_ms = #{timeout_ms}
-      ask.setup()
-      local messages = {}
-      vim.notify = function(msg) messages[#messages + 1] = msg end
-      local function keys(k) vim.api.nvim_feedkeys(vim.keycode(k), "x", false) end
-      local function floats()
-        return vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative ~= "" end, vim.api.nvim_list_wins())
-      end
-      local function answer_text()
-        local w = floats()[1]
-        return w and table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\\n") or ""
-      end
-      local function waited(text)
-        vim.wait(5000, function() return answer_text():find(text, 1, true) ~= nil end, 20)
-      end
-      local function marks() return #vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {}) end
-      vim.cmd("edit #{File.join(repo, 'app.rb')}")
-      local out = {}
-      #{steps}
-      io.stdout:write(vim.json.encode(out))
-    LUA
-    result = sandbox.run(["nvim", "--headless", "--clean", "-l", script], chdir: repo, env: { "WORKTREE" => tree.to_s })
-    flunk result.output unless result.success?
-    JSON.parse(result.stdout)
-  end
 
   it "答えが窓に出て、カーソルは動かず、x で窓と印が消える。渡した物にパスと行が入る" do
     sandbox = NvimSandbox.new
@@ -88,7 +44,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
     sandbox = NvimSandbox.new
     out = drive(sandbox, <<~LUA)
       vim.api.nvim_buf_set_lines(0, 0, 3, false, { "one", "two", "three" })
-      ask.input = function(_, done) done("なぜ two ですか") end
+      card.input = function(_, done) done("なぜ two ですか") end
       keys("Vj,K")
       waited("これは答えです")
       out.header = vim.wo[floats()[1]].winbar
@@ -106,7 +62,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
   it "質問が空なら claude を呼ばない" do
     sandbox = NvimSandbox.new
     drive(sandbox, <<~LUA)
-      ask.input = function(_, done) done("  ") end
+      card.input = function(_, done) done("  ") end
       keys(",K")
       vim.wait(300)
     LUA
@@ -117,8 +73,8 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
   describe "入力欄（小さな浮き窓）" do
     def spy_icon
       <<~LUA
-        local real_input = ask.input
-        ask.input = function(opts, done)
+        local real_input = card.input
+        card.input = function(opts, done)
           real_input(opts, done)
           out.icon = vim.wo[vim.api.nvim_get_current_win()].statuscolumn
         end
@@ -152,13 +108,9 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       sandbox.cleanup
     end
 
-    it "a の欄は ❯ で、複数行の指示は改行を含んだまま1回の hc send で送る" do
+    it "a の欄は ❯ で、複数行の指示は改行を含んだまま1回で貼って送る" do
       sandbox = NvimSandbox.new
-      calls = sandbox.path("bin/hc.calls")
-      sandbox.fake_command("hc", replies: {
-        "get t9" => { labels: { "herdr.tab" => "tab1" } }.to_json,
-        "ls" => { terminals: [{ address: "t5", agent: "claude-code", state: "live", cwd: sandbox.path("repo") }] }.to_json,
-      })
+      fake_hc(sandbox)
       out = drive(sandbox, <<~LUA)
         vim.env.HC_TERMINAL_ID = "t9"
         #{spy_icon}
@@ -166,10 +118,10 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
         waited("これは答えです")
         keys(",k")
         keys("a上<S-CR>下<CR>")
-        vim.wait(5000, function() return vim.fn.filereadable("#{calls}") == 1 and #vim.fn.readfile("#{calls}") >= 3 end, 20)
+        #{paste_done(sandbox)}
       LUA
       assert_includes out["icon"], "❯"
-      assert_equal ["send", "t5", "app.rb:1 上\n下"], sandbox.calls("hc").last
+      assert_equal "\e[200~app.rb:1 上\n下\e[201~\r", pasted(sandbox)
       sandbox.cleanup
     end
   end
@@ -241,7 +193,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
     out = drive(sandbox, <<~LUA)
       local origin = vim.api.nvim_get_current_win()
       local asked = 0
-      ask.input = function(_, done) asked = asked + 1 done("q") end
+      card.input = function(_, done) asked = asked + 1 done("q") end
       keys("j,k")
       waited("これは答えです")
       keys(",k")
@@ -280,7 +232,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       resumed = "if ARGV.include?('--resume') then print #{RESUMED.dump}; exit; end"
       out = drive(sandbox, <<~LUA, claude_runs: resumed)
         local prompts = {}
-        ask.input = function(opts, done)
+        card.input = function(opts, done)
           prompts[#prompts + 1] = opts.prompt
           done(({ #{question ? "\"#{question}\", " : ""}"日本語にして" })[#prompts])
         end
@@ -313,39 +265,27 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
   end
 
   describe "a（同じタブの Claude Code へ送る）" do
-    def fake_hc(sandbox, agents:)
-      cwd = sandbox.path("repo")
-      listed = { terminals: agents.map { { address: it, agent: "claude-code", state: "live", cwd:, where: "x" } } + [{ address: "t8", agent: "zsh", state: "live", cwd: }] }
-      sandbox.fake_command("hc", replies: { "get t9" => { labels: { "herdr.tab" => "tab1" } }.to_json, "ls" => listed.to_json })
-    end
-
-    def hc_sent(sandbox)
-      calls = sandbox.path("bin/hc.calls")
-      %(vim.wait(5000, function() return vim.fn.filereadable("#{calls}") == 1 and #vim.fn.readfile("#{calls}") >= 3 end, 20))
-    end
-
-    def agent_steps(extra = "")
+    def agent_steps
       <<~LUA
         vim.env.HC_TERMINAL_ID = "t9"
-        ask.input = function(opts, done) out.prompt = opts.prompt done("ここを直して") end
+        card.input = function(opts, done) out.prompt = opts.prompt done("ここを直して") end
         keys("j,k")
         waited("これは答えです")
         keys(",k")
-        #{extra}
         keys("a")
       LUA
     end
 
-    it "同じタブの claude-code が1つなら、参照と指示を hc send で送る。カードの答えは送らない" do
+    it "同じタブの claude-code が1つなら、参照と指示を貼って Enter を押す。カードの答えは送らない" do
       sandbox = NvimSandbox.new
-      fake_hc(sandbox, agents: %w[t5])
+      fake_hc(sandbox)
       out = drive(sandbox, <<~LUA)
         #{agent_steps}
-        #{hc_sent(sandbox)}
+        #{paste_done(sandbox)}
         out.card = answer_text()
       LUA
-      calls = sandbox.calls("hc")
-      assert_equal [["get", "t9", "--json"], ["ls", "--json", "--label", "herdr.tab=tab1"], ["send", "t5", "app.rb:2 ここを直して"]], calls
+      assert_equal [["get", "t9", "--json"], ["ls", "--json", "--label", "herdr.tab=tab1"]], hc_calls(sandbox).first(2)
+      assert_equal "\e[200~app.rb:2 ここを直して\e[201~\r", pasted(sandbox)
       assert_equal "❯ ", out["prompt"]
       assert_equal "これは答えです", out["card"]
       sandbox.cleanup
@@ -357,9 +297,9 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       drive(sandbox, <<~LUA)
         vim.ui.select = function(items, _, done) done(items[2]) end
         #{agent_steps}
-        #{hc_sent(sandbox)}
+        #{paste_done(sandbox)}
       LUA
-      assert_equal ["send", "t6", "app.rb:2 ここを直して"], sandbox.calls("hc").last
+      assert_equal ["t6"], attached(sandbox)
       sandbox.cleanup
     end
 
@@ -372,15 +312,15 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
         out.card = answer_text()
       LUA
       assert_equal "これは答えです\n\nno agent in this tab", out["card"]
-      assert_equal 2, sandbox.calls("hc").size
+      assert_equal 2, hc_calls(sandbox).size
       sandbox.cleanup
     end
 
     it "hc の端末の中でなければ、hc を呼ばずにカードの中に出す" do
       sandbox = NvimSandbox.new
-      fake_hc(sandbox, agents: %w[t5])
+      fake_hc(sandbox)
       out = drive(sandbox, <<~LUA)
-        ask.input = function(_, done) done("x") end
+        card.input = function(_, done) done("x") end
         keys(",k")
         waited("これは答えです")
         vim.env.HC_TERMINAL_ID = nil
@@ -389,7 +329,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
         out.card = answer_text()
       LUA
       assert_equal "これは答えです\n\nnot in an hc terminal", out["card"]
-      assert_equal [], sandbox.calls("hc")
+      assert_equal [], hc_calls(sandbox)
       sandbox.cleanup
     end
   end
@@ -398,7 +338,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
     sandbox = NvimSandbox.new
     failed = "if ARGV.include?('--resume') then print #{{ result: "boom\nmore", is_error: true }.to_json.dump}; exit; end"
     out = drive(sandbox, <<~LUA, claude_runs: failed)
-      ask.input = function(_, done) done("続けて") end
+      card.input = function(_, done) done("続けて") end
       keys(",k")
       waited("これは答えです")
       keys(",k")
@@ -423,7 +363,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       local text = {}
       for i = 1, 24 do text[i] = "line " .. i end
       vim.api.nvim_buf_set_lines(0, 0, -1, false, text)
-      ask.input = function(_, done) done("続けて") end
+      card.input = function(_, done) done("続けて") end
       local function card_text(w) return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\\n") end
       local function answers_in(w) return select(2, card_text(w):gsub("項目9", "")) end
       local function wait_answers(w, n) vim.wait(5000, function() return answers_in(w) >= n end, 20) end
