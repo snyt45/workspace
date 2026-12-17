@@ -8,12 +8,12 @@ run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
 description = "macOS設定 + Rosetta + GitHub認証 + portless の proxy をログイン時に起動（初回のみ。GitHub認証は packages で入る gh を使う）"
-depends = ["packages"]
+wait_for = ["packages"]
 run = './scripts/system.sh'
 
 [tasks.tools]
 description = "mise 管理ツールのインストール (~/.config/mise/config.toml の [tools])"
-depends = ["packages"]
+wait_for = ["packages"]
 run = 'mise install'
 
 [tasks.packages]
@@ -38,7 +38,7 @@ run = './scripts/gh_extensions.rb'
 
 [tasks.reads-render]
 description = "reads add が comark の Markdown を描く道具（scripts/reads-render）を npm ci で入れる"
-depends = ["tools"]
+wait_for = ["tools"]
 run = 'npm ci --prefix scripts/reads-render'
 
 [tasks.harness-gems]
