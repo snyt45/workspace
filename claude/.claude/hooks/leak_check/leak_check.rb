@@ -13,14 +13,13 @@ USAGE = <<~TEXT
   git push    送るコミット（上流との差。上流が無ければ origin の既定ブランチとの差）
 
     秘匿情報  gitleaks に任せる。ファイル・行・種類だけ返し、値は返さない
-    社外秘    リポジトリが公開のときだけ、~/.config/claude-hooks/internal-words.txt（1行1語の正規表現）で調べる
+    社外秘    リポジトリが公開のときだけ、同じフォルダの internal-words（1行1語の正規表現。書き方は internal-words.sample）で調べる
     見つけたら止める。同じセッションの同じ指摘は、1回目だけ止めて2回目は通す
     gitleaks が無い・公開か分からないときは止めずに通し、その旨を出す
 TEXT
 
 HOOK_LABEL = "【hook leak_check】"
-WORDS_DIR = ENV.fetch("CLAUDE_HOOKS_DIR") { File.join(Dir.home, ".config", "claude-hooks") }
-WORDS_FILE = File.join(WORDS_DIR, "internal-words.txt")
+WORDS_FILE = File.join(__dir__, "internal-words")
 VISIBILITY_TTL = 600
 EXTRA_PATH = [File.join(Dir.home, ".local/share/mise/shims"), "/opt/homebrew/bin"].join(":")
 

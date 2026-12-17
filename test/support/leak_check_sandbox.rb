@@ -2,13 +2,15 @@ require "fileutils"
 require_relative "sandbox"
 
 class LeakCheckSandbox < Sandbox
-  HOOK = File.join(DOTFILES, "claude/.claude/hooks/leak_check/leak_check.rb")
+  HOOKS = File.join(DOTFILES, "claude/.claude/hooks")
   FAKE_TOKEN = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
   INTERNAL_WORD = "社内コード名ゼウス"
 
   def initialize
     super
-    @hooks_dir = folder("claude-hooks")
+    FileUtils.mkdir_p(path("hooks/leak_check"))
+    FileUtils.cp(File.join(HOOKS, "leak_check/leak_check.rb"), hook)
+    FileUtils.cp_r(File.join(HOOKS, "lib"), path("hooks/lib"))
     @repo = git_repository("repo")
   end
 
@@ -31,20 +33,21 @@ class LeakCheckSandbox < Sandbox
     git(repo, "push", "-q", "-u", "origin", "main")
   end
 
-  def internal_words(text) = write("claude-hooks/internal-words.txt", text)
+  def hook = path("hooks/leak_check/leak_check.rb")
+  def internal_words(text) = write("hooks/leak_check/internal-words", text)
   def visibility(value) = fake_command("gh", replies: { "repo view" => %({"visibility":"#{value}"}) })
   def gh_unknown = fake_command("gh", exit_code: 1)
 
   def check(command, session_id: "s1", cwd: repo, without_gitleaks: false)
-    env = { "TMPDIR" => root, "CLAUDE_HOOKS_DIR" => @hooks_dir }
+    env = { "TMPDIR" => root }
     env.merge!("HOME" => root, "PATH" => "#{path('bin')}:/usr/bin:/bin") if without_gitleaks
     input = { "session_id" => session_id, "cwd" => cwd, "tool_input" => { "command" => command } }
-    result = run_ruby(HOOK, input: input.to_json, env:)
+    result = run_ruby(hook, input: input.to_json, env:)
     raise "leak_check failed (#{result.exit_code}): #{result.stderr}" unless result.success? && result.stderr.empty?
     result.json
   end
 
-  def help_text = run_ruby(HOOK, "--help").stdout
+  def help_text = run_ruby(hook, "--help").stdout
 end
 
 module LeakCheckAssertions
