@@ -217,7 +217,7 @@
   "background": "chrome",
   "terminal_padding": [
     6,
-    18
+    2
   ],
   "children": [
     {
