@@ -13,5 +13,6 @@ require("config.lsp")
 require("config.completion")
 require("features.palette")
 require("features.review")
+require("features.ask").setup()
 
 require("config.herdr-nvim")
