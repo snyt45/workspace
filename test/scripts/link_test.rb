@@ -63,7 +63,7 @@ describe "link.rb" do
   end
 
   it "harness はパッケージにしない" do
-    sandbox.dotfiles_file("harness/gate/gate")
+    sandbox.dotfiles_file("harness/tools/gate/gate")
     assert_equal 0, sandbox.link.exit_code
     refute sandbox.home_has?("gate/gate")
   end

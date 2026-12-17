@@ -1,7 +1,7 @@
-require_relative "../spec_helper"
-require_relative "../../test/support/gate_sandbox"
+require_relative "../../spec_helper"
+require_relative "../../../test/support/gate_sandbox"
 
-RSpec.part "gate" do
+RSpec.part do
   let(:sandbox) { GateSandbox.new }
   after { sandbox.cleanup }
 

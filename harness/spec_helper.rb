@@ -1,5 +1,10 @@
+# 部品の見出しは、spec のあるフォルダの場所（tools/gate など）から付ける
+def RSpec.part(&)
+  folder = File.dirname(File.expand_path(caller_locations(1, 1).first.path)).delete_prefix("#{__dir__}/")
+  RSpec.describe(folder, part: true, &)
+end
+
 RSpec.configure do |c|
-  c.alias_example_group_to :part, part: true
   c.alias_example_group_to :requirement, requirement: true
   c.fail_if_no_examples = true
 

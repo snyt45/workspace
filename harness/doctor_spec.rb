@@ -9,7 +9,11 @@ RSpec.describe "harness/doctor" do
     %w[doctor spec_helper.rb Gemfile Gemfile.lock].each do |file|
       sandbox.write("harness/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness", file)), executable: file == "doctor")
     end
-    sandbox.write("harness/#{name}/#{name}_spec.rb", "require_relative \"../spec_helper\"\n\nRSpec.part \"#{name}\" do\n#{body}end\n")
+    write_part("tools", name, body)
+  end
+
+  def write_part(kind, name, body)
+    sandbox.write("harness/#{kind}/#{name}/#{name}_spec.rb", "require_relative \"../../spec_helper\"\n\nRSpec.part do\n#{body}end\n")
   end
 
   def doctor(*args, chdir: sandbox.root) = sandbox.run([sandbox.path("harness/doctor"), *args], chdir:)
@@ -31,7 +35,7 @@ RSpec.describe "harness/doctor" do
     part(passing)
     result = doctor
     expect(result.exit_code).to eq(0), result.output
-    expect(result.stdout).to include("p\n  先の仕様\n    first\n    second\n  人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
+    expect(result.stdout).to include("tools/p\n  先の仕様\n    first\n    second\n  人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
     expect(result.stdout).to include("3 examples, 0 failures, 1 pending")
   end
 
@@ -42,11 +46,26 @@ RSpec.describe "harness/doctor" do
     expect(result.stdout).to include("落ちるほう (FAILED - 1)")
   end
 
+  it "skills・tools・guardrails のどのフォルダの部品も、見出しにフォルダごと出して走らせる" do
+    part(passing)
+    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    result = doctor
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout).to include("tools/p\n").and include("guardrails/q\n")
+  end
+
   it "部品の名前をつけると、その部品だけ走らせる" do
     part(passing)
-    sandbox.write("harness/q/q_spec.rb", "require_relative \"../spec_helper\"\n\nRSpec.part \"q\" do\n  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     expect(doctor("q").stdout).not_to include("先の仕様")
     expect(doctor("q").stdout).to include("別の仕様")
+  end
+
+  it "無い部品の名前をつけると、失敗で分かる" do
+    part(passing)
+    result = doctor("nothing")
+    expect(result.exit_code).not_to eq 0
+    expect(result.output).to include("nothing")
   end
 
   it "どのフォルダから打っても動く" do
@@ -58,14 +77,14 @@ RSpec.describe "harness/doctor" do
     part("  requirement(\"空の仕様\") { }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
-    expect(result.output).to include("it が1つも無い requirement: 空の仕様 (./harness/p/p_spec.rb:4)")
+    expect(result.output).to include("it が1つも無い requirement: 空の仕様 (./harness/tools/p/p_spec.rb:4)")
   end
 
   it "requirement の外に it があれば、その文を出して exit 1" do
     part("  it(\"外の it\") { expect(1).to eq 1 }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
-    expect(result.output).to include("requirement の外の it: p 外の it (./harness/p/p_spec.rb:4)")
+    expect(result.output).to include("requirement の外の it: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
   end
 
   it "it が1つも無ければ、exit 1" do

@@ -18,7 +18,7 @@ USAGE = <<~TEXT
   状態は .git/gate.json。開いている間、claude の git commit は hook（gate_guard）が止める。
 TEXT
 
-LEAK_SCAN = File.expand_path("../../bin/bin/leak-scan", __dir__)
+LEAK_SCAN = File.expand_path("../../../bin/bin/leak-scan", __dir__)
 LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
 
 class Gate

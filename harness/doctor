@@ -1,6 +1,10 @@
 #!/bin/bash
 dir=$(cd "$(dirname "$0")" && pwd)
+shopt -s nullglob
 specs=()
-for part in "${@:-*}"; do specs+=("$dir"/$part/*_spec.rb); done
+for part in "${@:-*}"; do
+  found=("$dir"/{skills,tools,guardrails}/$part/*_spec.rb)
+  specs+=("${found[@]:-$dir/$part}")
+done
 export BUNDLE_GEMFILE="$dir/Gemfile"
 exec /opt/homebrew/opt/ruby/bin/bundle exec rspec --format documentation "${specs[@]}"
