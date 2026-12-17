@@ -13,7 +13,7 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 |---|---|---|
 | 調べて・設計して・ページにして | 依頼文のファイル | Workflow `doc`、args `{type: 'research', briefPath}` |
 | 資料にして・議題 | 骨組み（節ごとに決めること・表の形・要る事実。形は doc.js の冒頭）。ユーザーと合意してから | Workflow `doc`、args `{type: 'briefing' か 'agenda', sections, …}` |
-| PR の説明 | リポジトリと比べる先のブランチ | Workflow `pr`、args `{repo, base}` |
+| PR の説明 | リポジトリと比べる先のブランチ | Workflow `pr`、args `{repo, base}`。説明の markdown と、同じ中身を1枚にした md のパス（onePage）が返る |
 
 ## 調べ物のページの手順
 
@@ -24,6 +24,19 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
    ```
 3. Workflow `doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.rb`）を当てる
 4. ユーザーに、URL・結論の1文・page_check の ng（あれば検査の名前と値）を返す。ng は知らせで、出来の判断はユーザー
+
+## PR の1枚を付ける
+
+workflow `pr` は PR に何も上げない。返った onePage を PR の Artifacts タブに付けるのは、外に見える書き込みなので、毎回ユーザーが通してから。
+
+1. `reads add --from <自分の名前> <onePage> "<題>"` で、出力された1行（写しの HTML のパス）を控え、ユーザーに `reads` で確かめてもらう。直したら md を直して足し直す（写しのパスは変わる）
+2. ユーザーが通したら、写しの HTML を上げる。同じ名前が既にあれば（`gh pr-artifact list <PR>` で番号を見る）作らずに置き換える
+   ```
+   gh pr-artifact create <PR> <写しの HTML>#<名前> --type embedded_html
+   gh pr-artifact edit <PR> <番号> -F <写しの HTML>
+   ```
+
+上げられるのは、GitHub の Feature Preview で Pull Request Artifacts を有効にしている時だけ。
 
 ## 書き方
 

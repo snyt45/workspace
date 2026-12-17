@@ -34,6 +34,7 @@ describe "reads" do
       time, from, title, path = history.first
       assert_match(/\A\d{4}-\d\d-\d\d \d\d:\d\d\z/, time)
       assert_equal ["wren", "読む場所の案", plan_a], [from, title, path]
+      assert_equal "#{plan_a}\n", result.stdout
     end
 
     it "同じファイルをもう一度足すと、古い行を消して下（新しい側）に置く" do
@@ -51,7 +52,7 @@ describe "reads" do
       after { FileUtils.rm_rf(tmp) }
 
       it "写しのパスと元のパスを残す（元が消えても読める）" do
-        reads("add", report, "報告")
+        result = reads("add", report, "報告")
         real_report = File.realpath(report)
         File.delete(report)
 
@@ -59,6 +60,7 @@ describe "reads" do
         assert_match(%r{\A#{state}/reads/\d{8}-\d{6}-\d{3}-report\.txt\z}, path)
         assert_equal "# 1版\n", File.read(path)
         assert_equal real_report, source
+        assert_equal "#{path}\n", result.stdout, "写しのパスを出す（PR の artifact に付ける時に使う）"
       end
 
       it "足し直すと1行のまま新しい写しになり、古い写しは消える" do

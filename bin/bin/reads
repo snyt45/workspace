@@ -17,7 +17,8 @@ USAGE = <<~TEXT
                                                    in this pane's place (q comes back); anything else in nvim, read-only.
                                                    Outside herdr-app: images with open, Markdown in nvim
     reads add [--from <name>] <file> <title>
-                                                   add a line to the history (the same file moves to the top).
+                                                   add a line to the history (the same file moves to the top)
+                                                   and print the path that is opened later (the copy, if one is made).
                                                    A comark Markdown file (.md) is drawn to one HTML file (comark-ui parts and
                                                    Mermaid, the CSS inside, no outside file) and the copy is opened later.
                                                    A file under /tmp is copied now and the copy is opened later
@@ -77,6 +78,7 @@ def add(args)
   path = copy_needed?(source) ? copy(source, now, title) : source
   kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
   write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
+  puts path
 end
 
 def option(args, name)
