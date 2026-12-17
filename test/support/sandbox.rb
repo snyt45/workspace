@@ -12,6 +12,8 @@ class Sandbox
     "GIT_COMMITTER_EMAIL" => "t@example.com",
   }
 
+  FAKE_TOKEN = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
+
   Run = Data.define(:stdout, :stderr, :exit_code) do
     def success? = exit_code.zero?
     def output = stdout + stderr

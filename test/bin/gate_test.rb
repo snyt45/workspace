@@ -129,6 +129,27 @@ describe "gate" do
       assert_equal before, sandbox.head
     end
 
+    it "秘密情報があると、コミットしない" do
+      token = GateSandbox::FAKE_TOKEN
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt", "TOKEN = \"#{token}\"\n")
+      sandbox.edit("app/new.txt", "TOKEN = \"#{token}\"\n")
+      before = sandbox.head
+      checked = sandbox.gate("check")
+      assert_fails checked, "秘密情報: app/a.txt:1"
+      assert_includes checked.output, "秘密情報: app/new.txt:1"
+      refute_includes checked.output, token
+      assert_fails sandbox.gate("ok"), "check が通っていない"
+      assert_equal before, sandbox.head
+    end
+
+    it "秘密情報を調べられないと、コミットしない" do
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      assert_fails sandbox.gate("check", env: { "PATH" => "/usr/bin:/bin", "HOME" => sandbox.root }), "秘密情報を調べられなかった"
+      assert_fails sandbox.gate("ok"), "check が通っていない"
+    end
+
     it "check が通っていなければコミットしない" do
       sandbox.start("app/**", runs: ["false"])
       sandbox.edit("app/a.txt")

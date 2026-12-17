@@ -12,11 +12,14 @@ USAGE = <<~TEXT
     gate ok
     gate abort
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
-  check   範囲・コミット数・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
+  check   範囲・コミット数・秘匿情報（leak-scan）・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   abort   記録を捨てる（作業ツリーには触らない）
   状態は .git/gate.json。開いている間、claude の git commit は hook（gate_guard）が止める。
 TEXT
+
+LEAK_SCAN = File.join(__dir__, "leak-scan")
+LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
 
 class Gate
   Failed = Class.new(StandardError)
@@ -76,8 +79,16 @@ class Gate
     found << "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
     found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
     found << "差分が空" if paths.empty?
+    found.concat(leaks_in(paths))
     state["runs"].each { |command| found << "run 失敗: #{command}" unless system(command, chdir: @dir) }
     found
+  end
+
+  def leaks_in(paths)
+    out, err, status = Open3.capture3(LEAK_SCAN, "files", *paths, chdir: @dir)
+    return [] if status.success?
+    return ["秘密情報を調べられなかった: #{err.lines.first.to_s.strip}"] unless status.exitstatus == 1
+    out.lines.map { JSON.parse(it).then { |leak| "#{LEAK_LABELS.fetch(leak['kind'])}: #{leak['text']}" } }
   end
 
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }

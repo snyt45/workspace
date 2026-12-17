@@ -1,0 +1,144 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "digest"
+require "fileutils"
+require "json"
+require "open3"
+require "tmpdir"
+
+USAGE = <<~TEXT
+  leak-scan - git の差分やファイルに、秘匿情報と社外秘が入っていないか調べる（git のリポジトリの中で打つ）
+  usage:
+    leak-scan staged                ステージした差分
+    leak-scan tracked               変えた追跡ファイル（commit -a で入る物）
+    leak-scan range <範囲>          コミットの範囲（例: origin/main..HEAD）
+    leak-scan files [<ファイル>...]  作業ツリーのファイルそのもの（未追跡も。消えたファイルは飛ばす）
+
+    秘匿情報  gitleaks に任せる。ファイル・行・種類だけ返し、値は返さない
+    社外秘    リポジトリが公開のときだけ、LEAK_SCAN_WORDS（既定は hooks/leak_check/internal-words。1行1語の正規表現）で調べる
+  見つけた物は、1行1件の JSON（kind・key・text）を標準出力に出す。調べなかった理由は標準エラーに出す
+  終了コード  0 見つからない  1 見つけた  2 秘匿情報を調べられなかった（gitleaks が無い・失敗）  3 git のリポジトリの外  64 使い方の間違い
+TEXT
+
+WORDS_FILE = ENV.fetch("LEAK_SCAN_WORDS") { File.expand_path("../../claude/.claude/hooks/leak_check/internal-words", __dir__) }
+VISIBILITY_TTL = 600
+EXTRA_PATH = [File.join(Dir.home, ".local/share/mise/shims"), "/opt/homebrew/bin"].join(":")
+
+Report = Struct.new(:findings, :notes, :unchecked)
+Finding = Data.define(:kind, :key, :text)
+AddedLine = Data.define(:file, :number, :text)
+
+def main(args)
+  mode, *rest = args
+  return puts(USAGE) if %w[-h --help].include?(mode)
+  usable = %w[staged tracked].include?(mode) && rest.empty? || mode == "range" && rest.size == 1 || mode == "files"
+  abort_with("usage: leak-scan staged|tracked|range <範囲>|files [<ファイル>...] (leak-scan --help)", 64) unless usable
+  ENV["PATH"] = [ENV["PATH"], EXTRA_PATH].compact.join(":")
+  root, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel")
+  abort_with("git のリポジトリの外", 3) unless status.success?
+  root = root.strip
+  report = Report.new([], [], false)
+  targets = mode == "files" ? rest.map { File.expand_path(it) }.select { File.file?(it) } : rest
+  secret_runs(mode, targets, root).each { run_gitleaks(it, root, report) }
+  scan_words(mode, targets, root, report)
+  report.findings.each { puts JSON.generate(it.to_h) }
+  report.notes.each { warn it }
+  exit(report.findings.empty? ? (report.unchecked ? 2 : 0) : 1)
+end
+
+def abort_with(message, code)
+  warn "leak-scan: #{message}"
+  exit code
+end
+
+def secret_runs(mode, targets, root)
+  case mode
+  when "staged" then [["git", "--staged"]]
+  when "range" then [["git", "--log-opts", targets.first]]
+  when "tracked" then changed_files(root).map { ["dir", it] }
+  else targets.map { ["dir", it] }
+  end
+end
+
+def changed_files(root)
+  out, = Open3.capture3("git", "-C", root, "diff", "HEAD", "--name-only", "--diff-filter=AM")
+  out.lines(chomp: true).map { File.join(root, it) }.select { File.file?(it) }
+end
+
+def run_gitleaks(args, root, report)
+  Dir.mktmpdir("leak-scan") do |tmp|
+    output = File.join(tmp, "report.json")
+    flags = ["--redact", "--no-banner", "--no-color", "-l", "error", "--exit-code", "1", "-f", "json", "-r", output]
+    _, err, status = Open3.capture3("gitleaks", args.first, *flags, *args.drop(1), chdir: root)
+    case status.exitstatus
+    when 0 then nil
+    when 1 then JSON.parse(File.read(output)).each { report.findings << secret_finding(it, root) }
+    else not_checked(report, "gitleaks が失敗したので、秘匿情報は調べなかった（#{err.lines.last.to_s.strip}）")
+    end
+  end
+rescue Errno::ENOENT
+  not_checked(report, "gitleaks が入っていないので、秘匿情報は調べなかった（mise use -g gitleaks）")
+end
+
+def not_checked(report, note)
+  report.notes << note
+  report.unchecked = true
+end
+
+def secret_finding(leak, root)
+  file = leak["File"].to_s.delete_prefix("#{root}/")
+  Finding.new("secret", "secret\t#{leak['Fingerprint']}", "#{file}:#{leak['StartLine']}（#{leak['RuleID']}）")
+end
+
+def scan_words(mode, targets, root, report)
+  patterns = internal_patterns
+  return if patterns.empty?
+  visibility = visibility_of(root)
+  return report.notes << "リポジトリが公開か分からないので、社外秘の語は調べなかった" if visibility.nil?
+  return unless visibility == "PUBLIC"
+  lines = added_lines(mode, targets, root)
+  patterns.each { |pattern| lines.each { report.findings << word_finding(pattern, it) if pattern.match?(it.text) } }
+end
+
+def internal_patterns
+  return [] unless File.file?(WORDS_FILE)
+  File.readlines(WORDS_FILE, chomp: true, encoding: "UTF-8").map(&:strip)
+      .reject { it.empty? || it.start_with?("#") }.map { Regexp.new(it) }
+end
+
+def added_lines(mode, targets, root)
+  return targets.flat_map { file_lines(it, root) } if mode == "files"
+  diff_args = { "staged" => ["--cached"], "tracked" => ["HEAD"], "range" => targets }.fetch(mode)
+  diff, = Open3.capture3("git", "-C", root, "diff", "--no-color", "-U0", *diff_args)
+  file = nil
+  number = 0
+  diff.force_encoding(Encoding::UTF_8).scrub.lines(chomp: true).filter_map do |line|
+    case line
+    when %r{\A\+\+\+ b/(.*)} then (file = Regexp.last_match(1)) && nil
+    when /\A@@ -\S+ \+(\d+)/ then (number = Regexp.last_match(1).to_i - 1) && nil
+    when /\A\+/ then AddedLine.new(file, number += 1, line[1..])
+    end
+  end
+end
+
+def file_lines(file, root)
+  File.read(file, encoding: "UTF-8").scrub.lines(chomp: true).each_with_index.map { |text, i| AddedLine.new(file.delete_prefix("#{root}/"), i + 1, text) }
+end
+
+def word_finding(pattern, added)
+  Finding.new("word", "word\t#{added.file}\t#{added.number}\t#{pattern.source}", "#{added.file}:#{added.number}（社内の語 /#{pattern.source}/）")
+end
+
+def visibility_of(root)
+  cache = File.join(Dir.tmpdir, "leak-scan", "visibility-#{Digest::SHA1.hexdigest(root)}.json")
+  return JSON.parse(File.read(cache))["visibility"] if File.exist?(cache) && Time.now - File.mtime(cache) < VISIBILITY_TTL
+  out, _, status = Open3.capture3("gh", "repo", "view", "--json", "visibility", chdir: root)
+  return nil unless status.success?
+  visibility = JSON.parse(out)["visibility"]
+  FileUtils.mkdir_p(File.dirname(cache))
+  File.write(cache, JSON.generate("visibility" => visibility))
+  visibility
+rescue Errno::ENOENT, JSON::ParserError
+  nil
+end
+
+main(ARGV)

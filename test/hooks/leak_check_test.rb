@@ -92,6 +92,15 @@ describe "leak_check" do
     end
   end
 
+  describe "leak-scan が無いとき" do
+    it "止めずに通して、その旨を出す" do
+      sandbox.stage("config.rb", "TOKEN = \"#{token}\"\n")
+      sandbox.without_leak_scan
+
+      assert_passed sandbox.check("git commit -m x", without_gitleaks: true), note: "leak-scan が入っていない"
+    end
+  end
+
   describe "社外秘" do
     before do
       sandbox.internal_words("# 社内の語\n#{LeakCheckSandbox::INTERNAL_WORD}\n")
