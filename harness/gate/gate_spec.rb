@@ -72,6 +72,47 @@ RSpec.part "gate" do
     end
   end
 
+  requirement "範囲の中のファイルの削除と移動も、見せた差分のままコミットできる" do
+    it "ステージ済みの削除（git rm）を、check が差分に出し、ok がコミットする" do
+      sandbox.start("app/**")
+      sandbox.git(sandbox.repo, "rm", "-q", "app/a.txt")
+      checked = sandbox.gate("check")
+      expect(checked).to be_success, checked.output
+      expect(checked.stdout).to include("app/a.txt")
+      result = sandbox.gate("ok")
+      expect(result).to be_success, result.output
+      expect(sandbox.git(sandbox.repo, "show", "--name-status", "--format=").strip).to eq "D\tapp/a.txt"
+      expect(sandbox.git(sandbox.repo, "status", "--porcelain")).to eq ""
+    end
+
+    it "ステージしていない削除も、コミットする" do
+      sandbox.start("app/**")
+      File.delete(sandbox.path("repo/app/a.txt"))
+      sandbox.gate("check")
+      expect(sandbox.gate("ok")).to be_success
+      expect(sandbox.git(sandbox.repo, "show", "--name-status", "--format=").strip).to eq "D\tapp/a.txt"
+    end
+
+    it "git mv の移動は、移動元と移動先の両方をコミットする" do
+      sandbox.start("app/**")
+      sandbox.git(sandbox.repo, "mv", "app/a.txt", "app/b.txt")
+      checked = sandbox.gate("check")
+      expect(checked).to be_success, checked.output
+      expect(checked.stdout).to include("a.txt => b.txt")
+      result = sandbox.gate("ok")
+      expect(result).to be_success, result.output
+      expect(sandbox.git(sandbox.repo, "show", "--name-status", "--format=").strip).to eq "R100\tapp/a.txt\tapp/b.txt"
+      expect(sandbox.git(sandbox.repo, "status", "--porcelain")).to eq ""
+    end
+
+    it "範囲の外の削除は、check で止まる" do
+      sandbox.start("app/**")
+      sandbox.git(sandbox.repo, "rm", "-q", "doc/readme.txt")
+      sandbox.edit("app/a.txt")
+      expect_fails sandbox.gate("check"), "範囲外: doc/readme.txt"
+    end
+  end
+
   requirement "始める前からあった変更は、コミットに混ぜない" do
     it "今ある変更は持ち込みとして外し、範囲外でも落ちず、コミットにも入らない" do
       sandbox.edit("doc/readme.txt", "持ち込み")
