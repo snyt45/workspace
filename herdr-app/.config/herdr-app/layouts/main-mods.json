@@ -423,27 +423,8 @@
                     {
                       "id": "panel-body",
                       "type": "stack",
-                      "active": "files",
+                      "active": "helm",
                       "children": [
-                        {
-                          "id": "files",
-                          "type": "block",
-                          "content": {
-                            "mod": "herdr-nvim",
-                            "props": {
-                              "replaces": {
-                                "mod": "files",
-                                "props": {
-                                  "bare": true
-                                }
-                              },
-                              "panel_width_was": {
-                                "px": 368
-                              },
-                              "panel_width": 300
-                            }
-                          }
-                        },
                         {
                           "id": "helm",
                           "type": "block",
@@ -526,17 +507,6 @@
         "mod": "approve",
         "props": {
           "role": "badge"
-        }
-      },
-      "edge": "bottom",
-      "align": "end"
-    },
-    {
-      "id": "herdr-nvim-sync",
-      "content": {
-        "mod": "herdr-nvim",
-        "props": {
-          "role": "sync"
         }
       },
       "edge": "bottom",

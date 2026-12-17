@@ -1,5 +1,5 @@
 -- 同じタブの Claude Code の端末を探し、hc で文を送る。
--- 理由: hc send は必ず Enter を押し、入力欄に下書きがあると最大60秒待つ。貼るのも送るのも hc connect の terminal.attach で書く（herdr-nvim の hc.lua と同じ手順）。
+-- 理由: hc send は必ず Enter を押し、入力欄に下書きがあると最大60秒待つ。貼るのも送るのも hc connect の terminal.attach で書く。
 local T = {}
 
 local function first_line(text)

@@ -106,12 +106,6 @@ Spaceman：Slack・Obsidian・Claude・herdr・Gather は、`Option+数字` で�
 | PLaMo翻訳 | `Option+P` |
 | Slack | `Option+S` |
 
-## herdr-app (herdr-nvim)
-
-タブごとに常駐する nvim。ファイルツリーは nvim 内の snacks（`,e`）を使う。
-
-herdr-app のキーは「よく使うキー」にまとめている。
-
 ## nvim から Claude に頼む
 
 `n` は今の行、`x` は選んだ行。`,M` `,s` `,S` は `n` だけ。入力欄（`✦` は聞く、`❯` は Claude Code へ）は `Enter` で送り、`Shift+Enter`（か `Ctrl+J`）で改行、`Esc` で取り消し。

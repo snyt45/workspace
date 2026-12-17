@@ -69,7 +69,7 @@ mise trust
 mise run setup
 ```
 
-Herdr をまだ一度も開いていない Mac では、`herdr-mods` が Herdr を裏で開いて待つ。それでも動かないときは、Herdr が要る物（herdr-nvim）だけ飛ばして終わる。Herdr を開いてから `mise run herdr-mods` を打つと入る。
+Herdr をまだ一度も開いていない Mac では、`herdr-mods` が Herdr を裏で開いて待つ。それでも動かないときは、Herdr が要る物だけ飛ばして終わる。Herdr を開いてから `mise run herdr-mods` を打つと入る。
 
 ### 6. 手動セットアップ
 

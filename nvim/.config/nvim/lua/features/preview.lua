@@ -1,19 +1,17 @@
 -- 今のファイル（Markdown・画像）を、この nvim の場所にプレビューとして出す（ペインの見出しの Preview ボタン）。
--- 描くのは herdr-app の herdr-nvim のプレビュー（Markdown・mermaid・画像）。nvim のプラグインは使わない。
+-- 描くのは herdr-app の file-preview（Markdown・mermaid・画像）。nvim のプラグインは使わない。
 -- nvim は閉じずに裏で動かしたままにするので、戻るとカーソルも開いていたバッファもそのまま。
 -- 保存すると、プレビューが自分で描き直す。
 -- 出すのは、ペインの見出しの Preview（herdr-mods の pane-header）。
--- 戻るのは、プレビューで q か、見出しの Source（keys.json の "mod:herdr-nvim" と、herdr-mods の preview-back）。
+-- 戻るのは、プレビューで q か、見出しの Source（keys.json の "mod:file-preview" と、herdr-mods の preview-back）。
 --
--- nvim が2種類あるので、入れ替え方も2つ:
--- - herdr-nvim の nvim（Cmd-Enter）: 見出しの Preview ボタンと同じ命令（herdr-nvim.swap:<タブ>:<ファイル>）を送る。入れ替えは herdr-nvim がする
--- - ふつうのペインの nvim: nvim の枠の中にプレビューを出し、この端末を裏に回す（terminal.park）。プレビューが nvim のいた場所に入る。
---   戻る時にどの端末かが分かるよう、端末にラベル preview-back.pane=<プレビューのペイン> と preview-back.tab=<タブ> を付けていく
---   （裏に回った端末からは、タブのラベル herdr.tab が消えるため）
--- どちらも、ほかのペインの幅は変えない（出す向きは across の説明、戻し方は preview-back の back.js）
+-- nvim の枠の中にプレビューを出し、この端末を裏に回す（terminal.park）。プレビューが nvim のいた場所に入る。
+-- 戻る時にどの端末かが分かるよう、端末にラベル preview-back.pane=<プレビューのペイン> と preview-back.tab=<タブ> を付けていく
+-- （裏に回った端末からは、タブのラベル herdr.tab が消えるため）。
+-- ほかのペインの幅は変えない（出す向きは across の説明、戻し方は preview-back の back.js）
 local M = {}
 
--- herdr-nvim のプレビューが描ける物（herdr-nvim の preview.js の KINDS と同じ）
+-- file-preview が描ける物
 local KINDS = {
 	md = true, markdown = true, mdx = true,
 	png = true, jpg = true, jpeg = true, gif = true, webp = true, bmp = true, ico = true, svg = true,
@@ -37,20 +35,6 @@ end
 
 local function warn(msg)
 	vim.notify(msg, vim.log.levels.WARN)
-end
-
--- herdr-nvim の nvim: herdr-nvim に入れ替えてもらう
-local function swap_herdr_nvim(file)
-	-- HERDR_TAB_ID は "<space>:<tab>"。命令にはタブだけを書く（herdr-nvim の raw_tab と同じ）
-	local tab = vim.env.HERDR_TAB_ID:match("^[^:]*:(.*)$") or vim.env.HERDR_TAB_ID
-	-- ファイルは decodeURIComponent で戻されるので、% や日本語の名前も崩れないように符号にする
-	local encoded = file:gsub("[^%w%-_%.~/]", function(c)
-		return string.format("%%%02X", c:byte())
-	end)
-	local _, err = run({ "herdr-app", "do", "herdr-nvim.swap:" .. tab .. ":" .. encoded, "{}" })
-	if err then
-		warn("プレビューに替えられませんでした: " .. err)
-	end
 end
 
 -- プレビューを出す向き: この nvim のペインが入っている枠と逆の向き（横に並ぶ枠 row なら下、縦に並ぶ枠 column なら右）。
@@ -109,7 +93,7 @@ local function swap_plain(file)
 		return
 	end
 	local made, err = app("pane.split", {
-		pane = here.pane, direction = direction, mod = "herdr-nvim", props = { preview = file, tab = here.tab },
+		pane = here.pane, direction = direction, mod = "file-preview", props = { preview = file, tab = here.tab },
 	})
 	if not made or not made.pane then
 		warn("プレビューを開けませんでした: " .. (err or ""))
@@ -132,7 +116,7 @@ end
 -- Markdown か画像の時に Preview ボタンを出し、押されたらこのラベルの nvim に toggle を頼む
 function M.setup()
 	local me = vim.env.HC_TERMINAL_ID
-	if not me or vim.env.HERDR_NVIM_HOST == "app" or vim.fn.executable("hc") == 0 then
+	if not me or vim.fn.executable("hc") == 0 then
 		return
 	end
 	local shown = ""
@@ -177,8 +161,7 @@ function M.setup()
 end
 
 function M.toggle()
-	local in_herdr_nvim = vim.env.HERDR_NVIM_HOST == "app" and vim.env.HERDR_TAB_ID
-	if not in_herdr_nvim and (not vim.env.HC_TERMINAL_ID or vim.fn.executable("herdr-app") == 0) then
+	if not vim.env.HC_TERMINAL_ID or vim.fn.executable("herdr-app") == 0 then
 		warn("プレビューは herdr-app の中の nvim でだけ使えます")
 		return
 	end
@@ -193,11 +176,7 @@ function M.toggle()
 		warn("まだ保存されていないファイルです")
 		return
 	end
-	if in_herdr_nvim then
-		swap_herdr_nvim(file)
-	else
-		swap_plain(file)
-	end
+	swap_plain(file)
 end
 
 return M
