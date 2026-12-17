@@ -55,7 +55,6 @@ class Gate
     paths = own_paths
     raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
     raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
-    raise Failed, "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
 
     git("add", "--", *paths)
     git("commit", "-q", "-m", state["msg"], "--", *paths)

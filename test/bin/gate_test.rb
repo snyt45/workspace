@@ -118,11 +118,28 @@ describe "gate" do
       assert_equal before, sandbox.head
     end
 
+    it "check の後に別のコミットが入ると、コミットしない" do
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      sandbox.gate("check")
+      sandbox.edit("doc/readme.txt", "別のコミット")
+      sandbox.git(sandbox.repo, "commit", "-q", "-am", "割り込み")
+      before = sandbox.head
+      assert_fails sandbox.gate("ok"), "HEAD が進んでいる"
+      assert_equal before, sandbox.head
+    end
+
     it "check が通っていなければコミットしない" do
       sandbox.start("app/**", runs: ["false"])
       sandbox.edit("app/a.txt")
       sandbox.gate("check")
       assert_fails sandbox.gate("ok"), "check が通っていない"
+    end
+  end
+
+  describe "git が使えないとき" do
+    it "git が失敗したことを理由に出して止まる" do
+      assert_fails sandbox.run([GateSandbox::GATE, "check"]), "git rev-parse が失敗"
     end
   end
 
@@ -132,6 +149,12 @@ describe "gate" do
       sandbox.edit("app/a.txt")
       assert sandbox.gate("abort").success?
       assert_equal "M app/a.txt", sandbox.git(sandbox.repo, "status", "--porcelain").strip
+    end
+
+    it "閉じた後は、start がまた開ける" do
+      sandbox.start("app/**")
+      sandbox.gate("abort")
+      assert sandbox.start("app/**").success?
     end
   end
 end
