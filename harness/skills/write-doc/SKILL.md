@@ -27,6 +27,37 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 
 `id` は節の目印、`decide` は節で決めること1文、`shape` は表の形、`needs` は確かめる事実。PR の説明を作った後に onePage を PR に付けるなら、`pr-artifact.md` を読む。
 
+## 引数と返り値
+
+骨組みから書く側（type が agenda・briefing・pr）:
+
+| 引数 | 中身 |
+|---|---|
+| `brief` | 何の文書か。読み手は誰か。読み手は何を決めるか（1〜3文） |
+| `type` | writing-rules の `types/<type>.md` |
+| `sections` | `{ id, title, decide, shape, needs, from }`。`from` は今の文書の見出しで、その節の部分を事実を集める役に渡す |
+| `context` | 全部の節に共通の前提（言葉の定義、決まったこと） |
+| `maxChars` | 文書全体の字数の上限（既定 8000） |
+| `sources` | 事実を確かめてよい場所 |
+| `current` | 今の文書（直すとき） |
+| `facts` | `{ <節の id>: ['事実（根拠）'] }`。ある節は事実集めを飛ばす。テストの結果など、呼ぶ側が持つ事実を渡す |
+| `models` | `{ facts, write, read, revise }`。省略時は read だけ haiku、ほかはセッションのモデル |
+
+返り値は `markdown`、`chars`、`left`、`fresh_eyes`、`fresh_eyes_failed`。
+
+type research は、引数が `briefPath` と `models` で、返り値は `url`、`question`、`conclusion`、`left`、`fresh_eyes`、`fresh_eyes_failed`、`page_check`、`page_check_ng`。
+
+PR の説明（workflow `pr`）の引数は、`repo` が必須。`base`（既定 main）、`brief`、`context`、`current`、`maxChars`、`sections`、`models`（`onePage` で1枚を書くモデルも選べる）は省ける。`facts` は節 A・B・C・D ごとに渡し、D（確かめ方）にテストの結果を入れる。`onePage` は1枚の md の絶対パス（既定は `/tmp/pr-<リポジトリの名前>.md`）。返り値は write-doc の返り値と `onePage`。PR には何も上げない。
+
+## 作りの決まり
+
+- 指示文は `prompts/` に1役1ファイル。workflow は、そのファイルを読ませ、その回の値だけを渡す
+- 並べるのは事実集めと、初見レビュー（読み手と言葉の読み手）だけ。書くのは文書全体を 1 体で（節ごとに書くと、全体の長さと言葉がそろわない）
+- 書く・直すは、渡した事実と字数の上限だけで、何を載せないかを決める
+- テストや lint は workflow の中で回さない。呼ぶ側が裏で先に回し、結果を `facts` で渡す
+- どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。例外は research の書き役と直し役
+- 返ってきた markdown は、呼ぶ側が writing-rules の `lint.rb` を1回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
+
 ## 調べ物のページの手順
 
 1. 依頼文をファイルに書く（下の「書き方」）。枠や空欄のひな形は使わない（ひな形の空欄を埋めた依頼文のページは「全然だめ」だった）

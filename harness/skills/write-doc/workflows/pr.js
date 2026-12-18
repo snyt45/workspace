@@ -1,40 +1,68 @@
 export const meta = {
   name: 'pr',
   description: 'PR の説明を、差分から事実を集めて pr の型で書き（中身は write-doc に任せる）、同じ中身を1枚にした comark の md も作る',
-  whenToUse: 'PR の説明を書く・書き直すとき。呼ぶ側は、リポジトリの場所と比べる先のブランチを渡す。テストの結果や今の本文は、持っていれば渡す。返り値の onePage（md）を PR の Artifacts に付ける手順は write-doc スキルの pr-artifact.md',
+  whenToUse: 'PR の説明を書く・書き直すとき。呼ぶ側は、リポジトリの場所と比べる先のブランチを渡す。テストの結果や今の本文は、持っていれば渡す。返り値の onePage（md のパス）を PR の Artifacts に付ける手順は write-doc スキルの pr-artifact.md',
   phases: [
-    { title: 'write-doc', detail: 'pr の型の骨組みと、差分から集める事実の一覧を write-doc に渡す' },
-    { title: '1枚', detail: '仕上がった説明だけから、カード・表・図の comark の md を1枚書く（調べ直さない）' },
+    { title: 'Write Doc', detail: 'pr の型の骨組みと、差分から集める事実の一覧を write-doc に渡す' },
+    { title: 'One Pager', detail: '仕上がった説明だけから、カード・表・図の comark の md を1枚書く（調べ直さない）' },
   ],
 }
 
-// args の形（repo 以外は省略できる）:
-// {
-//   repo:     '/path/to/repo',             // 差分を読むリポジトリ（作業ツリー）
-//   base:     'main',                       // 比べる先。差分は git diff <base>...HEAD
-//   brief:    'PR の説明。読み手は…',       // 省略時は「レビューする人が 1 分で掴む」
-//   context:  '言葉の定義、決まったこと',   // 全部の節に共通の前提
-//   current:  '今の PR の本文',             // 書き直すとき。gh pr view の本文を呼ぶ側が渡す
-//   facts:    { A, B, C, D: ['事実（根拠）'] }  // 持っている事実。D（確かめ方）にはテストの結果を入れる
-//   sections: [...],                        // 骨組みを変えるときだけ。省略時は下の 4 節
-//   maxChars: 8000,
-//   models:   { facts, write, read, revise, onePage },
-//   onePage:  '/tmp/pr-<repo の名前>.md',   // 1枚の md を書く場所。省略時はこの一時の場所
-// }
-//
-// 返り値: write-doc の返り値（markdown, chars, left, cold_read）＋ onePage（書いた md の絶対パス）
-//
-// この workflow は呼ぶ側（helm など）を知らない。受け取るのは args だけ。PR には何も上げない（上げるのは呼ぶ側が、ユーザーの了承の後に）。
-// 中身は write-doc の workflow がする。ここで決めるのは、PR の骨組みと、差分から集める事実と、1枚の形だけ。
+async function writePullRequestDescription() {
+  requireValidRequest()
 
-const A = args || {}
-if (!A.repo) throw new Error('args.repo（差分を読むリポジトリの場所）が要ります')
-const BASE = A.base || 'main'
-const DIFF = `${A.repo} の git diff ${BASE}...HEAD と、そのファイルの中身`
-const ONE_PAGE = A.onePage || `/tmp/pr-${A.repo.replace(/\/+$/, '').split('/').pop()}.md`
-if (!ONE_PAGE.startsWith('/') || !ONE_PAGE.endsWith('.md')) throw new Error(`args.onePage は .md の絶対パスにしてください: ${ONE_PAGE}`)
+  phase('Write Doc')
+  const description = await writeDescription()
 
-const SECTIONS = A.sections || [
+  phase('One Pager')
+  const { path: onePage } = await writeOnePager(description)
+
+  return { ...description, onePage }
+}
+
+function requireValidRequest() {
+  if (!request.repo) throw new Error('args.repo（差分を読むリポジトリの場所）が要ります')
+  if (!onePagePath.startsWith('/') || !onePagePath.endsWith('.md')) throw new Error(`args.onePage は .md の絶対パスにしてください: ${onePagePath}`)
+}
+
+function writeDescription() {
+  return workflow('write-doc', {
+    brief: request.brief || 'GitHub の PR の説明文。読み手はこの PR をレビューするエンジニア。1 分で、何のための変更で、どこまで動き、何を見ればよいかを掴み、レビューの観点を決める。',
+    type: 'pr',
+    context: [request.context, PR_WRITING_RULES].filter(Boolean).join('\n'),
+    maxChars: request.maxChars || 8000,
+    sources: [`${request.repo} の git diff ${baseBranch}...HEAD と、そのファイルの中身`],
+    sections: request.sections || DEFAULT_SECTIONS,
+    current: request.current,
+    facts: request.facts,
+    models: request.models,
+  })
+}
+
+function defaultOnePagePath(repo) {
+  return `/tmp/pr-${repo.replace(/\/+$/, '').split('/').pop()}.md`
+}
+
+function writeOnePager(description) {
+  return agent(
+    `~/.claude/skills/write-doc/prompts/one-pager.md を読み、そのとおりにする。
+
+今回の値:
+- 書く場所: ${onePagePath}
+- PR の説明:
+---
+${description.markdown}
+---`,
+    { label: 'writeOnePager', phase: 'One Pager', schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] }, ...(request.models?.onePage ? { model: request.models.onePage } : {}) },
+  )
+}
+
+const request = args || {}
+const baseBranch = request.base || 'main'
+const onePagePath = request.onePage || defaultOnePagePath(request.repo || '')
+const PR_WRITING_RULES = '- まだ push していない変更は書かない\n- 経緯は書かない。今の差分が何をするかだけ\n- 見出しは ##'
+
+const DEFAULT_SECTIONS = [
   {
     id: 'A', title: '背景と範囲',
     decide: '何を足し、どこまで動き、今の挙動は変わるかを最初の 2 文で言い、なぜ要るかと、この PR でやっていないことを並べる',
@@ -65,42 +93,4 @@ const SECTIONS = A.sections || [
   },
 ]
 
-phase('write-doc')
-const doc = await workflow('write-doc', {
-  brief: A.brief || 'GitHub の PR の説明文。読み手はこの PR をレビューするエンジニア。1 分で、何のための変更で、どこまで動き、何を見ればよいかを掴み、レビューの観点を決める。',
-  type: 'pr',
-  context: [A.context, '- まだ push していない変更は書かない\n- 経緯は書かない。今の差分が何をするかだけ\n- 見出しは ##'].filter(Boolean).join('\n'),
-  maxChars: A.maxChars || 8000,
-  sources: [DIFF],
-  sections: SECTIONS,
-  current: A.current,
-  facts: A.facts,
-  models: A.models,
-})
-
-// ── 1枚: 説明と同じ事実を、1画面で掴める comark の md にする ──
-phase('1枚')
-const onePage = await agent(
-  `PR の説明（下）を、レビューする人が1画面で掴める1枚の Markdown にして、${ONE_PAGE} に書く（このファイルだけを書く。ほかは書かない・消さない）。
-
-書き方は ~/.claude/skills/show-file/comark.md（comark-ui の部品・表・Mermaid）。それだけを読む。リポジトリや差分は読まない。事実は下の説明にある物だけ使い、足さない・調べ直さない。
-
-形:
-- 1行目は # 題。この PR が何をするかを結論の1文で
-- 何が変わったか: 前と後を ::card-group のカードの対で（変わり方が1つで済むなら表でもよい）
-- なぜ: 2〜3文
-- どう確かめたか: 実行したコマンドと結果（説明にある物だけ）
-- 見てほしい所: レビューで見てほしい判断や影響を、番号で3つまで
-- 流れや構造が説明にあるなら Mermaid の図を1つ。無ければ図は作らない。Kroki（plantuml・graphviz・d2・dbml）は使わない
-- 説明より短く。1画面に収まらない細部は載せない
-
-PR の説明:
----
-${doc.markdown}
----
-
-書いたファイルの絶対パスを返す。`,
-  { label: '1枚', phase: '1枚', schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] }, ...(A.models?.onePage ? { model: A.models.onePage } : {}) },
-)
-
-return { ...doc, onePage: onePage.path }
+return writePullRequestDescription()
