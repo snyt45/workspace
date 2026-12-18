@@ -40,7 +40,9 @@ const opt = (o, key) => (M[key] ? { ...o, model: M[key] } : o)
 const SECTIONS = A.sections || []
 
 const WRITING_RULES = '~/.claude/skills/writing-rules'
-const RULES = `${WRITING_RULES}/SKILL.md の「原則」、${WRITING_RULES}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${WRITING_RULES}/types/${A.type}.md` : ''}`
+const NIHONGO = '~/.claude/skills/nihongo'
+const WRITE_RULES = `${WRITING_RULES}/SKILL.md の「原則」、${NIHONGO}/SKILL.md と ${NIHONGO}/references/technical-writing.md（食い違う所は writing-rules を優先）`
+const RULES = `${WRITE_RULES}、${WRITING_RULES}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${WRITING_RULES}/types/${A.type}.md` : ''}`
 const MAX = A.maxChars || 8000
 const SOURCES = (A.sources || ['作業ディレクトリ']).join('、')
 const GIVEN = A.facts || {}
@@ -74,7 +76,24 @@ const coldReadResult = read => `初めて読んだ人の結果:
 ${read.sections.map(x => `- ${x.title}: ${x.can_answer ? '答えられた' : '答えられない'}（${x.answer}）`).join('\n')}
 止まった所:
 ${read.stops.map(x => `- [${x.kind}]「${x.quote}」: ${x.why}`).join('\n') || '- 無し'}`
-const FIX_BY_KIND = 'stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。'
+const WORDS = { type: 'object', properties: { page_read: { type: 'boolean' }, words: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, usual: { type: 'string' }, why: { type: 'string' } }, required: ['quote', 'usual', 'why'] } } }, required: ['page_read', 'words'] }
+const wordReadPrompt = source => `あなたは、この文書に出てくる言葉だけを見る人。会話も経緯も知らない。${source}
+
+1. 文書の中で、物や動作を指す言葉を書き出す。何度も出る普通の言葉も飛ばさない
+2. 1つずつ、その分野の技術者がそれを普段何と呼ぶかと、別の物にも読めないかを比べる
+3. 次のどちらかに当たる言葉だけを words に返す。意味が推せても返す
+   - 決まった呼び名がある物を、別の言葉（言い換え・比喩・造語）で呼んでいる
+   - この文書の文脈で読んで、実際に別の物と取り違える（辞書の上で別の意味があるだけなら返さない）
+   普通に通じる日本語は返さない。quote は本文の引用、why は当たる理由、usual は技術者が会話で一番よく使う短い呼び名を1つだけ（括弧・併記・正式名称にしない）
+コマンド名・ファイル名などの固有の名前と、引用した原文・コード・コマンドの出力は返さない。文書を読めなかったら page_read を false にし、words は空にする`
+const withWords = (read, w) => ({
+  ...read,
+  page_read: read.page_read !== false && w.page_read,
+  stops: [...read.stops, ...(w.page_read ? w.words.map(x => ({ kind: 'word', quote: x.quote, why: `${x.why}（普通の呼び名: ${x.usual}）` })) : [])],
+})
+const FIX_BY_KIND = `stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。構成を変えるのは shape の指摘がある所だけで、表や節は足さない。
+word の呼び名は候補。その文に入れて読んで自然な呼び名を選び、合わなければ別の呼び名にするか、元のまま残す。置き換えるだけで、説明や括弧を足さない。置き換えて前より硬く・長くなるなら直さず left に書く。置き換えは引用の1か所だけでなくページ全体（文書全体）で行い、引用した原文・コード・コマンドの出力は変えない（${WRITING_RULES}/SKILL.md の原則 12）。指摘が的外れなら、直さずに left に理由を書く。
+指摘された所のほかに、ページ全体を技術文書として読み、日本語として不自然な所（言葉の組み合わせ、比喩、造語、つながらない文、主語の抜け）も直す。自然な文、意味、数字、条件、確かさは変えない。`
 
 // ── 調べ物のページ（type: 'research'）: 骨組みの代わりに依頼文。1体が調べて Artifact に書き、冷えた目が読み、直し、page_check を当てる ──
 // args: { type: 'research', briefPath: '依頼文のファイル（brief_check を通した物）', models }
@@ -99,11 +118,12 @@ if (A.type === 'research') {
 
   phase('下書き')
   const page = await agent(
-    `依頼文 ${A.briefPath} を読み、そのとおりに調べて、Artifact のページを1枚公開する。依頼文にある報告（hc send）はしない。${SPEED}${WIDTHS}代わりに、ページの url、依頼文の中心の問い（題）、結論の1文を返す。`,
+    `依頼文 ${A.briefPath} を読み、そのとおりに調べて、Artifact のページを1枚公開する。依頼文にある報告（hc send）はしない。書く前に ${WRITE_RULES} を読む。${SPEED}${WIDTHS}代わりに、ページの url、依頼文の中心の問い（題）、結論の1文を返す。`,
     opt({ ...GP, label: '調べて書く', phase: '下書き', schema: PAGE }, 'write'))
 
   phase('冷えた目')
-  const read = await agent(
+  const [read0, words] = await parallel([
+    () => agent(
     `あなたはこのページを初めて読む人。会話も経緯も依頼文も知らない。${fetchPage(page.url)}。ページのほかは読まない。ページを読めたかを page_read に入れる（読めなかったら false にし、sections と stops は空にする）。
 
 ページが答える問い: ${page.question}
@@ -111,13 +131,17 @@ if (A.type === 'research') {
 1. この問いに答えられるか。sections に1つ（title は「中心の問い」）。答えられるなら、あなたの答えを 1〜2 文で
 2. 次の 4 つを、本文から引用して、なぜかを書く。kind にどれかを入れる。直し方は書かない
    - stop: 読んで止まった所 / noise: 消しても判断も理解も変わらない文や行 / flow: 前の文から次へつながらない所 / shape: 表・図・箇条書きのほうが早く読める所（または逆）`,
-    opt({ ...GP, label: '読む', phase: '冷えた目', schema: PAGE_READ }, 'read'))
+    opt({ ...GP, label: '読む', phase: '冷えた目', schema: PAGE_READ }, 'read')),
+    () => agent(wordReadPrompt(`${fetchPage(page.url)}。ページのほかは読まない。`),
+      opt({ ...GP, label: '言葉', phase: '冷えた目', schema: WORDS }, 'read')),
+  ])
+  const read = withWords(read0, words)
 
   phase('直し')
   const fixed = await agent(
-    `Artifact のページ ${page.url} を直し、同じ url に公開し直す。先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する。調べ直さず、ページにある事実だけで直す。
+    `Artifact のページ ${page.url} を直し、同じ url に公開し直す。先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する。調べ直さず、ページにある事実だけで直す。直す前に ${WRITE_RULES} を読む。
 
-${read.page_read ? `${coldReadResult(read)}
+${read.page_read || read.stops.length ? `${coldReadResult(read)}
 
 ${FIX_BY_KIND}` : '初めて読んだ人はページを読めなかったので、指摘は無い（止まった所が無かったのではない）。指摘による直しはしない。'}
 
@@ -189,7 +213,8 @@ Markdown で文書全体を返す。読み手に要るのに事実が無いも�
 
 // ── ③ 冷えた目 ──
 phase('冷えた目')
-const read = await agent(
+const [read0, words] = await parallel([
+  () => agent(
   `あなたはこの文書を初めて読む人。会話も経緯も知らない。下の文書だけを読む。ツールは使わない。
 
 この文書の読み手: ${A.brief}
@@ -207,8 +232,11 @@ ${SECTIONS.map(s => `   - ${s.title}: ${s.decide}`).join('\n')}
    - shape: 文で書いているが、表・図・箇条書きのほうが早く読める所（または逆）
 
 直し方は書かない。`,
-  opt({ label: '読む', phase: '冷えた目', schema: READ }, 'read'),
-)
+  opt({ label: '読む', phase: '冷えた目', schema: READ }, 'read')),
+  () => agent(wordReadPrompt(`ツールは使わない。下の文書だけを読む。\n\n---\n${draft.markdown}\n---`),
+    opt({ label: '言葉', phase: '冷えた目', schema: WORDS }, 'read')),
+])
+const read = withWords({ ...read0 }, { ...words, page_read: true })
 
 // ── ④ 直し ──
 phase('直し')
