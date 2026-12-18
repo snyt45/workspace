@@ -13,6 +13,7 @@ herdr-app は、AI が動く端末の画面を並べる別のアプリ。その�
 一覧は fzf で出る。1行目が見出し、`/ ` に続く字が人が打った絞り込み（`/ (Esc)` は何も選ばずに閉じたこと）、`>` が選んでいる行、`── 題 ──` の下が選んでいる行のプレビュー、最後が操作の案内。
 例の `nvim` と `open` は本物ではなく、受け取った引数を画面に出すだけ。
 `/home` は `$XDG_STATE_HOME` の親にあたる、例の中だけの作業フォルダで、`/home/work` から打ち始める。`/tmp/work` は、例の中だけの `/tmp` の下のフォルダ。
+例の中の node は外へ通信できず、通信しようとした先が `/home/requests` に1行ずつ残る。
 時計は 2026-12-18 12:00:00 から始まり、add を1回動かすごとに1秒進む。
 
 状態の `履歴` の行は、日時・名前・題・ファイルを並べ、履歴に1行足す。`旧履歴` の行は、元のパスの列が無い古い形の1行。
@@ -156,6 +157,47 @@ $ cat $XDG_STATE_HOME/reads/* | grep -oE ' (href|src)="[^#"]*"'
 (exit 1)
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|見本|/home/state/reads/20261218-120000-000-page.html|/home/work/page.md
+```
+
+## comark の Markdown を add すると、agent-files は、外へ通信せず、打ったフォルダに何も作らない
+
+```console
+$ printf '[資料](https://docs.example.com/a) と @octocat\n\n::card{title="カード" icon="lucide:file-x"}\n中身\n::\n\n::post{url="https://x.com/jack/status/20"}\n::\n' > link.md
+$ agent-files add link.md リンク
+/home/state/reads/20261218-120000-000-link.html
+$ cat /home/requests
+$ ls -A
+link.md
+note.md
+page.html
+paper.pdf
+plan-a.txt
+plan-b.txt
+run.log
+shot.png
+```
+
+## comark の Markdown にリンクがあるとき、agent-files は、画像を付けずに、文字と行き先を残す
+
+```console
+$ printf '[資料](https://docs.example.com/a) と [人](https://github.com/octocat)\n' > link.md
+$ agent-files add link.md リンク
+/home/state/reads/20261218-120000-000-link.html
+$ cat $XDG_STATE_HOME/reads/* | grep -oE 'href="https:[^"]*"|>(資料|人)<|<img'
+href="https://docs.example.com/a"
+>資料<
+href="https://github.com/octocat"
+>人<
+```
+
+## comark の Markdown を add すると、agent-files は、開いた時に外を読むことを、写しの中の決まりで禁じる
+
+```console
+$ printf '![絵](https://img.example.com/a.png)\n' > image.md
+$ agent-files add image.md 絵
+/home/state/reads/20261218-120000-000-image.html
+$ cat $XDG_STATE_HOME/reads/* | grep -o '<meta http-equiv=.*>'
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 ```
 
 ## 題に HTML の記号があるとき、agent-files は、Markdown の写しの題をエスケープして入れる

@@ -2,6 +2,7 @@ require "tmpdir"
 
 class StartingState < SpecMdWorld
   AGENT_FILES = File.join(DOTFILES, "harness/tools/agent-files/agent-files")
+  FAKE_NETWORK = File.join(DOTFILES, "harness/tools/agent-files/fake_network.mjs")
   FIRST_SECOND = "Time.new(2026, 12, 18, 12, 0, 0)"
   WORK_FILES = {
     "plan-a.txt" => "# 案A\n", "plan-b.txt" => "# 案B\n", "shot.png" => "png",
@@ -55,6 +56,7 @@ class StartingState < SpecMdWorld
     write("bin/fzf", FAKE_FZF, executable: true)
     write("bin/nvim", FAKE_OPENER.("nvim"), executable: true)
     write("bin/open", FAKE_OPENER.("open"), executable: true)
+    write("requests", "")
     write("state/reads.tsv", state.filter_map { history_line(it) }.join)
   end
 
@@ -68,7 +70,10 @@ class StartingState < SpecMdWorld
   end
 
   def command_folder = path("work")
-  def command_env = { "XDG_STATE_HOME" => path("state"), "HC_TERMINAL_ID" => nil, "COLUMNS" => "120" }
+  def command_env
+    { "XDG_STATE_HOME" => path("state"), "HC_TERMINAL_ID" => nil, "COLUMNS" => "120",
+      "NODE_OPTIONS" => "--import=file://#{FAKE_NETWORK}", "FAKE_NETWORK_LOG" => path("requests") }
+  end
   def steady(line) = to_shown(line)
   def run(command, **) = super(command.map { to_real(it) }, **)
 
