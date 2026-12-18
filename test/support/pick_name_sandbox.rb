@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class PickNameSandbox < Sandbox
-  PICK_NAME = File.join(DOTFILES, "claude/.claude/skills/lead/scripts/pick_name.rb")
+  PICK_NAME = File.join(DOTFILES, "harness/skills/lead/scripts/pick_name.rb")
   CHARACTERS = [
     { "name" => "ace", "role" => "lead" },
     { "name" => "moss", "role" => "worker" },

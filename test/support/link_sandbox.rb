@@ -9,6 +9,12 @@ class LinkSandbox < Sandbox
   end
 
   def dotfiles_file(relative, text = "正本\n") = write("dotfiles/#{relative}", text)
+
+  def dotfiles_link(relative, to:)
+    FileUtils.mkdir_p(File.dirname(path("dotfiles", relative)))
+    File.symlink(to, path("dotfiles", relative))
+  end
+
   def remove_dotfiles_file(relative) = File.delete(path("dotfiles", relative))
   def home_file(relative, text) = write("home/#{relative}", text)
 

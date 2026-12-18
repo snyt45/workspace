@@ -68,6 +68,15 @@ describe "link.rb" do
     refute sandbox.home_has?("gate/gate")
   end
 
+  it "パッケージの中の、harness のフォルダを指す相対リンクをたどり、中のファイルを $HOME へリンクする" do
+    sandbox.dotfiles_file("harness/skills/lead/scripts/pick_name.rb", "名前を引く\n")
+    sandbox.dotfiles_link("claude/.claude/skills/lead", to: "../../../harness/skills/lead")
+    result = sandbox.link
+    assert_equal 0, result.exit_code, result.output
+    assert sandbox.home_points_at_dotfiles?(".claude/skills/lead/scripts/pick_name.rb", package: "claude")
+    assert_equal "名前を引く\n", sandbox.home_text(".claude/skills/lead/scripts/pick_name.rb")
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     assert_includes sandbox.link("--help").stdout, "usage: link.rb"
     result = sandbox.link("--what")

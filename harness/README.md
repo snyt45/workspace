@@ -80,11 +80,12 @@ requirement に規則を書き、it に検査を書く。
 
 ## 部品の地図
 
-仕様は、どれも部品のフォルダの `spec.md`（all-tools だけは `all-tools_spec.rb`）。
+tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`（all-tools だけは `all-tools_spec.rb`）。skills の仕様はまだ無い。
 
 ### skills
 
-- lead（移す予定）: ユーザーはリードとだけやり取りする
+- [lead](skills/lead): ユーザーはリードとだけやり取りする。`claude/.claude/skills/lead` はここへのリンク
+- [handoff](skills/handoff): リードの話題を、新しいリードに引き継ぐ。`claude/.claude/skills/handoff` はここへのリンク
 - variants（移す予定）: 案を作らせて比べ、いいとこ取りを繰り返す。名前は変えたい
 
 ### tools
