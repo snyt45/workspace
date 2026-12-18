@@ -1,9 +1,8 @@
 # lead で wt を使う
 
-SKILL.md の「場所の決まり」を、wt ではこうやる、だけを書く。決まりそのものは SKILL.md にある。使い方は `wt`（引数なし）で出る。
+リードは、作業の場所を `wt` で分けて片付ける。使い方は `wt --help` で出る。
 
-- 分けてある環境を見るのは `wt ls`（流れの1）
-- 場所を分けるのは `wt new <branch>`。返ってきた path で作業させる
-- 片付けるのは、通ったあとに `wt rm <branch>`。`wt` を通さずに worktree を消さない（環境のコンテナとサーバーが残る）
-- 強制の削除は `wt rm -f`。自分の判断で使わない
-- herdr の中では、`wt new` / `wt rm` が space も開け閉めする。作業者は workers タブに立て、worktree の path で作業させる
+- 分けてある環境は `wt ls` で見る
+- 場所は `wt new <branch>` で分け、返ってきた path で作業させる。herdr の中でも、作業者は workers タブに立てる
+- main に取り込んだ後（PR なら、マージか閉じた後）に、`wt rm <branch>` で片付ける。`wt` を通さずに worktree を消さない
+- `wt rm -f` は、自分の判断で使わない
