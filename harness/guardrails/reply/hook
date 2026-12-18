@@ -2,18 +2,18 @@
 require "json"
 
 USAGE = <<~TEXT
-  reply_check - Claude Code の Stop hook。返答の中の「確かめた」に付いた根拠を、この会話の記録と照合する。判断はしない。
+  hook - guardrails/reply の Claude Code Stop hook。返答の中の「確かめた」に付いた根拠を、この会話の記録と照合する。判断はしない。
 
     根拠の形    `コマンド` → `出力の一部`
     合格の条件  この会話に、そのコマンドを含む Bash の実行があり、
                 その出力に「出力の一部」がそのまま入っている（空白の違いは無視）
     対象        確かめました・確認しました・確認済み・確かめた・確認した がある行だけ。
                 「」の中、「確かめたこと」のような名詞の形、コードブロックの中は見ない
-    結果        全部通れば「【hook reply_check】check n/n (12ms) ✓」を画面に1行。通らない行があれば、
+    結果        全部通れば「【guardrails/reply】check n/n (12ms) ✓」を画面に1行。通らない行があれば、
                 その行と理由を返して書き直させる（続けて2回目は止めない）
 TEXT
 
-HOOK_LABEL = "【hook reply_check】"
+HOOK_LABEL = "【guardrails/reply】"
 OK = "ok"
 NO_EVIDENCE = "根拠なし"
 MISMATCH = "照合できない"
@@ -25,7 +25,7 @@ QUOTE = /「[^」]*」/
 EVIDENCE = /`([^`]+)`#{SPACE}*→#{SPACE}*`([^`]+)`/
 FENCE = "```"
 REWRITE_REQUEST = "実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。\n" \
-                  "直した返事は、最初に「（hook reply_check の指摘で直す）」と1行書いてから。"
+                  "直した返事は、最初に「（guardrails/reply の指摘で直す）」と1行書いてから。"
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
@@ -104,6 +104,6 @@ def without_spaces(text) = text.gsub(/#{SPACE}+/, "")
 begin
   main
 rescue => e
-  warn "reply_check: #{e.message}"
+  warn "reply/hook: #{e.message}"
   exit 1
 end

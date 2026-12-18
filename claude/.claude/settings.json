@@ -103,7 +103,7 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/reply_check/reply_check.rb",
+            "command": "~/.dotfiles/harness/guardrails/reply/hook",
             "timeout": 10
           }
         ]
