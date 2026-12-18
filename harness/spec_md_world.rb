@@ -6,21 +6,25 @@ class SpecMdWorld < Sandbox
   HOOK_STOPPED = 2
   HOOK_PASSED = 0
   REASON_LABEL = "理由"
-  LABEL_GAP = { "止まる" => "  ", "通る" => "    ", "壊れた" => "  ", REASON_LABEL => "    " }
+  LABEL_GAP = { "止まる" => "  ", "通る" => "    ", "知らせて通る" => "  ", "壊れた" => "  ", REASON_LABEL => "    " }
 
   def failed_with_stdout = @failed_with_stdout ||= []
 
   def replay(example) = example.kind == "hook" ? replay_hook(example.text) : replay_commands(example.text)
 
   def before_command(_expected_screen) = nil
+  def command_env = {}
+  def command_folder = root
+  def steady(line) = line
+  def failed?(result) = !result.success?
 
   private
 
   def replay_commands(example_text)
     example_text.slice_before(COMMAND_LINE).flat_map do |command_line, *expected_screen|
       before_command(expected_screen)
-      result = run(["sh", "-c", command_line.delete_prefix("$ ")])
-      failed_with_stdout << command_line unless result.success? || result.stdout.empty?
+      result = run(["sh", "-c", command_line.delete_prefix("$ ")], env: command_env, chdir: command_folder)
+      failed_with_stdout << command_line if failed?(result) && !result.stdout.empty?
       [command_line, *stderr_then_stdout(result), *("(exit #{result.exit_code})" unless result.success?)]
     end
   end
@@ -43,5 +47,5 @@ class SpecMdWorld < Sandbox
     end
   end
 
-  def stderr_then_stdout(result) = result.stderr.lines(chomp: true) + result.stdout.lines(chomp: true)
+  def stderr_then_stdout(result) = (result.stderr.lines(chomp: true) + result.stdout.lines(chomp: true)).map { steady(it) }
 end

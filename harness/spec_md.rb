@@ -6,14 +6,15 @@ class SpecMd
   POINTING_WORDS = /その|それ|そこ|そう|この|これ|ここ|あの|あれ/
   MAX_SENTENCE_SIZE = 80
   CONDITION_ENDING = "場合"
-  FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る) / }
-  FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」か「通る」" }
+  FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る|知らせて通る) / }
+  FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」「通る」「知らせて通る」のどれか" }
 
   attr_reader :part, :rules, :problems
 
   def initialize(file)
     @rules, @problems = [], []
-    @fence = @base_state = @state = nil
+    @fence = nil
+    @base_state = @state = []
     File.readlines(file, chomp: true).each.with_index(1) { |line, number| read(line, number) }
     problems << "#{@fence.opened_at}: 閉じていない枠" if @fence
     rules.each { check(it) }
