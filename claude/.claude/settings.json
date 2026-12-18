@@ -129,6 +129,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/harness/guardrails/edit/hook",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
