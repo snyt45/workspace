@@ -38,7 +38,7 @@ spec_files.each do |spec_file|
         rule.examples.each do |example|
           it "spec.md:#{example.line}" do
             world = starting_state.new(example.state)
-            screen = world.replay(example.text)
+            screen = world.replay(example)
             mismatch("spec.md:#{example.line} の例と、実際の画面が違う（- が spec.md、+ が実際）\n#{screen_diff(example.text, screen).join("\n")}") unless screen == example.text
             mismatch("失敗した（exit が 0 でない）のに標準出力に出ている。理由は標準エラー出力へ出す: #{world.failed_with_stdout.join(' / ')}") unless world.failed_with_stdout.empty?
           ensure

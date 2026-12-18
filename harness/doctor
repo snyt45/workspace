@@ -1,19 +1,58 @@
-#!/bin/bash
-dir=$(cd "$(dirname "$0")" && pwd)
-shopt -s nullglob
-specs=()
-with_spec_md=0
-for part in "${@:-*}"; do
-  found=("$dir"/{skills,tools,guardrails}/$part/*_spec.rb)
-  specs+=("${found[@]}")
-  written=0
-  for file in "$dir"/{skills,tools,guardrails}/$part/spec.md; do
-    [[ -f $file ]] && written=1
-  done
-  (( written )) && with_spec_md=1
-  (( ${#found[@]} || written )) || specs+=("$dir/$part")
-done
-(( with_spec_md )) && specs+=("$dir/spec_md_spec.rb")
-export BUNDLE_GEMFILE="$dir/Gemfile"
-export PARTS="${*:-*}"
-exec /opt/homebrew/opt/ruby/bin/bundle exec rspec --format documentation "${specs[@]}"
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "etc"
+require "open3"
+
+KINDS = %w[skills tools guardrails]
+BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
+GEMFILE = File.join(__dir__, "Gemfile")
+SPEC_MD_RUNNER = File.join(__dir__, "spec_md_spec.rb")
+
+def main
+  parts = ARGV.empty? ? all_parts : ARGV.uniq
+  abort "doctor: 部品が無い" if parts.empty?
+  return exec(env_of(parts.first), *rspec_command(parts.first)) if parts.size == 1
+
+  failed = run_parts(parts).reject(&:last).map(&:first)
+  puts "#{parts.size} 部品、落ちた部品 #{failed.size}"
+  puts "落ちた部品: #{failed.join(' ')}" unless failed.empty?
+  exit 1 unless failed.empty?
+end
+
+def all_parts
+  KINDS.flat_map do |kind|
+    Dir[File.join(__dir__, kind, "*/")].select { specs_in(it).any? }.map { File.basename(it) }.sort
+  end.uniq
+end
+
+def folders_of(part) = KINDS.map { File.join(__dir__, it, part) }
+
+def specs_in(folder)
+  specs = Dir[File.join(folder, "*_spec.rb")].sort
+  specs << SPEC_MD_RUNNER if File.exist?(File.join(folder, "spec.md"))
+  specs
+end
+
+def specs_of(part)
+  specs = folders_of(part).flat_map { specs_in(it) }.uniq
+  specs.empty? ? [File.join(__dir__, part)] : specs
+end
+
+def env_of(part) = { "BUNDLE_GEMFILE" => GEMFILE, "PARTS" => part }
+def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", "documentation", *specs_of(part)]
+
+def run_parts(parts)
+  waiting = Queue.new
+  parts.each { waiting << it }
+  waiting.close
+  results = parts.to_h { [it, Queue.new] }
+  Array.new([Etc.nprocessors / 2, 1].max) do
+    Thread.new { while (part = waiting.pop) do results[part] << Open3.capture2e(env_of(part), *rspec_command(part)) end }
+  end
+  parts.map do |part|
+    output, status = results[part].pop
+    print output
+    [part, status.success?]
+  end
+end
+
+main

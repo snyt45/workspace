@@ -54,6 +54,18 @@ RSpec.describe "harness/doctor" do
     expect(result.stdout).to include("tools/p\n").and include("guardrails/q\n")
   end
 
+  it "部品を並べて走らせても、出力は部品の順に混ざらず、落ちた部品の名前を最後に並べて exit 1" do
+    part(passing, name: "a")
+    write_part("tools", "b", "  requirement(\"落ちる仕様\") { it(\"b の it\") { expect(1).to eq 2 } }\n")
+    write_part("guardrails", "c", "  requirement(\"通る仕様\") { it(\"c の it\") { expect(1).to eq 1 } }\n")
+    write_part("skills", "d", "  requirement(\"落ちる仕様\") { it(\"d の it\") { expect(1).to eq 2 } }\n")
+    result = doctor
+    expect(result.exit_code).to eq 1
+    headings = result.stdout.lines.grep(%r{\A(skills|tools|guardrails)/}).map(&:strip)
+    expect(headings).to eq %w[skills/d tools/a tools/b guardrails/c]
+    expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 部品、落ちた部品 2", "落ちた部品: d b"]
+  end
+
   it "部品の名前をつけると、その部品だけ走らせる" do
     part(passing)
     write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
@@ -106,6 +118,18 @@ RSpec.describe "harness/doctor" do
     shown = result.output.lines.map(&:strip)
     expect(shown).to include("spec.md:6 の例と、実際の画面が違う（- が spec.md、+ が実際）", "$ echo bye", "- bye bye", "+ bye")
     expect(shown).not_to include("- hello")
+  end
+
+  it "spec.md の hook の例で、止まるか通るかが違えば、差分を出して exit 1" do
+    spec_md_part("# s\n\n## s は、止める\n\n```hook\n止まる  ls\n通る    ls\n```\n")
+    sandbox.write("harness/tools/s/starting_state.rb", <<~RUBY)
+      class StartingState < SpecMdWorld
+        def initialize(_state) = super()
+        def judge(_command) = ["止まる", ""]
+      end
+    RUBY
+    shown = doctor("s").output.lines.map(&:strip)
+    expect(shown).to include("- 通る    ls", "+ 止まる  ls")
   end
 
   it "spec.md で失敗した例の理由が標準出力に出ていれば、exit 1" do

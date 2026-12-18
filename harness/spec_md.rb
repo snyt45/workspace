@@ -1,11 +1,13 @@
 class SpecMd
-  Example = Data.define(:text, :state, :line)
+  Example = Data.define(:kind, :text, :state, :line)
   Rule = Data.define(:sentence, :examples, :line)
   Fence = Struct.new(:kind, :lines, :opened_at)
 
   POINTING_WORDS = /その|それ|そこ|そう|この|これ|ここ|あの|あれ/
   MAX_SENTENCE_SIZE = 80
   CONDITION_ENDING = "場合"
+  FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る) / }
+  FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」か「通る」" }
 
   attr_reader :part, :rules, :problems
 
@@ -40,15 +42,15 @@ class SpecMd
     fence, @fence = @fence, nil
     case fence.kind
     when "状態" then rules.empty? ? @base_state = fence.lines : @state = fence.lines
-    when "console" then add_example(fence)
+    when *FIRST_LINE_OF.keys then add_example(fence)
     else problems << "#{fence.opened_at}: 知らない枠 #{fence.kind}"
     end
   end
 
   def add_example(fence)
     return problems << "#{fence.opened_at}: 規則の前に例がある" if rules.empty?
-    problems << "#{fence.opened_at}: 例の最初の行が「$ 」で始まらない" unless fence.lines.first&.start_with?("$ ")
-    rules.last.examples << Example.new(fence.lines, @state, fence.opened_at + 1)
+    problems << "#{fence.opened_at}: 例の最初の行が#{FIRST_LINE_MEANING[fence.kind]}で始まらない" unless fence.lines.first&.match?(FIRST_LINE_OF[fence.kind])
+    rules.last.examples << Example.new(fence.kind, fence.lines, @state, fence.opened_at + 1)
   end
 
   def check(rule)
