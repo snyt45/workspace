@@ -87,6 +87,43 @@ RSpec.describe "harness/doctor" do
     expect(result.output).to include("requirement の外の it: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
   end
 
+  def spec_md_part(text)
+    part(passing)
+    %w[spec_md.rb spec_md_spec.rb spec_md_world.rb].each { sandbox.write("harness/#{it}", File.read(File.join(Sandbox::DOTFILES, "harness", it))) }
+    sandbox.write("test/support/sandbox.rb", File.read(File.join(Sandbox::DOTFILES, "test/support/sandbox.rb")))
+    sandbox.write("harness/tools/s/spec.md", text)
+    sandbox.write("harness/tools/s/starting_state.rb", <<~RUBY)
+      class StartingState < SpecMdWorld
+        def initialize(_state) = super()
+      end
+    RUBY
+  end
+
+  it "spec.md の例を実行し、画面が違えば spec.md との差分を - と + で出して exit 1" do
+    spec_md_part("# s\n\n## s は、あいさつする\n\n```console\n$ echo hello\nhello\n$ echo bye\nbye bye\n```\n")
+    result = doctor("s")
+    expect(result.exit_code).to eq 1
+    shown = result.output.lines.map(&:strip)
+    expect(shown).to include("spec.md:6 の例と、実際の画面が違う（- が spec.md、+ が実際）", "$ echo bye", "- bye bye", "+ bye")
+    expect(shown).not_to include("- hello")
+  end
+
+  it "spec.md で失敗した例の理由が標準出力に出ていれば、exit 1" do
+    spec_md_part("# s\n\n## s は、失敗する\n\n```console\n$ echo reason; exit 1\nreason\n(exit 1)\n```\n")
+    result = doctor("s")
+    expect(result.exit_code).to eq 1
+    expect(result.output).to include("標準出力に出ている")
+  end
+
+  it "spec.md の規則の文が決まりを破れば、行番号と理由を出して exit 1" do
+    long = "あ" * 81
+    spec_md_part("# s\n\n## 主語が無い\n\n```console\n$ true\n```\n\n## s は、その動きをする\n\n## s は、#{long}\n\n説明の文\n")
+    result = doctor("s")
+    expect(result.exit_code).to eq 1
+    expect(result.output.lines.map(&:strip)).to include("3: 主語「s は」が無い: 主語が無い", "9: 例が無い: s は、その動きをする", "9: 指す言葉「その」: s は、その動きをする",
+                                                         "11: 85字（80字まで）: s は、#{long}", "13: 規則と例のほかの文: 説明の文")
+  end
+
   it "it が1つも無ければ、exit 1" do
     part("  requirement(\"空の仕様\") { }\n")
     expect(doctor.exit_code).to eq 1
