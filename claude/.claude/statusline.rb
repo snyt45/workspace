@@ -45,9 +45,11 @@ end
 
 def cmd_line(status)
   model = status.fetch("model", {}).fetch("display_name", "Claude")
+  terminal = herdr_terminal
+  label_agent(terminal, status.dig("model", "display_name"), status.dig("effort", "level"))
   main = FIELDS.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }
   system = system_percents.to_a
-  cols = terminal_columns
+  cols = terminal&.fetch("cols", nil)
   rows = LAYOUTS.map { render(it, model, main, system) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
   print((rows || render(LAYOUTS.last, model, main, system)).join("\n"))
 end
@@ -62,11 +64,26 @@ def row(parts) = parts.map { " #{it} " }.join("#{DIM}#{SEP}#{RESET}")
 
 def visible_width(text) = text.gsub(/\e\[[0-9;]*m/, "").size
 
-# herdr の中なら hc get の cols。外や失敗のときは nil（LAYOUTS の先頭を使う）
-def terminal_columns
+# herdr の中なら hc get の返り値（cols・labels など）。外や失敗のときは nil（LAYOUTS の先頭を使う）
+def herdr_terminal
   id = ENV["HC_TERMINAL_ID"] or return
-  JSON.parse(sample("hc", "get", id).to_s)["cols"]
+  JSON.parse(sample("hc", "get", id).to_s)
 rescue JSON::ParserError
+  nil
+end
+
+# herdr-mods の Agents のカードが読むラベル。今のラベルと違うときだけ、待たずに裏で付ける。
+# effort が渡らないときは、前の値を消す（hc label は key= で消える）。モデルが渡らないときは触らない
+def label_agent(terminal, model, effort)
+  return unless terminal
+
+  wanted = model ? { "agent.model" => model } : {}
+  wanted["agent.effort"] = effort.to_s
+  changes = wanted.filter_map { |key, value| "#{key}=#{value}" unless terminal.dig("labels", key).to_s == value }
+  return if changes.empty?
+
+  Process.detach(Process.spawn("hc", "label", ENV.fetch("HC_TERMINAL_ID"), *changes, in: File::NULL, out: File::NULL, err: File::NULL))
+rescue SystemCallError
   nil
 end
 

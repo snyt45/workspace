@@ -34,6 +34,46 @@ describe "statusline" do
     end
   end
 
+  describe "自分の端末のラベル（Agents のカードが読む）" do
+    it "今のラベルと違う物だけ、agent.model と agent.effort を hc label で付ける" do
+      sandbox.line(cols: 140, effort: "high")
+      assert_equal [["label", "T1", "agent.model=Opus 5.5", "agent.effort=high"]], sandbox.label_calls
+    end
+
+    it "今のラベルと同じなら付けず、片方だけ違えばその1つだけ付ける" do
+      same = { "agent.model" => "Opus 5.5", "agent.effort" => "high" }
+      sandbox.line(cols: 140, effort: "high", labels: same)
+      assert_empty sandbox.label_calls(wait: 0.5)
+
+      sandbox.line(cols: 140, effort: "medium", labels: same)
+      assert_equal [["label", "T1", "agent.effort=medium"]], sandbox.label_calls
+    end
+
+    it "effort が渡らないときは agent.effort を付けず、前の値が残っていれば消す" do
+      sandbox.line(cols: 140, labels: { "agent.model" => "Opus 5.5" })
+      assert_empty sandbox.label_calls(wait: 0.5)
+
+      sandbox.line(cols: 140, labels: { "agent.model" => "Opus 5.5", "agent.effort" => "high" })
+      assert_equal [["label", "T1", "agent.effort="]], sandbox.label_calls
+    end
+
+    it "hc label が失敗しても、遅くても、ステータス行は同じ表示を待たずに出す" do
+      plain = sandbox.line(cols: 140, ctx: 12.5)
+      failing = sandbox.line(cols: 140, ctx: 12.5, effort: "high", on_label: %(exit 1 if ARGV.first == "label"))
+      started = Time.now
+      slow = sandbox.line(cols: 140, ctx: 12.5, effort: "high", on_label: %(sleep 5 if ARGV.first == "label"))
+
+      assert_equal plain, failing
+      assert_equal plain, slow
+      assert_operator Time.now - started, :<, 3
+    end
+
+    it "herdr の外では hc を呼ばない" do
+      sandbox.line(effort: "high")
+      assert_empty sandbox.calls("hc")
+    end
+  end
+
   it "幅が取れないときは先頭の形（1 段・棒10）を使う" do
     assert_equal [1, 10, 10], shape(sandbox.line(ctx: 12.5, five_hour: 62.5))
   end

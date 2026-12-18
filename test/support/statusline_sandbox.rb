@@ -17,11 +17,20 @@ class StatuslineSandbox < Sandbox
   DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 100 70 30 70% /System/Volumes/Data\n"
 
   # cols: hc get が返す端末の幅。nil は herdr の外（$HC_TERMINAL_ID なし）
-  def line(model: "Opus 5.5", cols: nil, **percents)
+  # labels: hc get が返す、今の端末のラベル。effort: JSON に渡る努力の水準（nil は渡らない）。on_label: hc label が実行する ruby
+  def line(model: "Opus 5.5", cols: nil, effort: nil, labels: {}, on_label: "", **percents)
     fake_system_commands
-    fake_command("hc", replies: { "get #{TERMINAL}" => { "cols" => cols }.to_json }) if cols
+    fake_command("hc", replies: { "get #{TERMINAL}" => { "cols" => cols, "labels" => labels }.to_json }, then_ruby: on_label) if cols
     env = { "TMPDIR" => folder("tmp"), "HC_TERMINAL_ID" => cols && TERMINAL }
-    run_ruby(STATUSLINE, input: status_json(model, percents).to_json, env:).stdout
+    run_ruby(STATUSLINE, input: status_json(model, effort, percents).to_json, env:).stdout
+  end
+
+  # 裏で付けるので、hc label が呼ばれるのを少し待つ（呼ばれないことを確かめるときは、同じだけ待って空を確かめる）
+  def label_calls(wait: 1.0)
+    deadline = Time.now + wait
+    sleep 0.05 until Time.now > deadline || calls("hc").any? { it.first == "label" }
+    sleep 0.2
+    calls("hc").select { it.first == "label" }
   end
 
   def fake_system_commands
@@ -46,8 +55,9 @@ class StatuslineSandbox < Sandbox
 
   private
 
-  def status_json(model, percents)
+  def status_json(model, effort, percents)
     status = { "model" => { "display_name" => model } }
+    status["effort"] = { "level" => effort } if effort
     status["context_window"] = { "used_percentage" => percents[:ctx] } if percents.key?(:ctx)
     status["rate_limits"] = {}
     status["rate_limits"]["five_hour"] = { "used_percentage" => percents[:five_hour] } if percents.key?(:five_hour)
