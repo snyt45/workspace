@@ -89,6 +89,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 - [lead](skills/lead): ユーザーはリードとだけやり取りする
 - [handoff](skills/handoff): リードの話題を、新しいリードに引き継ぐ
 - [decision](skills/decision): ユーザーが決める判断を、実在の例・推し・根拠まで下調べして、選ぶだけで済む形にする
+- [write-plan](skills/write-plan): 大きめの仕事の始まりに、コードを変えずに計画の md を書いて止まり、決めることを聞く。計画があれば次の作業と待っている判断を出す
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [prototype](skills/prototype): 方向が決まっていない時に、小さな案を作らせて比べ、ユーザーに選んでもらう（旧 variants）
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準（旧 essence）
