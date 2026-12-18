@@ -139,6 +139,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.dotfiles/harness/guardrails/quiz/hook",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -115,6 +115,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 - [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める。hook は `hook`
 - [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）。hook は `hook`
 - [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める。hook は `hook`
+- [quiz](guardrails/quiz): quiz（`metadata.source` が `quiz:` の問い）の形が teach の決まりと違えば、出す前に止める。hook は `hook`
 - [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）。hook は `hook`
 - [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。判定は `scan`、Claude の hook は `hook`
 
