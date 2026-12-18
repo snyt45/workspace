@@ -4,7 +4,7 @@ require "open3"
 require "tmpdir"
 
 USAGE = <<~TEXT
-  statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
+  statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
   usage: statusline.rb                      print the line from the JSON Claude Code passes on stdin
          statusline.rb usage [<terminal>]   print "5h 47% 7d 56%" read from the status line on the hc screen
                                             (default $HC_TERMINAL_ID; a missing 5h or 7d field reads as 0%)
@@ -48,7 +48,7 @@ def cmd_line(status)
   main = FIELDS.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }
   system = system_percents.to_a
   cols = terminal_columns
-  rows = LAYOUTS.lazy.map { render(it, model, main, system) }.find { |rows| cols.nil? || rows.map { visible_width(it) }.max <= cols }
+  rows = LAYOUTS.map { render(it, model, main, system) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
   print((rows || render(LAYOUTS.last, model, main, system)).join("\n"))
 end
 

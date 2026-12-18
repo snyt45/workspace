@@ -50,13 +50,9 @@ function M.reference(file, cwd, first, last)
 	return first == last and ("%s:%d"):format(path, first) or ("%s:%d-%d"):format(path, first, last)
 end
 
-function M.path(root, rel)
-	return rel ~= "(名前なし)" and (root .. "/" .. rel) or nil
-end
-
 function M.file_of(buf)
 	local root, rel = M.where(buf)
-	return M.path(root, rel)
+	return rel ~= "(名前なし)" and (root .. "/" .. rel) or nil
 end
 
 return M

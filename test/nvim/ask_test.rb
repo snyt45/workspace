@@ -62,7 +62,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
   it "質問が空なら claude を呼ばない" do
     sandbox = NvimSandbox.new
     drive(sandbox, <<~LUA)
-      card.input = function(_, done) done("  ") end
+      card.input = function(_, done) done(nil) end
       keys(",K")
       vim.wait(300)
     LUA

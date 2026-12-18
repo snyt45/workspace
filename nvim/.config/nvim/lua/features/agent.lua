@@ -5,12 +5,6 @@ local Target = require("features.target")
 
 local M = {}
 
-local PROMPT = "❯ "
-
-local function warn(message)
-	vim.notify(message, vim.log.levels.WARN)
-end
-
 local function comments()
 	return vim.tbl_filter(function(card)
 		return card.kind == "comment"
@@ -35,8 +29,8 @@ end
 
 local function edit_comment(card)
 	K.hide(card, true)
-	K.input({ prompt = PROMPT, default = card.text }, function(text)
-		if card.dead then
+	K.input({ prompt = K.AGENT_PROMPT, default = card.text }, function(text)
+		if not K.alive(card) then
 			return
 		end
 		K.hide(card, false)
@@ -57,11 +51,11 @@ local function comment(mode)
 	if here and here.kind == "comment" then
 		return edit_comment(here)
 	elseif here then
-		return warn("a card is already here")
+		return K.warn("a card is already here")
 	elseif not Target.file_of(buf) then
-		return warn("no file to reference")
+		return K.warn("no file to reference")
 	end
-	K.input({ prompt = PROMPT }, function(text)
+	K.input({ prompt = K.AGENT_PROMPT }, function(text)
 		if text then
 			add_comment(buf, first, last, text)
 		end
@@ -109,7 +103,7 @@ local function send_comments(submit)
 			end
 			return table.concat(lines, "\n")
 		end,
-		on_error = warn,
+		on_error = K.warn,
 		on_sent = function(agent)
 			for _, card in ipairs(list) do
 				K.close(card)
@@ -127,7 +121,7 @@ local function reference_here(mode, submit)
 	local first, last = Target.range_here(mode)
 	local file = Target.file_of(buf)
 	if not file then
-		return warn("no file to reference")
+		return K.warn("no file to reference")
 	end
 	local function deliver(instruction)
 		T.deliver({
@@ -135,7 +129,7 @@ local function reference_here(mode, submit)
 			build = function(agent)
 				return Target.reference(file, agent.cwd or "", first, last) .. " " .. (instruction or "")
 			end,
-			on_error = warn,
+			on_error = K.warn,
 			on_sent = function(agent)
 				vim.notify(("%s %s"):format(submit and "sent to" or "pasted to", agent.address))
 			end,
@@ -144,7 +138,7 @@ local function reference_here(mode, submit)
 	if not submit then
 		return deliver()
 	end
-	K.input({ prompt = PROMPT }, function(instruction)
+	K.input({ prompt = K.AGENT_PROMPT }, function(instruction)
 		if instruction then
 			deliver(instruction)
 		end
@@ -153,17 +147,16 @@ end
 
 function M.setup()
 	K.setup()
-	local scope = { n = "今の行", x = "選んだ行" }
 	for _, mode in ipairs({ "n", "x" }) do
 		vim.keymap.set(mode, "<leader>a", function()
 			reference_here(mode, true)
-		end, { desc = "[Agent] 行の参照と指示を Claude Code に送る（" .. scope[mode] .. "）" })
+		end, { desc = "[Agent] 行の参照と指示を Claude Code に送る（" .. K.SCOPE[mode] .. "）" })
 		vim.keymap.set(mode, "<leader>A", function()
 			reference_here(mode, false)
-		end, { desc = "[Agent] 行の参照を Claude Code の入力欄に入れる（" .. scope[mode] .. "）" })
+		end, { desc = "[Agent] 行の参照を Claude Code の入力欄に入れる（" .. K.SCOPE[mode] .. "）" })
 		vim.keymap.set(mode, "<leader>m", function()
 			comment(mode)
-		end, { desc = "[Agent] 行にコメントを付けて溜める（" .. scope[mode] .. "）" })
+		end, { desc = "[Agent] 行にコメントを付けて溜める（" .. K.SCOPE[mode] .. "）" })
 	end
 	vim.keymap.set("n", "<leader>M", list_comments, { desc = "[Agent] 溜めたコメントの一覧（編集・削除）" })
 	vim.keymap.set("n", "<leader>s", function()

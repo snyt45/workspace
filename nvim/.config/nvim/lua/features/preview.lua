@@ -1,25 +1,14 @@
--- 今のファイル（Markdown・画像）を、この nvim の場所にプレビューとして出す（ペインの見出しの Preview ボタン）。
--- 描くのは herdr-app の file-preview（Markdown・mermaid・画像）。nvim のプラグインは使わない。
--- nvim は閉じずに裏で動かしたままにするので、戻るとカーソルも開いていたバッファもそのまま。
--- 保存すると、プレビューが自分で描き直す。
--- 出すのは、ペインの見出しの Preview（herdr-mods の pane-header）。
--- 戻るのは、プレビューで q か、見出しの Source（keys.json の "mod:file-preview" と、herdr-mods の preview-back）。
---
--- nvim の枠の中にプレビューを出し、この端末を裏に回す（terminal.park）。プレビューが nvim のいた場所に入る。
--- 戻る時にどの端末かが分かるよう、端末にラベル preview-back.pane=<プレビューのペイン> と preview-back.tab=<タブ> を付けていく
--- （裏に回った端末からは、タブのラベル herdr.tab が消えるため）。
--- ほかのペインの幅は変えない（出す向きは across の説明、戻し方は preview-back の back.js）
+-- 今のファイル（Markdown・画像）を、herdr-app の file-preview で、この nvim の場所に出す。nvim は閉じず、端末を裏に回す（terminal.park）。
+-- 出すのはペインの見出しの Preview、戻るのはプレビューの q か見出しの Source（herdr-mods の pane-header・preview-back）。
+-- 理由: 裏に回った端末からはタブのラベル herdr.tab が消えるので、戻る時のために preview-back.pane と preview-back.tab を端末に付けていく。
 local M = {}
 
--- file-preview が描ける物
 local KINDS = {
 	md = true, markdown = true, mdx = true,
 	png = true, jpg = true, jpeg = true, gif = true, webp = true, bmp = true, ico = true, svg = true,
 }
--- 戻る時に preview-back が読む、端末のラベル（herdr-mods の mods/preview-back と同じ名前）
 local LABEL = "preview-back"
 
--- コマンドを打って、出力を JSON として返す。失敗は nil
 local function run(argv)
 	local r = vim.system(argv, { text = true }):wait()
 	if r.code ~= 0 then
@@ -33,14 +22,15 @@ local function app(command, args)
 	return run({ "herdr-app", "do", command, vim.json.encode(args) })
 end
 
+local function previewable(file)
+	return KINDS[vim.fn.fnamemodify(file, ":e"):lower()]
+end
+
 local function warn(msg)
 	vim.notify(msg, vim.log.levels.WARN)
 end
 
--- プレビューを出す向き: この nvim のペインが入っている枠と逆の向き（横に並ぶ枠 row なら下、縦に並ぶ枠 column なら右）。
--- 逆に割ると、プレビューは nvim の枠の中に入れ子になり、nvim を裏に回すと、その枠をそのまま引き継ぐ（ほかのペインの幅は変わらない）。
--- 同じ向きに割ると、枠の並びに足されて、出し入れのたびに幅が隣へ流れていく。
--- 枠の形は herdr-app の配置（hc connect の doc.get）から読む。読めなければ nil
+-- 理由: nvim の枠と逆の向き（row なら下、column なら右）に割ると入れ子になり、ほかのペインの幅は変わらない。同じ向きだと出し入れのたびに幅が隣へ流れる。
 local function across(tab, pane)
 	local request = vim.json.encode({ jsonrpc = "2.0", id = 1, method = "doc.get", params = { name = "herdr-app" } })
 	local r = vim.system({ "hc", "connect" }, { stdin = request .. "\n", text = true, timeout = 5000 }):wait()
@@ -70,7 +60,6 @@ local function across(tab, pane)
 	end
 end
 
--- プレビューを nvim の枠の中に出して、この端末を裏に回す
 local function open_preview(file)
 	local me = vim.env.HC_TERMINAL_ID
 	local here
@@ -99,21 +88,19 @@ local function open_preview(file)
 		warn("プレビューを開けませんでした: " .. (err or ""))
 		return
 	end
-	-- 目印が付かなければ、戻れなくなるので裏に回さない
+	-- 理由: 目印が付かないと戻れなくなる
 	if not run({ "hc", "label", me, LABEL .. ".pane=" .. made.pane, LABEL .. ".tab=" .. here.tab }) then
 		app("pane.close", { pane = made.pane })
 		warn("プレビューを開けませんでした（端末に目印を付けられない）")
 		return
 	end
 	app("terminal.park", { terminal = me })
-	-- キーはプレビューへ（q で戻れるように）。ただし、このタブを見ている時だけ（見ていないタブへ移すと、画面がそのタブに変わる）
+	-- 理由: 見ていないタブへフォーカスを移すと、画面がそのタブに変わる
 	if (run({ "herdr-app", "status" }) or {}).tab == here.tab then
 		app("pane.focus", { pane = made.pane })
 	end
 end
 
--- nvim は、開いているファイルを端末のラベルに書く。見出し（herdr-mods の pane-header）が、
--- Markdown か画像の時に Preview ボタンを出し、押されたらこのラベルの nvim に toggle を頼む
 function M.setup()
 	local me = vim.env.HC_TERMINAL_ID
 	if not me or vim.fn.executable("hc") == 0 then
@@ -137,16 +124,16 @@ function M.setup()
 	vim.api.nvim_create_autocmd({ "VimEnter", "BufEnter", "BufFilePost" }, {
 		group = group,
 		callback = function()
-			-- 画面の無い nvim（--headless）は、同じ端末の nvim のラベルを上書きしない
+			-- 理由: 画面の無い nvim（--headless）が、同じ端末の nvim のラベルを上書きしない
 			if #vim.api.nvim_list_uis() == 0 then
 				return
 			end
-			-- ツリーや検索の窓に移っても、直前のファイルのままにする
+			-- 理由: ツリーや検索の窓に移っても、直前のファイルのままにする
 			if vim.bo.buftype ~= "" then
 				return
 			end
 			local file = vim.fn.expand("%:p")
-			tell(KINDS[vim.fn.fnamemodify(file, ":e"):lower()] and file or "")
+			tell(previewable(file) and file or "")
 		end,
 	})
 	vim.api.nvim_create_autocmd("VimLeavePre", {
@@ -166,11 +153,11 @@ function M.toggle()
 		return
 	end
 	local file = vim.fn.expand("%:p")
-	if file == "" or not KINDS[vim.fn.fnamemodify(file, ":e"):lower()] then
+	if not previewable(file) then
 		warn("プレビューできるのは Markdown と画像です")
 		return
 	end
-	-- 描くのは保存された中身なので、書きかけは先に保存する
+	-- 理由: 描くのは保存された中身
 	vim.cmd("silent update")
 	if vim.fn.filereadable(file) == 0 then
 		warn("まだ保存されていないファイルです")

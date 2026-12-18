@@ -15,4 +15,5 @@ require("features.palette")
 require("features.review")
 require("features.ask").setup()
 require("features.agent").setup()
+require("features.preview").setup()
 

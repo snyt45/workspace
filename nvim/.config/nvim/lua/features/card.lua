@@ -5,6 +5,8 @@ local K = {}
 
 local NS = vim.api.nvim_create_namespace("ask")
 K.cards = {}
+K.AGENT_PROMPT = "❯ "
+K.SCOPE = { n = "今の行", x = "選んだ行" }
 local WINHIGHLIGHT = "Normal:AskBody,NormalNC:AskBody,NormalFloat:AskBody,EndOfBuffer:AskBody,WinBar:AskHead,WinBarNC:AskHead,FloatBorder:AskBorder"
 
 local MARGIN = 1
@@ -40,6 +42,14 @@ local function define_highlights()
 	set(0, "AskCode", { bg = C.surface0 })
 	set(0, "AskRange", { bg = mix(C.base, aside, 0.10) })
 	set(0, "AskRangeNr", { fg = aside, bold = true })
+end
+
+function K.warn(message)
+	vim.notify(message, vim.log.levels.WARN)
+end
+
+function K.alive(card)
+	return not card.dead
 end
 
 function K.input(opts, on_done)
@@ -140,7 +150,7 @@ local function scroll_to_fit(origin, last, below, rows)
 	end)
 end
 
-function K.layout(card, fit, alone)
+local function place(card, fit)
 	local win = card.win
 	local _, last = K.rows_of(card)
 	local origin = vim.fn.bufwinid(card.buf)
@@ -167,11 +177,13 @@ function K.layout(card, fit, alone)
 	if fit then
 		scroll_to_fit(origin, last, below, rows)
 	end
-	if not alone then
-		for _, other in ipairs(K.cards) do
-			if other ~= card and other.buf == card.buf then
-				K.layout(other, false, true)
-			end
+end
+
+function K.layout(card, fit)
+	place(card, fit)
+	for _, other in ipairs(K.cards) do
+		if other ~= card and other.buf == card.buf then
+			place(other, false)
 		end
 	end
 end

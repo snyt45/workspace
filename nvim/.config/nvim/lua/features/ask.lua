@@ -25,7 +25,6 @@ end
 
 local FRAMES = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 local PROMPT = "✦ "
-local AGENT_PROMPT = "❯ "
 
 local function heading(entry)
 	local right = entry.state == "asking" and ("%#AskSpin#" .. FRAMES[entry.frame] .. " ") or "%#AskHint#x "
@@ -44,7 +43,7 @@ end
 local function start_spinner(entry)
 	entry.timer = vim.uv.new_timer()
 	entry.timer:start(90, 90, vim.schedule_wrap(function()
-		if entry.dead or entry.state ~= "asking" or not (entry.win and vim.api.nvim_win_is_valid(entry.win)) then
+		if not K.alive(entry) or entry.state ~= "asking" or not (entry.win and vim.api.nvim_win_is_valid(entry.win)) then
 			return
 		end
 		entry.frame = entry.frame % #FRAMES + 1
@@ -103,7 +102,7 @@ local function redraw_card(entry, scroll_to_latest)
 		vim.fn.winrestview({ topline = top })
 	end)
 	vim.defer_fn(function()
-		if not entry.dead then
+		if K.alive(entry) then
 			K.layout(entry, false)
 		end
 	end, 50)
@@ -161,7 +160,7 @@ local function send(entry, prompt)
 	}, function(result)
 		vim.schedule(function()
 			entry.job = nil
-			if entry.dead then
+			if not K.alive(entry) then
 				return
 			end
 			local answer, session = reply_of(result)
@@ -185,8 +184,7 @@ local function follow_up(entry)
 		return
 	end
 	K.input({ prompt = PROMPT }, function(instruction)
-		instruction = instruction and vim.trim(instruction) or ""
-		if instruction == "" or entry.dead then
+		if not instruction or not K.alive(entry) then
 			return
 		end
 		entry.pending, entry.notice, entry.state = instruction, nil, "asking"
@@ -197,9 +195,8 @@ local function follow_up(entry)
 end
 
 local function to_agent(entry)
-	K.input({ prompt = AGENT_PROMPT }, function(instruction)
-		instruction = instruction and vim.trim(instruction) or ""
-		if instruction == "" or entry.dead then
+	K.input({ prompt = K.AGENT_PROMPT }, function(instruction)
+		if not instruction or not K.alive(entry) then
 			return
 		end
 		local first, last = K.rows_of(entry)
@@ -212,7 +209,7 @@ local function to_agent(entry)
 				return Target.reference(entry.file, agent.cwd or "", first + 1, last + 1) .. " " .. instruction
 			end,
 			on_error = function(message)
-				if not entry.dead then
+				if K.alive(entry) then
 					notice(entry, message)
 				end
 			end,
@@ -229,7 +226,7 @@ local function ask(buf, first, last, task, title)
 	local entry
 	entry = {
 		buf = buf, kind = "ask", title = title, state = "asking", frame = 1, root = root, turns = {},
-		file = Target.path(root, rel),
+		file = Target.file_of(buf),
 		heading = heading,
 		minimal = function(e)
 			return e.state == "asking"
@@ -264,7 +261,7 @@ local function start(mode, with_question)
 		if here.kind == "ask" then
 			vim.api.nvim_set_current_win(here.win)
 		else
-			vim.notify("a card is already here", vim.log.levels.WARN)
+			K.warn("a card is already here")
 		end
 		return
 	end
@@ -272,8 +269,7 @@ local function start(mode, with_question)
 		return ask(buf, first, last, EXPLAIN)
 	end
 	K.input({ prompt = PROMPT }, function(question)
-		question = question and vim.trim(question) or ""
-		if question ~= "" then
+		if question then
 			ask(buf, first, last, "次の行について、質問に答えてください。\n質問: " .. question, question)
 		end
 	end)
@@ -281,14 +277,13 @@ end
 
 function M.setup()
 	K.setup()
-	local scope = { n = "今の行", x = "選んだ行" }
 	for _, mode in ipairs({ "n", "x" }) do
 		vim.keymap.set(mode, "<leader>k", function()
 			start(mode, false)
-		end, { desc = "[Ask] 別の Claude に説明してもらう（" .. scope[mode] .. "）" })
+		end, { desc = "[Ask] 別の Claude に説明してもらう（" .. K.SCOPE[mode] .. "）" })
 		vim.keymap.set(mode, "<leader>K", function()
 			start(mode, true)
-		end, { desc = "[Ask] 別の Claude に質問する（" .. scope[mode] .. "）" })
+		end, { desc = "[Ask] 別の Claude に質問する（" .. K.SCOPE[mode] .. "）" })
 	end
 end
 
