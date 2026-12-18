@@ -89,7 +89,8 @@ class StartingState < SpecMdWorld
     super
   end
 
-  def run(command, env: {}, chdir: @project, input: nil) = super(command, env: { "PORT" => @server.addr[1].to_s }.merge(env), chdir:, input:)
+  def command_folder = @project
+  def command_env = { "PORT" => @server.addr[1].to_s }
 
   private
 

@@ -67,11 +67,10 @@ class StartingState < SpecMdWorld
     write("bin/typed", expected_screen.filter_map { it[%r{\A/ (.+)}, 1] }.first.to_s)
   end
 
-  def run(command, env: {}, chdir: path("work"), input: nil)
-    base = { "XDG_STATE_HOME" => path("state"), "HC_TERMINAL_ID" => nil, "COLUMNS" => "120" }
-    result = super(command.map { to_real(it) }, env: base.merge(env), chdir:, input:)
-    Run.new(to_shown(result.stdout), to_shown(result.stderr), result.exit_code)
-  end
+  def command_folder = path("work")
+  def command_env = { "XDG_STATE_HOME" => path("state"), "HC_TERMINAL_ID" => nil, "COLUMNS" => "120" }
+  def steady(line) = to_shown(line)
+  def run(command, **) = super(command.map { to_real(it) }, **)
 
   private
 

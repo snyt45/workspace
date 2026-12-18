@@ -63,9 +63,7 @@ class StartingState < SpecMdWorld
     write("bin/typed", expected_screen.filter_map { it[%r{\A/ (.+)}, 1] }.first.to_s)
   end
 
-  def run(command, env: {}, chdir: @root, input: nil)
-    super(command, env: { "HC_TERMINAL_ID" => nil, "PREVIEW_ROWS" => PREVIEW_ROWS.to_s }.merge(env), chdir:, input:)
-  end
+  def command_env = { "HC_TERMINAL_ID" => nil, "PREVIEW_ROWS" => PREVIEW_ROWS.to_s }
 
   private
 
