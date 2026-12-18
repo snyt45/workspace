@@ -1,6 +1,8 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "etc"
+require "fileutils"
 require "open3"
+require "tmpdir"
 
 TIME_LIMIT = Float(ENV.fetch("RUN_TESTS_TIME_LIMIT", 60))
 
@@ -13,7 +15,9 @@ USAGE = <<~TEXT
   this script, from the top of the repository, as many at a time as the Mac has cores. Prints in
   file-name order, each file as soon as it and the ones before it are done. Exits 1 when any file fails.
   A file that runs longer than RUN_TESTS_TIME_LIMIT seconds (default 60) is stopped with everything it
-  started, and counts as failed.
+  started, and counts as failed. The whole output of a failed file is saved under the temp folder
+  (run_tests-<pid>/<file>.log) and its absolute path is printed; passed files leave nothing.
+  On INT or TERM, every test process it started (children and grandchildren) is stopped before it exits.
 TEXT
 
 def main
@@ -39,6 +43,7 @@ def run_all(files, top)
   waiting = Queue.new
   files.each_index { waiting << it }
   waiting.close
+  stop_everything_on_signal(waiting)
   results = files.map { Queue.new }
   Etc.nprocessors.times { Thread.new { run_waiting_files(waiting, files, results, top) } }
   files.zip(results).map { |file, result| report(file, *result.pop) }
@@ -66,10 +71,25 @@ def run_one(file, top)
 end
 
 def stop_all(pid)
+  stop_descendants(pid)
+  kill(pid)
+end
+
+def stop_descendants(pid)
   while (children = descendants(pid)).any?
     children.each { kill(it) }
   end
-  kill(pid)
+end
+
+def stop_everything_on_signal(waiting)
+  signals = Queue.new
+  %w[INT TERM].each { |name| Signal.trap(name) { signals << name } }
+  Thread.new do
+    name = signals.pop
+    waiting.clear
+    stop_descendants(Process.pid)
+    exit!(128 + Signal.list.fetch(name))
+  end
 end
 
 def descendants(pid)
@@ -87,8 +107,19 @@ end
 
 def report(file, output, passed)
   puts "#{passed ? 'ok  ' : 'FAIL'}  #{file}"
-  puts output.gsub(/^/, "      ") unless passed
+  unless passed
+    puts output.gsub(/^/, "      ")
+    puts "      出力の全文: #{save_log(file, output)}"
+  end
   [file, passed]
+end
+
+def save_log(file, output)
+  folder = File.join(Dir.tmpdir, "run_tests-#{Process.pid}")
+  FileUtils.mkdir_p(folder)
+  path = File.join(File.realpath(folder), "#{file.tr('/', '_')}.log")
+  File.write(path, output)
+  path
 end
 
 main

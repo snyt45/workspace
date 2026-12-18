@@ -363,6 +363,7 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       local text = {}
       for i = 1, 24 do text[i] = "line " .. i end
       vim.api.nvim_buf_set_lines(0, 0, -1, false, text)
+      local code_window = vim.api.nvim_get_current_win()
       card.input = function(_, done) done("続けて") end
       local function card_text(w) return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\\n") end
       local function answers_in(w) return select(2, card_text(w):gsub("項目9", "")) end
@@ -390,12 +391,15 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       end
       out.spans = spans
       out.code_rows = {}
-      for l = 1, 24 do
+      out.window_moved = vim.api.nvim_get_current_win() ~= code_window
+      out.current_buffer_lines = vim.api.nvim_buf_line_count(0)
+      for l = 1, out.window_moved and 0 or 24 do
         local row = vim.fn.screenpos(0, l, 1).row
         if row > 0 then out.code_rows[#out.code_rows + 1] = row end
       end
       out.heights = vim.tbl_map(vim.api.nvim_win_get_height, floats())
     LUA
+    refute out["window_moved"], "窓がずれた: 測る前の今の窓が、コードの窓ではなくカードの窓（行数 #{out["current_buffer_lines"]}）"
     spans = out["spans"].sort
     assert_equal 2, spans.size
     spans.each_cons(2) { |a, b| assert_operator a[1], :<, b[0], "カードどうしが重なっている: #{spans} code=#{out["code_rows"]} h=#{out["heights"]}" }

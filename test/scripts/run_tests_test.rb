@@ -86,6 +86,37 @@ describe "run_tests.rb" do
     assert_raises(Errno::ESRCH) { Process.kill(0, child) }
   end
 
+  it "落ちたファイルの出力は全部ファイルに残し、その絶対パスを出す。通ったファイルは残さない" do
+    sandbox.passing_test("good_test.rb")
+    sandbox.failing_test("bad_test.rb")
+    result = sandbox.run_tests
+    logs = result.stdout.scan(%r{^\s*出力の全文: (/\S+)$}).flatten
+    assert_equal 1, logs.size, result.stdout
+    assert_equal "broken here\n", File.read(logs.first)
+    assert_operator result.stdout.index("FAIL  bad_test.rb"), :<, result.stdout.index(logs.first)
+    assert_equal logs, sandbox.run_tests_logs
+  end
+
+  it "全部通れば、出力のファイルは作らない" do
+    sandbox.passing_test("good_test.rb")
+    result = sandbox.run_tests
+    assert_equal 0, result.exit_code, result.output
+    refute_includes result.stdout, "出力の全文"
+    assert_empty sandbox.run_tests_logs
+  end
+
+  %w[INT TERM].each do |signal|
+    it "#{signal} で止められたら、走らせているテストの子と孫も残さない" do
+      sandbox.hanging_test("a_hang_test.rb", child_pid_file: sandbox.path("child.pid"))
+      stopped = sandbox.stop_run_tests_with(signal, after_file: sandbox.path("child.pid"))
+      child = File.read(sandbox.path("child.pid")).to_i
+      assert_operator child, :>, 0
+      refute_equal 0, stopped.exit_code
+      50.times { break unless (Process.kill(0, child) rescue false); sleep 0.1 }
+      assert_raises(Errno::ESRCH) { Process.kill(0, child) }
+    end
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     assert_includes sandbox.run_tests("--help").stdout, "usage: run_tests.rb"
     result = sandbox.run_tests("--what")

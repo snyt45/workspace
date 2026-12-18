@@ -1,3 +1,4 @@
+require "fileutils"
 require_relative "sandbox"
 
 class RunTestsSandbox < Sandbox
@@ -8,6 +9,7 @@ class RunTestsSandbox < Sandbox
   def initialize
     super
     git(root, "init", "-q")
+    FileUtils.mkdir_p(path("tmp"))
   end
 
   def passing_test(relative) = write(relative, PASSING_RUBY)
@@ -28,5 +30,16 @@ class RunTestsSandbox < Sandbox
     sleep
   RUBY
   def gitignore(line) = write(".gitignore", "#{line}\n")
-  def run_tests(*args, from: ".", env: {}) = run([RUN_TESTS, *args], chdir: path(from), env:)
+  def run_tests(*args, from: ".", env: {}) = run([RUN_TESTS, *args], chdir: path(from), env: { "TMPDIR" => path("tmp") }.merge(env))
+  def run_tests_logs = Dir.glob(File.join(path("tmp"), "run_tests-*", "*"))
+
+  def stop_run_tests_with(signal, after_file:, env: {})
+    FileUtils.mkdir_p(path("tmp"))
+    out = path("run.out")
+    pid = Process.spawn(Sandbox::GIT_IDENTITY.merge("TMPDIR" => path("tmp")).merge(env), RbConfig.ruby, RUN_TESTS, chdir: root, [:out, :err] => out)
+    sleep 0.1 until File.exist?(after_file)
+    Process.kill(signal, pid)
+    _, status = Process.wait2(pid)
+    Run.new(File.read(out), "", status.exitstatus || 128 + status.termsig.to_i)
+  end
 end
