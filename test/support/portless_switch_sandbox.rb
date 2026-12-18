@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class PortlessSwitchSandbox < Sandbox
-  PORTLESS_SWITCH = File.join(DOTFILES, "bin/bin/portless-switch")
+  PORTLESS_SWITCH = File.join(DOTFILES, "harness/tools/portless-switch/portless-switch")
 
   def initialize
     super
