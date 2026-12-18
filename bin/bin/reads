@@ -49,11 +49,12 @@ IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "mdx" => :cyan, "html" => :yellow, "pdf" => :magenta }
 IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
 NARROW_COLUMNS = 100
-PREVIEW = <<~'SH'.tr("\n", " ").gsub("HEAD", HEAD_LINES.to_s)
+SHELL_PATTERN = ->(kinds) { kinds.map { "*#{it}" }.join("|") }
+PREVIEW = <<~'SH'.tr("\n", " ").gsub("HEAD", HEAD_LINES.to_s).sub("HTML_KINDS", SHELL_PATTERN.(HTML)).sub("IMAGE_OR_PDF_KINDS", SHELL_PATTERN.(IMAGES + %w[.pdf]))
   f={3}; [ -f "$f" ] || f={2};
   case "$f" in
-    *.html|*.htm) perl -0pe 's/<(style|script)\b.*?<\/\1>//gis; s/<[^>]+>//g; s/\n\s*\n+/\n/g; s/^\s+//' "$f" | head -n HEAD;;
-    *.png|*.jpg|*.jpeg|*.gif|*.webp|*.bmp|*.ico|*.svg|*.pdf) echo "(image / pdf: Enter to open)";;
+    HTML_KINDS) perl -0pe 's/<(style|script)\b.*?<\/\1>//gis; s/<[^>]+>//g; s/\n\s*\n+/\n/g; s/^\s+//' "$f" | head -n HEAD;;
+    IMAGE_OR_PDF_KINDS) echo "(image / pdf: Enter to open)";;
     *) head -n HEAD "$f";;
   esac
 SH
