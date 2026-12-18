@@ -40,7 +40,6 @@ const M = Object.assign({ read: 'haiku' }, A.models || {})
 const opt = (o, key) => (M[key] ? { ...o, model: M[key] } : o)
 const SECTIONS = A.sections || []
 
-
 const ESSENCE = '~/.claude/skills/essence'
 const RULES = `${ESSENCE}/SKILL.md の「原則」、${ESSENCE}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${ESSENCE}/types/${A.type}.md` : ''}`
 const MAX = A.maxChars || 8000
@@ -71,6 +70,12 @@ const READ = {
   },
   required: ['sections', 'stops'],
 }
+
+const coldReadResult = read => `初めて読んだ人の結果:
+${read.sections.map(x => `- ${x.title}: ${x.can_answer ? '答えられた' : '答えられない'}（${x.answer}）`).join('\n')}
+止まった所:
+${read.stops.map(x => `- [${x.kind}]「${x.quote}」: ${x.why}`).join('\n') || '- 無し'}`
+const FIX_BY_KIND = 'stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。'
 
 // ── 調べ物のページ（type: 'research'）: 骨組みの代わりに依頼文。1体が調べて Artifact に書き、冷えた目が読み、直し、page_check を当てる ──
 // args: { type: 'research', briefPath: '依頼文のファイル（brief_check を通した物）', models }
@@ -103,12 +108,9 @@ if (A.type === 'research') {
   const fixed = await agent(
     `Artifact のページ ${page.url} を直し、同じ url に公開し直す。先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する。調べ直さず、ページにある事実だけで直す。
 
-初めて読んだ人の結果:
-${read.sections.map(x => `- ${x.title}: ${x.can_answer ? '答えられた' : '答えられない'}（${x.answer}）`).join('\n')}
-止まった所:
-${read.stops.map(x => `- [${x.kind}]「${x.quote}」: ${x.why}`).join('\n') || '- 無し'}
+${coldReadResult(read)}
 
-stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。公開した url と、直せなかった所（left）を返す。`,
+${FIX_BY_KIND}公開した url と、直せなかった所（left）を返す。`,
     opt({ ...GP, label: '直す', phase: '直し', schema: FIXED }, 'revise'))
 
   phase('検査')
@@ -212,16 +214,13 @@ const final = await agent(
 ${draft.markdown}
 ---
 
-初めて読んだ人の結果:
-${read.sections.map(x => `- ${x.title}: ${x.can_answer ? '答えられた' : '答えられない'}（${x.answer}）`).join('\n')}
-止まった所:
-${read.stops.map(x => `- [${x.kind}]「${x.quote}」: ${x.why}`).join('\n') || '- 無し'}
+${coldReadResult(read)}
 
 使ってよい事実（これ以外は足さない）:
 
 ${plan}
 
-読んだ人の指摘を直す。stop は分かるように、noise は消し、flow はつなぎ、shape は器を変える。上限の中に収めた Markdown を返す。直せなかった所は left に。`,
+読んだ人の指摘を直す。${FIX_BY_KIND}上限の中に収めた Markdown を返す。直せなかった所は left に。`,
   opt({ label: '直す', phase: '直し', schema: TEXT }, 'revise'),
 )
 
