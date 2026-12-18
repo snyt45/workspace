@@ -106,7 +106,7 @@ brew upgrade
 
 `scripts/link.rb` は、dotfiles の各パッケージのファイルを `$HOME` の同じ場所へファイル単位でリンクし、dotfiles から消えたファイルの切れたリンクを掃除する。決まりの全部は `scripts/link.rb --help`。
 
-- dotfiles直下のディレクトリは、`NOT_PACKAGES`（`docs` `scripts`）と隠しフォルダ（`.git` など）以外すべて `$HOME` へリンクされる（stow規約: 各パッケージは `$HOME` 相対パスで配置）
+- dotfiles直下のディレクトリは、`scripts/link.rb` の `NOT_PACKAGES`（リンクしないフォルダ）と隠しフォルダ（`.git` など）以外すべて `$HOME` へリンクされる（stow規約: 各パッケージは `$HOME` 相対パスで配置）
 - スキル: `claude/.claude/skills/` に置き、`~/.claude/skills` へリンクする（外部由来は vendor 方式: 上流からコピーして取り込み、更新は再コピー）
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）

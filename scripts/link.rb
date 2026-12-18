@@ -1,21 +1,21 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 
+NOT_PACKAGES = %w[docs harness scripts test]
+NOT_LINKED = %w[__pycache__ .DS_Store]
+
 USAGE = <<~TEXT
   link.rb - link the files of the dotfiles packages into $HOME
   usage: link.rb
 
   Links each file of the dotfiles packages into $HOME at the same relative path.
-  A package is a top folder of the dotfiles, except docs, harness, scripts, test and hidden folders.
+  A package is a top folder of the dotfiles, except #{NOT_PACKAGES.join(', ')} and hidden folders.
     OK     the link points at the dotfiles file (a real file with the same content becomes a link)
     NG     a real file with different content is in the way; it is kept and the run exits 1
     PRUNE  a link the last run made whose dotfiles file is gone is removed, with its folder if empty
-  __pycache__, .DS_Store and *.swp are not linked. The links made are kept in
+  #{NOT_LINKED.join(', ')} and *.swp are not linked. The links made are kept in
   $XDG_STATE_HOME/dotfiles/links.txt. DOTFILES_DIR (default ~/.dotfiles) and HOME choose both sides.
 TEXT
-
-NOT_PACKAGES = %w[docs harness scripts test]
-NOT_LINKED = %w[__pycache__ .DS_Store]
 
 def main
   return puts(USAGE) if ARGV == ["-h"] || ARGV == ["--help"]
