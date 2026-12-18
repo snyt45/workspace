@@ -1,7 +1,7 @@
 export const meta = {
   name: 'pr',
   description: 'PR の説明を、差分から事実を集めて pr の型で書き（中身は write-doc に任せる）、同じ中身を1枚にした comark の md も作る',
-  whenToUse: 'PR の説明を書く・書き直すとき。呼ぶ側は、リポジトリの場所と比べる先のブランチを渡す。テストの結果や今の本文は、持っていれば渡す。返り値の onePage（md）を PR の Artifacts に付ける手順は write-doc スキルの「PR の1枚を付ける」',
+  whenToUse: 'PR の説明を書く・書き直すとき。呼ぶ側は、リポジトリの場所と比べる先のブランチを渡す。テストの結果や今の本文は、持っていれば渡す。返り値の onePage（md）を PR の Artifacts に付ける手順は write-doc スキルの pr-artifact.md',
   phases: [
     { title: 'write-doc', detail: 'pr の型の骨組みと、差分から集める事実の一覧を write-doc に渡す' },
     { title: '1枚', detail: '仕上がった説明だけから、カード・表・図の comark の md を1枚書く（調べ直さない）' },
@@ -83,7 +83,7 @@ phase('1枚')
 const onePage = await agent(
   `PR の説明（下）を、レビューする人が1画面で掴める1枚の Markdown にして、${ONE_PAGE} に書く（このファイルだけを書く。ほかは書かない・消さない）。
 
-書き方は ~/.claude/skills/show-file/SKILL.md の「読ませる物は comark の Markdown」（comark-ui の部品・表・Mermaid）。それだけを読む。リポジトリや差分は読まない。事実は下の説明にある物だけ使い、足さない・調べ直さない。
+書き方は ~/.claude/skills/show-file/comark.md（comark-ui の部品・表・Mermaid）。それだけを読む。リポジトリや差分は読まない。事実は下の説明にある物だけ使い、足さない・調べ直さない。
 
 形:
 - 1行目は # 題。この PR が何をするかを結論の1文で
