@@ -17,9 +17,11 @@ harness/doctor                  全部品の仕様を流す
 harness/doctor portless-switch  1つの部品だけ流す
 ```
 
+部品が2つ以上なら同時に走らせ、出力は部品の順に並べて、最後に落ちた部品の名前を出す。
+
 仕様が前提にあるので、部品の中の変更が意味なく行われず、部品の外の物も都度作られる。責務をはっきり決めて、ほかが入り込む隙をなくす。大きく変わるときは、部品を足す。
 
-仕様の書き方は2つある。移したのは portless-switch だけで、ほかは `<部品>_spec.rb` の requirement のまま。これから spec.md に移す。
+仕様は spec.md に書く。画面の例に書けない物（信号で落ちた時の後始末、端末の描き直し、色など）だけを `<部品>_spec.rb` に書く。
 
 ### spec.md
 
@@ -35,15 +37,50 @@ http://api.localhost -> http://b.api.localhost
 ````
 
 - 規則の文は、主語（`<部品> は`）を持ち、指す言葉（その・これなど）を使わず、80字までにする。どの規則にも例を1つ以上付ける。規則と例のほかの文は、「〜場合」で終わる状態の説明だけ
-- 始めの状態は、`状態` の枠に書く。最初の枠はどの例にも効き、規則の下の枠は、次の見出しまでの例に効く。状態を作る Ruby は、同じフォルダの `starting_state.rb`
+- 始めの状態は、`状態` の枠に書く。最初の枠はどの例にも効く。規則の下の枠は、次の見出しまでの例に効き、最初の枠は引き継がない
 - 失敗の例（`(exit 1)`）は、標準出力が空であること（理由は標準エラー出力）まで見る
 - 規則の文の書き方が決まりに合わなければ、行番号と理由を出す
+
+hook の例は、`hook` の枠に書く。行は「種類、空白2つ以上、中身」の形。中身の書き方は部品ごとに違うので、spec.md の冒頭で説明する。
+
+````
+```hook
+止まる  git commit -m x
+理由    gate start
+通る    git status
+```
+````
+
+| 種類 | 意味 |
+|---|---|
+| 止まる | 実行されず、理由が返る |
+| 通る | 何も出さずに実行される |
+| 知らせて通る | 理由を出して実行される |
+| 差し戻す | 書き換えや返事が済んだ後に、直すよう返る |
+| 理由 | 直前の行で返る文に含まれる言葉 |
+
+2行以上の命令は、2行目からを8文字下げて書く。
+
+### starting_state.rb
+
+部品のフォルダに置く、`SpecMdWorld` を継いだ `StartingState` クラス。`状態` の枠の行を受け取り、一時フォルダに状態と、外の道具の偽物を作る。違いは次のメソッドで決める。`run` の引数の既定値を変えても、例には効かない。
+
+| メソッド | 決めること |
+|---|---|
+| `judge` | `hook` の枠の1行を hook に渡し、種類と理由を返す（hook の部品では必須） |
+| `command_folder` | コマンドを打つフォルダ |
+| `command_env` | コマンドに渡す環境変数 |
+| `before_command` | コマンドを打つ前の準備 |
+| `steady` | 毎回変わる文字（一時フォルダ、コミットの番号など）を、決まった印に置き換える。印は spec.md の冒頭で説明する |
+| `failed?` | 失敗と見なす終了コード |
 
 ### `<部品>_spec.rb`
 
 requirement に規則を書き、it に検査を書く。
 
 ## 部品の地図
+
+仕様は、どれも部品のフォルダの `spec.md`（all-tools だけは `all-tools_spec.rb`）。
 
 ### skills
 
@@ -52,21 +89,22 @@ requirement に規則を書き、it に検査を書く。
 
 ### tools
 
-- [gate](tools/gate): いま入っている。仕様は `tools/gate/gate_spec.rb`
-- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）。仕様は `tools/wt/wt_spec.rb`。`bin/bin/wt` はここへのリンク
-- [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める。仕様は `tools/hc-bg/hc-bg_spec.rb`。`bin/bin/hc-bg` はここへのリンク
-- [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。仕様は `tools/portless-switch/spec.md`（spec.md の形はここだけ）。`bin/bin/portless-switch` はここへのリンク
-- [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す（旧 peek）。仕様は `tools/peek-agent/peek-agent_spec.rb`。`bin/bin/peek-agent` はここへのリンク
-- [all-tools](tools/all-tools): どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く。仕様は `tools/all-tools/all-tools_spec.rb`
-- [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。仕様は `tools/agent-files/agent-files_spec.rb`。`bin/bin/agent-files` はここへのリンク
+- [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出す
+- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）。`bin/bin/wt` はここへのリンク
+- [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める。`bin/bin/hc-bg` はここへのリンク
+- [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。`bin/bin/portless-switch` はここへのリンク
+- [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す（旧 peek）。`bin/bin/peek-agent` はここへのリンク
+- [all-tools](tools/all-tools): どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
+- [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。`bin/bin/agent-files` はここへのリンク
 
 ### guardrails
 
-- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。仕様は `guardrails/comment/comment_spec.rb`。hook は `hook`
-- [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める。仕様は `guardrails/command/command_spec.rb`。hook は `hook`
-- [commit](guardrails/commit): gate が開いている間の git commit を止める（コミットは gate ok だけがする）。仕様は `guardrails/commit/commit_spec.rb`。hook は `hook`
-- [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）。仕様は `guardrails/reply/reply_spec.rb`。hook は `hook`
-- [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。仕様は `guardrails/confidential/confidential_spec.rb`。判定は `scan`、Claude の hook は `hook`
+- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。hook は `hook`
+- [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める。hook は `hook`
+- [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）。hook は `hook`
+- [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める。hook は `hook`
+- [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）。hook は `hook`
+- [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。判定は `scan`、Claude の hook は `hook`
 
 ## 進め方
 
