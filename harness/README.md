@@ -30,6 +30,8 @@ harness/doctor gate     1つの部品だけ流す
 
 - [gate](tools/gate): いま入っている。仕様は `tools/gate/gate_spec.rb`
 - [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）。仕様は `tools/wt/wt_spec.rb`。`bin/bin/wt` はここへのリンク
+- [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める。仕様は `tools/hc-bg/hc-bg_spec.rb`。`bin/bin/hc-bg` はここへのリンク
+- [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。仕様は `tools/portless-switch/portless-switch_spec.rb`。`bin/bin/portless-switch` はここへのリンク
 
 ### guardrails
 
