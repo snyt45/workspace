@@ -3,11 +3,12 @@
 Claude Code が Bash のコマンドを実行する直前に、commit がコマンドの文字を調べる。
 gate は、小さなまとまりの直しを、ユーザーが ok を出したときだけコミットする道具で、開いている間のコミットは `gate ok` だけがする。
 gate が開いているリポジトリへの `git commit` は、実行されず、Claude に理由が返る。
+リポジトリの一番上に `.gate` というファイルがあるリポジトリでは、gate が開いていなくても、`git commit` は止まる。コミットは必ず gate を通る。
 
 例の読み方: 「止まる」の行は実行されない命令、「通る」の行はそのまま実行される命令。「理由」の行は、直前の「止まる」で Claude に返る文。
 2行以上の命令は、2行目からを8文字下げて書く。
 
-どの例も、次の状態から始める。リポジトリ `repo` と、gate の無いリポジトリ `other` がある。
+どの例も、次の状態から始める。リポジトリ `repo` と、`.gate` も gate も無いリポジトリ `other` がある。状態に「`.gate  ある`」と書かなければ、`repo` に `.gate` は無い。
 
 ```状態
 gate  開いている
@@ -100,7 +101,66 @@ gate  開いている
 通る    git -C other commit -m x
 ```
 
-## gate が開いていないか、git のフォルダではない所だと、commit は、git commit を止めない
+## .gate があるリポジトリでは、commit は、gate が開いていなくても git commit を止め、gate での進め方を返す
+
+```状態
+.gate  ある
+gate  無い
+作業場所  repo
+```
+
+```hook
+止まる  git commit -m x
+理由    gate start
+理由    gate check
+理由    gate ok
+止まる  git commit --amend --no-edit
+止まる  git commit --amend -m x
+```
+
+gate が開いている場合
+
+```状態
+.gate  ある
+gate  開いている
+作業場所  repo
+```
+
+```hook
+止まる  git commit -m x
+理由    gate「step」
+```
+
+## .gate があるリポジトリでも、commit は、取り込みに使う git の命令を止めない
+
+```状態
+.gate  ある
+gate  無い
+作業場所  repo
+```
+
+```hook
+通る    git merge main
+通る    git rebase main
+通る    git rebase --continue
+通る    git cherry-pick HEAD
+通る    git status
+```
+
+## worktree の中から打っても、commit は、worktree の一番上にある .gate を見て、git commit を止める
+
+```状態
+.gate  ある
+gate  無い
+作業場所  worktree
+```
+
+```hook
+止まる  git commit -m x
+理由    gate start
+```
+
+## .gate が無く、gate が開いていないか、git のフォルダではない所だと、commit は、git commit を止めない
 
 ```状態
 gate  無い

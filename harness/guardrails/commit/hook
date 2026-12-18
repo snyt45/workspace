@@ -4,21 +4,36 @@ require "open3"
 require_relative "../lib/git_command"
 
 USAGE = <<~TEXT
-  hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。gate が開いている間だけ、git commit を止め、理由を stderr に出して exit 2。
-  打つ命令が git commit かは、引用符と heredoc の本文を除いて見る（echo "git commit" は止めない）。git -C <別のリポジトリ> commit は、その先のリポジトリの gate を見る。
-  gate が開いている印は、そのリポジトリの .git/gate.json。コミットは gate ok だけがする。
+  hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。git commit を止め、理由を stderr に出して exit 2。
+  止めるのは、gate が開いている間と、リポジトリの一番上に .gate があるとき（gate が開いていなくても、gate start で開き、gate check、gate ok でコミットする）。
+  git merge・git rebase・git cherry-pick は止めない。
+  打つ命令が git commit かは、引用符と heredoc の本文を除いて見る（echo "git commit" は止めない）。git -C <別のリポジトリ> commit は、その先のリポジトリを見る。
+  gate が開いている印は、そのリポジトリの .git/gate.json（worktree ならその worktree の git フォルダ）。コミットは gate ok だけがする。
 TEXT
+
+GATE_FILE = ".gate"
+GATE_STEPS = "このリポジトリは、gate を通してコミットする。gate start で開き、gate check で確かめ、gate ok でコミットする"
 
 def stop(reason)
   warn "【guardrails/commit】#{reason}"
   exit 2
 end
 
-def gate_file(folder)
+def git_output(folder, *args)
   return unless File.directory?(folder)
 
-  out, _, status = Open3.capture3("git", "rev-parse", "--absolute-git-dir", chdir: folder)
-  status.success? ? File.join(out.strip, "gate.json") : nil
+  out, _, status = Open3.capture3("git", "rev-parse", *args, chdir: folder)
+  status.success? ? out.strip : nil
+end
+
+def gate_file(folder)
+  git_dir = git_output(folder, "--absolute-git-dir")
+  git_dir && File.join(git_dir, "gate.json")
+end
+
+def gated?(folder)
+  top = git_output(folder, "--show-toplevel")
+  !top.nil? && File.exist?(File.join(top, GATE_FILE))
 end
 
 if ["-h", "--help"].include?(ARGV.first)
@@ -31,8 +46,9 @@ commits = GitCommand.actions(input.dig("tool_input", "command").to_s, input["cwd
 
 commits.each do |commit|
   file = gate_file(commit.dir)
-  next unless file && File.exist?(file)
-
-  name = JSON.parse(File.read(file))["name"]
-  stop "gate「#{name}」が開いている間は git commit しない。直したら未コミットで止め、gate check の結果を報告する。コミットはユーザーの ok の後に gate ok がする"
+  if file && File.exist?(file)
+    name = JSON.parse(File.read(file))["name"]
+    stop "gate「#{name}」が開いている間は git commit しない。直したら未コミットで止め、gate check の結果を報告する。コミットはユーザーの ok の後に gate ok がする"
+  end
+  stop GATE_STEPS if gated?(commit.dir)
 end
