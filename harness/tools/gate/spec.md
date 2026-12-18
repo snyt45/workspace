@@ -1,0 +1,392 @@
+# gate
+
+gate は、小さな直し1つぶんを、ユーザーに見せた差分と同じ物だけコミットする道具。
+使う順は、`gate start` で直しを開き、ファイルを直し、`gate check` で検査して差分を見せ、`gate ok` でコミットする。開いた直しを「まとまり」と呼ぶ。やめるときは `gate abort` を打つ。
+
+言葉の意味:
+
+- 範囲: start で渡す、触ってよいファイルの指定（`app/**` など）。後から `gate widen` で足せる
+- 持ち込み: start の時点ですでにあった、コミットしていない変更。まとまりの対象にしない
+- --run: start で渡す検査のコマンド。check が実行する
+
+例の読み方: `$` の行が打ったコマンド、続く行が画面に出た物。`(exit 1)` はコマンドが失敗で終わったこと。
+`> /dev/null` は、失敗した check が出す差分の表示を省いて、失敗の理由だけを見せる。
+`<hash>` は、毎回変わるコミットの番号の短い形。`secret-sample` は、秘密情報に見える偽の1行を出す。
+
+どの例も、次の状態から始める。作業フォルダは git のリポジトリで、4つのファイルが `first` というメッセージでコミットしてある。
+
+```状態
+コミット済み  app/a.txt
+コミット済み  app/b.txt
+コミット済み  app/c.txt
+コミット済み  doc/readme.txt
+```
+
+## 範囲とメッセージを渡して start すると、gate は、まとまりを開いて範囲を表示する
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+```
+
+## start の時点でコミットしていない変更があると、gate は、持ち込みとして対象から外す
+
+```console
+$ echo memo > doc/readme.txt
+$ echo memo > memo.txt
+$ git add doc/readme.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: doc/readme.txt, memo.txt
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-only --format=
+app/a.txt
+$ git status --short
+M  doc/readme.txt
+?? memo.txt
+```
+
+## 範囲の中だけを触ったとき、gate は、check を通して差分を表示する
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ echo new > app/new.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+未追跡: app/new.txt
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## 範囲の外を触ったとき、gate は、check を通さず、触ったファイルを知らせる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ echo new > doc/new.txt
+$ git rm -q doc/readme.txt
+$ gate check > /dev/null
+NG 範囲外: doc/new.txt, doc/readme.txt
+gate: check が通らない
+(exit 1)
+```
+
+## 差分が空のとき、gate は、check を通さない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate check
+NG 差分が空
+gate: check が通らない
+(exit 1)
+```
+
+## --run のコマンドが失敗したとき、gate は、check を通さず、ok でもコミットしない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'test -f app/a.txt' --run 'grep -q ok app/a.txt'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+NG run 失敗: grep -q ok app/a.txt
+gate: check が通らない
+(exit 1)
+$ gate ok
+gate: check が通っていない（gate check をやり直す）
+(exit 1)
+$ git log --format=%s
+first
+```
+
+## 範囲のファイルに秘密情報があるとき、gate は、check を通さず、値は出さずに場所を知らせる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ secret-sample > app/a.txt
+$ secret-sample > app/new.txt
+$ gate check > /dev/null
+NG 秘密情報: app/a.txt:1（github-pat）
+NG 秘密情報: app/new.txt:1（github-pat）
+gate: check が通らない
+(exit 1)
+```
+
+## 秘密情報を調べられないとき、gate は、check を通さず、調べられなかったと知らせる
+
+秘密情報を調べる gitleaks が失敗する場合
+
+```状態
+コミット済み  app/a.txt
+コミット済み  app/b.txt
+コミット済み  app/c.txt
+コミット済み  doc/readme.txt
+故障  gitleaks
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+NG 秘密情報を調べられなかった: gitleaks が失敗したので、秘匿情報は調べなかった（broken）
+gate: check が通らない
+(exit 1)
+```
+
+## 持ち込みのファイルを触ったとき、gate は、check も ok も止める
+
+```console
+$ echo memo > doc/readme.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: doc/readme.txt
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ echo more >> doc/readme.txt
+$ gate ok
+gate: 持ち込みのファイルを触っている: doc/readme.txt
+(exit 1)
+$ gate check > /dev/null
+NG 持ち込みのファイルを触っている: doc/readme.txt
+gate: check が通らない
+(exit 1)
+```
+
+## start の後にコミットが増えたとき、gate は、check を通さず、ok でもコミットしない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ echo other > doc/readme.txt
+$ git commit -q -m 割り込み doc/readme.txt
+$ gate ok
+gate: HEAD が進んでいる
+(exit 1)
+$ gate check > /dev/null
+NG HEAD が進んでいる（start 時 <hash>、今 <hash>）
+gate: check が通らない
+(exit 1)
+```
+
+## check で見せた差分のままのとき、gate は、ok で範囲のファイルを start のメッセージでコミットする
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git status --short
+$ gate check
+gate: gate が開いていない（gate start）
+(exit 1)
+```
+
+## check のあとに差分が変わったとき、gate は、ok でコミットしない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ echo changed again > app/a.txt
+$ gate ok
+gate: 見せた差分と今の差分が違う（gate check をやり直す）
+(exit 1)
+$ git log --format=%s
+first
+```
+
+## check をしていないとき、gate は、ok でコミットしない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate ok
+gate: check が通っていない（gate check をやり直す）
+(exit 1)
+```
+
+## 範囲の中のファイルを削除や移動したとき、gate は、見せた差分のままコミットする
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ rm app/a.txt
+$ git rm -q app/b.txt
+$ git mv app/c.txt app/d.txt
+$ gate check
+ app/a.txt            | 1 -
+ app/b.txt            | 1 -
+ app/{c.txt => d.txt} | 0
+ 3 files changed, 2 deletions(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-status --format=
+D	app/a.txt
+D	app/b.txt
+R100	app/c.txt	app/d.txt
+$ git status --short
+```
+
+## widen で glob を足すと、gate は、足した所の変更も範囲に入れて、コミットできるようにする
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ echo changed > doc/readme.txt
+$ gate check > /dev/null
+NG 範囲外: doc/readme.txt
+gate: check が通らない
+(exit 1)
+$ gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+$ gate check
+ app/a.txt      | 2 +-
+ doc/readme.txt | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-only --format=
+app/a.txt
+doc/readme.txt
+```
+
+## widen のあと、gate は、前の check を無効にして、check をやり直させる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+$ gate ok
+gate: check が通っていない（gate check をやり直す）
+(exit 1)
+```
+
+## widen の glob に持ち込みがあるとき、gate は、混ぜずに対象外のまま知らせる
+
+```console
+$ echo memo > doc/readme.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: doc/readme.txt
+$ gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+持ち込み（対象外のまま）: doc/readme.txt
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-only --format=
+app/a.txt
+$ git status --short
+ M doc/readme.txt
+```
+
+## widen のあとも、gate は、前の範囲と --run を変えずに使う
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'grep -q ok app/a.txt'
+開いた: step（範囲: app/**）
+$ gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+$ echo changed > app/a.txt
+$ echo new > other.txt
+$ gate check > /dev/null
+NG 範囲外: other.txt
+NG run 失敗: grep -q ok app/a.txt
+gate: check が通らない
+(exit 1)
+```
+
+## abort すると、gate は、記録を捨て、作業フォルダの変更を残す
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate abort
+閉じた
+$ git status --short
+ M app/a.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: app/a.txt
+```
+
+## まとまりを開いている間、gate は、もう1つの start を断る
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate start other 'doc/**' --msg 'docs: 直す'
+gate: すでに「step」が開いている。gate ok か gate abort で閉じる
+(exit 1)
+```
+
+## start と widen に必要な指定が足りないとき、gate は、何もせず理由を言う
+
+```console
+$ gate start step --msg 'fix: 入力を検証する'
+gate: 範囲の glob が無い
+(exit 1)
+$ gate start step 'app/**'
+gate: --msg が無い
+(exit 1)
+$ gate start
+gate: usage: gate start <名前> <glob>... --msg <メッセージ>
+(exit 1)
+$ gate widen
+gate: 足す glob が無い
+(exit 1)
+```
+
+## まとまりを開いていないとき、gate は、widen・check・ok を断る
+
+```console
+$ gate widen 'doc/**'
+gate: gate が開いていない（gate start）
+(exit 1)
+$ gate check
+gate: gate が開いていない（gate start）
+(exit 1)
+$ gate ok
+gate: gate が開いていない（gate start）
+(exit 1)
+```
