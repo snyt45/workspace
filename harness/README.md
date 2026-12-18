@@ -91,6 +91,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [prototype](skills/prototype): 方向が決まっていない時に、小さな案を作らせて比べ、ユーザーに選んでもらう（旧 variants）
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準（旧 essence）
+- [ears](skills/ears): 要件・仕様・受け入れ条件・作業の決まりを、場面・主語・することの順の文で書き、抜けを問いにする
 - [write-doc](skills/write-doc): 読み物を、本文を書かずに workflow で作る（旧 doc）。workflow の write-doc と pr は `workflows/` に置き、`claude/.claude/workflows/` からここへリンクする
 - [code-evidence](skills/code-evidence): コードの今の挙動を、根拠と別の AI の確認を付けて残す
 - [show-file](skills/show-file): ユーザーに見せるファイルの書き方と示し方
