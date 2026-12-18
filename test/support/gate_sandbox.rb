@@ -21,5 +21,5 @@ class GateSandbox < Sandbox
   def edit(file, text = "changed") = write("repo/#{file}", text)
   def head = git(repo, "rev-parse", "HEAD")
   def subject = git(repo, "log", "-1", "--format=%s")
-  def guard(command) = run_ruby(HOOK, input: { "tool_input" => { "command" => command }, "cwd" => repo }.to_json)
+  def guard(command, cwd: repo) = run_ruby(HOOK, input: { "tool_input" => { "command" => command }, "cwd" => cwd }.to_json)
 end

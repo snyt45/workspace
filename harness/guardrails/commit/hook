@@ -1,13 +1,13 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
 require "open3"
+require_relative "../lib/git_command"
 
 USAGE = <<~TEXT
   hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。gate が開いている間だけ、git commit を止め、理由を stderr に出して exit 2。
+  打つ命令が git commit かは、引用符と heredoc の本文を除いて見る（echo "git commit" は止めない）。git -C <別のリポジトリ> commit は、その先のリポジトリの gate を見る。
   gate が開いている印は、そのリポジトリの .git/gate.json。コミットは gate ok だけがする。
 TEXT
-
-GIT_COMMIT = /(?:^|[[:space:]&;|(])git(?:[[:space:]]+(?:-[Cc][[:space:]]+\S+|--\S+))*[[:space:]]+commit(?:[[:space:]]|$)/
 
 def stop(reason)
   warn "【guardrails/commit】#{reason}"
@@ -15,6 +15,8 @@ def stop(reason)
 end
 
 def gate_file(folder)
+  return unless File.directory?(folder)
+
   out, _, status = Open3.capture3("git", "rev-parse", "--absolute-git-dir", chdir: folder)
   status.success? ? File.join(out.strip, "gate.json") : nil
 end
@@ -25,11 +27,12 @@ if ["-h", "--help"].include?(ARGV.first)
 end
 
 input = JSON.parse(STDIN.read)
-command = input.dig("tool_input", "command").to_s
-exit unless command.match?(GIT_COMMIT)
+commits = GitCommand.actions(input.dig("tool_input", "command").to_s, input["cwd"] || Dir.pwd).select { it.kind == :commit }
 
-file = gate_file(input["cwd"] || Dir.pwd)
-exit unless file && File.exist?(file)
+commits.each do |commit|
+  file = gate_file(commit.dir)
+  next unless file && File.exist?(file)
 
-name = JSON.parse(File.read(file))["name"]
-stop "gate「#{name}」が開いている間は git commit しない。直したら未コミットで止め、gate check の結果を報告する。コミットはユーザーの ok の後に gate ok がする"
+  name = JSON.parse(File.read(file))["name"]
+  stop "gate「#{name}」が開いている間は git commit しない。直したら未コミットで止め、gate check の結果を報告する。コミットはユーザーの ok の後に gate ok がする"
+end

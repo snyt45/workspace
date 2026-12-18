@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
 require "open3"
-require "shellwords"
+require_relative "../lib/git_command"
 require_relative "../lib/questioned"
 
 USAGE = <<~TEXT
@@ -17,13 +17,12 @@ TEXT
 HOOK_LABEL = "【guardrails/confidential】"
 SCAN = File.join(__dir__, "scan")
 
-Action = Data.define(:kind, :dir, :all)
 Finding = Data.define(:kind, :key, :text)
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   hook = JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8))
-  actions = git_actions(hook.dig("tool_input", "command").to_s, hook["cwd"] || Dir.pwd)
+  actions = GitCommand.actions(hook.dig("tool_input", "command").to_s, hook["cwd"] || Dir.pwd)
   return if actions.empty?
   notes = []
   findings = actions.flat_map { check(it, notes) }
@@ -31,47 +30,6 @@ def main
   fresh = Questioned.first_time("confidential", hook["session_id"], findings.map(&:key))
   return say(notes) if fresh.empty?
   block(findings, notes)
-end
-
-# 例: "cd a && git -C b commit -am x; git push" → [commit(a/b, all), push(a)]
-def git_actions(command, start_dir)
-  dir = start_dir
-  command.split(/&&|\|\||;|\||\n/).filter_map do |segment|
-    tokens = words_of(segment)
-    tokens.shift while tokens.first&.match?(/\A\w+=/)
-    if tokens.first == "cd" && tokens[1]
-      dir = File.expand_path(tokens[1], dir)
-      next nil
-    end
-    action_of(tokens, dir)
-  end.uniq
-end
-
-def words_of(segment)
-  Shellwords.split(segment)
-rescue ArgumentError
-  []
-end
-
-def action_of(tokens, dir)
-  return nil unless tokens.shift == "git"
-  until tokens.empty?
-    token = tokens.shift
-    case token
-    when "-C" then dir = File.expand_path(tokens.shift.to_s, dir)
-    when "-c", "--git-dir", "--work-tree", "--namespace" then tokens.shift
-    when /\A-/ then next
-    else return subcommand_action(token, tokens, dir)
-    end
-  end
-  nil
-end
-
-def subcommand_action(subcommand, args, dir)
-  case subcommand
-  when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) })
-  when "push" then Action.new(:push, dir, false)
-  end
 end
 
 def check(action, notes)

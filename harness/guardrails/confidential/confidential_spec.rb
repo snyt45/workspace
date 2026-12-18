@@ -89,6 +89,22 @@ RSpec.part do
       denied sandbox.check("git commit -am x"), says: "config.rb:1"
     end
 
+    it "hook は、; | の後ろ、環境変数を前に置く形、( ) で囲む形、heredoc の後ろの commit も調べる" do
+      sandbox.stage("config.rb", "TOKEN = \"#{token}\"\n")
+      ["ls ; git commit -m x", "echo ok | git commit -F -", "GIT_AUTHOR_NAME=x git commit -m x", "(git commit -m x)",
+       "cat <<EOF > memo.md\nnotes\nEOF\ngit commit -m x"].each_with_index do |command, i|
+        denied sandbox.check(command, session_id: "form#{i}"), says: "config.rb:1"
+      end
+    end
+
+    it "hook は、前に語が付く形、コメントの中の ' や算術の << があっても見失う形、読み切れない命令も調べる" do
+      sandbox.stage("config.rb", "TOKEN = \"#{token}\"\n")
+      ["if true; then git commit -m x; fi", "{ git commit -m x; }", "! git commit -m x", "/usr/bin/git commit -m x",
+       "ls # don't\ngit commit -m x", "echo $((1 << 2))\ngit commit -m x", "git commit -m 'it"].each_with_index do |command, i|
+        denied sandbox.check(command, session_id: "prefix#{i}"), says: "config.rb:1"
+      end
+    end
+
     it "hook は、鍵が無ければ通す" do
       sandbox.stage("a.rb", "x = 1\n")
       passed sandbox.check("git commit -m x")
@@ -224,6 +240,13 @@ RSpec.part do
       passed sandbox.check("git status")
       passed sandbox.check("echo 'git commit' > /dev/null")
       passed sandbox.check("ls -la")
+    end
+
+    it "引用符の中と heredoc の本文にある git commit は、命令ではないので何もしない" do
+      sandbox.stage("config.rb", "TOKEN = \"#{token}\"\n")
+      passed sandbox.check(%(echo "run git commit after ok"))
+      passed sandbox.check("cat <<'EOF' > memo.md\nnext: git commit -m x\ngit commit -m y\nEOF")
+      passed sandbox.check("cat <<-EOF\n\tgit push\n\tEOF\nls")
     end
 
     it "git のリポジトリの外では、hook は何もしない" do
