@@ -6,7 +6,7 @@ class SpecMdWorld < Sandbox
   HOOK_STOPPED = 2
   HOOK_PASSED = 0
   REASON_LABEL = "理由"
-  LABEL_GAP = { "止まる" => "  ", "通る" => "    ", "知らせて通る" => "  ", "壊れた" => "  ", REASON_LABEL => "    " }
+  LABEL_GAP = { "止まる" => "  ", "通る" => "    ", "知らせて通る" => "  ", "差し戻す" => "  ", "壊れた" => "  ", REASON_LABEL => "    " }
 
   def failed_with_stdout = @failed_with_stdout ||= []
 
