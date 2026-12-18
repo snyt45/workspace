@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class LintSandbox < Sandbox
-  LINT = File.join(DOTFILES, "claude/.claude/skills/essence/scripts/lint.rb")
+  LINT = File.join(DOTFILES, "harness/skills/writing-rules/scripts/lint.rb")
 
   attr_reader :result
 

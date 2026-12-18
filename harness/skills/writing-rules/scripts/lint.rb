@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 
 USAGE = <<~TEXT
-  lint.rb - essence の検査。外に出す日本語の文章（Markdown）から、くり返し指摘されたことを機械で拾う。直さない
+  lint.rb - writing-rules の検査。外に出す日本語の文章（Markdown）から、くり返し指摘されたことを機械で拾う。直さない
   usage: lint.rb [--type <型>] <file.md>...   （- か、ファイル無しで標準入力）
 
   --type <型>     types/<型>.md の「必ず要る見出し:」が、見出しか太字の行として全部あるかも見る。agenda は「問題」に表があるかも見る

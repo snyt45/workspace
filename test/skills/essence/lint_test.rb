@@ -1,7 +1,7 @@
 require "minitest/autorun"
 require_relative "../../support/lint_sandbox"
 
-describe "essence の lint" do
+describe "writing-rules の lint" do
   let(:sandbox) { LintSandbox.new }
   after { sandbox.cleanup }
 

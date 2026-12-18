@@ -13,7 +13,7 @@ export const meta = {
 // args の形:
 // {
 //   brief:    '何の文書か。読み手は誰か。読み手は何を決めるか（1〜3 文）',
-//   type:     'agenda' | 'briefing' | 'pr' | null   // essence の types/<type>.md
+//   type:     'agenda' | 'briefing' | 'pr' | null   // writing-rules の types/<type>.md
 //   context:  '全部の節に共通の前提（言葉の定義、決まったこと）。省略可',
 //   maxChars: 8000,                                 // 文書全体の字数の上限
 //   sources:  ['事実を確かめてよい場所'],
@@ -29,7 +29,7 @@ export const meta = {
 // - テストや lint は workflow の中で回さない。呼ぶ側が裏で先に回し、結果を facts で渡す
 // - どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。research の書き役と直し役だけは例外
 // - コードブロック（SQL など）は字数に数えず、書き役も直し役も消さない
-// - 返ってきた markdown は、呼ぶ側が essence の lint.rb を 1 回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
+// - 返ってきた markdown は、呼ぶ側が writing-rules の lint.rb を 1 回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
 
 const NO_WRITE = 'ファイルは書かない・消さない・動かさない（一時ファイルも作らない）。結果は返り値だけで返す。'
 const KEEP_CODE = 'コードブロック（``` で囲んだ部分。SQL やコマンド）は、消さず中身も変えない。字数の上限には数えない。'
@@ -39,8 +39,8 @@ const M = Object.assign({ read: 'haiku' }, A.models || {})
 const opt = (o, key) => (M[key] ? { ...o, model: M[key] } : o)
 const SECTIONS = A.sections || []
 
-const ESSENCE = '~/.claude/skills/essence'
-const RULES = `${ESSENCE}/SKILL.md の「原則」、${ESSENCE}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${ESSENCE}/types/${A.type}.md` : ''}`
+const WRITING_RULES = '~/.claude/skills/writing-rules'
+const RULES = `${WRITING_RULES}/SKILL.md の「原則」、${WRITING_RULES}/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）${A.type ? `、${WRITING_RULES}/types/${A.type}.md` : ''}`
 const MAX = A.maxChars || 8000
 const SOURCES = (A.sources || ['作業ディレクトリ']).join('、')
 const GIVEN = A.facts || {}
