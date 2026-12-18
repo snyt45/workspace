@@ -60,16 +60,13 @@ flowchart LR
 
 ## agent-files に足す
 
-後から `agent-files` で選べるようにする。`agent-files` が無い環境（`command -v agent-files` が通らない）では飛ばして、パスの書き方だけ守る。
+返事の最後のパスの行は、Stop hook が `agent-files` の履歴に足す。題は Markdown の最初の `# `、HTML の title、無ければファイル名。足した後にファイルを直しても、hook が足し直す。
 
-返事を書く前に、示すファイルを1つずつ足す。
+良い題を付けたい時だけ、返事を書く前に打つ。名前は省いてよい（端末の名前になる）。
 
 ```
-agent-files add --from <自分の名前> <パス> "<題>"
+agent-files add <パス> "<題>"
 ```
-
-- 名前は `hc get $HC_TERMINAL_ID` の `labels.name`。無ければ `--from` ごと省く
-- `.md` は描いた HTML の写しを取る。`/private/tmp`（`/tmp`）の下の物と、`agent-files.css` を読む HTML も写しを取る（`agent-files.css` は中に入る）。写しは後の書き換えを映さないので、直したら足し直す（一覧は1行のまま）
 
 ## ユーザー側の開き方
 

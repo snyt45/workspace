@@ -31,6 +31,51 @@ RSpec.part do
     end
   end
 
+  requirement "別々のファイルを同時に足しても、agent-files は、行も写しも1つも失わない" do
+    CONCURRENT_FILES = 10
+
+    def add_at_once(verb)
+      files = (1..CONCURRENT_FILES).map { sandbox.write("work/n#{it}.#{it.odd? ? 'md' : 'txt'}", "# 題#{it}\n本文\n") }
+      env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => nil }
+      runs = files.each_with_index.map do |file, index|
+        Thread.new { sandbox.run([AgentFilesSandbox::AGENT_FILES, *(verb == "add" ? ["add", file, "題#{index + 1}"] : ["ensure", file])], env:, chdir: sandbox.work_dir) }
+      end.map(&:value)
+      [files, runs]
+    end
+
+    def expect_nothing_lost(files, runs)
+      expect(runs.map(&:exit_code)).to all(eq 0)
+      expect(history.map { it[4] }).to match_array(files)
+      expect(history.map { it[3] }).to all(satisfy { File.file?(it) })
+      expect(Dir.children(File.join(state, "reads"))).to match_array(history.map { File.basename(it[3]) }.select { |name| name.end_with?("-n1.html", "-n3.html", "-n5.html", "-n7.html", "-n9.html") })
+      expect(Dir.children(state).grep(/\.tmp\z/)).to be_empty
+    end
+
+    it "10個を add で同時に足すと、10行と、Markdown の5つの写しが全部残る" do
+      expect_nothing_lost(*add_at_once("add"))
+    end
+
+    it "10個を ensure で同時に足すと、10行と、Markdown の5つの写しが全部残る" do
+      expect_nothing_lost(*add_at_once("ensure"))
+    end
+  end
+
+  requirement "履歴を書き換えるとき、agent-files は、書きかけの履歴を残さず、リンクと権限を保つ" do
+    it "履歴がリンクなら、リンク先を置き換えて、リンクを残し、権限を変えない" do
+      real = sandbox.write("elsewhere/reads.tsv", "")
+      File.chmod(0o600, real)
+      FileUtils.mkdir_p(state)
+      File.symlink(real, File.join(state, "reads.tsv"))
+
+      agent_files("add", sandbox.write("work/plan-b.txt", "# 案B\n"), "案B")
+
+      expect(File.symlink?(File.join(state, "reads.tsv"))).to be true
+      expect(File.read(real)).to include("案B")
+      expect(File.stat(real).mode & 0o777).to eq 0o600
+      expect(Dir.children(File.dirname(real)).grep(/\.tmp\z/)).to be_empty
+    end
+  end
+
   requirement "一覧で、agent-files は、ファイルの種類ごとに色を変える" do
     it "画像は緑、HTML は黄で、種類の字を塗る" do
       agent_files("add", sandbox.write("work/shot.png", "png"), "画像")

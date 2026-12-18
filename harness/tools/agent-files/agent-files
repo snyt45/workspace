@@ -1,6 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "fileutils"
 require "io/console/size"
+require "json"
 require "open3"
 require "time"
 require_relative "../lib/fzf_list"
@@ -8,6 +9,9 @@ require_relative "../lib/fzf_list"
 include FzfList
 
 KEEP_LINES = 200
+# 履歴を書き換える間の待ちの上限。Stop hook の timeout（15秒）より短くし、待ち切れなければ理由を出して失敗する
+LOCK_WAIT_SECONDS = 10
+LOCK_POLL_SECONDS = 0.05
 BIN_DIR = File.dirname(File.realpath(__FILE__))
 # 読ませる HTML の土台の CSS。足す時に写しの中（<style>）へ入れる。HTML は <link href="agent-files.css"> と書くだけでよい
 SHARED_CSS = File.join(BIN_DIR, "agent-files.css")
@@ -30,8 +34,13 @@ USAGE = <<~TEXT
                                                    (/tmp is gone after a restart); add it again after changing it.
                                                    HTML that links agent-files.css gets the shared look: it is copied
                                                    (wherever it is) with the CSS put inside as <style>
-      --from <name>  who showed it (the agent's name)
+      --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
+    agent-files ensure <file>                      for the Stop hook: add the file if the history has no line for it (title: the first
+                                                   "# " heading of Markdown, the <title> of HTML, else the file name). If it has one, add
+                                                   it again with the same title only when its copy is older than the file.
+                                                   Prints nothing. A missing file, a folder, and the copies here are skipped
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
+  Adding takes a lock (reads.lock beside it) so that agents adding at the same time lose no line and no copy.
   It keeps the newest #{KEEP_LINES} lines.
 TEXT
 
@@ -64,6 +73,7 @@ def main(args)
   case args.first
   when nil then pick
   when "add" then add(args.drop(1))
+  when "ensure" then ensure_listed(args.drop(1))
   else abort USAGE_LINE
   end
 end
@@ -86,16 +96,81 @@ def entries
 end
 
 def add(args)
-  from = option(args, "--from") || "-"
+  from = option(args, "--from") || own_name || "-"
   abort USAGE_LINE unless args.size == 2 && args.none? { it.start_with?("--") }
-  file, title = File.absolute_path(args[0]), args[1]
+  puts record(args[0], args[1], from)
+end
+
+# herdr-app の端末の名前（hc get の labels.name）。hc が無い・名前が無いときは nil
+def own_name
+  id = ENV["HC_TERMINAL_ID"].to_s
+  return nil if id.empty?
+  out, _, status = Open3.capture3("hc", "get", id)
+  name = status.success? ? JSON.parse(out).dig("labels", "name").to_s : ""
+  name.empty? ? nil : name
+rescue JSON::ParserError, Errno::ENOENT
+  nil
+end
+
+def record(file, title, from)
+  file = File.absolute_path(file)
   abort "agent-files: no such file: #{file}" unless File.file?(file)
-  now = Time.now
   source = File.realpath(file)
+  with_history_lock { write_entry(source, title, from) }
+end
+
+# 履歴を読む → 写しを作る → 書く → 要らない写しを消す、を1つのロックの中でする
+def write_entry(source, title, from)
+  now = Time.now
   path = copy_needed?(source) ? copy(source, now, title) : source
   kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
   write_history_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
-  puts path
+  path
+end
+
+# ロックは履歴でなく別のファイルにかける（履歴は置き換えで差し替わる）。flock はプロセスが落ちると外れる
+def with_history_lock
+  FileUtils.mkdir_p(state_dir)
+  File.open(File.join(state_dir, "reads.lock"), File::RDWR | File::CREAT, 0o644) do |lock|
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + LOCK_WAIT_SECONDS
+    until lock.flock(File::LOCK_EX | File::LOCK_NB)
+      abort "agent-files: the history has been locked for #{LOCK_WAIT_SECONDS} seconds; try again" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+      sleep LOCK_POLL_SECONDS
+    end
+    yield
+  end
+end
+
+def ensure_listed(args)
+  abort "agent-files: usage: agent-files ensure <file>" unless args.size == 1 && !args[0].start_with?("--")
+  return unless File.file?(args[0])
+  source = File.realpath(args[0])
+  return if source.start_with?(real_copies_dir + "/")
+  return if listed_and_fresh?(source)
+  title, from = title_of(source), own_name || "-"
+  with_history_lock do
+    entry = entries.find { it.source == source }
+    write_entry(source, entry ? entry.title : title, entry ? entry.from : from) if !entry || copy_stale?(entry)
+  end
+end
+
+# ロックの外の素早い判断。ロックの中で読み直して、もう一度決める
+def listed_and_fresh?(source)
+  entry = entries.find { it.source == source }
+  entry && !copy_stale?(entry)
+end
+
+def real_copies_dir = Dir.exist?(copies_dir) ? File.realpath(copies_dir) : copies_dir
+
+# 写し（Markdown の HTML・/tmp の物・CSS 入りの HTML）は、元が変わると古いままになる。写しでない行は元を直接開くので古くならない
+def copy_stale?(entry) = entry.path != entry.source && (!File.file?(entry.path) || File.mtime(entry.source) > File.mtime(entry.path))
+
+def title_of(file)
+  text = File.read(file).scrub
+  title = if comark?(file) then text[/^# (.+)$/, 1]
+          elsif html?(file) then text[%r{<title[^>]*>(.*?)</title>}mi, 1]
+          end
+  title.to_s.strip.empty? ? File.basename(file) : title.strip.gsub(/\s+/, " ")
 end
 
 def option(args, name)
@@ -134,9 +209,21 @@ end
 
 def write_history_and_drop_unlisted_copies(list)
   FileUtils.mkdir_p(state_dir)
-  File.write(history_file, list.map(&:history_line).join)
+  replace_history(list.map(&:history_line).join)
   listed = list.filter_map { top_of_copy(it.path) }
   Dir.children(copies_dir).each { FileUtils.rm_rf(File.join(copies_dir, it)) unless listed.include?(it) } if Dir.exist?(copies_dir)
+end
+
+# 同じフォルダの一時ファイルに書いてから置き換える。一覧を開いた側は、書きかけの履歴を読まない。
+# 履歴がリンクならリンク先を置き換え、権限は元のまま
+def replace_history(text)
+  target = File.symlink?(history_file) ? File.realpath(history_file) : history_file
+  temporary = "#{target}.#{Process.pid}.tmp"
+  File.write(temporary, text)
+  File.chmod(File.stat(target).mode & 0o7777, temporary) if File.exist?(target)
+  File.rename(temporary, target)
+ensure
+  File.delete(temporary) if temporary && File.exist?(temporary)
 end
 
 # 写しのフォルダの直下の名前（写しでないパスは nil）

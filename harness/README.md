@@ -107,7 +107,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 - [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。`bin/bin/portless-switch` はここへのリンク
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す（旧 peek）。`bin/bin/peek-agent` はここへのリンク
 - [all-tools](tools/all-tools): どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
-- [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。`bin/bin/agent-files` はここへのリンク
+- [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。返事の中の、絶対パスだけの行は、Stop hook（`hook`）が履歴に足す。`bin/bin/agent-files` はここへのリンク
 
 ### guardrails
 

@@ -1,0 +1,45 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+
+USAGE = <<~TEXT
+  hook - agent-files の Claude Code Stop hook。返事の中の、完全な絶対パスだけの行にあるファイルを、agent-files の履歴に足す。
+    拾う行    先頭の「- 」と前後のバッククォートを外して、/ で始まる行。コードブロックの中は見ない
+    足す物    ある普通のファイル。履歴への足し方（題・名前・古くなった写しの足し直し）は agent-files ensure に任せる
+    結果      返事は止めず、画面には何も出さない。1つの失敗で残りを止めず、失敗は標準エラーに1行出す
+TEXT
+
+AGENT_FILES = File.join(__dir__, "agent-files")
+LINE_BREAK = /\r\n|\n|\r/
+FENCE = "```"
+LIST_MARK = /\A- /
+
+def path_of(line)
+  text = line.strip.sub(LIST_MARK, "").delete_prefix("`").delete_suffix("`").strip
+  text if text.start_with?("/")
+end
+
+def paths_in(reply)
+  in_code = false
+  reply.split(LINE_BREAK).filter_map do |line|
+    in_code = !in_code if line.strip.start_with?(FENCE)
+    path_of(line) unless in_code || line.strip.start_with?(FENCE)
+  end.uniq
+end
+
+def main
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+
+  reply = JSON.parse(STDIN.read)["last_assistant_message"].to_s
+  paths_in(reply).each do |path|
+    _, error, status = Open3.capture3(AGENT_FILES, "ensure", path)
+    warn "agent-files/hook: #{path}: #{error.lines.first.to_s.strip}" unless status.success?
+  end
+end
+
+begin
+  main
+rescue => e
+  warn "agent-files/hook: #{e.message}"
+  exit 1
+end
