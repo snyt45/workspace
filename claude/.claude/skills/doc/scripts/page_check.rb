@@ -1,5 +1,8 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "cgi"
+require_relative "measured_checks"
+
+include MeasuredChecks
 
 USAGE = <<~TEXT
   page_check.rb - ユーザーが読むページ（Artifact の HTML）を、書いた後に数で調べる。判断はしない
@@ -28,32 +31,14 @@ def main
   end
   abort "page_check: usage: page_check.rb <page.html>" unless ARGV.size == 1
 
-  started = clock
+  started = clock_ms
   page = Page.new(File.read(ARGV[0], encoding: "UTF-8"))
   results = {
     "最初の文の読点" => measure { [page.first_sentence.count("、"), page.first_sentence] },
     "結論の数字" => measure { [page.numbers_in_conclusion.size, page.numbers_in_conclusion.join(" ")] },
     "本文の字数" => measure { [page.body_chars, ""] },
   }
-  report(results, clock - started)
-end
-
-def measure
-  started = clock
-  value, seen = yield
-  [value, seen, clock - started]
-end
-
-def report(results, total)
-  ng = 0
-  results.each do |name, (value, seen, ms)|
-    ok = value <= LIMITS[name]
-    ng += 1 unless ok
-    why = !seen.empty? && !ok ? "  「#{seen[0, 60]}」" : ""
-    puts format("%s  %s  %d ≤ %d  %.2fms%s", ok ? "ok" : "ng", name, value, LIMITS[name], ms, why)
-  end
-  puts format("検査 %d / ng %d（HTML を読む時間を含め %.1fms）", results.size, ng, total)
-  exit 1 unless ng.zero?
+  report(results, LIMITS, clock_ms - started, time_note: "HTML を読む時間を含め ")
 end
 
 class Page
@@ -129,7 +114,5 @@ class Page
     @blocks.drop(heading + 1).take_while { it.tag != "h2" }.map(&:text).join(" ")
   end
 end
-
-def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1000
 
 main

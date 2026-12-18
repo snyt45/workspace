@@ -1,4 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
+require_relative "measured_checks"
+
+include MeasuredChecks
 
 USAGE = <<~TEXT
   brief_check.rb - ページを書かせる依頼文（Markdown）を、作業者に渡す前に数で調べる。判断はしない
@@ -21,14 +24,8 @@ if ARGV == ["-h"] || ARGV == ["--help"]
 end
 abort "brief_check: usage: brief_check.rb <brief.md>" unless ARGV.size == 1
 
-def measure
-  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  value, seen = yield
-  [value, seen, (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000]
-end
-
 brief = File.read(ARGV[0], encoding: "UTF-8")
-started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+started = clock_ms
 questions = brief.scan(/^[[:space:]]*[[:digit:]]+\.[[:space:]]+(.*)$/).flatten
 results = {
   "問いの数" => measure { [questions.size, ""] },
@@ -41,14 +38,4 @@ results = {
     [missing.size, missing.join(" / ")]
   end,
 }
-total = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000
-
-ng = 0
-results.each do |name, (value, seen, ms)|
-  ok = value <= LIMITS[name]
-  ng += 1 unless ok
-  why = !seen.empty? && !ok ? "  「#{seen[0, 60]}」" : ""
-  puts format("%s  %s  %d ≤ %d  %.2fms%s", ok ? "ok" : "ng", name, value, LIMITS[name], ms, why)
-end
-puts format("検査 %d / ng %d（%.1fms）", results.size, ng, total)
-exit 1 unless ng.zero?
+report(results, LIMITS, clock_ms - started)
