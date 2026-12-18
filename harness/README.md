@@ -106,6 +106,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 - [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める。`bin/bin/hc-bg` はここへのリンク
 - [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。`bin/bin/portless-switch` はここへのリンク
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す（旧 peek）。`bin/bin/peek-agent` はここへのリンク
+- [start-worker](tools/start-worker): herdr の中で、作業者の claude を1体、名前と作業者の決まりを付けて立て、作業の文を渡す。`bin/bin/start-worker` はここへのリンク
 - [all-tools](tools/all-tools): どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
 - [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。返事の中の、絶対パスだけの行は、Stop hook（`hook`）が履歴に足す。`bin/bin/agent-files` はここへのリンク
 

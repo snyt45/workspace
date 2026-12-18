@@ -1,0 +1,220 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+
+USAGE = <<~TEXT
+  start-worker - start one worker claude in this herdr space, with a name and the worker rules
+  usage: start-worker [--separate] [--model <alias>] <folder>   (the task text on stdin)
+         start-worker --frame [--separate] [<folder>]
+    <folder>     where the worker works
+    --separate   <folder> is the worker's own place, not a checkout shared with other workers
+    --model      model alias (default: sonnet)
+    --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing
+  Only inside herdr-app. The worker joins the tab "workers <space>" of this terminal's space: the 1st makes the tab, the next split it (right, then each side down; 4 at most).
+  It names the worker (and this terminal, if it has no name), waits up to 60 seconds (START_WORKER_WAIT_SECONDS) for it to start working, and prints name, terminal, pane.
+  Nothing is started when: not in herdr, no folder, no task, the space has 4 workers, no free name.
+  When it started but stalled (confirmation, no start in time, ended), it exits 1 with the terminal and the end of its screen; the terminal is left running, nothing is answered or sent again.
+TEXT
+
+USAGE_LINE = "start-worker: usage: start-worker [--separate] [--model <alias>] <folder> (start-worker --help)"
+MAX_WORKERS = 4
+SCREEN_LINES = 15
+POLL_SECONDS = 0.2
+PICK_NAME = File.expand_path("../../skills/lead/scripts/pick_name.rb", __dir__)
+
+LEAD_PLACEHOLDER = "<名前>（<連絡先>）"
+SHARED_CHECKOUT = "- チェックアウトをほかの作業者と共有している"
+HERDR_RULE = "- ユーザーの見ている space も動かさない。連絡は hc send <番号> でする。hc の使い方は hc --skill にある"
+WORKER_RULES = <<~TEXT
+  あなたは作業者です。リードは #{LEAD_PLACEHOLDER}です。
+
+  作業者は、いつも
+  - 細かい判断は自分で決めて進める
+  #{SHARED_CHECKOUT}
+  - 同じファイル・DB を使うテスト・サーバーでぶつかりそうなら、相手と直接調整する
+  - コミット・push・PR はしない。gate が使えれば gate check まで通し、使えなければ未コミットのまま、報告して止まる
+  - worktree を作らない
+  - ユーザーの見ている画面（ウィンドウ・タブ・フォーカス）を動かさない
+
+  作業者がリードに連絡するとき
+  - 連絡するのは次の5つだけ。途中経過は送らない
+    - 完了の報告
+    - 解けない詰まり
+    - ユーザーの判断が要ること（~/.claude/skills/lead/SKILL.md の「ユーザーに上げること」）
+    - ほかの作業者と直接調整できない時
+    - 場所を分けたい時
+  - 完了の前に、自分でテストと動作を確かめる
+  - 完了の報告に、変えたファイル、確かめたコマンドと結果、気になる点を書く。確かめ用に開いた画面があれば、開いたことと閉じたことも書く
+
+  作業者がコマンドを打つとき（ユーザーの確認を少なくするため）
+  - cd は1コマンドに1回まで。ほかは絶対パスか別のコマンドにする
+  - rm・mv は、単独の短いコマンドにする
+  - 一時フォルダは、変数（$S など）でなく完全な絶対パスで書く
+  - リンクの張り直しは、ln -sfn <実体> <リンク> の1つでする
+TEXT
+
+Options = Data.define(:frame, :separate, :model, :folder)
+
+def main(args)
+  return puts USAGE if args == ["-h"] || args == ["--help"]
+  options = parse(args)
+  return puts frame_of(options) if options.frame
+  abort "start-worker: not inside herdr (HC_TERMINAL_ID is not set)" if own_terminal.empty?
+  folder = File.expand_path(options.folder)
+  abort "start-worker: no such folder: #{folder}" unless File.directory?(folder)
+  task = $stdin.tty? ? "" : $stdin.read.strip
+  abort "start-worker: no task on stdin" if task.empty?
+
+  space, own_pane = find_own_space
+  workers = workers_in(space)
+  abort "start-worker: #{space["name"]} already has #{MAX_WORKERS} workers: #{workers.map { it[:name] }.join(', ')}" if workers.size >= MAX_WORKERS
+  worker_name = free_name("worker")
+  lead_name = own_name
+  new_lead_name = free_name("lead") unless lead_name
+  name_lead(new_lead_name, own_pane) if new_lead_name
+
+  prompt = "#{frame_of(options, lead: new_lead_name || lead_name)}\n#{task}"
+  terminal, pane = start(space, workers, command_for(folder, options.model, prompt))
+  name_worker(worker_name, terminal, pane)
+  wait_started(terminal, pane)
+  puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered"
+end
+
+def parse(args)
+  frame = args.delete("--frame")
+  separate = args.delete("--separate")
+  model = "sonnet"
+  if (index = args.index("--model"))
+    model = args[index + 1] or abort USAGE_LINE
+    args.slice!(index, 2)
+  end
+  abort USAGE_LINE if args.any? { it.start_with?("-") } || args.size > 1
+  abort USAGE_LINE if args.empty? && (!frame || separate)
+  Options.new(frame: !frame.nil?, separate: !separate.nil?, model:, folder: args.first)
+end
+
+def frame_of(options, lead: nil)
+  rules = WORKER_RULES.dup
+  rules.sub!(SHARED_CHECKOUT, "- ほかの作業者と分けた場所 #{File.expand_path(options.folder)} で作業する") if options.separate
+  return rules unless lead
+  rules.sub!(LEAD_PLACEHOLDER, "#{lead}（#{own_terminal}）")
+  rules + HERDR_RULE.sub("<番号>", own_terminal) + "\n"
+end
+
+def own_terminal = ENV["HC_TERMINAL_ID"].to_s
+
+def find_own_space
+  spaces = JSON.parse(capture("herdr-app", "ls")).fetch("spaces")
+  spaces.each do |space|
+    space["tabs"].each do |tab|
+      tab["terminals"].each { |terminal| return [space, terminal["pane"]] if terminal["terminal"] == own_terminal }
+    end
+  end
+  abort "start-worker: terminal #{own_terminal} is not in any herdr space"
+end
+
+def workers_in(space)
+  tab = space["tabs"].find { it["name"].start_with?("workers") }
+  return [] unless tab
+  terminals = tab["terminals"].map do |terminal|
+    detail = hc_json("get", terminal["terminal"], "--json")
+    { terminal: terminal["terminal"], pane: terminal["pane"], created: detail["created_ms"], name: detail.dig("labels", "name") || terminal["terminal"] }
+  end
+  terminals.sort_by { it[:created] }
+end
+
+def own_name = hc_json("get", own_terminal, "--json").dig("labels", "name")
+
+def free_name(role)
+  name, error, status = Open3.capture3(PICK_NAME, role)
+  abort "start-worker: no free #{role} name" if status.exitstatus == 1 && error.empty?
+  abort "start-worker: pick_name failed: #{error.strip}" unless status.success?
+  name.strip
+end
+
+def command_for(folder, model, prompt)
+  JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec claude --permission-mode auto --model #{quote(model)} #{quote(prompt)}"])
+end
+
+def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
+
+SPLIT_TARGETS = { 1 => [0, "right"], 2 => [0, "down"], 3 => [1, "down"] }
+
+def start(space, workers, argv)
+  if workers.empty?
+    reply = herdr("tab.new", "--space", space["id"], "--name", "workers #{space["name"]}", "--argv", argv, "--focus", "false")
+  else
+    beside, direction = SPLIT_TARGETS.fetch(workers.size)
+    reply = herdr("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
+  end
+  terminal, pane = reply.values_at("terminal", "pane")
+  abort "start-worker: unexpected reply from herdr-app: #{reply}" unless terminal && pane
+  [terminal, pane]
+end
+
+def name_lead(name, pane)
+  failed = name_terminal(name, own_terminal, pane)
+  abort "start-worker: #{naming_report(name, failed)}. Nothing was started" unless failed.empty?
+  warn "start-worker: named the lead #{name}"
+end
+
+def name_worker(name, terminal, pane)
+  failed = name_terminal(name, terminal, pane)
+  abort "start-worker: #{naming_report(name, failed)}. #{terminal} (#{pane}) is left running" unless failed.empty?
+end
+
+def name_terminal(name, terminal, pane)
+  failed = []
+  failed << "pane.rename" unless herdr_ok?("pane.rename", "--pane", pane, "--name", name)
+  failed << "hc label" unless system("hc", "label", terminal, "name=#{name}", out: File::NULL)
+  failed
+end
+
+def naming_report(name, failed)
+  return "could not name #{name} (pane.rename and hc label both failed)" if failed.size == 2
+  "named #{name} with #{failed.first == 'pane.rename' ? 'hc label' : 'pane.rename'} only (#{failed.first} failed)"
+end
+
+def wait_started(terminal, pane)
+  seconds = Integer(ENV.fetch("START_WORKER_WAIT_SECONDS", "60"))
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+  loop do
+    detail = hc_json("get", terminal, "--json")
+    state = detail.dig("status", "state")
+    return if %w[working done].include?(state)
+    problem = if detail["state"] != "live" then "ended right after it started"
+              elsif state == "blocked" then "is blocked, maybe on a confirmation"
+              elsif Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline then "did not start working within #{seconds} seconds"
+              end
+    stalled(terminal, pane, problem) if problem
+    sleep POLL_SECONDS
+  end
+end
+
+def stalled(terminal, pane, problem)
+  screen, status = Open3.capture2("hc", "read", "--lines", SCREEN_LINES.to_s, terminal)
+  tail = status.success? ? screen.rstrip : ""
+  abort ["start-worker: #{terminal} (#{pane}) #{problem}. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:", tail].join("\n")
+end
+
+def herdr(*words)
+  output, error, status = Open3.capture3("herdr-app", "do", *words)
+  reply = JSON.parse(output) rescue {}
+  abort "start-worker: herdr-app do #{words.first} failed: #{reply['error'] || error.strip}" unless status.success?
+  reply
+end
+
+def herdr_ok?(*words)
+  _, _, status = Open3.capture3("herdr-app", "do", *words)
+  status.success?
+end
+
+def hc_json(*args) = JSON.parse(capture("hc", *args))
+
+def capture(*command)
+  output, status = Open3.capture2(*command)
+  abort "start-worker: #{command.first(2).join(' ')} failed" unless status.success?
+  output
+end
+
+main(ARGV)
