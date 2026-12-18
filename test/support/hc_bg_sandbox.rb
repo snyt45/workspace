@@ -3,7 +3,7 @@ require "socket"
 require_relative "sandbox"
 
 class HcBgSandbox < Sandbox
-  HC_BG = File.join(DOTFILES, "bin/bin/hc-bg")
+  HC_BG = File.join(DOTFILES, "harness/tools/hc-bg/hc-bg")
   NOBODY_ANSWERS = "http://127.0.0.1:9/"
 
   attr_reader :project
