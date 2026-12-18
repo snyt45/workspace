@@ -137,7 +137,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/comment_check/comment_check.rb",
+            "command": "~/.dotfiles/harness/guardrails/comment/hook",
             "timeout": 10
           }
         ]

@@ -1,8 +1,8 @@
 require "json"
 require_relative "sandbox"
 
-class CommentCheckSandbox < Sandbox
-  HOOK = File.join(DOTFILES, "claude/.claude/hooks/comment_check/comment_check.rb")
+class CommentSandbox < Sandbox
+  HOOK = File.join(DOTFILES, "harness/guardrails/comment/hook")
 
   def edit(file, old, new, session_id: "s1")
     hook(session_id, "Edit", { "file_path" => file, "old_string" => old, "new_string" => new }, {})
@@ -20,16 +20,7 @@ class CommentCheckSandbox < Sandbox
   def hook(session_id, tool_name, tool_input, tool_response)
     input = { "session_id" => session_id, "tool_name" => tool_name, "tool_input" => tool_input, "tool_response" => tool_response }
     result = run_ruby(HOOK, input: input.to_json, env: { "TMPDIR" => root })
-    raise "comment_check failed (#{result.exit_code}): #{result.stderr}" unless result.success? && result.stderr.empty?
+    raise "comment hook failed (#{result.exit_code}): #{result.stderr}" unless result.success? && result.stderr.empty?
     result.json
   end
-end
-
-module CommentCheckAssertions
-  def assert_sent_back(out, message = nil)
-    refute_nil out, message
-    assert_equal "block", out["decision"], message
-  end
-
-  def assert_passed(out, message = nil) = assert_nil(out, message)
 end

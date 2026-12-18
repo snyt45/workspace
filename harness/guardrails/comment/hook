@@ -1,9 +1,9 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
-require_relative "../../../../harness/guardrails/lib/questioned"
+require_relative "../lib/questioned"
 
 USAGE = <<~TEXT
-  comment_check - Claude Code の PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。
+  hook - guardrails/comment の Claude Code PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。
   stdin の JSON から、編集で足された行を見る。コメントがあれば
   {"systemMessage", "decision": "block", "reason"} を出し、Claude に消させる。
 
@@ -11,11 +11,11 @@ USAGE = <<~TEXT
     shebang と道具への指示            通す（eslint、rubocop:、noqa など）
 TEXT
 
-HOOK_LABEL = "【hook comment_check】"
+HOOK_LABEL = "【guardrails/comment】"
 BANNED_ADVICE = "回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。" \
                 "ほかは、消すか、名前と構造で表す。" \
                 "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
-FIX_FIRST = "直す前に「（hook comment_check の指摘で直す）」と1行書く。"
+FIX_FIRST = "直す前に「（guardrails/comment の指摘で直す）」と1行書く。"
 
 Label = Data.define(:name, :prefix, :question)
 Comment = Data.define(:line, :body)
@@ -135,7 +135,7 @@ def labeled?(body) = LABELS.any? { it.prefix.match?(body) }
 
 def mark_questioned(session_id, path, lines)
   keys = lines.to_h { ["#{path}\t#{it}", it] }
-  Questioned.first_time("comment_check", session_id, keys.keys).map { keys.fetch(it) }
+  Questioned.first_time("comment", session_id, keys.keys).map { keys.fetch(it) }
 end
 
 def bullets(lines) = lines.map { "- #{it}" }.join("\n")
@@ -151,6 +151,6 @@ end
 begin
   main
 rescue => e
-  warn "comment_check: #{e.message}"
+  warn "comment/hook: #{e.message}"
   exit 1
 end

@@ -33,6 +33,7 @@ harness/doctor gate     1つの部品だけ流す
 
 ### guardrails
 
+- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。仕様は `guardrails/comment/comment_spec.rb`。hook は `hook`
 - [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める。仕様は `guardrails/command/command_spec.rb`。hook は `hook`
 - [commit](guardrails/commit): gate が開いている間の git commit を止める（コミットは gate ok だけがする）。仕様は `guardrails/commit/commit_spec.rb`。hook は `hook`
 - [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。仕様は `guardrails/confidential/confidential_spec.rb`。判定は `scan`、Claude の hook は `hook`
