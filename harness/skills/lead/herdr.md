@@ -6,12 +6,14 @@ SKILL.md の各場面で、herdr ですることを足す。
 
 - 最初に `hc --skill` を読む。画面を操作する前に `herdr-app --skill` を読む
 - 自分（`$HC_TERMINAL_ID`）のいるタブを `herdr-app ls` で見て、`lead` でなければ `tab.rename --id <タブの id> --name lead` にする
+- 自分のタブを `tab.move --id <タブの id> --index 1` で、space の一番左に置く
+  - なぜ: サイドバーは、一番左のタブの最初の端末の場所で、space の名前と親子を決める。作業者のタブが左に来ると、worktree の space が入れ子にならない
 - 使用量は `~/.claude/statusline.rb usage` で見る。作業者の ctx は、作業者のステータス行で見る
 
 ## リードは、いつも
 
 - space ごとに1人。作業者は、同じ space の `workers <リポジトリ名>` タブにペインで並べる
-- `tab.new` には `--space`、`pane.split` と `pane.close` には `--pane`、`tab.rename` には `--id` を必ず付ける
+- `tab.new` には `--space`、`pane.split` と `pane.close` には `--pane`、`tab.rename` と `tab.move` には `--id` を必ず付ける
 - 立てるときは `--focus false` を付ける
 - 番号は、コマンドの中にだけ書く。送り主の番号は、`hc ls --json` の `labels.name` で名前に直して読む
 
