@@ -14,13 +14,16 @@ USAGE = <<~TEXT
     gate abort
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
   widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
-  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
+  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   abort   記録を捨てる（作業ツリーには触らない）
+  .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
+           変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。無ければ何もしない
   状態は .git/gate.json。開いている間、claude の git commit は hook（guardrails/commit）が止める。
 TEXT
 
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
+DOTGATE = ".gate"
 LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
 
 class Gate
@@ -93,8 +96,27 @@ class Gate
     found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
     found << "差分が空" if paths.empty?
     found.concat(leaks_in(paths))
-    state["runs"].each { |command| found << "run 失敗: #{command}" unless system(command, chdir: @dir) }
+    checks_to_run(paths).each { |command| found << "run 失敗: #{command}" unless run_timed(command) }
     found
+  end
+
+  def checks_to_run(paths) = (state["runs"] + dotgate_commands(paths)).uniq
+
+  def dotgate_commands(paths)
+    file = File.join(@dir, DOTGATE)
+    return [] unless File.file?(file)
+
+    File.readlines(file, chomp: true, encoding: "UTF-8").map(&:strip).reject { it.empty? || it.start_with?("#") }.filter_map do |line|
+      glob, command = line.split(/\s+/, 2)
+      command if command && paths.any? { allowed?(glob, it) }
+    end
+  end
+
+  def run_timed(command)
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    passed = system(command, chdir: @dir)
+    puts format("検査: %s (%.1f秒)", command, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+    passed
   end
 
   def leaks_in(paths)

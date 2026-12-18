@@ -249,6 +249,62 @@ RSpec.part do
     end
   end
 
+  requirement "触った場所に合う検査は、書き忘れても check で走る" do
+    def ran = File.exist?(sandbox.path("ran.log")) ? File.read(sandbox.path("ran.log")).lines.size : 0
+    def logging(name) = "echo #{name} >> #{sandbox.path('ran.log')}"
+
+    it ".gate の行の glob に当たる変更があれば、その行の検査が走り、落ちれば check も落ちる" do
+      sandbox.write("repo/.gate", "app/** #{logging('app')}\nbad/** false\n")
+      sandbox.start("app/**", "bad/**")
+      sandbox.edit("app/a.txt")
+      expect(sandbox.gate("check")).to be_success
+      expect(ran).to eq 1
+      sandbox.edit("bad/x.txt")
+      expect_fails sandbox.gate("check"), "run 失敗: false"
+    end
+
+    it "当たらない行の検査は走らない" do
+      sandbox.write("repo/.gate", "doc/** #{logging('doc')}\n")
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      expect(sandbox.gate("check")).to be_success
+      expect(ran).to eq 0
+    end
+
+    it "同じコマンドは、行が重なっても --run と同じでも1回だけ走る" do
+      command = logging("same")
+      sandbox.write("repo/.gate", "app/** #{command}\napp/a.txt #{command}\n")
+      sandbox.start("app/**", runs: [command])
+      sandbox.edit("app/a.txt")
+      expect(sandbox.gate("check")).to be_success
+      expect(ran).to eq 1
+    end
+
+    it "走らせた検査と秒数を出す" do
+      sandbox.write("repo/.gate", "app/** true\n")
+      sandbox.start("app/**", runs: ["true"])
+      sandbox.edit("app/a.txt")
+      result = sandbox.gate("check")
+      expect(result.stdout).to match(/検査: true \(\d+\.\d秒\)/)
+      expect(result.stdout.scan("検査: true").size).to eq 1
+    end
+
+    it "コメントと空行は読まない" do
+      sandbox.write("repo/.gate", "# 見出し\n\napp/** #{logging('app')}\n")
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      expect(sandbox.gate("check")).to be_success
+      expect(ran).to eq 1
+    end
+
+    it ".gate が無ければ、今までどおり --run だけが走る" do
+      sandbox.start("app/**", runs: [logging("run")])
+      sandbox.edit("app/a.txt")
+      expect(sandbox.gate("check")).to be_success
+      expect(ran).to eq 1
+    end
+  end
+
   requirement "秘密情報が入っていたら、コミットしない" do
     it "秘密情報があると、コミットしない" do
       token = GateSandbox::FAKE_TOKEN
