@@ -58,19 +58,6 @@
                 }
               }
             }
-          },
-          "panel": {
-            "background": "background",
-            "corners": {
-              "radii": [
-                11,
-                11,
-                11,
-                11
-              ],
-              "outside": "chrome"
-            },
-            "padding": 0
           }
         },
         "8": {
@@ -100,19 +87,6 @@
                 }
               }
             }
-          },
-          "panel": {
-            "background": "background",
-            "corners": {
-              "radii": [
-                11,
-                11,
-                11,
-                11
-              ],
-              "outside": "chrome"
-            },
-            "padding": 0
           }
         },
         "12": {
@@ -142,19 +116,6 @@
                 }
               }
             }
-          },
-          "panel": {
-            "background": "background",
-            "corners": {
-              "radii": [
-                11,
-                11,
-                11,
-                11
-              ],
-              "outside": "chrome"
-            },
-            "padding": 0
           }
         }
       }
@@ -339,14 +300,7 @@
               "content": {
                 "mod": "agent-cards",
                 "props": {
-                  "part": "row",
-                  "button": {
-                    "label": "Helm",
-                    "panel": "panel",
-                    "stack": "panel-body",
-                    "child": "helm",
-                    "count": "helm.waiting"
-                  }
+                  "part": "row"
                 }
               }
             }
@@ -409,39 +363,6 @@
                       }
                     }
                   }
-                },
-                {
-                  "id": "panel",
-                  "type": "column",
-                  "hidden": true,
-                  "size": {
-                    "px": 300
-                  },
-                  "min": 280,
-                  "max": 1600,
-                  "children": [
-                    {
-                      "id": "panel-body",
-                      "type": "stack",
-                      "active": "helm",
-                      "children": [
-                        {
-                          "id": "helm",
-                          "type": "block",
-                          "content": {
-                            "mod": "helm",
-                            "props": {
-                              "panel": true
-                            }
-                          }
-                        }
-                      ]
-                    }
-                  ],
-                  "padding": [
-                    1,
-                    0
-                  ]
                 }
               ],
               "divider": {
