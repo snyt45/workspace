@@ -413,7 +413,9 @@ describe "wt（シェルの関数なし。Claude Code のシェルと同じ）" 
   end
 
   it "herdr-app が無ければ、HC_TERMINAL_ID があっても触らず new は成功する" do
-    assert sandbox.wt_in_herdr("new", "feat/x").success?
+    result = sandbox.wt_with_path("/usr/bin:/bin", "new", "feat/x", env: { "HC_TERMINAL_ID" => "t1" })
+    assert result.success?, result.output
+    assert_empty sandbox.calls("herdr-app")
   end
 end
 

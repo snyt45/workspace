@@ -23,7 +23,7 @@ class WtSandbox < Sandbox
 
   def wt_in_herdr(*args, cwd: main) = run([WT, *args], env: { "HC_TERMINAL_ID" => "t1" }, chdir: cwd)
 
-  def wt_with_path(path, *args) = run([WT, *args], env: NOT_IN_HERDR.merge("PATH" => path), chdir: main)
+  def wt_with_path(path, *args, env: NOT_IN_HERDR) = run([WT, *args], env: env.merge("PATH" => path), chdir: main)
 
   def wt_on_a_terminal(*args)
     PTY.open do |screen, wt_stderr|

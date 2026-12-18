@@ -12,6 +12,10 @@ class Sandbox
     "GIT_COMMITTER_EMAIL" => "t@example.com",
   }
 
+  # 本物の herdr（ユーザーの画面）に届く道具。bin の先頭に、何も返さず失敗する偽物を最初から置く。
+  # 試験が使うときは fake_command で置き換える。「無い」ことを確かめるときは、bin の入らない PATH を渡す
+  REAL_HERDR_COMMANDS = %w[herdr-app hc]
+
   FAKE_TOKEN = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
 
   Run = Data.define(:stdout, :stderr, :exit_code) do
@@ -54,6 +58,7 @@ RUBY
   def initialize
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
     FileUtils.mkdir_p([path("bin"), path("switches")])
+    REAL_HERDR_COMMANDS.each { fake_command(it, exit_code: 1) }
   end
 
   def cleanup = FileUtils.rm_rf(@root)
