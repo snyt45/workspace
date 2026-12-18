@@ -7,7 +7,7 @@ class StartingState < SpecMdWorld
   def initialize(state)
     super()
     repo = git_repository("repo")
-    state.grep(/\Aコミット済み/) { |line| write("repo/#{line.split.last}", "#{File.basename(line.split.last)}\n") }
+    state.grep(/\Aコミット済み/) { |line| _, file, count = line.split; write("repo/#{file}", content_of(file, count.to_s[/\d+/]&.to_i || 2)) }
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     FileUtils.ln_s(GATE, path("bin/gate"))
@@ -20,6 +20,14 @@ class StartingState < SpecMdWorld
     super(command, env: { "CONFIDENTIAL_WORDS" => path("no-words") }.merge(env), chdir:, input:)
 
   private
+
+  def content_of(file, rules)
+    case file
+    when /spec\.md\z/ then "# 部品\n\n" + (1..rules).map { "## 規則#{it}\n\n```console\n$ run #{it}\n```\n" }.join("\n")
+    when /_spec\.rb\z/ then (1..rules).map { "requirement \"規則#{it}\" do\n  it(\"動く\") { }\nend\n" }.join
+    else "#{File.basename(file)}\n"
+    end
+  end
 
   # 理由: コミットの番号は毎回変わるので、決まった印に置き換える
   def stderr_then_stdout(result) = super.map { it.gsub(COMMIT_HASH, "<hash>") }

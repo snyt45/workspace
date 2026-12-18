@@ -8,18 +8,24 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 - 範囲: start で渡す、触ってよいファイルの指定（`app/**` など）。後から `gate widen` で足せる
 - 持ち込み: start の時点ですでにあった、コミットしていない変更。まとまりの対象にしない
 - --run: start で渡す検査のコマンド。check が実行する
+- 仕様: 部品のフォルダに置く `spec.md`。`## ` で始まる行が規則。gate が知っている仕様の形はこれだけで、`spec.md` が無い部品は仕様が無い物として扱う
 
 例の読み方: `$` の行が打ったコマンド、続く行が画面に出た物。`(exit 1)` はコマンドが失敗で終わったこと。
 `> /dev/null` は、失敗した check が出す差分の表示を省いて、失敗の理由だけを見せる。
 `<hash>` は、毎回変わるコミットの番号の短い形。`secret-sample` は、秘密情報に見える偽の1行を出す。
 
-どの例も、次の状態から始める。作業フォルダは git のリポジトリで、4つのファイルが `first` というメッセージでコミットしてある。
+どの例も、次の状態から始める。作業フォルダは git のリポジトリで、下のファイルが `first` というメッセージでコミットしてある。
+`parts/clock/spec.md` と `parts/old/spec.md` には、規則が2つずつあり、見出しは `規則1`、`規則2`。`規則30` と付けたファイルは、規則が30ある。`parts/legacy/legacy_spec.rb` は、spec.md ではない古い形の仕様。
 
 ```状態
 コミット済み  app/a.txt
 コミット済み  app/b.txt
 コミット済み  app/c.txt
 コミット済み  doc/readme.txt
+コミット済み  parts/clock/clock
+コミット済み  parts/clock/spec.md
+コミット済み  parts/old/spec.md
+コミット済み  parts/legacy/legacy_spec.rb
 ```
 
 ## 範囲とメッセージを渡して start すると、gate は、まとまりを開いて範囲を表示する
@@ -27,6 +33,64 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 ```console
 $ gate start step 'app/**' --msg 'fix: 入力を検証する'
 開いた: step（範囲: app/**）
+```
+
+## 範囲に入る部品に spec.md があるとき、gate は、start で、部品ごとに規則の見出しを出す
+
+```console
+$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/clock/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+```
+
+## spec.md が無い部品のとき、gate は、start で、規則を出さない
+
+```console
+$ gate start step 'parts/legacy/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/legacy/**）
+```
+
+## 親のフォルダにも仕様があるとき、gate は、start で、範囲に入る子の部品の規則だけを出す
+
+親のフォルダ `parts` にも spec.md がある場合
+
+```状態
+コミット済み  parts/spec.md
+コミット済み  parts/clock/spec.md
+```
+
+```console
+$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/clock/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+```
+
+## 規則が10を超えるとき、gate は、start で、部品ごとの規則の数と見方だけを出す
+
+規則が30ある部品がある場合
+
+```状態
+コミット済み  parts/big/spec.md  規則30
+コミット済み  parts/clock/spec.md
+コミット済み  parts/old/spec.md
+コミット済み  parts/legacy/legacy_spec.rb
+```
+
+```console
+$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/**）
+規則が多いので、数だけ出す（見るには: gate rules <部品のフォルダ>）
+  parts/big/spec.md  30
+  parts/clock/spec.md  2
+  parts/old/spec.md  2
+$ gate rules parts/clock
+仕様 parts/clock/spec.md
+  規則1
+  規則2
 ```
 
 ## start の時点でコミットしていない変更があると、gate は、持ち込みとして対象から外す
@@ -63,6 +127,74 @@ $ gate check
  app/a.txt | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 未追跡: app/new.txt
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## 仕様を直したとき、gate は、check で、消えた行と足された行を、差分の最初に出す
+
+```console
+$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+仕様 parts/old/spec.md
+  規則1
+  規則2
+$ echo '## 規則3' >> parts/clock/spec.md
+$ printf '# 部品\n\n## 規則1\n\n```console\n$ run 1\n```\n' > parts/old/spec.md
+$ gate check
+仕様の変更 parts/clock/spec.md
++## 規則3
+仕様の変更 parts/old/spec.md
+-## 規則2
+-```console
+-$ run 2
+-```
+ parts/clock/spec.md | 1 +
+ parts/old/spec.md   | 6 ------
+ 2 files changed, 1 insertion(+), 6 deletions(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## 仕様が変わっていないとき、gate は、check で、仕様の変更を出さない
+
+```console
+$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+仕様 parts/old/spec.md
+  規則1
+  規則2
+$ echo changed > parts/clock/clock
+$ gate check
+ parts/clock/clock | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## widen で範囲を広げたとき、gate は、check で、広げた範囲も差分の最初に出す
+
+```console
+$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/clock/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+$ gate widen 'parts/old/**'
+広げた: step（範囲: parts/clock/**, parts/old/**）。前の check は無効。gate check をやり直す
+仕様 parts/old/spec.md
+  規則1
+  規則2
+$ echo '## 規則3' >> parts/clock/spec.md
+$ gate check
+広げた範囲: parts/old/**
+仕様の変更 parts/clock/spec.md
++## 規則3
+ parts/clock/spec.md | 1 +
+ 1 file changed, 1 insertion(+)
 通った。ユーザーに差分を見せて ok をもらう
 ```
 
@@ -131,6 +263,10 @@ gate: check が通らない
 コミット済み  app/b.txt
 コミット済み  app/c.txt
 コミット済み  doc/readme.txt
+コミット済み  parts/clock/clock
+コミット済み  parts/clock/spec.md
+コミット済み  parts/old/spec.md
+コミット済み  parts/legacy/legacy_spec.rb
 故障  gitleaks
 ```
 
@@ -271,6 +407,7 @@ gate: check が通らない
 $ gate widen 'doc/**'
 広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
 $ gate check
+広げた範囲: doc/**
  app/a.txt      | 2 +-
  doc/readme.txt | 2 +-
  2 files changed, 2 insertions(+), 2 deletions(-)
@@ -280,6 +417,21 @@ $ gate ok
 $ git show --name-only --format=
 app/a.txt
 doc/readme.txt
+```
+
+## widen で範囲を足すと、gate は、足した範囲に入る部品の規則も出す
+
+```console
+$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/clock/**）
+仕様 parts/clock/spec.md
+  規則1
+  規則2
+$ gate widen 'parts/old/**'
+広げた: step（範囲: parts/clock/**, parts/old/**）。前の check は無効。gate check をやり直す
+仕様 parts/old/spec.md
+  規則1
+  規則2
 ```
 
 ## widen のあと、gate は、前の check を無効にして、check をやり直させる
