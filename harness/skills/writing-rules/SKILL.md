@@ -106,7 +106,7 @@ description: "ユーザー個人の『文章・情報設計』基準。良い文
 
 ## フィードバックループ
 
-指摘が出たら原則の言葉に翻訳して反映する。同じ指摘が 2 回目なら、機械で拾えるものは原則より先に scripts/lint.rb に足す（テストは ~/.dotfiles/test/skills/essence/lint_test.rb）。
+指摘が出たら原則の言葉に翻訳して反映する。同じ指摘が 2 回目なら、機械で拾えるものは原則より先に scripts/lint.rb に足す（テストは ~/.dotfiles/test/skills/writing-rules/lint_test.rb）。
 
 - 既存原則の言い換え → 文言を更新する。
 - 新しい原則 → 追加する（既存との統合を先に検討する）。
