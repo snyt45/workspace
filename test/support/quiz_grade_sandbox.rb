@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class QuizGradeSandbox < Sandbox
-  HOOK = File.join(DOTFILES, "claude/.claude/hooks/quiz_grade/quiz_grade.rb")
+  HOOK = File.join(DOTFILES, "harness/skills/teach/scripts/quiz_grade.rb")
   QUESTION = "Ruby の配列の最後の要素は？"
   OPTIONS = [{ "label" => "last" }, { "label" => "first" }, { "label" => "わからない" }]
 

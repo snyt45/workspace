@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class EvidenceSandbox < Sandbox
-  EVIDENCE = File.join(DOTFILES, "claude/.claude/skills/code-evidence/scripts/evidence.rb")
+  EVIDENCE = File.join(DOTFILES, "harness/skills/code-evidence/scripts/evidence.rb")
   CODE = "class Coupon\n  def expired?\n    expires_at < Time.current\n  end\nend\n"
 
   attr_reader :commit

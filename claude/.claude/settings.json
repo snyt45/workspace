@@ -167,7 +167,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/quiz_grade/quiz_grade.rb",
+            "command": "~/.dotfiles/harness/skills/teach/scripts/quiz_grade.rb",
             "timeout": 10
           }
         ]

@@ -84,8 +84,16 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 
 ### skills
 
-- [lead](skills/lead): ユーザーはリードとだけやり取りする。`claude/.claude/skills/lead` はここへのリンク
-- [handoff](skills/handoff): リードの話題を、新しいリードに引き継ぐ。`claude/.claude/skills/handoff` はここへのリンク
+どれも、`claude/.claude/skills/<名前>` からここへのリンクで Claude に見える。
+
+- [lead](skills/lead): ユーザーはリードとだけやり取りする
+- [handoff](skills/handoff): リードの話題を、新しいリードに引き継ぐ
+- [design-principles](skills/design-principles): 設計とコードレビューの基準
+- [code-evidence](skills/code-evidence): コードの今の挙動を、根拠と別の AI の確認を付けて残す
+- [show-file](skills/show-file): ユーザーに見せるファイルの書き方と示し方
+- [sanitize-artifacts](skills/sanitize-artifacts): 成果物から、指示や制作の途中の話を取り除く
+- [nihongo](skills/nihongo): 日本語の文の書き方（外から取り込んだ物）
+- [teach](skills/teach): 理解して定着するように教える。quiz を採点する hook は `scripts/quiz_grade.rb`
 - variants（移す予定）: 案を作らせて比べ、いいとこ取りを繰り返す。名前は変えたい
 
 ### tools
