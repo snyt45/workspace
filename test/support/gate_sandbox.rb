@@ -2,7 +2,7 @@ require_relative "sandbox"
 
 class GateSandbox < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  HOOK = File.join(DOTFILES, "claude/.claude/hooks/gate_guard/gate_guard.rb")
+  HOOK = File.join(DOTFILES, "harness/guardrails/commit/hook")
   MESSAGE = "fix: 入力を検証する"
 
   attr_reader :repo

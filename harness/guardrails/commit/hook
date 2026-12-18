@@ -3,14 +3,14 @@ require "json"
 require "open3"
 
 USAGE = <<~TEXT
-  gate_guard - Claude Code の PreToolUse hook（Bash）。gate が開いている間だけ、git commit を止め、理由を stderr に出して exit 2。
+  hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。gate が開いている間だけ、git commit を止め、理由を stderr に出して exit 2。
   gate が開いている印は、そのリポジトリの .git/gate.json。コミットは gate ok だけがする。
 TEXT
 
 GIT_COMMIT = /(?:^|[[:space:]&;|(])git(?:[[:space:]]+(?:-[Cc][[:space:]]+\S+|--\S+))*[[:space:]]+commit(?:[[:space:]]|$)/
 
 def stop(reason)
-  warn "【hook gate_guard】#{reason}"
+  warn "【guardrails/commit】#{reason}"
   exit 2
 end
 

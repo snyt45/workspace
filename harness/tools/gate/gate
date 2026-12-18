@@ -15,7 +15,7 @@ USAGE = <<~TEXT
   check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   abort   記録を捨てる（作業ツリーには触らない）
-  状態は .git/gate.json。開いている間、claude の git commit は hook（gate_guard）が止める。
+  状態は .git/gate.json。開いている間、claude の git commit は hook（guardrails/commit）が止める。
 TEXT
 
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)

@@ -125,7 +125,7 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/gate_guard/gate_guard.rb",
+            "command": "~/.dotfiles/harness/guardrails/commit/hook",
             "timeout": 10
           }
         ]
