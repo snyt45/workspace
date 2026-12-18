@@ -101,7 +101,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 
 ### tools
 
-- [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出す
+- [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出し、足されたコメントがあれば止める
 - [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）。`bin/bin/wt` はここへのリンク
 - [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める。`bin/bin/hc-bg` はここへのリンク
 - [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える。`bin/bin/portless-switch` はここへのリンク
@@ -111,7 +111,7 @@ tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`�
 
 ### guardrails
 
-- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。hook は `hook`
+- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。hook は `hook`。何がコメントかの判定は `lib/added_comments.rb` で、gate check も使う
 - [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める。hook は `hook`
 - [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）。hook は `hook`
 - [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める。hook は `hook`

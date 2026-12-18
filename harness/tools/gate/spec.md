@@ -404,6 +404,98 @@ gate: check が通らない
 (exit 1)
 ```
 
+## 範囲のファイルにコメントが足されたとき、gate は、check を通さず、ファイルと行を知らせる
+
+`git add -N` した新しいファイルも、足された行を調べる場合
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ printf 'x = 1\n# 説明\n' > app/new.rb
+$ git add -N app/new.rb
+$ gate check > /dev/null
+NG コメント: app/new.rb:2（# 説明）
+gate: check が通らない
+(exit 1)
+$ gate ok
+gate: check が通っていない（gate check をやり直す）
+(exit 1)
+```
+
+## 範囲の中の既存のファイルにコメントが足されたとき、gate は、足された行だけを知らせる
+
+```console
+$ printf '# 前から\nx = 1\n' > app/a.rb
+$ git add app/a.rb
+$ git commit -q -m 前準備
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ printf '# 前から\nx = 1\n  # 足した\n' > app/a.rb
+$ gate check > /dev/null
+NG コメント: app/a.rb:3（# 足した）
+gate: check が通らない
+(exit 1)
+```
+
+## 「理由: 」か「例: 」のコメント、shebang、道具への指示だけが足されたとき、gate は、check を通す
+
+「理由: 」と「例: 」は guardrails/comment の hook が1回確かめるので、gate は止めない場合
+
+```console
+$ printf 'x=1\n' > app/tool.sh
+$ git add app/tool.sh
+$ git commit -q -m 前準備
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ printf '#!/bin/sh\n# 理由: Safari は 100vh にツールバーを含める\n# 例: ~/work/toypo-api\n# shellcheck disable=SC2086\nx=1\n' > app/tool.sh
+$ gate check
+ app/tool.sh | 4 ++++
+ 1 file changed, 4 insertions(+)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## コメントのあるファイルを移すか名前を変えたとき、gate は、check を通す
+
+```console
+$ printf '# 前から\nx = 1\n' > app/old.rb
+$ git add app/old.rb
+$ git commit -q -m 前準備
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ mv app/old.rb app/renamed.rb
+$ gate check > /dev/null
+$ echo $?
+0
+```
+
+## 字下げだけを変えたとき、gate は、check を通す
+
+```console
+$ printf '# 前から\nx = 1\n' > app/a.rb
+$ git add app/a.rb
+$ git commit -q -m 前準備
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ printf 'if y\n  # 前から\n  x = 1\nend\n' > app/a.rb
+$ gate check > /dev/null
+$ echo $?
+0
+```
+
+## 持ち込みのファイルにコメントがあるとき、gate は、check で、コメントを見ない
+
+```console
+$ printf '# 持ち込み\n' > app/carried.rb
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: app/carried.rb
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
 ## 持ち込みのファイルを触ったとき、gate は、check も ok も止める
 
 ```console
