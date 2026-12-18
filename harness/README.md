@@ -29,7 +29,7 @@ harness/doctor gate     1つの部品だけ流す
 ### tools
 
 - [gate](tools/gate): いま入っている。仕様は `tools/gate/gate_spec.rb`
-- wt（移す予定）
+- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）。仕様は `tools/wt/wt_spec.rb`。`bin/bin/wt` はここへのリンク
 
 ### guardrails
 
