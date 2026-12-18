@@ -21,6 +21,8 @@ class WtSandbox < Sandbox
   def repo_git(*args, cwd: main) = git(cwd, *args)
   def wt(*args, cwd: main) = run([WT, *args], env: NOT_IN_HERDR, chdir: cwd)
 
+  def wt_in_herdr(*args, cwd: main) = run([WT, *args], env: { "HC_TERMINAL_ID" => "t1" }, chdir: cwd)
+
   def wt_with_path(path, *args) = run([WT, *args], env: NOT_IN_HERDR.merge("PATH" => path), chdir: main)
 
   def wt_on_a_terminal(*args)

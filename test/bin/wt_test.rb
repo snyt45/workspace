@@ -379,6 +379,44 @@ describe "wt" do
   end
 end
 
+describe "wt（シェルの関数なし。Claude Code のシェルと同じ）" do
+  let(:sandbox) { WtSandbox.new }
+  after { sandbox.cleanup }
+
+  it "herdr の中の new は、フォーカスを動かさずに space を開き、JSON だけを出す" do
+    sandbox.herdr_has_spaces
+    result = sandbox.wt_in_herdr("new", "feat/x")
+    assert_equal "feat/x", result.json["branch"]
+    assert_equal ["do space.new --name feat/x --folder #{sandbox.worktree_folder('feat-x')} --focus false"], sandbox.herdr_actions
+  end
+
+  it "herdr の中の rm は、その worktree の space だけを閉じる" do
+    sandbox.herdr_has_spaces
+    sandbox.wt("new", "feat/x")
+    assert sandbox.wt_in_herdr("rm", "feat/x").success?
+    assert_equal ["do space.close --id sp-task --confirmed true"], sandbox.herdr_actions
+  end
+
+  it "失敗した rm は space を残す" do
+    sandbox.herdr_has_spaces
+    sandbox.wt("new", "feat/x")
+    sandbox.touch(File.join(sandbox.worktree_folder("feat-x"), "dirty.txt"))
+    refute sandbox.wt_in_herdr("rm", "feat/x").success?
+    assert_empty sandbox.herdr_actions
+  end
+
+  it "herdr の外では space に触らない" do
+    sandbox.herdr_has_spaces
+    sandbox.wt("new", "feat/x")
+    sandbox.wt("rm", "feat/x")
+    assert_empty sandbox.herdr_actions
+  end
+
+  it "herdr-app が無ければ、HC_TERMINAL_ID があっても触らず new は成功する" do
+    assert sandbox.wt_in_herdr("new", "feat/x").success?
+  end
+end
+
 describe "wt（zsh の関数）" do
   let(:sandbox) { WtSandbox.new }
   after { sandbox.cleanup }

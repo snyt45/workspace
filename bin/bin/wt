@@ -8,8 +8,9 @@ require "socket"
 USAGE = <<~TEXT
   wt - create and remove per-task worktrees, and run the services of a checkout
 
-    wt new <branch>               create a worktree, prepare it, start it, and print it as JSON
-    wt rm  [-f] <branch>          stop it, clean up, then remove the worktree and its branch
+    wt new <branch>               create a worktree, prepare it, start it, open a herdr space, and print it as JSON
+    wt rm  [-f] <branch>          stop it, clean up, then remove the worktree, close its herdr space and delete its branch
+                                  (herdr spaces are touched only inside herdr: HC_TERMINAL_ID set and herdr-app on PATH)
     wt start [<branch>]           start a checkout and print it as JSON (no branch: the one you are in)
     wt stop [<branch>]            stop it (no branch: the one you are in)
     wt ls                         list the main checkout (first, "main": true) and the worktrees as JSON
@@ -94,6 +95,7 @@ def cmd_new(repository, branch)
   unless recipe.run("wt_prepare", worktree) && recipe.run("wt_start", worktree)
     raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
   end
+  Herdr.open_space(branch, worktree.path)
   puts JSON.pretty_generate(repository.describe(worktree))
 end
 
@@ -109,6 +111,7 @@ def cmd_rm(repository, branch, force:)
   end
   announce "removing worktree: #{worktree.path}"
   repository.remove(worktree, force:)
+  Herdr.close_spaces_of(worktree.path)
   repository.delete_branch(branch, force:)
 end
 
@@ -141,6 +144,29 @@ def cmd_free_port(repository, first_port)
   taken = repository.checkouts.reject { it.path == current }.flat_map(&:local_ports)
   free_port = (first_port..65535).find { !taken.include?(it) && !listening?(it) }
   puts free_port
+end
+
+# herdr の中（HC_TERMINAL_ID があり herdr-app が PATH にある）でだけ、space を開け閉めする
+module Herdr
+  module_function
+
+  def inside? = !ENV["HC_TERMINAL_ID"].to_s.empty? && ENV["PATH"].to_s.split(":").any? { File.executable?(File.join(it, "herdr-app")) }
+
+  def open_space(name, folder)
+    return unless inside?
+    system("herdr-app", "do", "space.new", "--name", name, "--folder", folder, "--focus", "false", out: File::NULL) ||
+      announce("could not open a herdr space")
+  end
+
+  def close_spaces_of(folder)
+    return unless inside?
+    listing, status = Open3.capture2("herdr-app", "ls")
+    return announce("could not list herdr spaces") unless status.success?
+    JSON.parse(listing).fetch("spaces").select { it["folder"] == folder && it["machine"].nil? }.each do |space|
+      system("herdr-app", "do", "space.close", "--id", space["id"], "--confirmed", "true", out: File::NULL) ||
+        announce("could not close the herdr space #{space['id']}")
+    end
+  end
 end
 
 class Repository < Data.define(:main_checkout)
