@@ -5,12 +5,8 @@
 
 local M = {}
 
-local function apply_base(base)
-	vim.g.review_base = base
-end
-
 local function start_with(base)
-	apply_base(base)
+	vim.g.review_base = base
 	vim.notify("Review: " .. base)
 	M.code_diff()
 end
@@ -52,7 +48,7 @@ vim.api.nvim_create_user_command("ReviewStart", function(opts)
 end, { nargs = "?", desc = "[Review] レビューモード開始" })
 
 vim.api.nvim_create_user_command("ReviewEnd", function()
-	apply_base(nil)
+	vim.g.review_base = nil
 	pcall(vim.cmd, "DiffviewClose")
 	vim.notify("Review off")
 end, { desc = "[Review] レビューモード終了" })
