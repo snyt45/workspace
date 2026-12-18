@@ -2,7 +2,6 @@ require_relative "sandbox"
 
 class GateSandbox < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  HOOK = File.join(DOTFILES, "harness/guardrails/commit/hook")
   MESSAGE = "fix: 入力を検証する"
 
   attr_reader :repo
@@ -21,5 +20,4 @@ class GateSandbox < Sandbox
   def edit(file, text = "changed") = write("repo/#{file}", text)
   def head = git(repo, "rev-parse", "HEAD")
   def subject = git(repo, "log", "-1", "--format=%s")
-  def guard(command, cwd: repo) = run_ruby(HOOK, input: { "tool_input" => { "command" => command }, "cwd" => cwd }.to_json)
 end

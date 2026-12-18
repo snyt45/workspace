@@ -3,6 +3,8 @@ require_relative "../test/support/sandbox"
 class SpecMdWorld < Sandbox
   COMMAND_LINE = /\A\$ /
   HOOK_ENTRY = /\A\S/
+  HOOK_STOPPED = 2
+  HOOK_PASSED = 0
   REASON_LABEL = "理由"
   LABEL_GAP = { "止まる" => "  ", "通る" => "    ", "壊れた" => "  ", REASON_LABEL => "    " }
 
@@ -31,6 +33,13 @@ class SpecMdWorld < Sandbox
 
       verdict, reason = judge([rest, *continued.map(&:strip)].join("\n"))
       [first.sub(/\A\S+\s+/) { "#{verdict}#{LABEL_GAP.fetch(verdict)}" }, *continued]
+    end
+  end
+
+  def verdict_of(result, hook_label)
+    if result.exit_code == HOOK_STOPPED && result.stderr.start_with?(hook_label) then "止まる"
+    elsif result.exit_code == HOOK_PASSED && result.stderr.empty? then "通る"
+    else "壊れた"
     end
   end
 

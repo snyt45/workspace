@@ -1,0 +1,123 @@
+# commit
+
+Claude Code が Bash のコマンドを実行する直前に、commit がコマンドの文字を調べる。
+gate は、小さなまとまりの直しを、ユーザーが ok を出したときだけコミットする道具で、開いている間のコミットは `gate ok` だけがする。
+gate が開いているリポジトリへの `git commit` は、実行されず、Claude に理由が返る。
+
+例の読み方: 「止まる」の行は実行されない命令、「通る」の行はそのまま実行される命令。「理由」の行は、直前の「止まる」で Claude に返る文。
+2行以上の命令は、2行目からを8文字下げて書く。
+
+どの例も、次の状態から始める。リポジトリ `repo` と、gate の無いリポジトリ `other` がある。
+
+```状態
+gate  開いている
+作業場所  repo
+```
+
+## gate が開いているリポジトリに git commit を打つと、commit は、実行を止める
+
+```hook
+止まる  git commit -m x
+理由    gate「step」
+止まる  git add . && git commit -m x
+止まる  git commit -am x
+```
+
+## git commit の前に環境変数・オプション・別の語や記号があっても、commit は、実行を止める
+
+```hook
+止まる  GIT_AUTHOR_NAME=x git commit -m x
+止まる  git -c user.name=x commit -m x
+止まる  git add . ; git commit -m x
+止まる  echo ok | git commit -F -
+止まる  (git commit -m x)
+止まる  { git commit -m x; }
+止まる  if true; then git commit -m x; fi
+止まる  for f in a b; do git commit -m $f; done
+止まる  ! git commit -m x
+止まる  time git commit -m x
+止まる  command git commit -m x
+止まる  /usr/bin/git commit -m x
+```
+
+## コメントの引用符や算術の記号があっても、commit は、後ろの git commit を見つけて、実行を止める
+
+```hook
+止まる  ls # don't
+        git commit -m x
+止まる  echo $((1 << 2))
+        git commit -m x
+止まる  cat <<EOF > memo.md
+        notes
+        EOF
+        git commit -m x
+```
+
+## 命令を読み切れないとき、commit は、実行を止める
+
+```hook
+止まる  git commit -m 'it
+止まる  cat <<EOF
+        notes
+        git commit -m x
+```
+
+## 引用符や heredoc の本文に git commit という字があるだけなら、commit は、実行を止めない
+
+```hook
+通る    echo "run git commit after ok"
+通る    echo 'git commit' > /dev/null
+通る    git log --grep "git commit"
+通る    cat <<'EOF' > memo.md
+        next: git commit -m x
+        git commit -m y
+        EOF
+```
+
+## git commit 以外の命令なら、commit は、gate が開いていても実行を止めない
+
+```hook
+通る    gate ok
+通る    git status
+通る    git log --grep commit
+```
+
+## 打つ先を cd で変えると、commit は、打つ先のリポジトリの gate を見る
+
+```hook
+通る    cd other && git commit -m x
+```
+
+repo の外から打つ場合
+
+```状態
+gate  開いている
+作業場所  repo の外
+```
+
+```hook
+止まる  git -C repo commit -m x
+通る    git -C other commit -m x
+```
+
+## gate が開いていないか、git のフォルダではない所だと、commit は、git commit を止めない
+
+```状態
+gate  無い
+作業場所  repo
+```
+
+```hook
+通る    git commit -m x
+```
+
+git のフォルダではない所から打つ場合
+
+```状態
+gate  開いている
+作業場所  repo の外
+```
+
+```hook
+通る    git commit -m x
+```
