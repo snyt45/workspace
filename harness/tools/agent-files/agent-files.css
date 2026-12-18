@@ -1,4 +1,4 @@
-/* reads で読む HTML の土台（色・行の幅・表とコード）。図や配置は、各 HTML の <style> と SVG で自由に足す */
+/* agent-files で読む HTML の土台（色・行の幅・表とコード）。図や配置は、各 HTML の <style> と SVG で自由に足す */
 :root { color-scheme: light dark; --bg: #fdfcf8; --fg: #1f1d1a; --muted: #6b665e; --accent: #2f6f5e; --line: #ddd8ce; --panel: #f3f0e8; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #1b1a18; --fg: #ece8e1; --muted: #a39d92; --accent: #7cc2ad; --line: #3a3732; --panel: #262421; }

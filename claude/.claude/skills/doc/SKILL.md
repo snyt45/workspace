@@ -29,7 +29,7 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 
 workflow `pr` は PR に何も上げない。返った onePage を PR の Artifacts タブに付けるのは、外に見える書き込みなので、毎回ユーザーが通してから。
 
-1. `reads add --from <自分の名前> <onePage> "<題>"` で、出力された1行（写しの HTML のパス）を控え、ユーザーに `reads` で確かめてもらう。直したら md を直して足し直す（写しのパスは変わる）
+1. `agent-files add --from <自分の名前> <onePage> "<題>"` で、出力された1行（写しの HTML のパス）を控え、ユーザーに `agent-files` で確かめてもらう。直したら md を直して足し直す（写しのパスは変わる）
 2. ユーザーが通したら、写しの HTML を上げる。同じ名前が既にあれば（`gh pr-artifact list <PR>` で番号を見る）作らずに置き換える
    ```
    gh pr-artifact create <PR> <写しの HTML>#<名前> --type embedded_html

@@ -3,39 +3,39 @@ require "fileutils"
 require "io/console/size"
 require "open3"
 require "time"
-require_relative "../../harness/tools/lib/fzf_list"
+require_relative "../lib/fzf_list"
 
 include FzfList
 
 KEEP_LINES = 200
 BIN_DIR = File.dirname(File.realpath(__FILE__))
-# 読ませる HTML の土台の CSS。足す時に写しの中（<style>）へ入れる。HTML は <link href="reads.css"> と書くだけでよい
-SHARED_CSS = File.join(BIN_DIR, "reads.css")
-# comark の Markdown を、部品と CSS を中に入れた1枚の HTML に描く道具（node。npm ci は mise run reads-render）
-RENDER = File.expand_path("../../scripts/reads-render/render.mjs", BIN_DIR)
+# 読ませる HTML の土台の CSS。足す時に写しの中（<style>）へ入れる。HTML は <link href="agent-files.css"> と書くだけでよい
+SHARED_CSS = File.join(BIN_DIR, "agent-files.css")
+# comark の Markdown を、部品と CSS を中に入れた1枚の HTML に描く道具（node。npm ci は mise run agent-files-render）
+RENDER = File.join(BIN_DIR, "render/render.mjs")
 
 USAGE = <<~TEXT
-  reads - the files agents showed, newest first; pick one and read it in herdr's preview
+  agent-files - the files agents showed you, newest first; pick one and read it in herdr's preview
   usage:
-    reads                                          pick with fzf (newest first, the file's head on the right);
+    agent-files                                    pick with fzf (newest first, the file's head on the right);
                                                    Enter opens it: HTML and PDF with open; Markdown and images as a preview
                                                    in this pane's place (q comes back); anything else in nvim, read-only.
                                                    Outside herdr-app: images with open, Markdown in nvim
-    reads add [--from <name>] <file> <title>
+    agent-files add [--from <name>] <file> <title>
                                                    add a line to the history (the same file moves to the top)
                                                    and print the path that is opened later (the copy, if one is made).
                                                    A comark Markdown file (.md) is drawn to one HTML file (comark-ui parts and
                                                    Mermaid, the CSS inside, no outside file) and the copy is opened later.
                                                    A file under /tmp is copied now and the copy is opened later
                                                    (/tmp is gone after a restart); add it again after changing it.
-                                                   HTML that links reads.css gets the shared look: it is copied
+                                                   HTML that links agent-files.css gets the shared look: it is copied
                                                    (wherever it is) with the CSS put inside as <style>
       --from <name>  who showed it (the agent's name)
   The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
   It keeps the newest #{KEEP_LINES} lines.
 TEXT
 
-USAGE_LINE = "reads: usage: reads | reads add [--from <name>] <file> <title> (reads --help)"
+USAGE_LINE = "agent-files: usage: agent-files | agent-files add [--from <name>] <file> <title> (agent-files --help)"
 HEAD_LINES = 60
 # 理由: herdr-app にプレビューを出す手順は nvim の preview.lua が持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
 # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
@@ -44,7 +44,7 @@ HTML = %w[.html .htm]
 OPENED_BY_MACOS = HTML + %w[.pdf]
 MARKDOWN = %w[.md .markdown .mdx]
 COMARK = %w[.md .markdown]
-SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"reads\.css"|'reads\.css'|reads\.css(?=[\s>\/]))[^>]*>/i
+SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"agent-files\.css"|'agent-files\.css'|agent-files\.css(?=[\s>\/]))[^>]*>/i
 IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "mdx" => :cyan, "html" => :yellow, "pdf" => :magenta }
 IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
@@ -89,7 +89,7 @@ def add(args)
   from = option(args, "--from") || "-"
   abort USAGE_LINE unless args.size == 2 && args.none? { it.start_with?("--") }
   file, title = File.absolute_path(args[0]), args[1]
-  abort "reads: no such file: #{file}" unless File.file?(file)
+  abort "agent-files: no such file: #{file}" unless File.file?(file)
   now = Time.now
   source = File.realpath(file)
   path = copy_needed?(source) ? copy(source, now, title) : source
@@ -126,9 +126,9 @@ end
 def with_shared_css_inside(html) = html.sub(SHARED_CSS_LINK) { "<style>#{File.read(SHARED_CSS)}</style>" }
 
 def render_comark(file, title)
-  abort "reads: run mise run reads-render first (no #{File.dirname(RENDER)}/node_modules)" unless File.directory?(File.join(File.dirname(RENDER), "node_modules"))
+  abort "agent-files: run mise run agent-files-render first (no #{File.dirname(RENDER)}/node_modules)" unless File.directory?(File.join(File.dirname(RENDER), "node_modules"))
   html, error, status = Open3.capture3("node", RENDER, file, title, SHARED_CSS)
-  abort "reads: could not draw #{file}: #{error.strip}" unless status.success?
+  abort "agent-files: could not draw #{file}: #{error.strip}" unless status.success?
   html
 end
 
@@ -144,18 +144,18 @@ def top_of_copy(path) = path.start_with?(copies_dir + "/") ? path.delete_prefix(
 
 def pick
   list = entries.reverse
-  abort "reads: nothing yet (agents add files with reads add)" if list.empty?
+  abort "agent-files: nothing yet (agents add files with agent-files add)" if list.empty?
   header, lines = menu_lines(list)
   line, status = Open3.capture2("fzf", *fzf_options(header), stdin_data: lines.join("\n"))
   exit 1 unless status.success?
   path = line.chomp.split("\t")[1]
-  abort "reads: the file is gone: #{path}" unless File.file?(path)
+  abort "agent-files: the file is gone: #{path}" unless File.file?(path)
   read_file(path)
 end
 
 def fzf_options(header)
   hidden = IO.console_size.last < NARROW_COLUMNS ? ",hidden" : ""
-  FzfList.options(label: "reads", header:, footer: "Enter open   Ctrl+/ preview   Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
+  FzfList.options(label: "agent-files", header:, footer: "Enter open   Ctrl+/ preview   Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
 end
 
 # 例: "3m  wren  md    読む場所の2段目\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない

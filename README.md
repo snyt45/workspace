@@ -93,7 +93,7 @@ brew upgrade
 | `mise run system` | macOS 設定・Rosetta・GitHub 認証・portless の proxy（初回のみ） |
 | `mise run herdr-mods` | herdr-app の mod を `herdr-mods.txt` の版どおりに入れる |
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
-| `mise run reads-render` | `reads add` が comark の Markdown を描く道具（`scripts/reads-render`）を `npm ci` で入れる |
+| `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
 | `mise run harness-gems` | `harness/doctor` が使う RSpec を、`harness/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |
 | `mise run test` | リポジトリのテスト（`test/` の下の `*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |

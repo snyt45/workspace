@@ -1,0 +1,11 @@
+{
+  "name": "agent-files-render",
+  "private": true,
+  "description": "agent-files add が comark の Markdown を HTML に描く道具。版は2週間以上前の物に固定する",
+  "type": "module",
+  "dependencies": {
+    "@comark/html": "0.9.2",
+    "comark": "0.9.2",
+    "comark-ui": "0.14.4"
+  }
+}
