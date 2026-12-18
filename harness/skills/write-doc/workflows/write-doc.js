@@ -82,8 +82,13 @@ const FIX_BY_KIND = 'stop は分かるように、noise は消し、flow はつ�
 if (A.type === 'research') {
   if (!A.briefPath) throw new Error('args.briefPath（brief_check を通した依頼文のファイル）が要ります')
   const GP = { agentType: 'general-purpose' }
-  const FETCH = 'Artifact の read（action: "read"、url、paths: ["index.html"]）で公開されたページを保存し、そのファイルを読む'
+  const fetchPage = url => `Artifact の read（action: "read"、url: ${url}、paths: ["index.html"]）で公開されたページを保存し、そのファイルを読む`
   const PAGE = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' } }, required: ['url', 'question', 'conclusion'] }
+  const PAGE_READ = {
+    ...READ,
+    properties: { page_read: { type: 'boolean' }, ...READ.properties },
+    required: ['page_read', ...READ.required],
+  }
   const FIXED = {
     type: 'object',
     properties: { url: { type: 'string' }, left: { type: 'array', items: { type: 'string' } }, page_check_stdout: { type: 'string' } },
@@ -99,24 +104,24 @@ if (A.type === 'research') {
 
   phase('冷えた目')
   const read = await agent(
-    `あなたはこのページを初めて読む人。会話も経緯も依頼文も知らない。${FETCH}。ページのほかは読まない。
+    `あなたはこのページを初めて読む人。会話も経緯も依頼文も知らない。${fetchPage(page.url)}。ページのほかは読まない。ページを読めたかを page_read に入れる（読めなかったら false にし、sections と stops は空にする）。
 
 ページが答える問い: ${page.question}
 
 1. この問いに答えられるか。sections に1つ（title は「中心の問い」）。答えられるなら、あなたの答えを 1〜2 文で
 2. 次の 4 つを、本文から引用して、なぜかを書く。kind にどれかを入れる。直し方は書かない
    - stop: 読んで止まった所 / noise: 消しても判断も理解も変わらない文や行 / flow: 前の文から次へつながらない所 / shape: 表・図・箇条書きのほうが早く読める所（または逆）`,
-    opt({ ...GP, label: '読む', phase: '冷えた目', schema: READ }, 'read'))
+    opt({ ...GP, label: '読む', phase: '冷えた目', schema: PAGE_READ }, 'read'))
 
   phase('直し')
   const fixed = await agent(
     `Artifact のページ ${page.url} を直し、同じ url に公開し直す。先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する。調べ直さず、ページにある事実だけで直す。
 
-${coldReadResult(read)}
+${read.page_read ? `${coldReadResult(read)}
 
-${FIX_BY_KIND}
+${FIX_BY_KIND}` : '初めて読んだ人はページを読めなかったので、指摘は無い（止まった所が無かったのではない）。指摘による直しはしない。'}
 
-直して公開したら、最後の仕事として、${FETCH.replace('url', `url: ${page.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる。
+直して公開したら、最後の仕事として、${fetchPage(page.url)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる。
 ~/.claude/skills/write-doc/scripts/page_check.rb <保存したファイル>
 
 公開した url と、直せなかった所（left）と page_check_stdout を返す。`,
@@ -128,6 +133,7 @@ ${FIX_BY_KIND}
     conclusion: page.conclusion,
     left: fixed.left,
     cold_read: read,
+    cold_read_failed: !read.page_read,
     page_check: fixed.page_check_stdout,
     page_check_ng: fixed.page_check_stdout.split('\n').filter(l => l.startsWith('ng')),
   }
