@@ -199,6 +199,56 @@ RSpec.part do
     end
   end
 
+  requirement "始めた後でも、範囲を足すだけならできる（狭めない・検査やメッセージは変えない）" do
+    it "widen で足した所の変更は、範囲内として check を通り、ok でコミットされる" do
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      sandbox.edit("doc/readme.txt", "足す")
+      expect_fails sandbox.gate("check"), "範囲外: doc/readme.txt"
+      expect(sandbox.gate("widen", "doc/**")).to be_success
+      expect(sandbox.gate("check")).to be_success
+      expect(sandbox.gate("ok")).to be_success
+      expect(sandbox.git(sandbox.repo, "show", "--name-only", "--format=").split("\n").sort).to eq ["app/a.txt", "doc/readme.txt"]
+    end
+
+    it "widen の前に通した check は無効になり、見せた差分だけをコミットする守りは崩れない" do
+      sandbox.start("app/**")
+      sandbox.edit("app/a.txt")
+      sandbox.gate("check")
+      sandbox.gate("widen", "doc/**")
+      before = sandbox.head
+      expect_fails sandbox.gate("ok"), "check が通っていない"
+      expect(sandbox.head).to eq before
+    end
+
+    it "足した所に持ち込みがあれば、混ぜずに対象外のまま知らせる" do
+      sandbox.edit("doc/readme.txt", "持ち込み")
+      sandbox.start("app/**")
+      result = sandbox.gate("widen", "doc/**")
+      expect(result.output).to include("持ち込み（対象外のまま）: doc/readme.txt")
+      sandbox.edit("app/a.txt")
+      sandbox.gate("check")
+      sandbox.gate("ok")
+      expect(sandbox.git(sandbox.repo, "show", "--name-only", "--format=").strip).to eq "app/a.txt"
+      expect(sandbox.git(sandbox.repo, "status", "--porcelain")).to include("doc/readme.txt")
+    end
+
+    it "足しても、前の範囲・検査コマンド・メッセージはそのまま" do
+      sandbox.start("app/**", runs: ["false"])
+      sandbox.gate("widen", "doc/**")
+      sandbox.edit("app/a.txt")
+      expect_fails sandbox.gate("check"), "run 失敗: false"
+      sandbox.edit("other/x.txt")
+      expect_fails sandbox.gate("check"), "範囲外: other/x.txt"
+    end
+
+    it "開いていなければ、glob が無ければ、言って落ちる" do
+      expect_fails sandbox.gate("widen", "doc/**"), "開いていない"
+      sandbox.start("app/**")
+      expect_fails sandbox.gate("widen"), "glob"
+    end
+  end
+
   requirement "秘密情報が入っていたら、コミットしない" do
     it "秘密情報があると、コミットしない" do
       token = GateSandbox::FAKE_TOKEN

@@ -8,10 +8,12 @@ USAGE = <<~TEXT
   gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
   usage:
     gate start <名前> <glob>... --msg <コミットメッセージ> [--run <コマンド>]...
+    gate widen <glob>...
     gate check
     gate ok
     gate abort
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
+  widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
   check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run を調べ、差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   abort   記録を捨てる（作業ツリーには触らない）
@@ -38,6 +40,16 @@ class Gate
     save("name" => name, "base" => head, "files" => files, "runs" => runs, "msg" => message, "carried" => carried, "shown" => nil)
     puts "開いた: #{name}（範囲: #{files.join(', ')}）"
     puts "持ち込み（対象外）: #{carried.keys.join(', ')}" unless carried.empty?
+  end
+
+  def widen(globs)
+    raise Failed, "足す glob が無い" if globs.empty?
+    data = state
+    data["files"] = (data["files"] + globs).uniq
+    save(data.merge("shown" => nil))
+    puts "広げた: #{data['name']}（範囲: #{data['files'].join(', ')}）。前の check は無効。gate check をやり直す"
+    carried = data["carried"].keys.select { |path| globs.any? { allowed?(it, path) } }
+    puts "持ち込み（対象外のまま）: #{carried.join(', ')}" unless carried.empty?
   end
 
   def check
@@ -153,10 +165,11 @@ def main(argv)
     name, options = start_options(args)
     abort "gate: usage: gate start <名前> <glob>... --msg <メッセージ>" unless name
     Gate.new.start(name, **options)
+  when "widen" then Gate.new.widen(args)
   when "check" then Gate.new.check
   when "ok" then Gate.new.ok
   when "abort" then Gate.new.abort_gate
-  else abort "gate: usage: gate start|check|ok|abort（gate --help）"
+  else abort "gate: usage: gate start|widen|check|ok|abort（gate --help）"
   end
 rescue Gate::Failed => e
   abort "gate: #{e.message}"
