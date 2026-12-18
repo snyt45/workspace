@@ -19,8 +19,11 @@ class StartingState < SpecMdWorld
   end
 
   # 理由: 打つコマンドは repo の中で動かし、社外秘の語の一覧は空にする（作業者の環境の語で結果が変わらないように）
-  def run(command, env: {}, chdir: path("repo"), input: nil) =
-    super(command, env: { "CONFIDENTIAL_WORDS" => path("no-words") }.merge(env), chdir:, input:)
+  def command_folder = path("repo")
+  def command_env = { "CONFIDENTIAL_WORDS" => path("no-words") }
+
+  # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
+  def steady(line) = line.gsub(COMMIT_HASH, "<hash>").gsub(SECONDS, "<秒>")
 
   private
 
@@ -31,7 +34,4 @@ class StartingState < SpecMdWorld
     else "#{File.basename(file)}\n"
     end
   end
-
-  # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
-  def stderr_then_stdout(result) = super.map { it.gsub(COMMIT_HASH, "<hash>").gsub(SECONDS, "<秒>") }
 end
