@@ -2,26 +2,26 @@
 require "json"
 require "open3"
 require "tempfile"
-require_relative "fzf_list"
+require_relative "../lib/fzf_list"
 
 include FzfList
 
 HISTORY_LINES = 3000
 
 USAGE = <<~TEXT
-  peek - look at an hc terminal from this pane, without touching it
-  usage: peek [-r | -o] [<name or address>]
-    peek            attach to the terminal (you can type; its size follows this pane;
+  peek-agent - look at an hc terminal from this pane, without touching it
+  usage: peek-agent [-r | -o] [<name or address>]
+    peek-agent      attach to the terminal (you can type; its size follows this pane;
                     #{HISTORY_LINES} lines from before you joined can be scrolled back)
-    peek -o         attach watch-only (hc attach --observe): nothing you type reaches it, its size does not change
-    peek -r         read what it printed so far, in nvim (read-only, at the end, :q to leave)
-    peek wren       skip fzf: the terminal called wren (its hc name, its label name, or an address like t1pt)
+    peek-agent -o   attach watch-only (hc attach --observe): nothing you type reaches it, its size does not change
+    peek-agent -r   read what it printed so far, in nvim (read-only, at the end, :q to leave)
+    peek-agent wren skip fzf: the terminal called wren (its hc name, its label name, or an address like t1pt)
   Without a name, fzf lists the live claude terminals (each lead first, its workers under it; this one left out) with the end of each screen as a preview.
   Ctrl+\\ leaves an attached terminal (Ctrl+¥ on a JIS keyboard); it keeps running.
   Closing fzf does nothing.
 TEXT
 
-USAGE_LINE = "peek: usage: peek [-r | -o] [<name or address>] (peek --help)"
+USAGE_LINE = "peek-agent: usage: peek-agent [-r | -o] [<name or address>] (peek-agent --help)"
 PREVIEW_LINES = 40
 SCREEN_END = <<~'AWK'
   /^\[hc\]/ { next }
@@ -72,8 +72,8 @@ end
 # 理由: 読み終えるまで nvim が file を開いているので、exec せず、終わってから消す
 def read(terminal)
   text, status = Open3.capture2("hc", "read", "--lines", HISTORY_LINES.to_s, terminal.fetch("address"))
-  abort "peek: hc read failed" unless status.success?
-  Tempfile.create(["peek", ".txt"]) do |file|
+  abort "peek-agent: hc read failed" unless status.success?
+  Tempfile.create(["peek-agent", ".txt"]) do |file|
     file.write(text)
     file.flush
     system("nvim", "-R", "+normal! G", file.path)
@@ -85,7 +85,7 @@ def terminals
   live = hc_json("ls", "--json").fetch("terminals").select { shown?(it) }
   # 理由: hc ls の要約には札の name と title が無いので、1つずつ hc get で読む
   details = live.map { |summary| summary.merge(detail_of(summary)) }
-  abort "peek: no live terminal to look at" if details.empty?
+  abort "peek-agent: no live terminal to look at" if details.empty?
   lead_spaces = details.select { role_of(it) == "lead" }.map { space_of(it) }.uniq
   details.sort_by.with_index { |terminal, index| [lead_spaces.index(space_of(terminal)) || lead_spaces.size, role_of(terminal) == "lead" ? 0 : 1, index] }
 end
@@ -115,12 +115,12 @@ end
 
 def find(terminals, query)
   terminals.find { [it["address"], it["name"], name_of(it)].include?(query) } ||
-    abort("peek: no live terminal called #{query}")
+    abort("peek-agent: no live terminal called #{query}")
 end
 
 def pick(terminals)
   header, lines = menu_lines(terminals)
-  options = FzfList.options(label: "peek", header:, footer: "Enter attach   Ctrl+/ screen   Esc cancel", preview: PREVIEW, window: "down,45%,rounded", preview_label_field: 3)
+  options = FzfList.options(label: "peek-agent", header:, footer: "Enter attach   Ctrl+/ screen   Esc cancel", preview: PREVIEW, window: "down,45%,rounded", preview_label_field: 3)
   line, status = Open3.capture2("fzf", *options, stdin_data: lines.join("\n"))
   exit 1 unless status.success?
   terminals.find { it["address"] == line.chomp.split("\t")[1] }
@@ -152,7 +152,7 @@ end
 
 def hc_json(*args)
   output, status = Open3.capture2("hc", *args)
-  abort "peek: hc #{args.first} failed" unless status.success?
+  abort "peek-agent: hc #{args.first} failed" unless status.success?
   JSON.parse(output)
 end
 

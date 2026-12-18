@@ -1,8 +1,8 @@
 require "json"
 require_relative "sandbox"
 
-class PeekSandbox < Sandbox
-  PEEK = File.join(DOTFILES, "bin/bin/peek")
+class PeekAgentSandbox < Sandbox
+  PEEK_AGENT = File.join(DOTFILES, "harness/tools/peek-agent/peek-agent")
 
   def initialize
     super
@@ -10,7 +10,7 @@ class PeekSandbox < Sandbox
     fake_nvim
   end
 
-  def peek(*args, env: {}) = run([PEEK, *args], env:)
+  def peek_agent(*args, env: {}) = run([PEEK_AGENT, *args], env:)
   def hc_calls = calls("hc")
   def attach_calls = hc_calls.select { it.first == "attach" }
   def read_calls = hc_calls.select { it.first == "read" }
@@ -30,7 +30,7 @@ class PeekSandbox < Sandbox
 
   def label_calls = hc_calls.select { it.first == "label" }
 
-  # attach の最中にペインが閉じられたときのように、peek に SIGHUP を送る
+  # attach の最中にペインが閉じられたときのように、peek-agent に SIGHUP を送る
   def hc_hangs_up_on_attach(*terminals)
     hc_knows(*terminals, then_ruby: 'if ARGV.first == "attach" then Process.kill("HUP", Process.ppid); sleep 0.5 end')
   end
@@ -43,7 +43,7 @@ class PeekSandbox < Sandbox
 
   def preview_of(screen, lines: 100)
     hc_knows(terminal("t1", where: "app / lead", label_name: "wren"), screen:)
-    peek
+    peek_agent
     command = fzf_options.find { it.start_with?("--preview=") }.delete_prefix("--preview=").sub("{2}", "t1")
     run(["sh", "-c", command], env: { "FZF_PREVIEW_LINES" => lines.to_s }).stdout
   end
@@ -54,7 +54,7 @@ class PeekSandbox < Sandbox
 
   private
 
-  # nvim が開いた file の中身を写しておく（peek は終わると file を消す）
+  # nvim が開いた file の中身を写しておく（peek-agent は終わると file を消す）
   def fake_nvim
     fake_command("nvim", then_ruby: %(File.write(#{path("nvim.saw").inspect}, File.read(ARGV.last))))
   end

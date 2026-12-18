@@ -3,7 +3,7 @@ require "fileutils"
 require "io/console/size"
 require "open3"
 require "time"
-require_relative "fzf_list"
+require_relative "../../harness/tools/lib/fzf_list"
 
 include FzfList
 
