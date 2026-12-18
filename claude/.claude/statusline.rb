@@ -62,7 +62,7 @@ def row(parts) = parts.map { " #{it} " }.join("#{DIM}#{SEP}#{RESET}")
 
 def visible_width(text) = text.gsub(/\e\[[0-9;]*m/, "").size
 
-# herdr の中なら hc get の cols。外や失敗のときは nil（1 段で出す）
+# herdr の中なら hc get の cols。外や失敗のときは nil（LAYOUTS の先頭を使う）
 def terminal_columns
   id = ENV["HC_TERMINAL_ID"] or return
   JSON.parse(sample("hc", "get", id).to_s)["cols"]

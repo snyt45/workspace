@@ -17,7 +17,7 @@ local function hc(args, on_done)
 	end
 end
 
-function T.find_agent(on_found)
+local function find_agent(on_found)
 	local terminal = vim.env.HC_TERMINAL_ID
 	if not terminal or terminal == "" then
 		return on_found("not in an hc terminal")
@@ -100,7 +100,7 @@ local function paste_bytes(text, replay)
 	return (text:gsub("\r\n", "\r"):gsub("\n", "\r"))
 end
 
-function T.paste(agent, text, submit)
+local function paste(agent, text, submit)
 	local got = vim.system({ "hc", "get", agent.address, "--json" }, { text = true }):wait()
 	local ok_info, info = pcall(vim.json.decode, got.stdout or "")
 	if got.code ~= 0 or not ok_info or type(info) ~= "table" then
@@ -198,13 +198,13 @@ function T.paste(agent, text, submit)
 end
 
 function T.deliver(opts)
-	T.find_agent(function(err, agent)
+	find_agent(function(err, agent)
 		if err then
 			return opts.on_error(err)
 		elseif not agent then
 			return
 		end
-		local ok, why = T.paste(agent, opts.build(agent), opts.submit)
+		local ok, why = paste(agent, opts.build(agent), opts.submit)
 		if ok then
 			opts.on_sent(agent)
 		else

@@ -70,8 +70,8 @@ local function across(tab, pane)
 	end
 end
 
--- ふつうのペインの nvim: プレビューを nvim の枠の中に出して、この端末を裏に回す
-local function swap_plain(file)
+-- プレビューを nvim の枠の中に出して、この端末を裏に回す
+local function open_preview(file)
 	local me = vim.env.HC_TERMINAL_ID
 	local here
 	for _, space in ipairs((run({ "herdr-app", "ls" }) or {}).spaces or {}) do
@@ -112,7 +112,7 @@ local function swap_plain(file)
 	end
 end
 
--- ふつうのペインの nvim は、開いているファイルを端末のラベルに書く。見出し（herdr-mods の pane-header）が、
+-- nvim は、開いているファイルを端末のラベルに書く。見出し（herdr-mods の pane-header）が、
 -- Markdown か画像の時に Preview ボタンを出し、押されたらこのラベルの nvim に toggle を頼む
 function M.setup()
 	local me = vim.env.HC_TERMINAL_ID
@@ -176,7 +176,7 @@ function M.toggle()
 		warn("まだ保存されていないファイルです")
 		return
 	end
-	swap_plain(file)
+	open_preview(file)
 end
 
 return M

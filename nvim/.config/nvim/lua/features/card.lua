@@ -220,7 +220,7 @@ function K.open(card, first, last)
 	vim.b[body].ask_card = true
 	card.body = body
 	card.win = vim.api.nvim_open_win(body, false, {
-		relative = "editor", row = 1, col = 2, width = 40, height = 1, style = "minimal", border = "rounded", focusable = true,
+		relative = "editor", row = 1, col = 2, width = 40, height = 1, style = "minimal", border = "rounded",
 	})
 	local win = card.win
 	vim.wo[win].wrap = true
