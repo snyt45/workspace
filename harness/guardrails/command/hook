@@ -2,7 +2,7 @@
 require "json"
 
 USAGE = <<~TEXT
-  guard_bash - Claude Code の PreToolUse hook（Bash）。本番と「反映」の操作を止め、理由を stderr に出して exit 2。
+  hook - guardrails/command の Claude Code PreToolUse hook（Bash）。本番と「反映」の操作を止め、理由を stderr に出して exit 2。
   本番の語は同じフォルダの production-words（書き方は production-words.sample）。無い・空なら全部の Bash を止める。
 TEXT
 
@@ -13,7 +13,7 @@ COMMAND_START = "(?:^|[[:space:]&;|])"
 WORD_END = "(?:[[:space:]]|$)"
 
 def stop(reason)
-  warn "【hook guard_bash】#{reason}"
+  warn "【guardrails/command】#{reason}"
   exit 2
 end
 

@@ -52,10 +52,10 @@ git clone https://github.com/snyt45/workspace.git $HOME/.dotfiles
 ### 4. setup の前に2つ
 
 - GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
-- guard_bash の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
+- guardrails/command の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
 
 ```sh
-cp claude/.claude/hooks/guard_bash/production-words.sample claude/.claude/hooks/guard_bash/production-words
+cp harness/guardrails/command/production-words.sample harness/guardrails/command/production-words
 # 開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
 ```
 

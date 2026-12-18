@@ -1,4 +1,4 @@
 .ruby-lsp/
-claude/.claude/hooks/guard_bash/production-words
 __pycache__/
 harness/guardrails/confidential/internal-words
+harness/guardrails/command/production-words

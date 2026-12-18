@@ -115,7 +115,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/guard_bash/guard_bash.rb",
+            "command": "~/.dotfiles/harness/guardrails/command/hook",
             "timeout": 10
           },
           {
