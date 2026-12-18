@@ -30,12 +30,10 @@ def main
   notes = []
   findings = actions.flat_map { check(it, notes) }
   return say(notes) if findings.empty?
-  fresh = Questioned.first_time("leak_check", session_id(hook), findings.map(&:key))
+  fresh = Questioned.first_time("leak_check", hook["session_id"], findings.map(&:key))
   return say(notes) if fresh.empty?
   block(findings, notes)
 end
-
-def session_id(hook) = hook["session_id"].to_s.empty? ? "no-session" : hook["session_id"].to_s
 
 # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b, all), push(a)]
 def git_actions(command, start_dir)

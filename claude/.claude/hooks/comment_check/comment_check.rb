@@ -60,7 +60,7 @@ def main
 end
 
 def change_from(hook)
-  session_id = hook[:session_id].to_s.empty? ? "no-session" : hook[:session_id].to_s
+  session_id = hook[:session_id]
   case hook
   in { tool_name: "Edit", tool_input: { file_path:, old_string:, new_string: } }
     Change.new(path: file_path, session_id:, before: old_string, after: new_string, first_line: first_line_on_disk(file_path))
