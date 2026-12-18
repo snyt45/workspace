@@ -122,6 +122,11 @@ RSpec.part do
       cases.each { |name, lines| passed sandbox.edit("/x/#{name}", "", lines.join("\n")), name }
     end
 
+    it "行頭の井桁と波括弧（Ruby の補間）は通す。# { のように空白があればコメントとして差し戻す" do
+      passed sandbox.edit("/x/a.rb", "", "text = <<~T\n\#{name}さん\nT")
+      sent_back sandbox.edit("/x/a.rb", "", "# {name}の説明")
+    end
+
     it "文書と設定のファイルは見ない" do
       ["a.md", "a.json", "a.yml", "a.toml", ".gitconfig", "Brewfile"].each do |name|
         passed sandbox.write_tool("/x/#{name}", "# 見出し\n// 説明\n"), name

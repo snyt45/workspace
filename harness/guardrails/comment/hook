@@ -47,6 +47,7 @@ MARKERS_BY_INTERPRETER = {
   "sh" => HASH, "bash" => HASH, "zsh" => HASH, "python" => HASH, "python3" => HASH, "ruby" => HASH, "node" => SLASH
 }
 SHEBANG = "#!"
+INTERPOLATION = '#{'
 BODY_START = %r{\A[#/*\- ]+}
 
 Change = Data.define(:path, :session_id, :before, :after, :first_line)
@@ -128,6 +129,7 @@ end
 def comment_body(line, markers)
   marker = markers.find { line.start_with?(it) }
   return nil if marker.nil? || line.start_with?(SHEBANG)
+  return nil if marker == "#" && line.start_with?(INTERPOLATION)
   line[marker.size..].sub(BODY_START, "")
 end
 
