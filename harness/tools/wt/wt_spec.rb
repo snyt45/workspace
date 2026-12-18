@@ -180,6 +180,42 @@ RSpec.part do
     end
   end
 
+  requirement "wt new は、origin の既定ブランチと手元の同じ名前のブランチのうち、進んでいるほうから始める" do
+    before { sandbox.add_origin }
+
+    it "手元に push していないコミットがあれば、手元から始める" do
+      sandbox.commit_on_main("local only")
+      sandbox.wt("new", "feat/x")
+      expect(sandbox.subject_of("feat-x")).to eq "local only"
+    end
+
+    it "origin のほうが進んでいれば、origin から始める" do
+      sandbox.commit_on_main("on origin")
+      sandbox.push_main
+      sandbox.drop_last_commit_of_main
+      result = sandbox.wt("new", "feat/x")
+      expect(sandbox.subject_of("feat-x")).to eq "on origin"
+      expect(result.stderr).not_to include "each have commits"
+    end
+
+    it "どちらも相手に無いコミットを持つときは、origin から始め、そのことを1行知らせる" do
+      sandbox.commit_on_main("on origin")
+      sandbox.push_main
+      sandbox.drop_last_commit_of_main
+      sandbox.commit_on_main("local only")
+      result = sandbox.wt("new", "feat/x")
+      expect(sandbox.subject_of("feat-x")).to eq "on origin"
+      expect(result.stderr.lines.grep(/each have commits/).size).to eq 1
+    end
+
+    it "手元の同じ名前のブランチが無ければ、origin から始める" do
+      sandbox.repo_git("checkout", "-q", "-b", "other")
+      sandbox.repo_git("branch", "-q", "-D", "main")
+      sandbox.wt("new", "feat/x")
+      expect(sandbox.subject_of("feat-x")).to eq "first"
+    end
+  end
+
   requirement "ls と path は、今の worktree とサーバーの状態をそのまま見せる" do
     it "ls は worktree を並べ、path はそのフォルダを返す" do
       sandbox.wt("new", "feat/x")

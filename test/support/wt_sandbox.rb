@@ -38,6 +38,19 @@ class WtSandbox < Sandbox
     run(["zsh", "-f", "-c", "compdef() {}; source #{WT_ZSH}; #{script}"], env:, chdir: cwd)
   end
 
+  # origin（main の既定ブランチ付き）を足す。main は origin と同じ所から始まる
+  def add_origin
+    git(path, "init", "-q", "--bare", "-b", "main", path("origin.git"))
+    repo_git("remote", "add", "origin", path("origin.git"))
+    repo_git("push", "-q", "origin", "main")
+    repo_git("remote", "set-head", "origin", "main")
+  end
+
+  def commit_on_main(subject) = repo_git("commit", "-q", "--allow-empty", "-m", subject)
+  def push_main = repo_git("push", "-q", "origin", "main")
+  def drop_last_commit_of_main = repo_git("reset", "-q", "--hard", "HEAD~1")
+  def subject_of(name) = git(worktree_folder(name), "log", "-1", "--format=%s")
+
   def recipe(text) = write("repo/.wt.sh", text)
   def worktree_folder(name) = path("worktrees", "repo", name)
   def log_of(name) = File.join(git(worktree_folder(name), "rev-parse", "--absolute-git-dir"), "wt.log")

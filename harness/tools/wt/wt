@@ -243,7 +243,17 @@ class Repository < Data.define(:main_checkout)
 
   private
 
-  def default_base = git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD") || "HEAD"
+  def default_base
+    remote = git_output(main_checkout, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+    return "HEAD" unless remote
+    local = remote.delete_prefix("origin/")
+    return remote unless branch_exists?(local)
+    return local if contains?(local, remote) && !contains?(remote, local)
+    announce "#{local} and #{remote} each have commits the other lacks: starting from #{remote}" unless contains?(local, remote) || contains?(remote, local)
+    remote
+  end
+
+  def contains?(descendant, ancestor) = !git_output(main_checkout, "merge-base", "--is-ancestor", ancestor, descendant).nil?
 
   def branch_exists?(branch) = !git_output(main_checkout, "show-ref", "--verify", "--quiet", "refs/heads/#{branch}").nil?
 
