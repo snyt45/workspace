@@ -1,7 +1,7 @@
 require_relative "sandbox"
 
 class DocCheckSandbox < Sandbox
-  SCRIPTS = File.join(DOTFILES, "claude/.claude/skills/doc/scripts")
+  SCRIPTS = File.join(DOTFILES, "harness/skills/write-doc/scripts")
   EXAMPLES = File.expand_path("~/.local/share/doc/examples")
   LINE = /\A(ok|ng)  (\S+)  (\d+) ≤ (\d+)  [\d.]+ms(?:  「(.*)」)?\z/
   Check = Data.define(:ok, :value, :limit, :seen)

@@ -1,18 +1,18 @@
 ---
-name: doc
-description: ユーザーや外の人が読む読み物（調べ物・設計のページ、資料、議題、PR の説明）を、リードが書かずに workflow doc で作る。リードは依頼文か骨組みを書くだけで、本文は新しいエージェントが書き、会話を見ていない読み手が読み、直す。「調べて」「リサーチして」「設計して」「ページにして」「資料にして」「PR の説明」「doc」といった依頼で使う。
+name: write-doc
+description: ユーザーや外の人が読む読み物（調べ物・設計のページ、資料、議題、PR の説明）を、リードが書かずに workflow write-doc で作る。リードは依頼文か骨組みを書くだけで、本文は新しいエージェントが書き、会話を見ていない読み手が読み、直す。「調べて」「リサーチして」「設計して」「ページにして」「資料にして」「PR の説明」「write-doc」といった依頼で使う。
 ---
 
-# doc
+# write-doc
 
-仕事は1つ: 読み物を、リードが本文を書かずに workflow doc で作る。長い会話の中のリードは細部に引っぱられるので、リードが書くのは依頼文か骨組みだけ。
+仕事は1つ: 読み物を、リードが本文を書かずに workflow write-doc で作る。長い会話の中のリードは細部に引っぱられるので、リードが書くのは依頼文か骨組みだけ。
 
 ## どれで作るか
 
 | 頼み | リードが用意する物 | 呼ぶ物 |
 |---|---|---|
-| 調べて・設計して・ページにして | 依頼文のファイル | Workflow `doc`、args `{type: 'research', briefPath}` |
-| 資料にして・議題 | 骨組み（節ごとに決めること・表の形・要る事実。形は doc.js の冒頭）。ユーザーと合意してから | Workflow `doc`、args `{type: 'briefing' か 'agenda', sections, …}` |
+| 調べて・設計して・ページにして | 依頼文のファイル | Workflow `write-doc`、args `{type: 'research', briefPath}` |
+| 資料にして・議題 | 骨組み（節ごとに決めること・表の形・要る事実。形は workflows/write-doc.js の冒頭）。ユーザーと合意してから | Workflow `write-doc`、args `{type: 'briefing' か 'agenda', sections, …}` |
 | PR の説明 | リポジトリと比べる先のブランチ | Workflow `pr`、args `{repo, base}`。説明の markdown と、同じ中身を1枚にした md のパス（onePage）が返る |
 
 ## 調べ物のページの手順
@@ -20,9 +20,9 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 1. 依頼文をファイルに書く（下の「書き方」）。枠や空欄のひな形は使わない（ひな形の空欄を埋めた依頼文のページは「全然だめ」だった）
 2. 検査する。ng が0になるまで直す
    ```
-   ~/.claude/skills/doc/scripts/brief_check.rb <brief.md>
+   ~/.claude/skills/write-doc/scripts/brief_check.rb <brief.md>
    ```
-3. Workflow `doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.rb`）を当てる
+3. Workflow `write-doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.rb`）を当てる
 4. ユーザーに、URL・結論の1文・page_check の ng（あれば検査の名前と値）を返す。ng は知らせで、出来の判断はユーザー
 
 ## PR の1枚を付ける

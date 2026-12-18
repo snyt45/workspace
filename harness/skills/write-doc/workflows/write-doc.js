@@ -1,7 +1,7 @@
 export const meta = {
-  name: 'doc',
+  name: 'write-doc',
   description: '合意した骨組みか依頼文から、全体を 1 体で書き、冷えた目で読み、直す',
-  whenToUse: '外に出す文書（Notion の資料、PR の説明、議題）を骨組みの合意のあとに書くとき。調べ物のページは type research で、brief_check を通した依頼文を渡す（入口は doc スキル）',
+  whenToUse: '外に出す文書（Notion の資料、PR の説明、議題）を骨組みの合意のあとに書くとき。調べ物のページは type research で、brief_check を通した依頼文を渡す（入口は write-doc スキル）',
   phases: [
     { title: '事実', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす。research には無い）' },
     { title: '下書き', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く（research は、依頼文から 1 体が調べて Artifact に書く）' },
@@ -117,7 +117,7 @@ ${coldReadResult(read)}
 ${FIX_BY_KIND}
 
 直して公開したら、最後の仕事として、${FETCH.replace('url', `url: ${page.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる。
-~/.claude/skills/doc/scripts/page_check.rb <保存したファイル>
+~/.claude/skills/write-doc/scripts/page_check.rb <保存したファイル>
 
 公開した url と、直せなかった所（left）と page_check_stdout を返す。`,
     opt({ ...GP, label: '直す', phase: '直し', schema: FIXED }, 'revise'))

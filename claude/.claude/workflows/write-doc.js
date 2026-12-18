@@ -1,0 +1,1 @@
+../../../harness/skills/write-doc/workflows/write-doc.js
