@@ -21,11 +21,11 @@ description: ユーザーに見せるファイルの示し方（読ませる物�
 # 題（結論を1文）
 
 ::card-group
-:::card{title="いま" icon="lucide:file-x" color="error"}
+:::card{title="いま"}
 困りごとと、その実物。
 :::
 
-:::card{title="変えた後" icon="lucide:check" color="info"}
+:::card{title="変えた後"}
 直した形。
 :::
 ::
@@ -44,6 +44,7 @@ flowchart LR
 ````
 
 - 図は Mermaid だけ。comark-ui が手元で描く。Kroki（plantuml・graphviz・d2・dbml の fence）は使わない（図の元の文が外のサーバーへ出るため、有効にしていない）
+- カードのアイコンと外の画像は出ない。見せたい画像はデータ URI で入れる（`![説明](data:image/png;base64,…)`）
 - 表・コード・見出しはふつうの Markdown。表は比べる時、カードは「いま → 変えた後」のように対で見せる時に使う
 - 描けない記法は、そのままコードとして出る。直前に `agent-files add` して、写しを開いて確かめる
 
