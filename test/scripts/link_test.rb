@@ -50,6 +50,36 @@ describe "link.rb" do
     refute sandbox.home_has?(".config/app")
   end
 
+  it "PRUNE で空になったフォルダは、親も $HOME の手前まで消す" do
+    sandbox.dotfiles_file("pkg/.claude/skills/old/scripts/tool.rb")
+    sandbox.link
+    sandbox.remove_dotfiles_file("pkg/.claude/skills/old/scripts/tool.rb")
+    sandbox.remove_dotfiles_file("pkg/.config/app/conf")
+    result = sandbox.link
+    assert_equal 0, result.exit_code, result.output
+    assert_includes result.stdout, "PRUNED=2"
+    refute sandbox.home_has?(".claude")
+    refute sandbox.home_has?(".config")
+  end
+
+  it "PRUNE で $HOME の中が空になっても、$HOME は残す" do
+    outside_home = sandbox.folder("state")
+    sandbox.link(state_home: outside_home)
+    sandbox.remove_dotfiles_file("pkg/.config/app/conf")
+    assert_equal 0, sandbox.link(state_home: outside_home).exit_code
+    assert_empty sandbox.home_children(".")
+  end
+
+  it "PRUNE で空になったフォルダの親に物があれば、その親から上は残す" do
+    sandbox.dotfiles_file("pkg/.claude/skills/old/scripts/tool.rb")
+    sandbox.home_file(".claude/skills/mine/note.md", "自分の物\n")
+    sandbox.link
+    sandbox.remove_dotfiles_file("pkg/.claude/skills/old/scripts/tool.rb")
+    assert_equal 0, sandbox.link.exit_code
+    assert_equal ["mine"], sandbox.home_children(".claude/skills")
+    assert_equal "自分の物\n", sandbox.home_text(".claude/skills/mine/note.md")
+  end
+
   it "__pycache__・.DS_Store・*.swp はリンクしない" do
     %w[__pycache__/x.pyc .DS_Store .tool.py.swp tool.py].each { sandbox.dotfiles_file("pkg/bin/tool/#{it}") }
     assert_equal 0, sandbox.link.exit_code

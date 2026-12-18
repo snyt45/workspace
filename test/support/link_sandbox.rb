@@ -25,8 +25,8 @@ class LinkSandbox < Sandbox
 
   def outside_file(text) = write("outside", text)
 
-  def link(*args)
-    run([LINK, *args], env: { "HOME" => path("home"), "DOTFILES_DIR" => path("dotfiles"), "XDG_STATE_HOME" => nil })
+  def link(*args, state_home: nil)
+    run([LINK, *args], env: { "HOME" => path("home"), "DOTFILES_DIR" => path("dotfiles"), "XDG_STATE_HOME" => state_home })
   end
 
   def home_points_at_dotfiles?(relative, package:)

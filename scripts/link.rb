@@ -12,7 +12,8 @@ USAGE = <<~TEXT
   A package is a top folder of the dotfiles, except #{NOT_PACKAGES.join(', ')} and hidden folders.
     OK     the link points at the dotfiles file (a real file with the same content becomes a link)
     NG     a real file with different content is in the way; it is kept and the run exits 1
-    PRUNE  a link the last run made whose dotfiles file is gone is removed, with its folder if empty
+    PRUNE  a link the last run made whose dotfiles file is gone is removed, with the folders above it
+           that are left empty (never $HOME)
   #{NOT_LINKED.join(', ')} and *.swp are not linked. The links made are kept in
   $XDG_STATE_HOME/dotfiles/links.txt. DOTFILES_DIR (default ~/.dotfiles) and HOME choose both sides.
 TEXT
@@ -43,7 +44,14 @@ end
 def prune(dest)
   puts "  PRUNE: #{shown(dest)} -> #{File.readlink(dest)}"
   File.delete(dest)
-  Dir.rmdir(File.dirname(dest)) if Dir.empty?(File.dirname(dest))
+  remove_empty_folders(File.dirname(dest))
+end
+
+def remove_empty_folders(folder)
+  return if folder == Dir.home || File.symlink?(folder) || !Dir.empty?(folder)
+
+  Dir.rmdir(folder)
+  remove_empty_folders(File.dirname(folder))
 end
 
 def package_files(dotfiles)
