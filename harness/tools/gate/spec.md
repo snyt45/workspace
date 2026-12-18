@@ -517,6 +517,90 @@ R100	app/c.txt	app/d.txt
 $ git status --short
 ```
 
+## 範囲の中のフォルダを移して元の場所にリンクを置いたとき、gate は、見せた差分のままコミットする
+
+```console
+$ gate start step doc 'doc/**' 'shared/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: doc, doc/**, shared/**）
+$ mkdir shared
+$ git mv doc shared/doc
+$ ln -s shared/doc doc
+$ gate check
+ {doc => shared/doc}/readme.txt | 0
+ 1 file changed, 0 insertions(+), 0 deletions(-)
+未追跡: doc
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-status --format=
+A	doc
+R100	doc/readme.txt	shared/doc/readme.txt
+$ git status --short
+```
+
+git mv でなく mv で移した場合
+
+```console
+$ gate start step doc 'doc/**' 'shared/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: doc, doc/**, shared/**）
+$ mkdir shared
+$ mv doc shared/doc
+$ ln -s shared/doc doc
+$ gate check
+ doc/readme.txt | 1 -
+ 1 file changed, 1 deletion(-)
+未追跡: doc, shared/doc/readme.txt
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-status --format=
+A	doc
+R100	doc/readme.txt	shared/doc/readme.txt
+$ git status --short
+```
+
+## 範囲の中のリンクをフォルダに置き換えたとき、gate は、見せた差分のままコミットする
+
+```console
+$ ln -s doc app/link
+$ git add app/link
+$ git commit -q -m link
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ rm app/link
+$ mkdir app/link
+$ echo new > app/link/new.txt
+$ gate check
+ app/link | 1 -
+ 1 file changed, 1 deletion(-)
+未追跡: app/link/new.txt
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ git show --name-status --format=
+D	app/link
+A	app/link/new.txt
+$ git status --short
+```
+
+## check のあとにリンクの指す先が変わったとき、gate は、ok でコミットしない
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ ln -s ../doc app/link
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+未追跡: app/link
+通った。ユーザーに差分を見せて ok をもらう
+$ ln -sfn ../parts app/link
+$ gate ok
+gate: 見せた差分と今の差分が違う（gate check をやり直す）
+(exit 1)
+```
+
 ## widen で glob を足すと、gate は、足した所の変更も範囲に入れて、コミットできるようにする
 
 ```console

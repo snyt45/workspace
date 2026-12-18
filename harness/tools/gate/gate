@@ -1,5 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "digest"
+require "fileutils"
 require "json"
 require "open3"
 require "optparse"
@@ -100,9 +101,7 @@ class Gate
     raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
     raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
 
-    present = paths.select { File.exist?(File.join(@dir, it)) }
-    git("add", "--", *present) unless present.empty?
-    git("commit", "-q", "-m", state["msg"], "--", *paths)
+    commit_only(paths, state["msg"])
     File.delete(@state_file)
     puts "コミットした: #{git('log', '-1', '--format=%h %s').strip}"
   end
@@ -114,11 +113,25 @@ class Gate
 
   private
 
+  # 理由: git commit -- <パス> は、フォルダがリンクに置き換わると、元のファイルの削除とリンクの追加を黙って落とす。HEAD から作った別の索引に、見せた変更だけを載せてコミットする
+  def commit_only(paths, message)
+    index = File.join(File.dirname(@state_file), "gate-index")
+    env = { "GIT_INDEX_FILE" => index }
+    present, gone = paths.partition { present?(it) }
+    git("read-tree", "HEAD", env:)
+    git("update-index", "--force-remove", "--", *gone, env:) unless gone.empty?
+    git("update-index", "--add", "--replace", "--", *present, env:) unless present.empty?
+    git("commit", "-q", "-m", message, env:)
+    git("reset", "-q", "HEAD", "--", *paths)
+  ensure
+    FileUtils.rm_f(index)
+  end
+
   def spec?(path) = File.basename(path) == SPEC_FILE
 
   # 理由: ファイルは、それを含む spec.md のあるフォルダのうち一番深い物の部品として数える（親の部品の仕様を子の部品が引き込まない）
   def parts_in(globs)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard").split("\n").select { File.exist?(File.join(@dir, it)) }
+    files = git("ls-files", "--cached", "--others", "--exclude-standard").split("\n").select { present?(it) }
     inside = files.select { |path| globs.any? { allowed?(it, path) } }
     specs = files.select { spec?(it) }.to_h { [File.dirname(it), it] }
     owners = inside.filter_map { |path| specs.keys.select { path.start_with?("#{it}/") }.max_by(&:size) }.uniq
@@ -225,8 +238,22 @@ class Gate
 
   def content_hashes(paths) = paths.to_h { [it, content_hash(it)] }
 
+  def present?(path)
+    file = File.join(@dir, path)
+    !under_link?(path) && (File.symlink?(file) || File.file?(file) || submodule?(file))
+  end
+
+  def submodule?(folder) = File.exist?(File.join(folder, ".git"))
+
+  def under_link?(path)
+    parent = File.dirname(path)
+    parent != "." && (File.symlink?(File.join(@dir, parent)) || under_link?(parent))
+  end
+
   def content_hash(path)
     file = File.join(@dir, path)
+    return "deleted" unless present?(path)
+    return "link #{File.readlink(file)}" if File.symlink?(file)
     File.file?(file) ? Digest::SHA256.file(file).hexdigest : "deleted"
   end
 
@@ -239,8 +266,8 @@ class Gate
 
   def save(data) = File.write(@state_file, JSON.pretty_generate(data))
 
-  def git(*args)
-    out, err, status = Open3.capture3("git", *args, chdir: @dir)
+  def git(*args, env: {})
+    out, err, status = Open3.capture3(env, "git", *args, chdir: @dir)
     raise Failed, "git #{args.first} が失敗: #{err.strip}" unless status.success?
     out
   end
