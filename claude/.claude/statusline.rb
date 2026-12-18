@@ -7,7 +7,8 @@ USAGE = <<~TEXT
   statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
   usage: statusline.rb                      print the line from the JSON Claude Code passes on stdin
          statusline.rb usage [<terminal>]   print "5h 47% 7d 56%" read from the status line on the hc screen
-                                            (default $HC_TERMINAL_ID; a missing 5h or 7d field reads as 0%)
+                                            (default $HC_TERMINAL_ID; a 5h or 7d field Claude Code did not show reads as 0%;
+                                            one cut off at the edge of the screen is an error: exit 1, "7d ?" on stderr)
 TEXT
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
@@ -22,11 +23,14 @@ LAYOUTS = [
   { rows: 2, main: 5, system: 5 },
   { rows: 2, main: nil, system: nil }
 ].freeze
+BAR_CHARS = BLOCKS + EMPTY
 SEP = "│"
 RESET = "\e[0m"
 DIM = "\e[2m"
 FIELDS = { "ctx" => %w[context_window], "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
 USAGE_LABELS = %w[5h 7d]
+SHOWN_AFTER = { "5h" => %w[7d cpu mem disk], "7d" => %w[cpu mem disk] }
+UNREADABLE = "?"
 DISK = "/System/Volumes/Data"
 SYSTEM_CACHE = File.join(Dir.tmpdir, "statusline-system.json")
 SYSTEM_TTL = 5
@@ -92,7 +96,9 @@ def cmd_usage(terminal)
   abort "statusline: hc read #{terminal} failed: #{error.strip}" unless status.success?
   percents = usage_on(screen.force_encoding("UTF-8").lines)
   abort "statusline: no status line with a 5h or 7d field on the screen" unless percents
-  puts percents.map { |label, percent| "#{label} #{percent}%" }.join(" ")
+  shown = percents.map { |label, percent| percent == UNREADABLE ? "#{label} ?" : "#{label} #{percent}%" }.join(" ")
+  abort "statusline: the status line is cut off on the screen: #{shown}" if percents.value?(UNREADABLE)
+  puts shown
 end
 
 # cpu / mem / disk は数秒ごとにだけ取り直し、間は一時フォルダのキャッシュを使う。取れなかった欄は出さない
@@ -164,12 +170,21 @@ end
 
 def usage_on(lines)
   lines.reverse_each do |line|
-    found = USAGE_LABELS.to_h { [it, line[usage_pattern(it), 1]] }
-    return found.transform_values { it || "0" } if found.values.any?
+    found = USAGE_LABELS.to_h { [it, percent_on(line, it)] }
+    return found.to_h { |label, percent| [label, percent || missing_percent(line, label)] } if found.values.any?
   end
   nil
 end
 
-def usage_pattern(label) = /#{SEP} #{Regexp.escape(label)} (?:[#{Regexp.escape(BLOCKS + EMPTY)}]+ )?(\d+)%/
+def percent_on(line, label)
+  line[/#{field_start(label)}(?:[#{BAR_CHARS}]+ )?(\d+)%/, 1] || (UNREADABLE if line.match?(/#{field_start(label).rstrip}[ #{BAR_CHARS}]*\d*…?\s*$/))
+end
+
+def missing_percent(line, label)
+  cut_before_field = line.rstrip.end_with?("…") && SHOWN_AFTER.fetch(label).none? { line.include?(field_start(it)) }
+  cut_before_field ? UNREADABLE : "0"
+end
+
+def field_start(label) = "#{SEP} #{label} "
 
 main(ARGV)

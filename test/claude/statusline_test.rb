@@ -116,6 +116,32 @@ describe "statusline" do
     assert_equal "5h 0% 7d 31%\n", sandbox.usage(sandbox.screen_line(ctx: 22, seven_day: 31)).stdout
   end
 
+  describe "画面の端でステータス行が切れているとき" do
+    let(:whole) { sandbox.screen_line(ctx: 20, five_hour: 47, seven_day: 93) }
+
+    def cut_after(text) = "#{whole[/\A.*?#{Regexp.escape(text)}/]}…"
+    def unreadable(shown) = [1, "", "statusline: the status line is cut off on the screen: #{shown}\n"]
+    def read(*lines) = sandbox.usage(*lines).then { [it.exit_code, it.stdout, it.stderr] }
+
+    it "usage は、切れて読めない欄を 0% とせず ? と書いた理由を出し、標準出力は空のまま 1 で終わる" do
+      assert_equal unreadable("5h 47% 7d ?"), read(cut_after("▎ 9"))
+      assert_equal unreadable("5h 47% 7d ?"), read(cut_after("│ 7d █"))
+      assert_equal unreadable("5h 47% 7d ?"), read(cut_after("47% │ 7"))
+      assert_equal unreadable("5h 47% 7d ?"), read(cut_after("47% "))
+      assert_equal unreadable("5h ? 7d ?"), read(cut_after("░ 4"))
+    end
+
+    it "usage は、切れた行より上にある古いステータス行を読まない" do
+      assert_equal unreadable("5h ? 7d ?"), read(sandbox.screen_line(five_hour: 10, seven_day: 10), cut_after("░ 4"))
+    end
+
+    it "usage は、5h と 7d より後ろで切れていれば、読めた値と、無い欄の 0% を出す" do
+      assert_equal "5h 47% 7d 93%\n", sandbox.usage(cut_after("93%")).stdout
+      without_seven_day = sandbox.screen_line(five_hour: 47)[/\A.*cpu █/]
+      assert_equal "5h 47% 7d 0%\n", sandbox.usage("#{without_seven_day}…").stdout
+    end
+  end
+
   it "usage は画面のいちばん下のステータス行を使う" do
     older = sandbox.screen_line(five_hour: 10, seven_day: 10)
     newer = sandbox.screen_line(five_hour: 12, seven_day: 30)
