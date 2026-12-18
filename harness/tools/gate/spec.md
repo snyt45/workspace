@@ -666,3 +666,55 @@ $ gate ok
 gate: gate が開いていない（gate start）
 (exit 1)
 ```
+
+## 範囲の中のパスを covers に渡すと、gate は、まだ無いファイルでも絶対パスでも相対パスでも、何も出さず成功で終わる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate covers app/a.txt
+$ gate covers app/deep/new.txt
+$ gate covers "$PWD/app/a.txt"
+$ cd app && gate covers a.txt
+```
+
+## 範囲の外のパスを covers に渡すと、gate は、何も出さず終了コード 1 で終わる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate covers doc/readme.txt
+(exit 1)
+$ gate covers "$PWD/doc/new.txt"
+(exit 1)
+$ gate covers /etc/hosts
+(exit 1)
+```
+
+## widen で広げた範囲のパスを covers に渡すと、gate は、成功で終わる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate covers doc/readme.txt
+(exit 1)
+$ gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+$ gate covers doc/readme.txt
+```
+
+## まとまりを開いていないときや、パスの渡し方が違うとき、gate は、covers で、理由を1行出して終了コード 2 で終わる
+
+```console
+$ gate covers app/a.txt
+gate: gate が開いていない（gate start）
+(exit 2)
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate covers
+gate: usage: gate covers <パス>
+(exit 2)
+$ gate covers app/a.txt app/b.txt
+gate: usage: gate covers <パス>
+(exit 2)
+```

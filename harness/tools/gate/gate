@@ -12,12 +12,14 @@ USAGE = <<~TEXT
     gate check
     gate ok
     gate rules [<部品のフォルダ>...]
+    gate covers <パス>
     gate abort
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
   widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
   check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start と widen は、規則が多いと数だけを出す
+  covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
   abort   記録を捨てる（作業ツリーには触らない）
   .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
            変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。無ければ何もしない
@@ -63,6 +65,12 @@ class Gate
     carried = data["carried"].keys.select { |path| globs.any? { allowed?(it, path) } }
     puts "持ち込み（対象外のまま）: #{carried.join(', ')}" unless carried.empty?
     show_rules(parts_in(data["files"]) - parts_in(before))
+  end
+
+  def covers?(given)
+    data = state
+    relative = relative_to_top(given)
+    !relative.nil? && data["files"].any? { allowed?(it, relative) }
   end
 
   def rules(folders)
@@ -181,6 +189,22 @@ class Gate
 
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
 
+  def relative_to_top(given)
+    top = File.realpath(git("rev-parse", "--show-toplevel").strip)
+    real = real_path_of(File.expand_path(given, @dir))
+    real.delete_prefix("#{top}/") if real.start_with?("#{top}/")
+  end
+
+  def real_path_of(path)
+    existing = path
+    missing = []
+    until File.exist?(existing)
+      missing.unshift(File.basename(existing))
+      existing = File.dirname(existing)
+    end
+    File.join(File.realpath(existing), *missing)
+  end
+
   def allowed?(glob, path)
     return path.start_with?(glob.delete_suffix("**")) if glob.end_with?("/**")
     File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
@@ -232,6 +256,19 @@ def start_options(args)
   [name, options.merge(files:)]
 end
 
+def covers_status(args)
+  return fail_covers("usage: gate covers <パス>") unless args.size == 1
+
+  Gate.new.covers?(args.first) ? 0 : 1
+rescue Gate::Failed => e
+  fail_covers(e.message)
+end
+
+def fail_covers(message)
+  warn "gate: #{message}"
+  2
+end
+
 def main(argv)
   command, *args = argv
   case command
@@ -244,8 +281,9 @@ def main(argv)
   when "check" then Gate.new.check
   when "ok" then Gate.new.ok
   when "rules" then Gate.new.rules(args)
+  when "covers" then exit covers_status(args)
   when "abort" then Gate.new.abort_gate
-  else abort "gate: usage: gate start|widen|check|ok|rules|abort（gate --help）"
+  else abort "gate: usage: gate start|widen|check|ok|rules|covers|abort（gate --help）"
   end
 rescue Gate::Failed => e
   abort "gate: #{e.message}"
