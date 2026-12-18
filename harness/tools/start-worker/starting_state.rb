@@ -48,7 +48,7 @@ class StartingState < SpecMdWorld
       exit 1 if broken?("herdr-app ls")
       spaces = $world["terminals"].group_by { it["space"] }.map do |space, in_space|
         tabs = in_space.group_by { it["tab"] }.map do |tab, in_tab|
-          terminals = in_tab.map { { "terminal" => it["address"], "pane" => it["pane"], "status" => it["status"], "app" => "claude-code", "name" => it["pane_name"] } }
+          terminals = in_tab.map { { "terminal" => it["address"], "pane" => (it["pane"] unless broken?("herdr-app ls pane") && it["created_ms"] >= 9), "status" => it["status"], "app" => "claude-code", "name" => it["pane_name"] } }
           { "id" => "tb-#{space}-#{tab}", "name" => tab, "terminals" => terminals }
         end
         { "id" => "sp-#{space}", "name" => space, "tabs" => tabs }
@@ -65,21 +65,21 @@ class StartingState < SpecMdWorld
       exit 1
     end
 
-    start = lambda do |space, tab|
+    start = lambda do |space, tab, with_pane|
       number = $world["next"]
       $world["next"] += 1
       launched = $world["launched"]
       $world["terminals"] << { "address" => "t#{number}", "pane" => "p#{number}", "space" => space, "tab" => tab, "status" => launched["status"],
                                "state" => launched["state"], "created_ms" => number, "screen" => launched["screen"], "cmd" => JSON.parse(options["argv"])[2] }
       save
-      puts({ "pane" => "p#{number}", "terminal" => "t#{number}" }.to_json)
+      puts({ "space" => "sp-#{space}", "tab" => "tb-#{space}-#{tab}", "pane" => ("p#{number}" if with_pane), "terminal" => "t#{number}" }.compact.to_json)
     end
 
     case name
-    when "tab.new" then start.(options["space"].delete_prefix("sp-"), options["name"])
+    when "tab.new" then start.(options["space"].delete_prefix("sp-"), options["name"], false)
     when "pane.split"
       beside = $world["terminals"].find { it["pane"] == options["pane"] }
-      start.(beside["space"], beside["tab"])
+      start.(beside["space"], beside["tab"], true)
     when "pane.rename"
       $world["terminals"].find { it["pane"] == options["pane"] }["pane_name"] = options["name"]
       save

@@ -5,6 +5,7 @@ start-worker は、herdr の中で、作業者の claude を1体立て、名前�
 作業の文は標準入力で渡す。「作業者の決まり」は、start-worker が持ち、作業の文の前に付ける。作業者は、立てる時の `$HC_TERMINAL_ID` の端末（リード）に連絡する。
 名前は `pick_name.rb`（キャラクターの名前から、動いている端末の札 `name` に無い物を選ぶ）で引き、ペインの名前（`pane.rename`）と端末の札（`hc label`）の両方に付ける。
 作業者が始まるのを待つのは60秒まで（`START_WORKER_WAIT_SECONDS` で変える）。作業が始まる（working）か、1回終わる（done）と、作業の文が届いたとみなす。
+タブを作る命令の返事にペインは無い（space・tab・terminal だけ）ので、ペインは herdr-app ls から端末の番号で引く。
 
 例の読み方: `$` の行が打ったコマンド、続く行が画面に出た物（標準エラー出力、標準出力の順）。`(exit 1)` はコマンドが失敗で終わったこと。
 例の `herdr-app` と `hc` は本物ではなく、端末の記録だけを持つ代わりの物。`calls` は、変更の命令（`herdr-app do ...`、`hc label ...`、`hc send ...` など）を、打たれた順に並べる。`--argv` の中身は `[launch]` に省く。`launched <端末>` は、作業者の起動コマンドを本物の claude の代わりの物で動かし、始めたフォルダ、claude への引数、作業者の決まりの要点、作業の文を出す（`--full` は決まり全部）。
@@ -377,6 +378,23 @@ $ calls
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+```
+
+## 端末は立ったのにペインが herdr-app ls に見つからないとき、start-worker は、端末の番号を出し、端末を残して失敗する
+
+タブを作った返事にペインが無く、herdr-app ls にも端末のペインが無い場合
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+故障  herdr-app ls pane
+```
+
+```console
+$ printf '作業A' | HC_TERMINAL_ID=t1 start-worker repo
+start-worker: started t9, but its pane is not in herdr-app ls. t9 is left running
+(exit 1)
+$ calls
+herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 ```
 
 ## herdr-app の命令が失敗したとき、start-worker は、失敗した命令と理由を出して失敗する

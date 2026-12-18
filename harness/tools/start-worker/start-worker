@@ -147,9 +147,16 @@ def start(space, workers, argv)
     beside, direction = SPLIT_TARGETS.fetch(workers.size)
     reply = herdr("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
   end
-  terminal, pane = reply.values_at("terminal", "pane")
-  abort "start-worker: unexpected reply from herdr-app: #{reply}" unless terminal && pane
-  [terminal, pane]
+  terminal = reply["terminal"]
+  abort "start-worker: unexpected reply from herdr-app: #{reply}" unless terminal
+  [terminal, reply["pane"] || pane_of(terminal)]
+end
+
+def pane_of(terminal)
+  spaces = JSON.parse(capture("herdr-app", "ls")).fetch("spaces")
+  found = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
+  abort "start-worker: started #{terminal}, but its pane is not in herdr-app ls. #{terminal} is left running" unless found&.dig("pane")
+  found["pane"]
 end
 
 def name_lead(name, pane)
