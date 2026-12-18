@@ -6,8 +6,7 @@ export const meta = {
     { title: '事実', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす。research には無い）' },
     { title: '下書き', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く（research は、依頼文から 1 体が調べて Artifact に書く）' },
     { title: '冷えた目', detail: '会話を見ていない読み手が、下書きだけを読む' },
-    { title: '直し', detail: '止まった所を事実だけで直し、上限の中に収める' },
-    { title: '検査', detail: 'research だけ。公開したページに page_check を当て、ng は返り値に入れる（止めない）' },
+    { title: '直し', detail: '止まった所を事実だけで直し、上限の中に収める（research は、直した後に公開したページへ page_check を当て、ng は返り値に入れる。止めない）' },
   ],
 }
 
@@ -85,12 +84,17 @@ if (A.type === 'research') {
   const GP = { agentType: 'general-purpose' }
   const FETCH = 'Artifact の read（action: "read"、url、paths: ["index.html"]）で公開されたページを保存し、そのファイルを読む'
   const PAGE = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' } }, required: ['url', 'question', 'conclusion'] }
-  const FIXED = { type: 'object', properties: { url: { type: 'string' }, left: { type: 'array', items: { type: 'string' } } }, required: ['url', 'left'] }
-  const CHECK = { type: 'object', properties: { stdout: { type: 'string' }, exit_code: { type: 'integer' } }, required: ['stdout', 'exit_code'] }
+  const FIXED = {
+    type: 'object',
+    properties: { url: { type: 'string' }, left: { type: 'array', items: { type: 'string' } }, page_check_stdout: { type: 'string' } },
+    required: ['url', 'left', 'page_check_stdout'],
+  }
+  const SPEED = `コードをわざと壊して試す検査（mutation testing）はしない。1つで30秒を超えるコマンドは待たず、裏で走らせて、その間に書き進める。`
+  const WIDTHS = `公開する前に、幅 2400・1200・400 の3つで同時に描いて、崩れ（本文が細くなる、はみ出す、重なる）を見て直す。`
 
   phase('下書き')
   const page = await agent(
-    `依頼文 ${A.briefPath} を読み、そのとおりに調べて、Artifact のページを1枚公開する。依頼文にある報告（hc send）はしない。代わりに、ページの url、依頼文の中心の問い（題）、結論の1文を返す。`,
+    `依頼文 ${A.briefPath} を読み、そのとおりに調べて、Artifact のページを1枚公開する。依頼文にある報告（hc send）はしない。${SPEED}${WIDTHS}代わりに、ページの url、依頼文の中心の問い（題）、結論の1文を返す。`,
     opt({ ...GP, label: '調べて書く', phase: '下書き', schema: PAGE }, 'write'))
 
   phase('冷えた目')
@@ -110,14 +114,13 @@ if (A.type === 'research') {
 
 ${coldReadResult(read)}
 
-${FIX_BY_KIND}公開した url と、直せなかった所（left）を返す。`,
-    opt({ ...GP, label: '直す', phase: '直し', schema: FIXED }, 'revise'))
+${FIX_BY_KIND}
 
-  phase('検査')
-  const check = await agent(
-    `${FETCH.replace('url', `url: ${fixed.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力と終了コードをそのまま返す。ほかは何もしない。
-~/.claude/skills/doc/scripts/page_check.rb <保存したファイル>`,
-    { ...GP, label: 'page_check', phase: '検査', schema: CHECK, model: 'haiku', effort: 'low' })
+直して公開したら、最後の仕事として、${FETCH.replace('url', `url: ${page.url}`)}。保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる。
+~/.claude/skills/doc/scripts/page_check.rb <保存したファイル>
+
+公開した url と、直せなかった所（left）と page_check_stdout を返す。`,
+    opt({ ...GP, label: '直す', phase: '直し', schema: FIXED }, 'revise'))
 
   return {
     url: fixed.url,
@@ -125,8 +128,8 @@ ${FIX_BY_KIND}公開した url と、直せなかった所（left）を返す。
     conclusion: page.conclusion,
     left: fixed.left,
     cold_read: read,
-    page_check: check.stdout,
-    page_check_ng: check.stdout.split('\n').filter(l => l.startsWith('ng')),
+    page_check: fixed.page_check_stdout,
+    page_check_ng: fixed.page_check_stdout.split('\n').filter(l => l.startsWith('ng')),
   }
 }
 
