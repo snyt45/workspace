@@ -14,11 +14,6 @@ SKILL.md の各場面で、herdr ですることを足す。
 - `tab.new` には `--space`、`pane.split` と `pane.close` には `--pane`、`tab.rename` には `--id` を必ず付ける
 - 立てるときは `--focus false` を付ける
 - 番号は、コマンドの中にだけ書く。送り主の番号は、`hc ls --json` の `labels.name` で名前に直して読む
-- タブの名前の決まりを変えたら、herdr-mods の `mods/agent-cards/model.js` の `ROLES` と `describe()` も直す
-
-## リードが作業の場所を決めるとき
-
-- helm で見る作業は、ブランチごとに場所を分ける。分けた中で `~/.config/herdr-app/mods/helm/helm-stack new --agent <作業者の番号>` を打つか、画面の Menu → Create helm で作る
 
 ## リードが作業者を立てるとき
 
@@ -33,10 +28,3 @@ SKILL.md の各場面で、herdr ですることを足す。
 ```
 - ユーザーの見ている space も動かさない。連絡は hc send <番号> でする。hc の使い方は hc --skill にある
 ```
-
-## リードが新しいリードに引き継ぐとき
-
-- 最初の指示は `--task` で渡す
-- 名前は `pick_name.rb lead` で引き、作業者と同じように付ける。番号は、返り値の `terminal`
-- リードが替わるだけなら、自分の space に `tab.new` で立てる。`/clear` は使わない。自分を閉じるのは、最後のコマンドの `pane.close --pane <自分のペインの id>`。タブは閉じない（ユーザーの nvim のペインが同居していることがある）
-- 別のリードなら、話題のフォルダに `space.new` で space を作って立てる。作業者は元の space に残す。居場所は、新しい space の名前で伝える
