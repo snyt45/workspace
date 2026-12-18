@@ -2,12 +2,15 @@ class StartingState < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   FAKE_GITLEAKS = "#!/bin/sh\necho broken >&2\nexit 2\n"
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
+  SECONDS = /(?<=\()\d+\.\d(?=秒\))/
   COMMIT_HASH = /(?<=コミットした: |start 時 |今 )\h{7}/
 
   def initialize(state)
     super()
     repo = git_repository("repo")
     state.grep(/\Aコミット済み/) { |line| _, file, count = line.split; write("repo/#{file}", content_of(file, count.to_s[/\d+/]&.to_i || 2)) }
+    table = state.grep(/\A検査の表/).map { it.delete_prefix("検査の表").sub(/\A  /, "") }
+    write("repo/.gate", table.join("\n") + "\n") unless table.empty?
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     FileUtils.ln_s(GATE, path("bin/gate"))
@@ -29,6 +32,6 @@ class StartingState < SpecMdWorld
     end
   end
 
-  # 理由: コミットの番号は毎回変わるので、決まった印に置き換える
-  def stderr_then_stdout(result) = super.map { it.gsub(COMMIT_HASH, "<hash>") }
+  # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
+  def stderr_then_stdout(result) = super.map { it.gsub(COMMIT_HASH, "<hash>").gsub(SECONDS, "<秒>") }
 end

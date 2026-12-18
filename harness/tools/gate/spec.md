@@ -8,11 +8,12 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 - 範囲: start で渡す、触ってよいファイルの指定（`app/**` など）。後から `gate widen` で足せる
 - 持ち込み: start の時点ですでにあった、コミットしていない変更。まとまりの対象にしない
 - --run: start で渡す検査のコマンド。check が実行する
+- `.gate`: リポジトリの一番上に置く、触った場所に合う検査の表。1行に「glob コマンド」を書き、状態では `検査の表  glob コマンド` と書く
 - 仕様: 部品のフォルダに置く `spec.md`。`## ` で始まる行が規則。gate が知っている仕様の形はこれだけで、`spec.md` が無い部品は仕様が無い物として扱う
 
 例の読み方: `$` の行が打ったコマンド、続く行が画面に出た物。`(exit 1)` はコマンドが失敗で終わったこと。
 `> /dev/null` は、失敗した check が出す差分の表示を省いて、失敗の理由だけを見せる。
-`<hash>` は、毎回変わるコミットの番号の短い形。`secret-sample` は、秘密情報に見える偽の1行を出す。
+`<hash>` は、毎回変わるコミットの番号の短い形。`検査: <コマンド> (<秒>秒)` の `<秒>` は、毎回変わる検査にかかった時間。`secret-sample` は、秘密情報に見える偽の1行を出す。
 
 どの例も、次の状態から始める。作業フォルダは git のリポジトリで、下のファイルが `first` というメッセージでコミットしてある。
 `parts/clock/spec.md` と `parts/old/spec.md` には、規則が2つずつあり、見出しは `規則1`、`規則2`。`規則30` と付けたファイルは、規則が30ある。`parts/legacy/legacy_spec.rb` は、spec.md ではない古い形の仕様。
@@ -65,6 +66,23 @@ $ gate start step 'parts/legacy/**' --msg 'fix: 入力を検証する'
 $ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
 開いた: step（範囲: parts/clock/**）
 仕様 parts/clock/spec.md
+  規則1
+  規則2
+```
+
+## 作業フォルダから消えている spec.md の部品は、gate は、start で、規則を出さない
+
+```状態
+コミット済み  parts/clock/spec.md
+コミット済み  parts/old/spec.md
+```
+
+```console
+$ rm parts/clock/spec.md
+$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: parts/**）
+持ち込み（対象外）: parts/clock/spec.md
+仕様 parts/old/spec.md
   規則1
   規則2
 ```
@@ -238,6 +256,112 @@ gate: check が通っていない（gate check をやり直す）
 (exit 1)
 $ git log --format=%s
 first
+```
+
+## 変わったファイルが .gate の行の glob に当たるとき、gate は、check で、行の検査を走らせる
+
+検査の表に、`app/**` に当たれば `echo app`、`bad/**` に当たれば `false` を走らせる行がある場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** echo app
+検査の表  bad/** false
+```
+
+```console
+$ gate start step 'app/**' 'bad/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**, bad/**）
+$ echo changed > app/a.txt
+$ gate check
+app
+検査: echo app (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ mkdir bad
+$ echo new > bad/x.txt
+$ gate check > /dev/null
+NG run 失敗: false
+gate: check が通らない
+(exit 1)
+```
+
+## 変わったファイルが .gate の行の glob に当たらないとき、gate は、check で、行の検査を走らせない
+
+検査の表に、`doc/**` に当たれば `echo doc` を走らせる行がある場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  doc/** echo doc
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## 同じ検査が重なるとき、gate は、check で、1回だけ走らせる
+
+検査の表に、同じ `echo same` を走らせる行が2つある場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** echo same
+検査の表  app/a.txt echo same
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'echo same'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+same
+検査: echo same (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## .gate の # で始まる行と空行を、gate は、検査として読まない
+
+検査の表に、コメントと空行がある場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  # 見出し
+検査の表
+検査の表  app/** echo app
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+app
+検査: echo app (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## .gate が無いとき、gate は、check で、--run の検査だけを走らせる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'echo run'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check
+run
+検査: echo run (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
 ```
 
 ## 範囲のファイルに秘密情報があるとき、gate は、check を通さず、値は出さずに場所を知らせる

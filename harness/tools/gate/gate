@@ -110,7 +110,7 @@ class Gate
 
   # 理由: ファイルは、それを含む spec.md のあるフォルダのうち一番深い物の部品として数える（親の部品の仕様を子の部品が引き込まない）
   def parts_in(globs)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard").split("\n")
+    files = git("ls-files", "--cached", "--others", "--exclude-standard").split("\n").select { File.exist?(File.join(@dir, it)) }
     inside = files.select { |path| globs.any? { allowed?(it, path) } }
     specs = files.select { spec?(it) }.to_h { [File.dirname(it), it] }
     owners = inside.filter_map { |path| specs.keys.select { path.start_with?("#{it}/") }.max_by(&:size) }.uniq
