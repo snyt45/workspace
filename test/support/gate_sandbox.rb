@@ -16,7 +16,7 @@ class GateSandbox < Sandbox
     git(repo, "commit", "-q", "-m", "first")
   end
 
-  def gate(*args, env: {}) = run([GATE, *args], chdir: repo, env: { "LEAK_SCAN_WORDS" => path("no-words") }.merge(env))
+  def gate(*args, env: {}) = run([GATE, *args], chdir: repo, env: { "CONFIDENTIAL_WORDS" => path("no-words") }.merge(env))
   def start(*globs, runs: [], message: MESSAGE) = gate("start", "step", *globs, *runs.flat_map { ["--run", it] }, "--msg", message)
   def edit(file, text = "changed") = write("repo/#{file}", text)
   def head = git(repo, "rev-parse", "HEAD")

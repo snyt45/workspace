@@ -1,6 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
-require_relative "../lib/questioned"
+require_relative "../../../../harness/guardrails/lib/questioned"
 
 USAGE = <<~TEXT
   comment_check - Claude Code の PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。

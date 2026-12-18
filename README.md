@@ -59,7 +59,7 @@ cp claude/.claude/hooks/guard_bash/production-words.sample claude/.claude/hooks/
 # 開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
 ```
 
-- leak_check の社外秘の語（公開リポジトリへの commit・push で止める語）は、見本から作る（`internal-words` は .gitignore 済み。無いか空なら社外秘は見ない。秘匿情報は gitleaks が常に見る）。書き方は `internal-words.sample` の先頭
+- guardrails/confidential の社外秘の語（公開リポジトリへの commit・push で止める語）は、見本から作る（`harness/guardrails/confidential/internal-words` は .gitignore 済み。無いか空なら社外秘は見ない。秘匿情報は gitleaks が常に見る）。書き方は `internal-words.sample` の先頭
 
 ### 5. セットアップ
 

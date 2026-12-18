@@ -120,7 +120,7 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/leak_check/leak_check.rb",
+            "command": "~/.dotfiles/harness/guardrails/confidential/hook",
             "timeout": 60
           },
           {

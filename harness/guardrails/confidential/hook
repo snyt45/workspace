@@ -5,32 +5,30 @@ require "shellwords"
 require_relative "../lib/questioned"
 
 USAGE = <<~TEXT
-  leak_check - Claude Code の PreToolUse hook（Bash）。git commit・git push の前に、leak-scan で秘匿情報と社外秘を調べて止める。
+  hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push の前に、同じフォルダの scan で秘匿情報と社外秘を調べて止める。
   git commit  ステージした差分（-a のときは変えた追跡ファイル）
   git push    送るコミット（上流との差。上流が無ければ origin の既定ブランチとの差）
 
-    調べ方（gitleaks・社内の語・公開かどうか）は leak-scan が持つ。この hook は、Claude の形に直すだけ
+    調べ方（gitleaks・社内の語・公開かどうか）は scan が持つ。この hook は、Claude の形に直すだけ
     見つけたら止める。同じセッションの同じ指摘は、1回目だけ止めて2回目は通す
-    leak-scan が調べなかった理由（gitleaks が無い・公開か分からない）は、止めずに通して、その旨を出す
+    scan が調べなかった理由（gitleaks が無い・公開か分からない）は、止めずに通して、その旨を出す
 TEXT
 
-HOOK_LABEL = "【hook leak_check】"
-SCAN = "leak-scan"
-EXTRA_PATH = File.join(Dir.home, "bin")
+HOOK_LABEL = "【guardrails/confidential】"
+SCAN = File.join(__dir__, "scan")
 
 Action = Data.define(:kind, :dir, :all)
 Finding = Data.define(:kind, :key, :text)
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
-  ENV["PATH"] = [ENV["PATH"], EXTRA_PATH].compact.join(":")
   hook = JSON.parse(STDIN.read.force_encoding(Encoding::UTF_8))
   actions = git_actions(hook.dig("tool_input", "command").to_s, hook["cwd"] || Dir.pwd)
   return if actions.empty?
   notes = []
   findings = actions.flat_map { check(it, notes) }
   return say(notes) if findings.empty?
-  fresh = Questioned.first_time("leak_check", hook["session_id"], findings.map(&:key))
+  fresh = Questioned.first_time("confidential", hook["session_id"], findings.map(&:key))
   return say(notes) if fresh.empty?
   block(findings, notes)
 end
@@ -106,9 +104,6 @@ def scan(scan_args, root, notes)
   out, err, = Open3.capture3(SCAN, *scan_args, chdir: root)
   notes.concat(err.lines(chomp: true).reject(&:empty?))
   out.lines.map { JSON.parse(it) }.map { Finding.new(it["kind"].to_sym, it["key"], "- #{it['text']}") }
-rescue Errno::ENOENT
-  notes << "leak-scan が入っていないので、調べずに通した（mise run link）"
-  []
 end
 
 def say(notes)
@@ -140,6 +135,6 @@ end
 begin
   main
 rescue => e
-  warn "leak_check: #{e.message}"
+  warn "confidential/hook: #{e.message}"
   exit 1
 end

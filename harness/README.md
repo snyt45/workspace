@@ -33,7 +33,7 @@ harness/doctor gate     1つの部品だけ流す
 
 ### guardrails
 
-いま入っている部品はない。
+- [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。仕様は `guardrails/confidential/confidential_spec.rb`。判定は `scan`、Claude の hook は `hook`
 
 ## 進め方
 
