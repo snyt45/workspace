@@ -74,6 +74,19 @@ RSpec.describe "harness/doctor" do
     expect(result.stdout.lines.grep(/\A(tools\/|own)/).map(&:strip)).to eq %w[tools/p own]
   end
 
+  it "部品の中の道具のフォルダ（spec.md と *_spec.rb）も、部品/道具 の名前の1部品として走らせる" do
+    spec_md_part("# sub\n\n## sub は、あいさつする\n\n```console\n$ echo hello\nhello\n```\n")
+    sandbox.write("harness/tools/p/sub/spec.md", File.read(sandbox.path("harness/tools/s/spec.md")))
+    sandbox.write("harness/tools/p/sub/starting_state.rb", File.read(sandbox.path("harness/tools/s/starting_state.rb")))
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    result = doctor
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout.lines.grep(%r{\Atools/}).map(&:strip)).to eq %w[tools/p tools/p/other tools/p/sub tools/s]
+    other = doctor("p/other").stdout
+    expect(other).to include("道具の仕様")
+    expect(other).not_to include("あいさつする")
+  end
+
   it "部品の名前をつけると、その部品だけ走らせる" do
     part(passing)
     write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")

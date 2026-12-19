@@ -20,7 +20,9 @@ end
 
 def all_parts
   folders = KINDS.flat_map do |kind|
-    Dir[File.join(__dir__, kind, "*/")].select { specs_in(it).any? }.map { File.basename(it) }.sort
+    kind_folder = File.join(__dir__, kind)
+    tops = Dir[File.join(kind_folder, "*/")]
+    (tops + tops.flat_map { Dir[File.join(it, "*/")] }).select { specs_in(it).any? }.map { it.delete_prefix("#{kind_folder}/").chomp("/") }.sort
   end
   (folders + harness_tests).uniq
 end
