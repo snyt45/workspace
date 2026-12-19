@@ -1,10 +1,14 @@
 # review
 
-review は、成果物が基準に合うかを調べる道具。いま持つのは、足されたコメントを調べる `check-comments` だけ。
+review は、成果物が基準に合うかを調べる道具。道具は2つ。足されたコメントを調べる `check-comments` と、2つのレビューと受け入れ判定を行う `review` 本体。
 `check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも。環境変数 GATE_FILES があれば、そこに並べたファイルだけ）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
-どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。
+`review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、受け入れ判定に渡す。標準出力に、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ出す。
+AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒（既定300）で打ち切る。
+AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード1で終わる。
+
+どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。1つ上のフォルダに、計画 `plan.md` と、確認項目が2つの `criteria.md` がある。
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
@@ -98,9 +102,101 @@ $ echo $?
 0
 ```
 
+## 判定がそろうと、review は、指摘に id を振り、判定の答えと並べた JSON を出す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+敵対的  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+{"findings":[{"id":"F1","by":"adversarial","file":"app/a.rb","line":1,"text":"空が通る"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
+```
+
+## 判定が指摘を必須としても、review は、答えを変えずに出して成功で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"}]}
+判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+{"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}
+```
+
+## 判定の出力に確認項目が欠けていても、review は、補わずに出す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
+```
+
+## AI の呼び出しが失敗すると、review は、理由を標準エラー出力に出して失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+失敗  判定
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+review: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+(exit 1)
+```
+
+## AI の呼び出しが時間内に終わらないと、review は、時間切れを標準エラー出力に出して失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+遅い  初見
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+review: AI の呼び出しが 1秒で終わらなかった（<場所>/bin/fake-ai）
+(exit 1)
+```
+
+## AI の出力が JSON でないと、review は、出力の頭を標準エラー出力に出して失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+判定  合格です
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md
+review: AI の出力が JSON でない: 合格です
+(exit 1)
+```
+
+## 計画か基準のファイルが無いと、review は、AI を呼ばずに、無いファイルを標準エラー出力に出して失敗で終わる
+
+```console
+$ review --plan ../none.md --criteria ../criteria.md
+review: ファイルが無い: ../none.md
+(exit 1)
+```
+
 ## 使い方を聞かれると、review は、何をする道具かを1行目に出す
 
 ```console
 $ check-comments --help | head -1
 check-comments - list the comments added since HEAD in this folder's git changes
+$ review --help | head -1
+review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
 ```

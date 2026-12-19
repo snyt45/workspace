@@ -1,0 +1,121 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+require "optparse"
+
+USAGE = <<~TEXT
+  review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
+  usage: review --plan <plan file> --criteria <acceptance-criteria.md> [--base <commit>]
+    calls the two reviews at the same time, then the judge. prints one JSON on stdout:
+      {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason}]}
+    items and decisions are the judge's answer as it is. missing items are not filled in.
+    exits 1 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON.
+  REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: claude -p --safe-mode --model sonnet --tools Read)
+  REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default 300)
+TEXT
+
+DEFAULT_AI = "claude -p --safe-mode --model sonnet --tools Read"
+DEFAULT_TIMEOUT_SECONDS = 300
+PROMPTS = File.join(__dir__, "prompts")
+JUDGE_SECTION = "合格の決め方"
+Failed = Class.new(StandardError)
+Thread.report_on_exception = false
+
+def main
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+  options = parse(ARGV)
+  plan = read(options[:plan])
+  items = criteria_items(read(options[:criteria]))
+  diff = diff_text(options[:base])
+  first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff))) } }.map(&:value)
+  findings = number(first, "first") + number(adversarial, "adversarial")
+  verdict = ask(judge_prompt(plan, diff, items, findings))
+  puts JSON.generate("findings" => findings, "items" => verdict.fetch("items", []), "decisions" => verdict.fetch("decisions", []))
+rescue Failed => e
+  abort "review: #{e.message}"
+end
+
+def parse(args)
+  options = { base: "HEAD" }
+  OptionParser.new do |o|
+    o.on("--plan=FILE") { options[:plan] = it }
+    o.on("--criteria=FILE") { options[:criteria] = it }
+    o.on("--base=COMMIT") { options[:base] = it }
+  end.parse!(args)
+  raise Failed, "usage: review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]" unless options[:plan] && options[:criteria]
+  options
+end
+
+def read(file)
+  raise Failed, "ファイルが無い: #{file}" unless File.file?(file)
+  File.read(file, encoding: "UTF-8")
+end
+
+# 例: [["価値がある", ["目的を満たしている"]], ["変更しやすい", ["責務が分かれている", "同じ知識が2か所に無い"]]]
+def criteria_items(text)
+  text.split(/^(?=## )/).filter_map do |section|
+    title, *body = section.lines
+    next unless title.start_with?("## ")
+    name = title.delete_prefix("## ").strip
+    items = body.grep(/\A- /).map { it.delete_prefix("- ").strip }
+    [name, items] unless name == JUDGE_SECTION || items.empty?
+  end
+end
+
+def diff_text(base)
+  tracked, error, status = Open3.capture3("git", "diff", "--no-color", base)
+  raise Failed, "git diff が失敗: #{error.strip}" unless status.success?
+  untracked, = Open3.capture3("git", "ls-files", "--others", "--exclude-standard")
+  added = untracked.lines(chomp: true).map { |file| Open3.capture3("git", "diff", "--no-color", "--no-index", "--", "/dev/null", file).first }
+  [tracked, *added].join
+end
+
+def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
+
+def judge_prompt(plan, diff, items, findings)
+  listed = items.flat_map { |criterion, names| names.map { "- #{JSON.generate('criterion' => criterion, 'item' => it)}" } }
+  "#{prompt(:judge, plan, diff)}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
+end
+
+def findings_of(answer)
+  list = answer["findings"]
+  raise Failed, "AI の出力に findings の配列が無い: #{answer.to_json[0, 200]}" unless list.is_a?(Array) && list.all?(Hash)
+  list
+end
+
+def number(findings, by)
+  @count ||= 0
+  findings.map { |finding| { "id" => "F#{@count += 1}", "by" => by }.merge(finding.slice("file", "line", "text")) }
+end
+
+def ask(prompt)
+  command = ENV.fetch("REVIEW_AI", DEFAULT_AI)
+  seconds = Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS))
+  output, error, status = run_with_timeout(command, prompt, seconds)
+  raise Failed, "AI の呼び出しが失敗（#{command}）: #{error.strip.lines.first.to_s.strip}" unless status.success?
+  parse_json(output)
+end
+
+def run_with_timeout(command, input, seconds)
+  Open3.popen3(command) do |stdin, stdout, stderr, waiter|
+    writer = Thread.new { stdin.write(input) rescue nil; stdin.close rescue nil }
+    out = Thread.new { stdout.read }
+    err = Thread.new { stderr.read }
+    unless waiter.join(seconds)
+      Process.kill("KILL", waiter.pid)
+      raise Failed, "AI の呼び出しが #{seconds.to_i}秒で終わらなかった（#{command}）"
+    end
+    writer.join
+    [out.value, err.value, waiter.value]
+  end
+end
+
+def parse_json(text)
+  json = JSON.parse(text.strip.sub(/\A```(?:json)?\n/, "").sub(/\n```\z/, ""))
+  raise Failed, "AI の出力が JSON の物でない: #{text[0, 200]}" unless json.is_a?(Hash)
+  json
+rescue JSON::ParserError
+  raise Failed, "AI の出力が JSON でない: #{text.strip[0, 200]}"
+end
+
+main
