@@ -133,8 +133,7 @@ hook はどれも部品の `hook`。
 - [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）
 - [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める
 - [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。判定は `scan`
-- [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）
-- [nihongo](guardrails/nihongo): 返事が nihongo の決まりから外れたら差し戻す
+- [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）。同じ hook が、返事が nihongo の決まりから外れていないかも見て、外れたら差し戻す
 
 ### そのほか
 
