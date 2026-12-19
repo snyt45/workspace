@@ -6,19 +6,21 @@ USAGE = <<~TEXT
   check-comments - list the comments added since HEAD in this folder's git changes
   usage: check-comments
     prints "<file>:<line>（<comment>）" to stderr for each added comment, and exits 1. prints nothing and exits 0 if there are none.
-    looks at every file that differs from HEAD (new files too). moved lines and indent-only changes are not added comments.
+    looks at every file that differs from HEAD (new files too), or only the files listed in the environment variable GATE_FILES (one per line) if it is set. moved lines and indent-only changes are not added comments.
     comments that start with 理由: or 例:, shebangs and tool directives (eslint, rubocop:, noqa ...) are not listed.
 TEXT
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   abort "check-comments: usage: check-comments (check-comments --help)" unless ARGV.empty?
-  found = added_comments(changed_paths)
+  found = added_comments(target_paths)
   found.each { warn it }
   exit 1 unless found.empty?
 end
 
 def git(*args) = Open3.capture3("git", *args)
+
+def target_paths = ENV.key?("GATE_FILES") ? ENV["GATE_FILES"].split("\n").reject(&:empty?).sort : changed_paths
 
 def changed_paths
   out, _, = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")

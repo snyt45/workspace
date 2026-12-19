@@ -1,7 +1,7 @@
 # review
 
 review は、成果物が基準に合うかを調べる道具。いま持つのは、足されたコメントを調べる `check-comments` だけ。
-`check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
+`check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも。環境変数 GATE_FILES があれば、そこに並べたファイルだけ）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
 どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。
@@ -72,6 +72,28 @@ $ echo $?
 ```console
 $ printf 'if y\n  # 前から\n  x = 1\nend\n' > app/c.rb
 $ check-comments
+$ echo $?
+0
+```
+
+## GATE_FILES があるとき、review は、GATE_FILES に並べたファイルだけを調べる
+
+`GATE_FILES` は、環境変数。調べるファイルを1行に1つで並べる場合
+
+```状態
+コミット済み  app/b.rb  x = 1\n
+```
+
+```console
+$ printf '# 持ち込み\n' > app/carried.rb
+$ printf 'x = 1\n# 足した\n' > app/b.rb
+$ GATE_FILES=app/b.rb check-comments
+app/b.rb:2（# 足した）
+(exit 1)
+$ GATE_FILES=app/carried.rb check-comments
+app/carried.rb:1（# 持ち込み）
+(exit 1)
+$ GATE_FILES= check-comments
 $ echo $?
 0
 ```

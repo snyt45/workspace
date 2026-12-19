@@ -6,7 +6,8 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 言葉の意味:
 
 - 範囲: start で渡す、触ってよいファイルの指定（`app/**` など）。後から `gate widen` で足せる
-- 持ち込み: start の時点ですでにあった、コミットしていない変更。まとまりの対象にしない
+- 持ち込み: start の時点ですでにあった、範囲の外の、コミットしていない変更。まとまりの対象にしない
+- 計画: start に `--plan` で渡す Markdown。`## 目的`、`## 完了条件`、`## 設計方針` の3つの見出しを持ち、どの下にも中身がある
 - --run: start で渡す検査のコマンド。check が実行する
 - `.gate`: リポジトリの一番上に置く、触った場所に合う検査の表。1行に「glob コマンド」を書き、状態では `検査の表  glob コマンド` と書く
 - 仕様: 部品のフォルダに置く `spec.md`。`## ` で始まる行が規則。gate が知っている仕様の形はこれだけで、`spec.md` が無い部品は仕様が無い物として扱う
@@ -81,7 +82,6 @@ $ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
 $ rm parts/clock/spec.md
 $ gate start step 'parts/**' --msg 'fix: 入力を検証する'
 開いた: step（範囲: parts/**）
-持ち込み（対象外）: parts/clock/spec.md
 仕様 parts/old/spec.md
   規則1
   規則2
@@ -111,7 +111,7 @@ $ gate rules parts/clock
   規則2
 ```
 
-## start の時点でコミットしていない変更があると、gate は、持ち込みとして対象から外す
+## start の時点で範囲の外にコミットしていない変更があると、gate は、持ち込みとして対象から外す
 
 ```console
 $ echo memo > doc/readme.txt
@@ -132,6 +132,63 @@ app/a.txt
 $ git status --short
 M  doc/readme.txt
 ?? memo.txt
+```
+
+## 範囲の中にコミットしていない変更が start の前からあると、gate は、まとまりの対象に入れる
+
+```console
+$ echo early > app/a.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## --plan に計画を渡すと、gate は、3つの欄が埋まっていれば開き、足りなければ開かない
+
+```console
+$ printf '## 目的\n入力を検証する\n\n## 完了条件\n空の入力が弾かれる\n\n## 設計方針\n既存の検証に足す\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ gate abort
+閉じた
+$ printf '## 目的\n入力を検証する\n\n## 完了条件\n\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+gate: 計画に、欄が無いか中身が空: 完了条件、設計方針
+(exit 1)
+```
+
+## 計画のファイルが start の後に変わったとき、gate は、check の最初に知らせ、前の check を無効にする
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丁\n' > ../plan.md
+$ gate ok
+gate: 見せた差分と今の差分が違う（gate check をやり直す）
+(exit 1)
+$ gate check | head -1 | sed 's#/.*/#<場所>/#'
+計画のファイルが変わった: <場所>/plan.md（前の check は無効）
+```
+
+## check のあとに .gate が変わったとき、gate は、ok でコミットしない
+
+```console
+$ echo changed > app/a.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ gate check > /dev/null
+$ echo '# 足した' >> .gate
+$ gate ok
+gate: 見せた差分と今の差分が違う（gate check をやり直す）
+(exit 1)
 ```
 
 ## 範囲の中だけを触ったとき、gate は、check を通して差分を表示する
@@ -284,6 +341,30 @@ $ gate check > /dev/null
 NG run 失敗: false
 gate: check が通らない
 (exit 1)
+```
+
+## 検査のコマンドには、gate は、対象のファイルを GATE_FILES に1行に1つで渡す
+
+glob が `**` だけの行は、どのファイルが変わっても走る。持ち込みのファイルは、渡さない。検査の表に、`**` で `echo "$GATE_FILES"` を走らせる行がある場合
+
+```状態
+コミット済み  app/a.txt
+コミット済み  doc/readme.txt
+検査の表  ** echo "$GATE_FILES"
+```
+
+```console
+$ echo memo > doc/readme.txt
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+持ち込み（対象外）: doc/readme.txt
+$ echo changed > app/a.txt
+$ gate check
+app/a.txt
+検査: echo "$GATE_FILES" (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
 ```
 
 ## 変わったファイルが .gate の行の glob に当たらないとき、gate は、check で、行の検査を走らせない
@@ -707,7 +788,6 @@ $ git status --short
  M app/a.txt
 $ gate start step 'app/**' --msg 'fix: 入力を検証する'
 開いた: step（範囲: app/**）
-持ち込み（対象外）: app/a.txt
 ```
 
 ## まとまりを開いている間、gate は、もう1つの start を断る
@@ -730,7 +810,7 @@ $ gate start step 'app/**'
 gate: --msg が無い
 (exit 1)
 $ gate start
-gate: usage: gate start <名前> <glob>... --msg <メッセージ>
+gate: usage: gate start <名前> <glob>... --msg <メッセージ> [--plan <計画のファイル>]
 (exit 1)
 $ gate widen
 gate: 足す glob が無い

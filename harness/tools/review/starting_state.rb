@@ -11,4 +11,5 @@ class StartingState < SpecMdWorld
   end
 
   def command_folder = path("repo")
+  def command_env = { "GATE_FILES" => nil }
 end

@@ -8,28 +8,30 @@ require "optparse"
 USAGE = <<~TEXT
   gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
   usage:
-    gate start <名前> <glob>... --msg <コミットメッセージ> [--run <コマンド>]...
+    gate start <名前> <glob>... --msg <コミットメッセージ> [--plan <計画のファイル>] [--run <コマンド>]...
     gate widen <glob>...
     gate check
     gate ok
     gate rules [<部品のフォルダ>...]
     gate covers <パス>
     gate abort
-  start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
+  start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。範囲の中にある変更は対象に入れ、範囲の外にある変更は「持ち込み」として対象から外す。--plan を渡すと、計画（## 目的・## 完了条件・## 設計方針の3欄）を状態に写し、欄が無いか中身が空なら開かない
   widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
-  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。全部通ると、その差分の指紋を保存する
+  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。計画のファイルが開いた後に変わっていたら、最初に知らせる。全部通ると、範囲の差分・計画・.gate から作った照合用の値を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start と widen は、規則が多いと数だけを出す
   covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
   abort   記録を捨てる（作業ツリーには触らない）
   .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
-           変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。無ければ何もしない
+           変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
+           検査のコマンドには、対象のファイル（持ち込みを除いた、変わったファイル）を環境変数 GATE_FILES に、1行に1つで渡す
   仕様は部品のフォルダの spec.md（## で始まる行が規則）。start・widen は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
   状態は .git/gate.json。開いている間、claude の git commit は hook（guardrails/commit）が止める。
 TEXT
 
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
 DOTGATE = ".gate"
+PLAN_FIELDS = %w[目的 完了条件 設計方針]
 MANY_RULES = 10
 SPEC_FILE = "spec.md"
 RULE_LINE = /\A## (.+)/
@@ -43,14 +45,16 @@ class Gate
     @state_file = File.join(git("rev-parse", "--absolute-git-dir").strip, "gate.json")
   end
 
-  def start(name, files:, runs:, message:)
+  def start(name, files:, runs:, message:, plan: nil)
     raise Failed, "すでに「#{state['name']}」が開いている。gate ok か gate abort で閉じる" if File.exist?(@state_file)
     raise Failed, "範囲の glob が無い" if files.empty?
     raise Failed, "--msg が無い" if message.to_s.empty?
-    carried = content_hashes(changed_paths)
+    plan_state = plan && read_plan(plan)
+    carried = content_hashes(changed_paths.reject { |path| files.any? { allowed?(it, path) } })
 
-    save("name" => name, "base" => head, "files" => files, "runs" => runs, "msg" => message, "carried" => carried, "widened" => [], "shown" => nil)
+    save("name" => name, "base" => head, "files" => files, "runs" => runs, "msg" => message, "carried" => carried, "widened" => [], "shown" => nil, "plan" => plan_state)
     puts "開いた: #{name}（範囲: #{files.join(', ')}）"
+    puts "計画: #{plan}" if plan
     puts "持ち込み（対象外）: #{carried.keys.join(', ')}" unless carried.empty?
     show_rules(parts_in(files))
   end
@@ -80,6 +84,8 @@ class Gate
   end
 
   def check
+    plan_notice = plan_changed_notice
+    puts plan_notice if plan_notice
     problems = problems_found
     paths = own_paths
     widened = state.fetch("widened", [])
@@ -112,6 +118,40 @@ class Gate
   end
 
   private
+
+  def read_plan(file)
+    path = File.expand_path(file, @dir)
+    raise Failed, "計画のファイルが無い: #{file}" unless File.file?(path)
+    text = File.read(path, encoding: "UTF-8")
+    missing = missing_plan_fields(text)
+    raise Failed, "計画に、欄が無いか中身が空: #{missing.join('、')}" unless missing.empty?
+    { "file" => path, "text" => text }
+  end
+
+  def missing_plan_fields(text)
+    sections = text.split(/^(?=## )/).to_h { |part| title, *body = part.lines; [title.sub(/\A## /, "").strip, body.join.strip] }
+    PLAN_FIELDS.reject { sections[it] && !sections[it].empty? }
+  end
+
+  def plan_text
+    plan = state["plan"]
+    plan && File.file?(plan["file"]) ? File.read(plan["file"], encoding: "UTF-8") : nil
+  end
+
+  def plan_changed_notice
+    plan = state["plan"]
+    return nil if plan.nil? || plan_text == plan["text"]
+    save(state.merge("shown" => nil, "plan" => plan.merge("text" => plan_text || plan["text"])))
+    "計画のファイルが変わった: #{plan['file']}（前の check は無効）"
+  end
+
+  def plan_problems
+    plan = state["plan"]
+    return [] unless plan
+    return ["計画のファイルが無い: #{plan['file']}"] unless plan_text
+    missing = missing_plan_fields(plan_text)
+    missing.empty? ? [] : ["計画に、欄が無いか中身が空: #{missing.join('、')}"]
+  end
 
   # 理由: git commit -- <パス> は、フォルダがリンクに置き換わると、元のファイルの削除とリンクの追加を黙って落とす。HEAD から作った別の索引に、見せた変更だけを載せてコミットする
   def commit_only(paths, message)
@@ -169,8 +209,9 @@ class Gate
     found << "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
     found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
     found << "差分が空" if paths.empty?
+    found.concat(plan_problems)
     found.concat(leaks_in(paths))
-    checks_to_run(paths).each { |command| found << "run 失敗: #{command}" unless run_timed(command) }
+    checks_to_run(paths).each { |command| found << "run 失敗: #{command}" unless run_timed(command, paths) }
     found
   end
 
@@ -186,9 +227,9 @@ class Gate
     end
   end
 
-  def run_timed(command)
+  def run_timed(command, paths)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    passed = system(command, chdir: @dir)
+    passed = system({ "GATE_FILES" => paths.join("\n") }, command, chdir: @dir)
     puts format("検査: %s (%.1f秒)", command, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
     passed
   end
@@ -219,6 +260,7 @@ class Gate
   end
 
   def allowed?(glob, path)
+    return true if glob == "**"
     return path.start_with?(glob.delete_suffix("**")) if glob.end_with?("/**")
     File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
   end
@@ -234,7 +276,9 @@ class Gate
 
   def touched_carried = state["carried"].reject { |path, hash| content_hash(path) == hash }.keys
 
-  def fingerprint(paths) = Digest::SHA256.hexdigest(content_hashes(paths).to_json)
+  def fingerprint(paths) = Digest::SHA256.hexdigest([content_hashes(paths), plan_text, dotgate_text].to_json)
+
+  def dotgate_text = File.file?(File.join(@dir, DOTGATE)) ? File.read(File.join(@dir, DOTGATE), encoding: "UTF-8") : nil
 
   def content_hashes(paths) = paths.to_h { [it, content_hash(it)] }
 
@@ -278,6 +322,7 @@ def start_options(args)
   parser = OptionParser.new do |o|
     o.on("--run=COMMAND") { options[:runs] << it }
     o.on("--msg=MESSAGE") { options[:message] = it }
+    o.on("--plan=FILE") { options[:plan] = it }
   end
   name, *files = parser.permute(args)
   [name, options.merge(files:)]
@@ -302,7 +347,7 @@ def main(argv)
   when nil, "-h", "--help" then puts USAGE
   when "start"
     name, options = start_options(args)
-    abort "gate: usage: gate start <名前> <glob>... --msg <メッセージ>" unless name
+    abort "gate: usage: gate start <名前> <glob>... --msg <メッセージ> [--plan <計画のファイル>]" unless name
     Gate.new.start(name, **options)
   when "widen" then Gate.new.widen(args)
   when "check" then Gate.new.check
