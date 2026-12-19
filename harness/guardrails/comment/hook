@@ -1,6 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
-require_relative "../lib/added_comments"
+require_relative "../../tools/review/added_comments"
 require_relative "../lib/questioned"
 
 USAGE = <<~TEXT

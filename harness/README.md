@@ -114,7 +114,8 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 
 ### レビュー
 
-- [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出し、足されたコメントがあれば止める
+- [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出し、`.gate` の検査が失敗すれば止める
+- [review](tools/review): 成果物が基準に合うかを調べる。いま持つのは、足されたコメントを調べる `check-comments`（`.gate` から呼ぶ。bin/bin には張らない）
 
 ### 受け入れ基準
 
@@ -128,7 +129,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 
 hook はどれも部品の `hook`。
 
-- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。何がコメントかの判定は `lib/added_comments.rb` で、gate check も使う
+- [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。何がコメントかの判定は `tools/review/added_comments.rb`（review と共有）
 - [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める
 - [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）
 - [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める

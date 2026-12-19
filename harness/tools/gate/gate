@@ -4,7 +4,6 @@ require "fileutils"
 require "json"
 require "open3"
 require "optparse"
-require_relative "../../guardrails/lib/added_comments"
 
 USAGE = <<~TEXT
   gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
@@ -18,7 +17,7 @@ USAGE = <<~TEXT
     gate abort
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。今ある変更は「持ち込み」として対象から外す
   widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
-  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・コメント・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。全部通ると、その差分の指紋を保存する
+  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。全部通ると、その差分の指紋を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start と widen は、規則が多いと数だけを出す
   covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
@@ -35,7 +34,6 @@ MANY_RULES = 10
 SPEC_FILE = "spec.md"
 RULE_LINE = /\A## (.+)/
 LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
-COMMITTED = "HEAD"
 
 class Gate
   Failed = Class.new(StandardError)
@@ -172,7 +170,6 @@ class Gate
     found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
     found << "差分が空" if paths.empty?
     found.concat(leaks_in(paths))
-    found.concat(comments_in(paths))
     checks_to_run(paths).each { |command| found << "run 失敗: #{command}" unless run_timed(command) }
     found
   end
@@ -201,26 +198,6 @@ class Gate
     return [] if status.success?
     return ["秘密情報を調べられなかった: #{err.lines.first.to_s.strip}"] unless status.exitstatus == 1
     out.lines.map { JSON.parse(it).then { |leak| "#{LEAK_LABELS.fetch(leak['kind'])}: #{leak['text']}" } }
-  end
-
-  def comments_in(paths)
-    texts = paths.to_h { [it, [committed_text(it), current_text(it)]] }
-    moved = Hash.new(0)
-    texts.each_value { |before, after| AddedComments.added_lines(after, before).each { |_, line| moved[line] += 1 } }
-    paths.flat_map do |path|
-      added = AddedComments.added(*texts.fetch(path), path).select { AddedComments.plain?(it) }
-      added.reject { moved[it.line].positive? && (moved[it.line] -= 1) }.map { "コメント: #{path}:#{it.number}（#{it.line}）" }
-    end
-  end
-
-  def committed_text(path)
-    out, _, status = Open3.capture3("git", "show", "#{COMMITTED}:#{path}", chdir: @dir)
-    status.success? ? out.force_encoding(Encoding::UTF_8).scrub("") : ""
-  end
-
-  def current_text(path)
-    file = File.join(@dir, path)
-    present?(path) && File.file?(file) && !File.symlink?(file) ? File.read(file, encoding: "UTF-8").scrub("") : ""
   end
 
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
