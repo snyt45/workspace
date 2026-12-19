@@ -1,5 +1,5 @@
 class StartingState < SpecMdWorld
-  START_WORKER = File.join(DOTFILES, "harness/tools/start-worker/start-worker")
+  START_WORKER = File.join(DOTFILES, "harness/skills/lead/start-worker/start-worker")
   CHARACTERS = { "worker" => ["moss"], "lead" => ["ace"] }
   TERMINAL_KEYS = { "場所" => "where", "札" => "name", "状態" => "status" }
 

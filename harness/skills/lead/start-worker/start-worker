@@ -20,7 +20,7 @@ USAGE_LINE = "start-worker: usage: start-worker [--separate] [--model <alias>] <
 MAX_WORKERS = 4
 SCREEN_LINES = 15
 POLL_SECONDS = 0.2
-PICK_NAME = File.expand_path("../../skills/lead/scripts/pick_name.rb", __dir__)
+PICK_NAME = File.expand_path("../scripts/pick_name.rb", __dir__)
 
 LEAD_PLACEHOLDER = "<名前>（<連絡先>）"
 SHARED_CHECKOUT = "- チェックアウトをほかの作業者と共有している"
