@@ -1,7 +1,7 @@
 require "strscan"
 
 module GitCommand
-  Action = Data.define(:kind, :dir, :all)
+  Action = Data.define(:kind, :dir, :all, :args)
 
   PREFIXES = %w[if elif while until then do else { ! time command exec].freeze
   GIT = %r{\A(?:.*/)?git\z}
@@ -45,8 +45,8 @@ module GitCommand
 
   def subcommand_action(subcommand, args, dir)
     case subcommand
-    when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) })
-    when "push" then Action.new(:push, dir, false)
+    when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) }, args)
+    when "push" then Action.new(:push, dir, false, args)
     end
   end
 

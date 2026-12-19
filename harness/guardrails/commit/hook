@@ -7,12 +7,74 @@ USAGE = <<~TEXT
   hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。git commit を止め、理由を stderr に出して exit 2。
   止めるのは、gate が開いている間と、リポジトリの一番上に .gate があるとき（gate が開いていなくても、gate start で開き、gate check、gate ok でコミットする）。
   git merge・git rebase・git cherry-pick は止めない。
+  git push が origin の既定ブランチ（main）へ送るときは、止めずに、送るブランチとコミット数を添えて、ユーザーへの確認を出す（permissionDecision "ask"）。.gate の有無に関わらない。main 以外への push は、何も出さない。
   打つ命令が git commit かは、引用符と heredoc の本文を除いて見る（echo "git commit" は止めない）。git -C <別のリポジトリ> commit は、その先のリポジトリを見る。
   gate が開いている印は、そのリポジトリの .git/gate.json（worktree ならその worktree の git フォルダ）。コミットは gate ok だけがする。
 TEXT
 
 GATE_FILE = ".gate"
+PUSH_OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
+PUSH_ALL = %w[--all --mirror].freeze
+ALL_BRANCHES = "全ブランチ"
 GATE_STEPS = "このリポジトリは、gate を通してコミットする。gate start で開き、gate check で確かめ、gate ok でコミットする"
+
+def ask(reason)
+  puts({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "【guardrails/commit】#{reason}" } }.to_json)
+  exit
+end
+
+def default_branch(folder, remote)
+  head = git_output(folder, "--abbrev-ref", "#{remote}/HEAD")
+  head && head != "#{remote}/HEAD" ? head.delete_prefix("#{remote}/") : "main"
+end
+
+def positional(args)
+  values = []
+  skip = false
+  args.each do |arg|
+    if skip then skip = false
+    elsif PUSH_OPTIONS_WITH_VALUE.include?(arg) then skip = true
+    elsif !arg.start_with?("-") then values << arg
+    end
+  end
+  values
+end
+
+def pushes_of(push, current, default)
+  refspecs = positional(push.args).drop(1)
+  return [[ALL_BRANCHES, default]] if PUSH_ALL.any? { push.args.include?(it) }
+  return [] if refspecs.empty? && push.args.include?("--tags")
+  return [[current, current]] if refspecs.empty?
+
+  return refspecs.map { ["", it.delete_prefix("refs/heads/")] } if (push.args & %w[--delete -d]).any?
+
+  refspecs.map do |refspec|
+    source, destination = refspec.delete_prefix("+").split(":", 2)
+    [source == "HEAD" ? current : source.to_s, (destination || source).delete_prefix("refs/heads/").then { it == "HEAD" ? current : it }]
+  end
+end
+
+def unsent_count(folder, remote, default, source)
+  return "0" if source.empty?
+
+  range = source == ALL_BRANCHES ? ["--branches", "--not", "--remotes=#{remote}"] : ["#{remote}/#{default}..#{source}"]
+  out, _, status = Open3.capture3("git", "rev-list", "--count", *range, chdir: folder)
+  status.success? ? out.strip : "不明"
+end
+
+def reaches?(destination, default) = destination == default || (destination.include?("*") && File.fnmatch(destination, default))
+
+def ask_before_push(push)
+  return unless File.directory?(push.dir)
+
+  remote = positional(push.args).first || "origin"
+  default = default_branch(push.dir, remote)
+  current = git_output(push.dir, "--abbrev-ref", "HEAD").to_s
+  source, = pushes_of(push, current, default).find { |_, to| reaches?(to, default) }
+  return unless source
+
+  ask "#{default} へ push する（#{source.empty? ? '削除' : source} → #{remote}/#{default}、コミット #{unsent_count(push.dir, remote, default, source)} 件）"
+end
 
 def stop(reason)
   warn "【guardrails/commit】#{reason}"
@@ -42,7 +104,8 @@ if ["-h", "--help"].include?(ARGV.first)
 end
 
 input = JSON.parse(STDIN.read)
-commits = GitCommand.actions(input.dig("tool_input", "command").to_s, input["cwd"] || Dir.pwd).select { it.kind == :commit }
+actions = GitCommand.actions(input.dig("tool_input", "command").to_s, input["cwd"] || Dir.pwd)
+commits = actions.select { it.kind == :commit }
 
 commits.each do |commit|
   file = gate_file(commit.dir)
@@ -52,3 +115,5 @@ commits.each do |commit|
   end
   stop GATE_STEPS if gated?(commit.dir)
 end
+
+actions.select { it.kind == :push }.each { ask_before_push(it) }

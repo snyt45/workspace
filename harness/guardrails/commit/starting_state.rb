@@ -13,12 +13,18 @@ class StartingState < SpecMdWorld
     settings = state.to_h { it.split(/\s{2,}/, 2) }
     committed_repository("repo", gate_file: settings[GATE_FILE] == PRESENT)
     committed_repository("other")
+    add_origin("repo")
+    git(path("repo"), "checkout", "-q", "-b", settings["ブランチ"]) if settings["ブランチ"]
+    settings.fetch("未送信", "0").to_i.times { |number| git(path("repo"), "commit", "-q", "--allow-empty", "-m", "未送信#{number}") }
     open_gate if settings.fetch("gate") == GATE_OPEN
     @working_folder = working_folder_of(settings.fetch("作業場所"))
   end
 
   def judge(command)
     result = run_ruby(HOOK, input: { tool_input: { command: }, cwd: @working_folder }.to_json)
+    ask = result.json&.dig("hookSpecificOutput", "permissionDecisionReason")
+    return ["確認を出す", ask] if ask&.start_with?(HOOK_LABEL) && result.success?
+
     [verdict_of(result, HOOK_LABEL), result.stderr]
   end
 
@@ -40,6 +46,13 @@ class StartingState < SpecMdWorld
     write("#{name}/#{GATE_FILE}", "harness/** harness/doctor\n") if gate_file
     git(path(name), "add", ".")
     git(path(name), "commit", "-q", "-m", "first")
+  end
+
+  def add_origin(name)
+    git(path, "init", "-q", "--bare", "-b", "main", "origin.git")
+    git(path(name), "remote", "add", "origin", path("origin.git"))
+    git(path(name), "push", "-q", "origin", "main")
+    git(path(name), "remote", "set-head", "origin", "main")
   end
 
   def open_gate

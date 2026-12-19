@@ -181,3 +181,100 @@ gate  開いている
 ```hook
 通る    git commit -m x
 ```
+
+## origin の既定ブランチ main へ push すると、commit は、止めずに、送るブランチとコミット数を添えて確認を出す
+
+```状態
+gate  閉じている
+作業場所  repo
+未送信  2
+```
+
+```hook
+確認を出す  git push
+理由    main へ push する（main → origin/main、コミット 2 件）
+確認を出す  git push origin main
+確認を出す  git push origin +main
+確認を出す  git push --force-with-lease origin main
+確認を出す  git push -u origin HEAD:main
+確認を出す  git push origin HEAD
+確認を出す  git push --all
+理由    全ブランチ → origin/main、コミット 2 件
+確認を出す  git push --mirror
+確認を出す  cd ../repo && git push
+```
+
+## main を消す push や、* を含む refspec でも、commit は、main へ送るものとして確認を出す
+
+```状態
+gate  閉じている
+作業場所  repo
+未送信  1
+```
+
+```hook
+確認を出す  git push origin :main
+理由    削除 → origin/main、コミット 0 件
+確認を出す  git push --delete origin main
+理由    削除 → origin/main、コミット 0 件
+確認を出す  git push origin 'refs/heads/*:refs/heads/*'
+理由    refs/heads/* → origin/main、コミット 不明 件
+確認を出す  git push origin 'refs/heads/*:refs/heads/main'
+```
+
+## 別のブランチから main へ送ると、commit は、送るブランチを添えて確認を出す
+
+```状態
+gate  閉じている
+作業場所  repo
+ブランチ  feature
+未送信  3
+```
+
+```hook
+確認を出す  git push origin feature:main
+理由    main へ push する（feature → origin/main、コミット 3 件）
+確認を出す  git push origin HEAD:refs/heads/main
+```
+
+## main 以外のブランチだけへ送るか、push でない命令なら、commit は、何も出さない
+
+```状態
+gate  閉じている
+作業場所  repo
+ブランチ  feature
+未送信  1
+```
+
+```hook
+通る    git push
+通る    git push -u origin feature
+通る    git push origin feature:other
+通る    git push origin --tags
+通る    git status
+通る    echo "git push origin main"
+```
+
+## main にいても、タグだけを送る push なら、commit は、何も出さない
+
+```状態
+gate  閉じている
+作業場所  repo
+```
+
+```hook
+通る    git push --tags
+通る    git push origin --tags
+```
+
+## .gate があるリポジトリでも、commit は、main への push に確認を出す
+
+```状態
+gate  閉じている
+.gate  ある
+作業場所  repo
+```
+
+```hook
+確認を出す  git push origin main
+```

@@ -6,8 +6,8 @@ class SpecMd
   POINTING_WORDS = /その|それ|そこ|そう|この|これ|ここ|あの|あれ/
   MAX_SENTENCE_SIZE = 80
   CONDITION_ENDING = "場合"
-  FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る|知らせて通る|差し戻す) / }
-  FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」「通る」「知らせて通る」「差し戻す」のどれか" }
+  FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る|知らせて通る|確認を出す|差し戻す) / }
+  FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」「通る」「知らせて通る」「確認を出す」「差し戻す」のどれか" }
 
   attr_reader :part, :rules, :problems
 

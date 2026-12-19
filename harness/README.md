@@ -62,6 +62,7 @@ hook の例は、`hook` の枠に書く。行は「種類、空白2つ以上、�
 | 止まる | 実行されず、理由が返る |
 | 通る | 何も出さずに実行される |
 | 知らせて通る | 理由を出して実行される |
+| 確認を出す | 実行を保留して、ユーザーに確認が出る |
 | 差し戻す | 書き換えや返事が済んだ後に、直すよう返る |
 | 理由 | 直前の行で返る文に含まれる言葉 |
 
@@ -131,7 +132,7 @@ hook はどれも部品の `hook`。
 
 - [comment](guardrails/comment): コードに足されたコメントを差し戻す（外の道具の癖と具体的な例は確かめて残せる）。何がコメントかの判定は `tools/review/added_comments.rb`（review と共有）
 - [command](guardrails/command): 本番を指すコマンドと、反映・一括更新のコマンドを止める
-- [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）
+- [commit](guardrails/commit): gate が開いている間と、`.gate` があるリポジトリでの git commit を止める（コミットは gate ok だけがする）。origin の既定ブランチ（main）へ送る git push には、止めずに、送るブランチとコミット数を添えた確認を出す（`.gate` の有無に関わらない）
 - [edit](guardrails/edit): `.gate` があるリポジトリで、gate を開かないままの編集と、範囲の外の編集を止める
 - [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。判定は `scan`
 - [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）。同じ hook が、返事が nihongo の決まりから外れていないかも見て、外れたら差し戻す
