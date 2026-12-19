@@ -154,7 +154,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 細かい基準の正本。
 
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
-- [writing-rules](skills/writing-rules): 文章と情報設計の基準（旧 essence）
+- [writing-rules](skills/writing-rules): 文章と情報設計の基準（旧 essence）。成果物に制作の経緯を出さない原則も持つ（旧 sanitize-artifacts）
 - [nihongo](skills/nihongo): 日本語の文の書き方（外から取り込んだ物）
 
 ### ガードレール
@@ -173,7 +173,6 @@ hook はどれも部品の `hook`。
 
 - [write-doc](skills/write-doc): 読み物を、本文を書かずに workflow で作る（旧 doc）。workflow の write-doc と pr は `workflows/` に置き、`claude/.claude/workflows/` からここへリンクする
 - [code-evidence](skills/code-evidence): コードの今の挙動を、根拠と別の AI の確認を付けて残す
-- [sanitize-artifacts](skills/sanitize-artifacts): 成果物から、指示や制作の途中の話を取り除く
 - [teach](skills/teach): 理解して定着するように教える。quiz の形を出す前に調べる hook は `scripts/quiz_form.rb`、採点する hook は `scripts/quiz_grade.rb`
 - [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。返事の中の、絶対パスだけの行は、Stop hook（`hook`）が履歴に足す。同じ部品のスキル show-file（`show-file/`）は、ユーザーに見せるファイルの書き方と示し方
 
