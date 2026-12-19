@@ -2,7 +2,7 @@ require "socket"
 
 class StartingState < SpecMdWorld
   WT = File.join(DOTFILES, "harness/tools/wt/wt")
-  HC_BG = File.join(DOTFILES, "harness/tools/hc-bg/hc-bg")
+  HC_BG = File.join(DOTFILES, "harness/tools/wt/hc-bg/hc-bg")
   WT_ZSH = File.join(DOTFILES, "zsh/.zshrc.d/wt.zsh")
   ZSH_WT = "#!/bin/sh\nexec zsh -f -c \"compdef() {}; source #{WT_ZSH}; $1\"\n"
   HERDR_CALLS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'

@@ -1,5 +1,5 @@
 class StartingState < SpecMdWorld
-  PORTLESS_SWITCH = File.join(DOTFILES, "harness/tools/portless-switch/portless-switch")
+  PORTLESS_SWITCH = File.join(DOTFILES, "harness/tools/wt/portless-switch/portless-switch")
   FAKE_PORTLESS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     require "json"
     FILE = File.join(__dir__, "state.json")

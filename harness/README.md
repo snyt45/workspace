@@ -20,7 +20,7 @@ AI が作業するための枠組み全体。lead が計画して worker に任�
 
 ```
 harness/doctor                  全部品の仕様を流す
-harness/doctor portless-switch  1つの部品だけ流す
+harness/doctor wt/portless-switch  1つの部品だけ流す（部品の中の道具は 部品/道具）
 ```
 
 部品が2つ以上なら同時に走らせ、出力は部品の順に並べて、最後に落ちた部品の名前を出す。
@@ -112,9 +112,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 
 ### 作業環境
 
-- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`repos/` に置き、link.rb が $HOME へ張る）
-- [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める
-- [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える
+- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`repos/` に置き、link.rb が $HOME へ張る）。同じ部品に、プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める [hc-bg](tools/wt/hc-bg) と、http://<名前>.localhost の向き先を、動いている worktree か URL に変える [portless-switch](tools/wt/portless-switch) がある
 
 ### レビュー
 

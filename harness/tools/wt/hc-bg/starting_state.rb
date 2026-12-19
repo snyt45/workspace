@@ -1,7 +1,7 @@
 require "socket"
 
 class StartingState < SpecMdWorld
-  HC_BG = File.join(DOTFILES, "harness/tools/hc-bg/hc-bg")
+  HC_BG = File.join(DOTFILES, "harness/tools/wt/hc-bg/hc-bg")
   # 理由: 本物の hc の代わりに、端末の記録だけを持つ。番号を t9 から振るのは、t10 が t9 より文字の順で前になるため
   FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     require "json"
