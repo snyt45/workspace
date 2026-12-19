@@ -66,6 +66,14 @@ RSpec.describe "harness/doctor" do
     expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 部品、落ちた部品 2", "落ちた部品: d b"]
   end
 
+  it "harness 直下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
+    part(passing)
+    sandbox.write("harness/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    result = doctor
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout.lines.grep(/\A(tools\/|own)/).map(&:strip)).to eq %w[tools/p own]
+  end
+
   it "部品の名前をつけると、その部品だけ走らせる" do
     part(passing)
     write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")

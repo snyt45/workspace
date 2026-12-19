@@ -1,11 +1,11 @@
-require_relative "../../spec_helper"
-require_relative "../../../test/support/sandbox"
+require_relative "spec_helper"
+require_relative "../test/support/sandbox"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
-  tools = Dir[File.join(__dir__, "..", "*")].select { File.directory?(it) }.map { File.basename(it) } - %w[lib all-tools]
+  tools = Dir[File.join(__dir__, "tools", "*")].select { File.directory?(it) }.map { File.basename(it) } - %w[lib]
 
   requirement "どの tool も、-h と --help で使い方を出して成功で終わり、bin/bin のリンク越しでも同じに動く" do
     tools.sort.each do |tool|

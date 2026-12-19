@@ -1,6 +1,7 @@
-# 部品の見出しは、spec のあるフォルダの場所（tools/gate など）から付ける
 def RSpec.part(&)
-  folder = File.dirname(File.expand_path(caller_locations(1, 1).first.path)).delete_prefix("#{__dir__}/")
+  path = File.expand_path(caller_locations(1, 1).first.path)
+  folder = File.dirname(path).delete_prefix(__dir__).delete_prefix("/")
+  folder = File.basename(path, "_spec.rb") if folder.empty?
   RSpec.describe(folder, part: true, &)
 end
 

@@ -111,9 +111,16 @@ hook の例は、`hook` の枠に書く。行は「種類、空白2つ以上、�
 
 requirement に規則を書き、it に検査を書く。
 
+## ハーネス自身のテスト
+
+harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリの自動チェックで、doctor が部品のあとに流す。
+
+- `doctor_spec.rb`: doctor 自身の動き
+- `all_tools_spec.rb`: どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
+
 ## 部品の地図
 
-図の部分ごとに並べる。1つの部品は1か所だけに載せる。tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`（all-tools だけは `all-tools_spec.rb`）。skills の仕様はまだ無い。
+図の部分ごとに並べる。1つの部品は1か所だけに載せる。tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`。skills の仕様はまだ無い。
 
 フォルダの違い:
 
@@ -171,7 +178,6 @@ hook はどれも部品の `hook`。
 - [sanitize-artifacts](skills/sanitize-artifacts): 成果物から、指示や制作の途中の話を取り除く
 - [teach](skills/teach): 理解して定着するように教える。quiz を採点する hook は `scripts/quiz_grade.rb`
 - [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。返事の中の、絶対パスだけの行は、Stop hook（`hook`）が履歴に足す
-- [all-tools](tools/all-tools): どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
 
 ## 進め方
 

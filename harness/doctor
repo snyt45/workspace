@@ -19,10 +19,13 @@ def main
 end
 
 def all_parts
-  KINDS.flat_map do |kind|
+  folders = KINDS.flat_map do |kind|
     Dir[File.join(__dir__, kind, "*/")].select { specs_in(it).any? }.map { File.basename(it) }.sort
-  end.uniq
+  end
+  (folders + harness_tests).uniq
 end
+
+def harness_tests = Dir[File.join(__dir__, "*_spec.rb")].map { File.basename(it) }.sort - [File.basename(SPEC_MD_RUNNER)]
 
 def folders_of(part) = KINDS.map { File.join(__dir__, it, part) }
 
