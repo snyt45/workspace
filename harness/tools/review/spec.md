@@ -142,6 +142,36 @@ $ review --plan ../plan.md --criteria ../criteria.md
 {"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
 ```
 
+## GATE_FILES があるとき、review は、GATE_FILES のファイルの差分だけを AI に渡す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+コミット済み  app/b.rb  y = 1\n
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ echo 'y = 2' > app/b.rb
+$ GATE_FILES=app/b.rb review --plan ../plan.md --criteria ../criteria.md > /dev/null
+$ grep -c '^diff --git' ../ai/first.prompt
+1
+$ grep -c 'app/a.rb' ../ai/judge.prompt || true
+0
+```
+
+## GATE_CHECKS があるとき、review は、成功した検査として判定に伝える
+
+`GATE_CHECKS` は、環境変数。成功した検査のコマンドを1行に1つで並べる場合
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ GATE_CHECKS=harness/doctor review --plan ../plan.md --criteria ../criteria.md > /dev/null
+$ grep -c '^- harness/doctor' ../ai/judge.prompt
+1
+$ grep -c '成功した検査' ../ai/first.prompt || true
+0
+```
+
 ## AI の呼び出しが失敗すると、review は、理由を標準エラー出力に出して失敗で終わる
 
 ```状態

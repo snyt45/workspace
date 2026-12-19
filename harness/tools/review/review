@@ -2,13 +2,14 @@
 require "json"
 require "open3"
 require "optparse"
+require_relative "criteria"
 
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
   usage: review --plan <plan file> --criteria <acceptance-criteria.md> [--base <commit>]
     calls the two reviews at the same time, then the judge. prints one JSON on stdout:
       {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason}]}
-    items and decisions are the judge's answer as it is. missing items are not filled in.
+    reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items and decisions are the judge's answer as it is. missing items are not filled in.
     exits 1 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON.
   REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: claude -p --safe-mode --model sonnet --tools Read)
   REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default 300)
@@ -17,7 +18,6 @@ TEXT
 DEFAULT_AI = "claude -p --safe-mode --model sonnet --tools Read"
 DEFAULT_TIMEOUT_SECONDS = 300
 PROMPTS = File.join(__dir__, "prompts")
-JUDGE_SECTION = "合格の決め方"
 Failed = Class.new(StandardError)
 Thread.report_on_exception = false
 
@@ -25,11 +25,12 @@ def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   options = parse(ARGV)
   plan = read(options[:plan])
-  items = criteria_items(read(options[:criteria]))
+  items = Criteria.items(read(options[:criteria]))
+  checks = ENV["GATE_CHECKS"].to_s.split("\n").reject(&:empty?)
   diff = diff_text(options[:base])
   first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff))) } }.map(&:value)
   findings = number(first, "first") + number(adversarial, "adversarial")
-  verdict = ask(judge_prompt(plan, diff, items, findings))
+  verdict = ask(judge_prompt(plan, diff, items, findings, checks))
   puts JSON.generate("findings" => findings, "items" => verdict.fetch("items", []), "decisions" => verdict.fetch("decisions", []))
 rescue Failed => e
   abort "review: #{e.message}"
@@ -51,30 +52,23 @@ def read(file)
   File.read(file, encoding: "UTF-8")
 end
 
-# 例: [["価値がある", ["目的を満たしている"]], ["変更しやすい", ["責務が分かれている", "同じ知識が2か所に無い"]]]
-def criteria_items(text)
-  text.split(/^(?=## )/).filter_map do |section|
-    title, *body = section.lines
-    next unless title.start_with?("## ")
-    name = title.delete_prefix("## ").strip
-    items = body.grep(/\A- /).map { it.delete_prefix("- ").strip }
-    [name, items] unless name == JUDGE_SECTION || items.empty?
-  end
-end
-
 def diff_text(base)
-  tracked, error, status = Open3.capture3("git", "diff", "--no-color", base)
+  files = ENV["GATE_FILES"]&.split("\n")&.reject(&:empty?)
+  return "" if files&.empty?
+  scope = files ? ["--", *files] : []
+  tracked, error, status = Open3.capture3("git", "diff", "--no-color", base, *scope)
   raise Failed, "git diff が失敗: #{error.strip}" unless status.success?
-  untracked, = Open3.capture3("git", "ls-files", "--others", "--exclude-standard")
+  untracked, = Open3.capture3("git", "ls-files", "--others", "--exclude-standard", *scope)
   added = untracked.lines(chomp: true).map { |file| Open3.capture3("git", "diff", "--no-color", "--no-index", "--", "/dev/null", file).first }
   [tracked, *added].join
 end
 
 def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
 
-def judge_prompt(plan, diff, items, findings)
+def judge_prompt(plan, diff, items, findings, checks)
+  passed = checks.empty? ? "" : "\n## 成功した検査\n\n#{checks.map { "- #{it}" }.join("\n")}\n"
   listed = items.flat_map { |criterion, names| names.map { "- #{JSON.generate('criterion' => criterion, 'item' => it)}" } }
-  "#{prompt(:judge, plan, diff)}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
+  "#{prompt(:judge, plan, diff)}#{passed}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
 end
 
 def findings_of(answer)

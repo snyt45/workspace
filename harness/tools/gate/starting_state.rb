@@ -1,5 +1,11 @@
 class StartingState < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
+  CRITERIA = "## 価値がある\n\n- 目的を満たしている\n\n## 変更しやすい\n\n- 責務が分かれている\n\n## 合格の決め方\n\n- 説明の箇条書き\n"
+  PASSING_REVIEW = { findings: [], items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { file: "app/a.txt", line: 1 } },
+                                { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { file: "app/a.txt", line: 1 } }],
+                     decisions: [] }.to_json
+  FAKE_REVIEW = "#!/bin/sh\nhere=$(dirname \"$0\")/..\necho \"$*\" > \"$here/review.args\"\necho \"$GATE_FILES\" > \"$here/review.files\"\necho \"$GATE_CHECKS\" > \"$here/review.checks\"\n" \
+                "if [ -e \"$here/review.fail\" ]; then echo broken >&2; exit 1; fi\ncat \"$here/review.json\"\n"
   FAKE_GITLEAKS = "#!/bin/sh\necho broken >&2\nexit 2\n"
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
   SECONDS = /(?<=\()\d+\.\d(?=秒\))/
@@ -14,16 +20,20 @@ class StartingState < SpecMdWorld
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     FileUtils.ln_s(GATE, path("bin/gate"))
+    write("criteria.md", CRITERIA)
+    write("bin/fake-review", FAKE_REVIEW, executable: true)
+    write("review.json", state.grep(/\Aレビュー  /).last.to_s.sub(/\Aレビュー  /, "").then { it.empty? ? PASSING_REVIEW : it })
+    write("review.fail", "") if state.any?(/\Aレビュー失敗/)
     write("bin/secret-sample", SECRET_SAMPLE, executable: true)
     write("bin/gitleaks", FAKE_GITLEAKS, executable: true) if state.any?(/\A故障  gitleaks/)
   end
 
   # 理由: 打つコマンドは repo の中で動かし、社外秘の語の一覧は空にする（作業者の環境の語で結果が変わらないように）
   def command_folder = path("repo")
-  def command_env = { "CONFIDENTIAL_WORDS" => path("no-words") }
+  def command_env = { "CONFIDENTIAL_WORDS" => path("no-words"), "GATE_CRITERIA" => path("criteria.md") }
 
   # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
-  def steady(line) = line.gsub(COMMIT_HASH, "<hash>").gsub(SECONDS, "<秒>")
+  def steady(line) = line.gsub(COMMIT_HASH, "<hash>").gsub(/(?<=--base )\h{40}/, "<hash>").gsub(SECONDS, "<秒>").gsub(root, "<場所>")
 
   private
 

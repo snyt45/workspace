@@ -13,6 +13,7 @@ class StartingState < SpecMdWorld
     names = { "初見レビュー" => "first", "敵対的レビュー" => "adversarial", "受け入れ判定" => "judge" }
     role = names.find { |name, _| prompt.include?("# 役: #{name}") }&.last or exit 3
     folder = File.join(__dir__, "..", "ai")
+    File.write(File.join(folder, "#{role}.prompt"), prompt)
     if File.exist?(File.join(folder, "#{role}.fail"))
       warn "boom"
       exit 1

@@ -191,6 +191,186 @@ gate: 見せた差分と今の差分が違う（gate check をやり直す）
 (exit 1)
 ```
 
+## 検査の表に @review の行があるとき、gate は、自動チェックの後に、行のコマンドを計画と基準と起点を付けて呼ぶ
+
+対象のファイルは環境変数 GATE_FILES、成功した自動チェックのコマンドは GATE_CHECKS で渡す。判定が全部合格なら、check は通る場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** echo app
+検査の表  @review fake-review
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check
+app
+検査: echo app (<秒>秒)
+レビュー: fake-review (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ cat ../review.checks
+echo app
+$ cat ../review.args
+--plan <場所>/plan.md --criteria <場所>/criteria.md --base <hash>
+$ cat ../review.files
+app/a.txt
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+```
+
+## レビューの答えに欠けか不合格があると、gate は、check を通さず、理由を出して不合格に数える
+
+確認項目の欠け、不合格の項目、実在しない根拠、判定の無い指摘、必須の指摘のどれでも、check は通らない場合
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
+$ gate check > /dev/null
+NG 確認項目が判定に無い: 変更しやすい / 責務が分かれている
+gate: check が通らない
+(exit 1)
+$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
+$ gate check > /dev/null
+NG 確認項目が不合格: 価値がある / 目的を満たしている
+gate: check が通らない
+(exit 1)
+$ gate abort
+閉じた
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/none.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
+$ gate check > /dev/null
+NG 確認項目の根拠が確かめられない: 価値がある / 目的を満たしている
+gate: check が通らない
+(exit 1)
+$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
+$ gate check > /dev/null
+NG 指摘に判定が無い: F1（app/a.txt:1）
+gate: check が通らない
+(exit 1)
+$ gate abort
+閉じた
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}' > ../review.json
+$ gate check > /dev/null
+NG 必須の指摘: F1（app/a.txt:1） 読めない（目的に反する）
+gate: check が通らない
+(exit 1)
+$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[{"finding":"F1","required":false,"reason":"どの項目にも当たらない"}]}' > ../review.json
+$ gate check | tail -1
+通った。ユーザーに差分を見せて ok をもらう
+```
+
+## レビューのコマンドが失敗すると、gate は、check を通さず、不合格に数える
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+レビュー失敗
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+NG レビューが失敗: broken
+gate: check が通らない
+(exit 1)
+```
+
+## 不合格が3回になると、gate は、check を断り、計画の中身が前と同じ間は start も開かない
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+レビュー失敗
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null
+NG レビューが失敗: broken
+gate: check が通らない
+(exit 1)
+$ gate check
+gate: 不合格が3回になった。計画を変えて、gate abort のあと gate start をやり直す
+(exit 1)
+$ gate abort
+閉じた
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+gate: 計画の中身が前と同じ。計画を変えてから start する
+(exit 1)
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丁\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+```
+
+## 自動チェックが失敗したとき、gate は、レビューを呼ばず、不合格に数えない
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** false
+検査の表  @review fake-review
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null
+NG run 失敗: false
+gate: check が通らない
+(exit 1)
+$ test -e ../review.args || echo 呼んでいない
+呼んでいない
+```
+
+## 検査の表に @review の行があるのに、start に --plan が無いと、gate は、開かない
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+gate: この .gate には @review があるので、--plan が要る
+(exit 1)
+```
+
 ## 範囲の中だけを触ったとき、gate は、check を通して差分を表示する
 
 ```console

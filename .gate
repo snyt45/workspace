@@ -2,3 +2,4 @@
 harness/** harness/doctor
 harness/** harness/doctor doctor_spec.rb
 ** harness/tools/review/check-comments
+@review harness/tools/review/review
