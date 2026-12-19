@@ -2,7 +2,7 @@ require "json"
 require_relative "sandbox"
 
 class WtRecipeSandbox < Sandbox
-  RECIPES = File.join(DOTFILES, "wt/work")
+  RECIPES = File.join(DOTFILES, "repos/work")
 
   HcBgCall = Data.define(:folder, :args)
   Run = Data.define(:info, :hc_bg_calls, :commands, :exit_code)

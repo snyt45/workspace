@@ -141,7 +141,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 
 ### 作業環境
 
-- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`wt/` に置き、link.rb が $HOME へ張る）
+- [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止は各リポジトリの `.wt.sh`（`repos/` に置き、link.rb が $HOME へ張る）
 - [hc-bg](tools/hc-bg): プロジェクトの裏のプログラムを hc の端末で動かす・待つ・起動し直す・止める
 - [portless-switch](tools/portless-switch): http://<名前>.localhost の向き先を、動いている worktree か URL に変える
 

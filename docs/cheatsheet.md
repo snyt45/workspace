@@ -21,7 +21,7 @@
 | `wt start [branch]` / `wt stop [branch]` | サーバーを起動する / 止める |
 | `wt ls` | worktree とサーバーの状態を並べる |
 | `wt cd [branch]` | worktree に移る |
-| `.wt.sh` | サーバーの起動・停止の手順を置くファイル（約束は `wt --help`） |
+| `.wt.sh` | サーバーの起動・停止の手順を置くファイル。dotfiles の `repos/` に置く（約束は `wt --help`） |
 | `hc-bg start/wait/restart/stop` | 裏の端末でプログラムを動かす（`hc-bg --help`） |
 | `peek-agent [<名前>]` | 別の space の端末を、このペインに映す（`-o` は見るだけ、`-r` は nvim で読む。`peek-agent --help`） |
 | `agent-files` | AI が見せたファイルの一覧から選んで開く（`agent-files --help`） |
