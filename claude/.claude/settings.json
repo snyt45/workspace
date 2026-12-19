@@ -108,6 +108,11 @@
           },
           {
             "type": "command",
+            "command": "~/.dotfiles/harness/guardrails/nihongo/hook",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "~/.dotfiles/harness/tools/agent-files/hook",
             "timeout": 15
           }

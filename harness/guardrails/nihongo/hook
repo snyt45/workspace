@@ -1,0 +1,85 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+require "tmpdir"
+require_relative "../lib/stop_hook"
+
+USAGE = <<~TEXT
+  hook - guardrails/nihongo の Claude Code Stop hook。日本語の返事に、nihongo の決まりから外れた書き方があれば、nihongo スキルを呼んで書き直させる。自然かどうかは判定しない。
+
+    調べる 決まり文句と申し出（「結論から言うと」「参考になれば」「必要なら調整します」など）
+          短い返事（300字以下、箇条書きなし）の太字
+          外せる読点がある文が5つ以上（trim_commas.py の判定）
+    対象  日本語の返事だけ。コードの囲み・引用・表の中、インラインコード、「」の中は見ない
+    結果  外れた書き方が無ければ何も出さない。あれば、外れた行と決まりを返して書き直させる（続けて2回目は止めない）
+TEXT
+
+HOOK_LABEL = "【guardrails/nihongo】"
+JAPANESE = /\p{Hiragana}/
+QUOTE = /「[^」]*」/
+INLINE_CODE = /`[^`]*`/
+SKIPPED_LINE = /\A\s*[>|]/
+LIST_LINE = /\A\s*(?:[-*・]|\d+[.)])\s/
+BOLD = /\*\*[^*\n]+\*\*/
+SHORT_REPLY = 300
+COMMA_SENTENCES = 5
+TRIM_COMMAS = File.expand_path("../../../claude/.claude/skills/nihongo/scripts/trim_commas.py", __dir__)
+# 例: 「結論から言うと」「必要なら作り直します」
+FILLER = /結論から(?:言う|いう)と|(?:いい|良い)質問です|参考になれば|お役に立てれば|お気軽に|ご不明な点|必要(?:なら|であれば)[^。、]{0,12}(?:調整|修正|直)(?:し)?(?:ます|ましょう)/
+FILLER_RULE = "前置き・決まり文句・毎回の申し出は書かない（nihongo ALWAYS 5）"
+BOLD_RULE = "雑談・相談・短い返事に、太字を使わない（nihongo ALWAYS 7）"
+COMMA_RULE = "読点は、無いと読み違える所と、長い前置きの後にだけ打つ（nihongo SKILL「読点」）"
+REWRITE_REQUEST = "nihongo スキルを呼んでから、上の行を直して書き直す。直した返事は、最初に「（guardrails/nihongo の指摘で直す）」と1行書いてから。"
+
+def main
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+  hook = StopHook.input
+  reply = hook[:last_assistant_message] || ""
+  flags = reply.match?(JAPANESE) ? check(reply) : []
+  return if flags.empty?
+
+  details = flags.map { |rule, lines| "- #{rule}\n#{lines.map { "    #{it}" }.join("\n")}" }.join("\n")
+  summary = format("%s決まりから外れた書き方 %d 種類 ✗", HOOK_LABEL, flags.size)
+  puts JSON.generate(StopHook.reject(summary:, headline: "The reply breaks nihongo rules:", details:,
+                                     request: REWRITE_REQUEST, label: HOOK_LABEL, stop_hook_active: hook[:stop_hook_active]))
+end
+
+# 例: [["前置き…", ["結論から言うと、動きます。"]]]
+def check(reply)
+  lines = StopHook.lines_outside_code(reply).grep_v(SKIPPED_LINE)
+  [
+    [FILLER_RULE, fillers(lines)],
+    [BOLD_RULE, bolds(reply, lines)],
+    [COMMA_RULE, removable_commas(lines)],
+  ].reject { |_rule, found| found.empty? }
+end
+
+def prose(line) = line.gsub(INLINE_CODE, "").gsub(QUOTE, "")
+
+def fillers(lines) = lines.select { FILLER.match?(prose(it)) }.map { StopHook.trim(it) }
+
+def bolds(reply, lines)
+  return [] if reply.length > SHORT_REPLY || lines.any? { LIST_LINE.match?(it) }
+
+  lines.select { BOLD.match?(it.gsub(INLINE_CODE, "")) }.map { StopHook.trim(it) }
+end
+
+# 例: 外した（「を」の後）：今日は、資料を、送ります。
+def removable_commas(lines)
+  return [] unless File.exist?(TRIM_COMMAS)
+
+  Dir.mktmpdir("nihongo-hook") do |dir|
+    input = File.join(dir, "reply.md")
+    File.write(input, lines.join("\n"))
+    log, status = Open3.capture2("python3", TRIM_COMMAS, input, File.join(dir, "out.md"))
+    sentences = status.success? ? log.lines(chomp: true).grep(/\A外した/) : []
+    sentences.size >= COMMA_SENTENCES ? sentences.first(3).map { it.sub(/\A外した（[^）]*）：/, "") } : []
+  end
+end
+
+begin
+  main
+rescue => e
+  warn "nihongo/hook: #{e.message}"
+  exit 1
+end

@@ -1,5 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
+require_relative "../lib/stop_hook"
 
 USAGE = <<~TEXT
   hook - guardrails/reply の Claude Code Stop hook。返答の中の「確かめた」に付いた根拠を、この会話の記録と照合する。判断はしない。
@@ -17,22 +18,20 @@ HOOK_LABEL = "【guardrails/reply】"
 OK = "ok"
 NO_EVIDENCE = "根拠なし"
 MISMATCH = "照合できない"
-SPACE = /[[:space:]]/
-LINE_BREAK = /\r\n|\n|\r/
+SPACE = StopHook::SPACE
 # 例: 確かめた。→ 当たる、確かめたこと → 当たらない
 CLAIM = /確かめました|確認しました|確認済み|(?:確かめた|確認した)(?=[。、）)]|#{SPACE}|\z|ところ)/
 QUOTE = /「[^」]*」/
 EVIDENCE = /`([^`]+)`#{SPACE}*→#{SPACE}*`([^`]+)`/
-FENCE = "```"
 REWRITE_REQUEST = "実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。\n" \
                   "直した返事は、最初に「（guardrails/reply の指摘で直す）」と1行書いてから。"
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
-  hook = JSON.parse(STDIN.read, symbolize_names: true)
-  started = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond)
+  hook = StopHook.input
+  started = StopHook.now_ms
   verdicts = check(hook[:last_assistant_message] || "", hook.fetch(:transcript_path))
-  elapsed_ms = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond) - started
+  elapsed_ms = StopHook.now_ms - started
   output = report(verdicts, elapsed_ms, hook[:stop_hook_active])
   puts JSON.generate(output) if output
 end
@@ -40,10 +39,8 @@ end
 # 例: [["照合できない", "確かめました（`mise run test` → `ok wt 9/9`）。"]]
 def check(reply, transcript_path)
   runs = bash_runs(transcript_path)
-  in_code = false
-  reply.split(LINE_BREAK).each_with_object([]) do |line, verdicts|
-    in_code = !in_code if trim(line).start_with?(FENCE)
-    next if in_code || !CLAIM.match?(line.gsub(QUOTE, ""))
+  StopHook.lines_outside_code(reply).each_with_object([]) do |line, verdicts|
+    next unless CLAIM.match?(line.gsub(QUOTE, ""))
     verdicts << [judge(line, runs), trim(line)]
   end
 end
@@ -63,10 +60,8 @@ def report(verdicts, elapsed_ms, stop_hook_active)
   summary = format("%scheck %d/%d (%.0fms)", HOOK_LABEL, verdicts.size - failed.size, verdicts.size, elapsed_ms)
   return { "systemMessage" => "#{summary} ✓" } if failed.empty?
   failures = failed.map { |result, line| "- #{result}: #{line}" }.join("\n")
-  return { "systemMessage" => "#{summary} ✗\n#{failures}" } if stop_hook_active
-  # 理由: Claude Code は block の reason を画面にも出すので、systemMessage は1行だけにする
-  { "systemMessage" => "#{summary} ✗", "decision" => "block",
-    "reason" => "#{HOOK_LABEL}No evidence for lines that say you checked:\n#{failures}\n#{REWRITE_REQUEST}" }
+  StopHook.reject(summary: "#{summary} ✗", headline: "No evidence for lines that say you checked:", details: failures,
+                  request: REWRITE_REQUEST, label: HOOK_LABEL, stop_hook_active: stop_hook_active)
 end
 
 # 例: [["mise run test", "[test]okwt5/5"]]
@@ -98,7 +93,7 @@ def output_text(content)
   end
 end
 
-def trim(text) = text.sub(/\A#{SPACE}+/, "").sub(/#{SPACE}+\z/, "")
+def trim(text) = StopHook.trim(text)
 def without_spaces(text) = text.gsub(/#{SPACE}+/, "")
 
 begin
