@@ -1,13 +1,13 @@
-# quiz
+# teach
 
-Claude Code が AskUserQuestion で問いを出す直前に、quiz が、quiz の形を調べる。
-quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは `skills/teach/quiz.md` にあり、quiz が見るのは、形だけで決まる物。
+Claude Code が AskUserQuestion で問いを出す直前に、teach が、quiz の形を調べる（`scripts/quiz_form.rb`）。
+quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは `skills/teach/quiz.md` にあり、teach が見るのは、形だけで決まる物。
 形が決まりと違うと、問いは出ず、Claude に直す所が返る。`quiz:` で始まらない問いは、何も出さずに通る。
 
 例の読み方: 「止まる」の行は出ない問い、「通る」の行はそのまま出る問い。「理由」の行は、直前の「止まる」で返る文に含まれる言葉。
 問いは `問いの文 | 選択肢 / 選択肢 / ...` の1行、2つ目の問いは次の行（8文字下げる）。最後に `source: 文字列` の行があれば、それが `metadata.source`。無ければ `metadata` が無い問い。
 
-## 形が決まりどおりの quiz だと、quiz は、問いを止めずに通す
+## 形が決まりどおりの quiz だと、teach は、問いを止めずに通す
 
 ```hook
 通る    Q1 | A / B / C / わからない
@@ -18,7 +18,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
         source: quiz:{"Q1":{"answer":"C","why":"理由。"},"Q2":{"answer":"A","why":"別の理由。"}}
 ```
 
-## quiz: で始まらない問いだと、quiz は、形を調べずに通す
+## quiz: で始まらない問いだと、teach は、形を調べずに通す
 
 ```hook
 通る    好みは | 案1 / 案2
@@ -28,7 +28,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
         source: 
 ```
 
-## 問いが2つ以上だと、quiz は、問いを止めて1つにするよう返す
+## 問いが2つ以上だと、teach は、問いを止めて1つにするよう返す
 
 ```hook
 止まる  Q1 | A / B / C / わからない
@@ -37,7 +37,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
 理由    問いは1回に1つだけ（いまは2つ）
 ```
 
-## 選択肢が4つでないか、最後が わからない でないと、quiz は、問いを止める
+## 選択肢が4つでないか、最後が わからない でないと、teach は、問いを止める
 
 ```hook
 止まる  Q1 | A / B / わからない
@@ -51,7 +51,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
 理由    最後は「C」
 ```
 
-## quiz: の後が JSON として読めないと、quiz は、問いを止める
+## quiz: の後が JSON として読めないと、teach は、問いを止める
 
 ```hook
 止まる  Q1 | A / B / C / わからない
@@ -62,7 +62,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
 理由    JSON として読めない
 ```
 
-## 鍵が問いの文と一字一句同じでないか、answer か why が無いと、quiz は、問いを止める
+## 鍵が問いの文と一字一句同じでないか、answer か why が無いと、teach は、問いを止める
 
 ```hook
 止まる  Q1 | A / B / C / わからない
@@ -76,7 +76,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
 理由    鍵に why が無い
 ```
 
-## answer が わからない 以外の選択肢の label のどれとも違うと、quiz は、問いを止める
+## answer が わからない 以外の選択肢の label のどれとも違うと、teach は、問いを止める
 
 ```hook
 止まる  Q1 | A / B / C / わからない
@@ -87,7 +87,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
 理由    answer「わからない」が
 ```
 
-## 太字が わからない を除く選択肢の一部にだけあると、quiz は、問いを止める
+## 太字が わからない を除く選択肢の一部にだけあると、teach は、問いを止める
 
 ```hook
 止まる  Q1 | **A** / B / C / わからない
@@ -97,7 +97,7 @@ quiz は、`metadata.source` が `quiz:` で始まる問い。形の決まりは
         source: quiz:{"Q1":{"answer":"A","why":"理由。"}}
 ```
 
-## 直す所が複数あると、quiz は、直す所を全部まとめて返す
+## 直す所が複数あると、teach は、直す所を全部まとめて返す
 
 ```hook
 止まる  Q1 | **A** / B / わからない

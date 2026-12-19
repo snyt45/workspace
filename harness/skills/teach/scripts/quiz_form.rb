@@ -2,13 +2,13 @@
 require "json"
 
 USAGE = <<~TEXT
-  hook - guardrails/quiz の Claude Code PreToolUse hook（AskUserQuestion）。quiz の形が skills/teach/quiz.md の決まりと違えば、出す前に止め、直す所を stderr に出して exit 2。
+  quiz_form.rb - skills/teach の Claude Code PreToolUse hook（AskUserQuestion）。quiz の形が skills/teach/quiz.md の決まりと違えば、出す前に止め、直す所を stderr に出して exit 2。
   quiz は、metadata.source が quiz: で始まる問い。そうでない問いは、何も出さずに通す。見るのは形だけ。
     問いは1つ / 選択肢は4つで最後が わからない / quiz: の後が JSON で、鍵が問いの文と同じで、answer と why がある
     answer が わからない 以外の選択肢の label / 太字は わからない を除く選択肢の全部にあるか、全部に無い
 TEXT
 
-HOOK_LABEL = "【guardrails/quiz】"
+HOOK_LABEL = "【skills/teach】"
 KEY_PREFIX = "quiz:"
 UNSURE = "わからない"
 OPTION_COUNT = 4
@@ -67,6 +67,6 @@ end
 begin
   main
 rescue => e
-  warn "quiz/hook: #{e.message}"
+  warn "quiz_form.rb: #{e.message}"
   exit 1
 end

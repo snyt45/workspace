@@ -120,7 +120,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 
 ## 部品の地図
 
-図の部分ごとに並べる。1つの部品は1か所だけに載せる。tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`。skills の仕様はまだ無い。
+図の部分ごとに並べる。1つの部品は1か所だけに載せる。tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`。skills の仕様は、teach の `spec.md` だけ。
 
 フォルダの違い:
 
@@ -168,7 +168,6 @@ hook はどれも部品の `hook`。
 - [confidential](guardrails/confidential): 秘密情報と社外秘が入った commit・push を止める。判定は `scan`
 - [reply](guardrails/reply): 「確かめた」と言う行に、会話の記録と合う根拠を付けさせる（Stop hook）
 - [nihongo](guardrails/nihongo): 返事が nihongo の決まりから外れたら差し戻す
-- [quiz](guardrails/quiz): quiz（`metadata.source` が `quiz:` の問い）の形が teach の決まりと違えば、出す前に止める
 
 ### そのほか
 
@@ -176,7 +175,7 @@ hook はどれも部品の `hook`。
 - [code-evidence](skills/code-evidence): コードの今の挙動を、根拠と別の AI の確認を付けて残す
 - [show-file](skills/show-file): ユーザーに見せるファイルの書き方と示し方
 - [sanitize-artifacts](skills/sanitize-artifacts): 成果物から、指示や制作の途中の話を取り除く
-- [teach](skills/teach): 理解して定着するように教える。quiz を採点する hook は `scripts/quiz_grade.rb`
+- [teach](skills/teach): 理解して定着するように教える。quiz の形を出す前に調べる hook は `scripts/quiz_form.rb`、採点する hook は `scripts/quiz_grade.rb`
 - [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く（旧 reads。履歴は `~/.local/state/reads.tsv`）。返事の中の、絶対パスだけの行は、Stop hook（`hook`）が履歴に足す
 
 ## 進め方

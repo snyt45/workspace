@@ -155,7 +155,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/quiz/hook",
+            "command": "~/.dotfiles/harness/skills/teach/scripts/quiz_form.rb",
             "timeout": 10
           }
         ]

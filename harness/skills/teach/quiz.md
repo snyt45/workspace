@@ -1,6 +1,6 @@
 # quiz
 
-teach が quiz を出す時の作り方。採点は `scripts/quiz_grade.rb`（PostToolUse hook）がする。問いの数・選択肢・`quiz:` の JSON・太字の形は、出す前に `guardrails/quiz` が見て、違えば止める。
+teach が quiz を出す時の作り方。採点は `scripts/quiz_grade.rb`（PostToolUse hook）がする。問いの数・選択肢・`quiz:` の JSON・太字の形は、出す前に `scripts/quiz_form.rb`（PreToolUse hook）が見て、違えば止める。
 
 ## 問いを作るとき
 

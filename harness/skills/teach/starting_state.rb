@@ -1,6 +1,6 @@
 class StartingState < SpecMdWorld
-  HOOK = File.join(DOTFILES, "harness/guardrails/quiz/hook")
-  HOOK_LABEL = "【guardrails/quiz】"
+  HOOK = File.join(DOTFILES, "harness/skills/teach/scripts/quiz_form.rb")
+  HOOK_LABEL = "【skills/teach】"
   SOURCE_LINE = /\Asource:\s*(?<source>.*)\z/
 
   def initialize(_state)
