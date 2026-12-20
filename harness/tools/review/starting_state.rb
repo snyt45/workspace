@@ -2,16 +2,18 @@ class StartingState < SpecMdWorld
   CHECK_COMMENTS = File.join(DOTFILES, "harness/tools/review/check-comments")
   REVIEW = File.join(DOTFILES, "harness/tools/review/review")
   EXPAND = File.join(DOTFILES, "harness/tools/review/samples/expand")
-  ROLES = { "初見" => "first", "敵対的" => "adversarial", "判定" => "judge" }
+  MEASURE = File.join(DOTFILES, "harness/tools/review/samples/measure")
+  ROLES = { "初見" => "first", "敵対的" => "adversarial", "判定" => "judge", "結び付け" => "match" }
   CRITERIA = "# 受け入れ基準\n\n## 価値がある\n\n- 目的を満たしている\n\n## 変更しやすい\n\n- 責務が分かれている\n\n## 合格の決め方\n\n- 説明の箇条書き\n"
   PLAN = "## 目的\n入力を直す\n\n## 完了条件\n空が弾かれる\n\n## 設計方針\n既存に足す\n"
   PASSING_JUDGE = { items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { file: "app/a.rb", line: 1 } },
                             { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { file: "app/a.rb", line: 1 } }],
                     decisions: [] }.to_json
   EMPTY_FINDINGS = { findings: [] }.to_json
+  NO_MATCHES = { matches: [] }.to_json
   FAKE_AI = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     prompt = STDIN.read
-    names = { "初見レビュー" => "first", "敵対的レビュー" => "adversarial", "受け入れ判定" => "judge" }
+    names = { "初見レビュー" => "first", "敵対的レビュー" => "adversarial", "受け入れ判定" => "judge", "結び付け" => "match" }
     role = names.find { |name, _| prompt.include?("# 役: #{name}") }&.last or exit 3
     folder = File.join(__dir__, "..", "ai")
     File.write(File.join(folder, "#{role}.prompt"), prompt)
@@ -32,15 +34,16 @@ class StartingState < SpecMdWorld
     FileUtils.ln_s(CHECK_COMMENTS, path("bin/check-comments"))
     FileUtils.ln_s(REVIEW, path("bin/review"))
     FileUtils.ln_s(EXPAND, path("bin/expand"))
+    FileUtils.ln_s(MEASURE, path("bin/measure"))
     write("criteria.md", CRITERIA)
     write("plan.md", PLAN)
     write("bin/fake-ai", FAKE_AI, executable: true)
-    ROLES.each_value { |role| write("ai/#{role}.json", role == "judge" ? PASSING_JUDGE : EMPTY_FINDINGS) }
-    state.grep(/\A(初見|敵対的|判定)  /) { |line| name, json = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.json", json) }
+    ROLES.each_value { |role| write("ai/#{role}.json", { "judge" => PASSING_JUDGE, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }
+    state.grep(/\A(#{ROLES.keys.join("|")})  /) { |line| name, json = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.json", json) }
     state.grep(/\A(失敗|遅い)  /) { |line| kind, name = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.#{kind == '失敗' ? 'fail' : 'slow'}", "") }
   end
 
   def command_folder = path("repo")
-  def command_env = { "GATE_FILES" => nil, "REVIEW_AI" => path("bin/fake-ai"), "REVIEW_AI_TIMEOUT_SECONDS" => "1" }
-  def steady(line) = line.gsub(root, "<場所>")
+  def command_env = { "GATE_FILES" => nil, "REVIEW_AI" => path("bin/fake-ai"), "REVIEW_AI_TIMEOUT_SECONDS" => "1", "MEASURE_AI" => path("bin/fake-ai"), "MEASURE_AI_TIMEOUT_SECONDS" => "1" }
+  def steady(line) = line.gsub(root, "<場所>").gsub(/\d+\.\ds\b/, "<秒>")
 end

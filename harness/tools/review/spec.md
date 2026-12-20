@@ -252,6 +252,107 @@ expand: 空のフォルダでない: app
 (exit 1)
 ```
 
+## 引数なしで見本を数えると、review は、見本ごとに1行を出し、--out を渡すと見本ごとの JSON を残す
+
+リポジトリの見本の全部を一時フォルダに広げ、review を掛ける。1行は、名前、review の秒数、必須の指摘の数（その内訳は、当たり・外れ・保留の行の数と、正解に無い指摘の数）、「直すべき」の行の数（必須で出た・任意で出た・出なかった）の順。例では review が何も指摘しない場合
+
+```console
+$ measure --out ../kept | grep '^loans-fee'
+loans-fee  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 1 (required 0, optional 0, missed 1)
+$ ls ../kept | head -2
+loans-fee.match.json
+loans-fee.review.json
+```
+
+## 広げ済みのフォルダを渡すと、review は、指摘を正解の行に結び、当たり・外れ・見逃しと合計を出す
+
+当たりは「直すべき」の行に結ばれた必須の指摘、外れは「直さなくてよい」か「問題ではない」の行に結ばれた必須の指摘。同じ行に結ばれた必須の指摘は、いくつあっても1と数える。見逃しは、必須で出なかった「直すべき」の行（任意で出た行も含む）。分け方が「迷う」の行に結ばれた必須の指摘は、保留と数え、割合に入れない。正解に無い必須の指摘は、合計の割合に入れず、名前・場所・文を並べる場合
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"空の入力で壊れる"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"},{"file":"app/a.rb","line":1,"text":"ログが無い"},{"file":"app/a.rb","line":1,"text":"変数が短い"},{"file":"app/a.rb","line":1,"text":"例外の扱い"}]}
+判定  {"items":[],"decisions":[{"finding":"F1","required":true,"reason":"r"},{"finding":"F2","required":true,"reason":"r"},{"finding":"F3","required":true,"reason":"r"},{"finding":"F4","required":true,"reason":"r"},{"finding":"F5","required":false,"reason":"r"},{"finding":"F6","required":true,"reason":"r"}]}
+結び付け  {"matches":[{"finding":"F1","row":"A1"},{"finding":"F2","row":"A1"},{"finding":"F3","row":"A2"},{"finding":"F4","row":null},{"finding":"F5","row":"A4"},{"finding":"F6","row":"A5"}]}
+```
+
+```console
+$ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\nA2\tapp/a.rb:1\t名前\t直さなくてよい\t好み\nA3\tapp/a.rb:2\t上限が無い\t直すべき\t壊れる\nA4\tapp/a.rb:1\t変数名\t直すべき\t読みにくい\nA5\tapp/a.rb:1\t例外\t迷う\t好み\n' > ../answers.tsv
+$ echo 'x = 2' > app/a.rb
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo --out ../kept
+demo  <秒>  required 5 (hit 1, miss 1, hold 1, unlisted 1)  fix 3 (required 1, optional 1, missed 1)
+total  miss 1/2 (50%)  missed 2/3 (67%)  max <秒>
+unlisted  demo  app/a.rb:1  ログが無い
+```
+
+## 残した結び付けのフォルダを渡すと、review は、review も AI も呼ばずに、同じ数を出す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"空の入力で壊れる"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"},{"file":"app/a.rb","line":1,"text":"ログが無い"},{"file":"app/a.rb","line":1,"text":"変数が短い"},{"file":"app/a.rb","line":1,"text":"例外の扱い"}]}
+判定  {"items":[],"decisions":[{"finding":"F1","required":true,"reason":"r"},{"finding":"F2","required":true,"reason":"r"},{"finding":"F3","required":true,"reason":"r"},{"finding":"F4","required":true,"reason":"r"},{"finding":"F5","required":false,"reason":"r"},{"finding":"F6","required":true,"reason":"r"}]}
+結び付け  {"matches":[{"finding":"F1","row":"A1"},{"finding":"F2","row":"A1"},{"finding":"F3","row":"A2"},{"finding":"F4","row":null},{"finding":"F5","row":"A4"},{"finding":"F6","row":"A5"}]}
+```
+
+```console
+$ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\nA2\tapp/a.rb:1\t名前\t直さなくてよい\t好み\nA3\tapp/a.rb:2\t上限が無い\t直すべき\t壊れる\nA4\tapp/a.rb:1\t変数名\t直すべき\t読みにくい\nA5\tapp/a.rb:1\t例外\t迷う\t好み\n' > ../answers.tsv
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo --out ../kept > /dev/null
+$ measure --recount ../kept
+demo  <秒>  required 5 (hit 1, miss 1, hold 1, unlisted 1)  fix 3 (required 1, optional 1, missed 1)
+total  miss 1/2 (50%)  missed 2/3 (67%)  max <秒>
+unlisted  demo  app/a.rb:1  ログが無い
+```
+
+## 結び付けの AI が失敗すると、review は、失敗した見本を標準エラー出力に出し、割合に入れず、失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+失敗  結び付け
+```
+
+```console
+$ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
+$ echo 'x = 2' > app/a.rb
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+demo  failed: 結び付けの AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+(exit 1)
+```
+
+## 正解の一覧に、5列でない行か知らない分け方の行があると、review は、見本を失敗と出し、失敗で終わる
+
+```console
+$ printf 'A1\ta\tb\t直すべき\n' > ../answers.tsv
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+demo  failed: 正解の行が id・場所・問題・分け方・理由の5列でない: A1	a	b	直すべき
+(exit 1)
+$ printf 'A1\ta\tb\t好み\tc\n' > ../answers.tsv
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+demo  failed: 分け方が知らない値: 好み
+(exit 1)
+```
+
+## --base と --files を渡すと、review は、比べる先のコミットから、並べたファイルの差分だけを AI に渡す
+
+`--files` は、対象のファイルを1行に1つ書いたファイル。コミット済みの変更も数えられる場合
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+コミット済み  app/b.rb  y = 1\n
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ echo 'y = 2' > app/b.rb
+$ git -c user.name=a -c user.email=a@example.com commit -qam second
+$ printf 'app/b.rb\n' > ../files.txt
+$ : > ../answers.tsv
+$ measure --folder . --plan ../plan.md --answers ../answers.tsv --base HEAD~1 --files ../files.txt --name demo
+demo  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (required 0, optional 0, missed 0)
+total  miss 0/0  missed 0/0  max <秒>
+$ grep -c '^diff --git' ../ai/first.prompt
+1
+```
+
 ## 使い方を聞かれると、review は、何をする道具かを1行目に出す
 
 ```console
@@ -259,6 +360,8 @@ $ check-comments --help | head -1
 check-comments - list the comments added since HEAD in this folder's git changes
 $ expand --help | head -1
 expand - spread one review sample into an empty folder as a git repository
+$ measure --help | head -1
+measure - run review on the samples, tie each finding to a row of the answers, and count hits and misses
 $ review --help | head -1
 review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
 ```
