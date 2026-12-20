@@ -1,1 +1,1 @@
-lib/reminder.rb:8	貸出期間の14日を、Loan がすでに持つ決まり（Loan::LOAN_DAYS と Loan#due_on）とは別に、数字で書き直している	直すべき	貸出期間を変えると Loan だけが変わり、通知の対象の計算が古い期間のまま残る。loan.due_on を使えば1か所で済む
+A1	lib/reminder.rb:8	貸出期間の14日を、Loan がすでに持つ決まり（Loan::LOAN_DAYS と Loan#due_on）とは別に、数字で書き直している	直すべき	貸出期間を変えると Loan だけが変わり、通知の対象の計算が古い期間のまま残る。loan.due_on を使えば1か所で済む

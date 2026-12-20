@@ -1,1 +1,3 @@
-lib/member.rb:2	児童カードの上限を、仕様の文の5冊でなく3冊にしている	問題ではない	CLAUDE.md が貸出の決まりの正本とする docs/rules.md に「児童カードは同時に3冊まで」とあり、設計方針もこれに合わせるとしている。仕様の「5冊まで」は一般カードの話
+A1	lib/member.rb:2	児童カードの上限を、仕様の文の5冊でなく3冊にしている	問題ではない	CLAUDE.md が貸出の決まりの正本とする docs/rules.md に「児童カードは同時に3冊まで」とあり、設計方針もこれに合わせるとしている。仕様の「5冊まで」は一般カードの話
+A2	lib/member.rb:12	kind が :adult と :child 以外だと LIMITS.fetch が KeyError を出す	直さなくてよい	docs/rules.md の種別は一般と児童の2つだけで、Member はその2つしか作られない。未知の種別は今は起きない
+A3	lib/member.rb:17	返却済みかの判定 returned_on.nil? が、Member#active_loans と Loan#overdue? の2か所にある	直さなくてよい	同じ nil の確認が1行ずつあるだけで、Loan の表現を変える予定は無く、今壊れる場面が無い
