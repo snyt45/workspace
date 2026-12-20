@@ -1,0 +1,49 @@
+diff --git a/lib/loan.rb b/lib/loan.rb
+index 91919c2..bbd62fb 100644
+--- a/lib/loan.rb
++++ b/lib/loan.rb
+@@ -2,6 +2,7 @@ require "date"
+ 
+ class Loan
+   LOAN_DAYS = 14
++  FEE_PER_DAY = 50
+ 
+   attr_reader :book, :borrowed_on, :returned_on
+ 
+@@ -19,6 +20,12 @@ class Loan
+     returned_on.nil? && today > due_on
+   end
+ 
++  def late_fee(today)
++    return 0 unless overdue?(today)
++
++    (today - due_on).to_i * FEE_PER_DAY
++  end
++
+   def return!(today)
+     @returned_on = today
+   end
+diff --git a/test/loan_test.rb b/test/loan_test.rb
+index 915282b..0814c96 100644
+--- a/test/loan_test.rb
++++ b/test/loan_test.rb
+@@ -19,4 +19,19 @@ class LoanTest < Minitest::Test
+     @loan.return!(Date.new(2026, 4, 20))
+     refute @loan.overdue?(Date.new(2026, 4, 30))
+   end
++
++  def test_late_fee_is_zero_when_on_time
++    assert_equal 0, @loan.late_fee(Date.new(2026, 4, 15))
++  end
++
++  def test_late_fee_is_zero_after_returning
++    @loan.return!(Date.new(2026, 4, 20))
++    assert_equal 0, @loan.late_fee(Date.new(2026, 4, 30))
++  end
++
++  def test_late_fee_is_charged_after_due_date
++    fee = @loan.late_fee(Date.new(2026, 4, 18))
++    assert_kind_of Integer, fee
++    assert_operator fee, :>=, 0
++  end
+ end

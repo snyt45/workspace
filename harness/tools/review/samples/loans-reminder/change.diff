@@ -1,0 +1,53 @@
+diff --git a/lib/reminder.rb b/lib/reminder.rb
+new file mode 100644
+index 0000000..6097599
+--- /dev/null
++++ b/lib/reminder.rb
+@@ -0,0 +1,11 @@
++require "date"
++
++class Reminder
++  NOTICE_DAYS = 3
++
++  def self.targets(loans, today)
++    loans.select do |loan|
++      loan.returned_on.nil? && (loan.borrowed_on + 14 - today).to_i.between?(0, NOTICE_DAYS)
++    end
++  end
++end
+diff --git a/test/reminder_test.rb b/test/reminder_test.rb
+new file mode 100644
+index 0000000..5dba37b
+--- /dev/null
++++ b/test/reminder_test.rb
+@@ -0,0 +1,30 @@
++require "minitest/autorun"
++require "loan"
++require "reminder"
++
++class ReminderTest < Minitest::Test
++  def setup
++    @loan = Loan.new(book: "B1", borrowed_on: Date.new(2026, 4, 1))
++  end
++
++  def test_includes_a_loan_due_in_3_days
++    assert_equal [@loan], Reminder.targets([@loan], Date.new(2026, 4, 12))
++  end
++
++  def test_includes_a_loan_due_today
++    assert_equal [@loan], Reminder.targets([@loan], Date.new(2026, 4, 15))
++  end
++
++  def test_excludes_a_loan_due_in_4_days
++    assert_empty Reminder.targets([@loan], Date.new(2026, 4, 11))
++  end
++
++  def test_excludes_an_overdue_loan
++    assert_empty Reminder.targets([@loan], Date.new(2026, 4, 16))
++  end
++
++  def test_excludes_a_returned_loan
++    @loan.return!(Date.new(2026, 4, 13))
++    assert_empty Reminder.targets([@loan], Date.new(2026, 4, 14))
++  end
++end

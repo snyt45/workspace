@@ -1,0 +1,69 @@
+diff --git a/lib/library.rb b/lib/library.rb
+index 28b5bdc..899ab56 100644
+--- a/lib/library.rb
++++ b/lib/library.rb
+@@ -1,9 +1,19 @@
+ require "loan"
+ 
+ class Library
++  NotBorrowed = Class.new(StandardError)
++
+   def lend(member, book, on:)
+     loan = Loan.new(book: book, borrowed_on: on)
+     member.loans << loan
+     loan
+   end
++
++  def give_back(member, book, on:)
++    loan = member.loans.find { |l| l.book == book && l.returned_on.nil? }
++    raise NotBorrowed, "#{member.name} has not borrowed #{book}" unless loan
++
++    loan.return!(on)
++    loan
++  end
+ end
+diff --git a/test/library_test.rb b/test/library_test.rb
+index ceaa0ab..01e7640 100644
+--- a/test/library_test.rb
++++ b/test/library_test.rb
+@@ -3,10 +3,37 @@ require "library"
+ require "member"
+ 
+ class LibraryTest < Minitest::Test
++  def setup
++    @library = Library.new
++    @member = Member.new(name: "Aki")
++  end
++
+   def test_lend_adds_a_loan_to_the_member
+-    member = Member.new(name: "Aki")
+-    loan = Library.new.lend(member, "B1", on: Date.new(2026, 4, 1))
+-    assert_equal [loan], member.loans
++    loan = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    assert_equal [loan], @member.loans
+     assert_equal "B1", loan.book
+   end
++
++  def test_give_back_records_the_return_date
++    @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    loan = @library.give_back(@member, "B1", on: Date.new(2026, 4, 9))
++    assert_equal Date.new(2026, 4, 9), loan.returned_on
++  end
++
++  def test_give_back_of_a_book_not_borrowed_raises
++    assert_raises(Library::NotBorrowed) { @library.give_back(@member, "B1", on: Date.new(2026, 4, 9)) }
++  end
++
++  def test_give_back_twice_raises
++    @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    @library.give_back(@member, "B1", on: Date.new(2026, 4, 9))
++    assert_raises(Library::NotBorrowed) { @library.give_back(@member, "B1", on: Date.new(2026, 4, 10)) }
++  end
++
++  def test_give_back_leaves_other_loans_open
++    @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    other = @library.lend(@member, "B2", on: Date.new(2026, 4, 1))
++    @library.give_back(@member, "B1", on: Date.new(2026, 4, 9))
++    assert_nil other.returned_on
++  end
+ end

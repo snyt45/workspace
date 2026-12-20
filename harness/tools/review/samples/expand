@@ -1,0 +1,36 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "fileutils"
+require "open3"
+
+USAGE = <<~TEXT
+  expand - spread one review sample into an empty folder as a git repository
+  usage: expand <sample> <empty folder>
+    commits the files before the change (and plan.md) as "initial", then leaves the change in the working folder.
+    the answers of the sample are not copied. run `review --plan plan.md --criteria <acceptance-criteria.md>` in the folder.
+    exits 1 and says why on stderr if the sample is unknown or the folder is not empty.
+TEXT
+
+SAMPLES = __dir__
+
+def main
+  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+  sample, folder = ARGV
+  abort "expand: usage: expand <見本> <空のフォルダ>" unless sample && folder && ARGV.size == 2
+  source = File.join(SAMPLES, sample)
+  abort "expand: 見本が無い: #{sample}" unless File.file?(File.join(source, "change.diff"))
+  abort "expand: 空のフォルダでない: #{folder}" if File.exist?(folder) && !(File.directory?(folder) && Dir.children(folder).empty?)
+  FileUtils.mkdir_p(folder)
+  FileUtils.cp_r(File.join(source, "before", "."), folder)
+  FileUtils.cp(File.join(source, "plan.md"), folder)
+  git(folder, "init", "-q", "-b", "main")
+  git(folder, "add", "-A")
+  git(folder, "-c", "user.name=sample", "-c", "user.email=sample@example.com", "commit", "-q", "-m", "initial")
+  git(folder, "apply", File.expand_path(File.join(source, "change.diff")))
+end
+
+def git(folder, *args)
+  _, error, status = Open3.capture3("git", "-C", folder, *args)
+  abort "expand: git #{args.first} が失敗: #{error.strip}" unless status.success?
+end
+
+main

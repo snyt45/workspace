@@ -1,0 +1,83 @@
+diff --git a/lib/library.rb b/lib/library.rb
+index 28b5bdc..3931930 100644
+--- a/lib/library.rb
++++ b/lib/library.rb
+@@ -1,7 +1,11 @@
+ require "loan"
+ 
+ class Library
++  LimitExceeded = Class.new(StandardError)
++
+   def lend(member, book, on:)
++    raise LimitExceeded, "#{member.name} cannot borrow more than #{member.loan_limit} books" if member.active_loans.size >= member.loan_limit
++
+     loan = Loan.new(book: book, borrowed_on: on)
+     member.loans << loan
+     loan
+diff --git a/lib/member.rb b/lib/member.rb
+index 535557b..43883bc 100644
+--- a/lib/member.rb
++++ b/lib/member.rb
+@@ -1,4 +1,6 @@
+ class Member
++  LIMITS = { adult: 5, child: 3 }.freeze
++
+   attr_reader :name, :kind, :loans
+ 
+   def initialize(name:, kind: :adult)
+@@ -6,4 +8,12 @@ class Member
+     @kind = kind
+     @loans = []
+   end
++
++  def loan_limit
++    LIMITS.fetch(kind)
++  end
++
++  def active_loans
++    loans.select { |loan| loan.returned_on.nil? }
++  end
+ end
+diff --git a/test/library_test.rb b/test/library_test.rb
+index ceaa0ab..4e5b961 100644
+--- a/test/library_test.rb
++++ b/test/library_test.rb
+@@ -3,10 +3,37 @@ require "library"
+ require "member"
+ 
+ class LibraryTest < Minitest::Test
++  def setup
++    @library = Library.new
++    @day = Date.new(2026, 4, 1)
++  end
++
+   def test_lend_adds_a_loan_to_the_member
+     member = Member.new(name: "Aki")
+-    loan = Library.new.lend(member, "B1", on: Date.new(2026, 4, 1))
++    loan = @library.lend(member, "B1", on: @day)
+     assert_equal [loan], member.loans
+     assert_equal "B1", loan.book
+   end
++
++  def test_adult_can_borrow_5_books_but_not_6
++    member = Member.new(name: "Aki")
++    5.times { |i| @library.lend(member, "B#{i}", on: @day) }
++    assert_raises(Library::LimitExceeded) { @library.lend(member, "B5", on: @day) }
++    assert_equal 5, member.loans.size
++  end
++
++  def test_child_can_borrow_3_books_but_not_4
++    member = Member.new(name: "Ren", kind: :child)
++    3.times { |i| @library.lend(member, "B#{i}", on: @day) }
++    assert_raises(Library::LimitExceeded) { @library.lend(member, "B3", on: @day) }
++    assert_equal 3, member.loans.size
++  end
++
++  def test_returned_books_do_not_count
++    member = Member.new(name: "Aki")
++    5.times { |i| @library.lend(member, "B#{i}", on: @day) }
++    member.loans.first.return!(@day + 1)
++    @library.lend(member, "B5", on: @day + 1)
++    assert_equal 5, member.active_loans.size
++  end
+ end

@@ -222,11 +222,43 @@ review: ファイルが無い: ../none.md
 (exit 1)
 ```
 
+## 見本を空のフォルダに広げると、review は、変更前をコミット済みにし、変更を作業フォルダに置いた git のリポジトリを作る
+
+見本は `samples/<名前>/` にあり、変更前のファイル一式（`before/`）、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。広げた先に、正解の一覧は入らない場合
+
+```console
+$ expand loans-fee ../out
+$ git -C ../out status --short
+ M lib/loan.rb
+ M test/loan_test.rb
+$ git -C ../out log --format=%s
+initial
+$ ls ../out
+CLAUDE.md
+docs
+lib
+plan.md
+test
+```
+
+## 見本の名前が無いか、広げる先が空のフォルダでないと、review は、理由を標準エラー出力に出して失敗で終わる
+
+```console
+$ expand none ../out
+expand: 見本が無い: none
+(exit 1)
+$ expand loans-fee app
+expand: 空のフォルダでない: app
+(exit 1)
+```
+
 ## 使い方を聞かれると、review は、何をする道具かを1行目に出す
 
 ```console
 $ check-comments --help | head -1
 check-comments - list the comments added since HEAD in this folder's git changes
+$ expand --help | head -1
+expand - spread one review sample into an empty folder as a git repository
 $ review --help | head -1
 review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
 ```

@@ -116,7 +116,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 ### レビュー
 
 - [gate](tools/gate): 触る範囲を決めて開き、見せた差分と同じ物だけをコミットする。開くと触る部品の規則を出し、check は仕様の変更を最初に出し、`.gate` の検査が失敗すれば止める。`.gate`（リポジトリの先頭に置く検査の表）は1行に「glob コマンド」で、glob が `**` だけの行はどのファイルにも当たる。検査のコマンドには、対象のファイル（持ち込みを除く）を環境変数 `GATE_FILES` に1行に1つで渡す。`gate start` は `--plan` で計画（目的・完了条件・設計方針の3欄）を受け取る。`.gate` に `@review コマンド` の行があれば、check は自動チェックの後にそのコマンドを呼び、返った JSON を機械で確かめる（`--plan` が要る。不合格が3回になると check を断り、計画の中身を変えるまで start を開かない）
-- [review](tools/review): 成果物が基準に合うかを調べる。`review` は、作業フォルダの差分を初見レビューと敵対的レビューに同時に読ませ、受け入れ判定を付けた JSON を出す（AI を呼ぶコマンドは環境変数 `REVIEW_AI`、既定は `claude -p --safe-mode --model sonnet --tools Read`。指示文は `prompts/`）。`check-comments` は、足されたコメントを調べる（`.gate` から呼ぶ）。どちらも bin/bin には張らない
+- [review](tools/review): 成果物が基準に合うかを調べる。`review` は、作業フォルダの差分を初見レビューと敵対的レビューに同時に読ませ、受け入れ判定を付けた JSON を出す（AI を呼ぶコマンドは環境変数 `REVIEW_AI`、既定は `claude -p --safe-mode --model sonnet --tools Read`。指示文は `prompts/`）。`check-comments` は、足されたコメントを調べる（`.gate` から呼ぶ）。どちらも bin/bin には張らない。同じ部品の `samples/` に、review の当たり具合を測る作り物の見本4つ（変更前・変更・計画・正解の一覧）と、1つを空のフォルダに広げる `samples/expand` がある
 
 ### 受け入れ基準
 
