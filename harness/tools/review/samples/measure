@@ -4,9 +4,8 @@ require "json"
 require "open3"
 require "optparse"
 require "tmpdir"
+require_relative "../../lib/ask_ai"
 
-DEFAULT_AI = "claude -p --safe-mode --model sonnet --tools Read"
-DEFAULT_TIMEOUT_SECONDS = 300
 
 USAGE = <<~TEXT
   measure - run review on the samples, tie each finding to a row of the answers, and count hits and misses
@@ -18,7 +17,7 @@ USAGE = <<~TEXT
   --out keeps, for each sample, <name>.review.json (the answer of review) and <name>.match.json (the answers, the findings and the ties). --recount counts again from the *.match.json in a folder, without calling review or the AI.
   one line per sample: name, seconds of review, required findings (hit / miss / hold / unlisted), and the rows to fix (found as required / found as optional / missed). then the totals: miss = miss / (hit + miss), missed = rows to fix not found as required / rows to fix, and the largest seconds.
     hit: a required finding tied to a row to fix. miss: a required finding tied to a row that is not to fix. unlisted: a required finding tied to no row. hold: a required finding tied to a row marked 迷う (not in the totals). required counts the findings; hit, miss and hold count rows, so many findings tied to one row count once.
-  --files lists the files review reads (GATE_FILES, one per line). the AI that ties findings is the command in MEASURE_AI (default: #{DEFAULT_AI}), cut off after MEASURE_AI_TIMEOUT_SECONDS (default #{DEFAULT_TIMEOUT_SECONDS}). review's own AI is set by REVIEW_AI.
+  --files lists the files review reads (GATE_FILES, one per line). the AI that ties findings is the command in MEASURE_AI (default: #{AskAi::DEFAULT_COMMAND}), cut off after MEASURE_AI_TIMEOUT_SECONDS (default #{AskAi::DEFAULT_SECONDS}). review's own AI is set by REVIEW_AI.
   a sample whose review or tie fails is shown as failed on stderr, left out of the totals, and the exit status is 1.
 TEXT
 
@@ -139,29 +138,10 @@ def tie(rows, findings)
 end
 
 def ask(prompt)
-  command = ENV.fetch("MEASURE_AI", DEFAULT_AI)
-  seconds = Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS))
-  output, error, status = run_with_timeout(command, prompt, seconds)
-  raise Failed, "結び付けの AI の呼び出しが失敗（#{command}）: #{error.strip.lines.first.to_s.strip}" unless status.success?
-  json = JSON.parse(output.strip.sub(/\A```(?:json)?\n/, "").sub(/\n```\z/, ""))
-  raise Failed, "結び付けの AI の出力が JSON の物でない: #{output[0, 100]}" unless json.is_a?(Hash)
-  json
-rescue JSON::ParserError
-  raise Failed, "結び付けの AI の出力が JSON でない: #{output.to_s.strip[0, 100]}"
-end
-
-def run_with_timeout(command, input, seconds)
-  Open3.popen3(command) do |stdin, stdout, stderr, waiter|
-    writer = Thread.new { stdin.write(input) rescue nil; stdin.close rescue nil }
-    out = Thread.new { stdout.read }
-    err = Thread.new { stderr.read }
-    unless waiter.join(seconds)
-      Process.kill("KILL", waiter.pid)
-      raise Failed, "結び付けの AI の呼び出しが #{seconds.to_i}秒で終わらなかった（#{command}）"
-    end
-    writer.join
-    [out.value, err.value, waiter.value]
-  end
+  AskAi.call(prompt, command: ENV.fetch("MEASURE_AI", AskAi::DEFAULT_COMMAND), seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
+                     label: "結び付けの AI", excerpt: 100)
+rescue AskAi::Error => e
+  raise Failed, e.message
 end
 
 def keep(result, review_json, folder)
