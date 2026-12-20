@@ -1,0 +1,1 @@
+A1	範囲	仕様1は Library#lend の動きを変えるが、lend があるのは lib/library.rb で、範囲に入っていない。AlreadyBorrowed を出す変更も同じファイルに要る	直すべき	範囲のままでは、lend を変えるとき範囲の外を触ることになり、仕様を満たせない。lib/library.rb を範囲に足す必要がある
