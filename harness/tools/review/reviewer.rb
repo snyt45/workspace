@@ -1,6 +1,7 @@
 require_relative "../lib/ask_ai"
 require_relative "../lib/ai_answers"
 require_relative "criteria"
+require_relative "diff"
 require_relative "failed"
 require_relative "prompts"
 require_relative "quote_check"
@@ -8,28 +9,36 @@ require_relative "verdict"
 
 module Review
   class Reviewer
-    def initialize(plan:, criteria:, diff:, checks:)
-      @criteria = criteria
-      @items = criteria.items(roles: Criteria::ROLES.values)
-      @checks = checks
-      @prompts = Prompts.new(plan:, diff:, items: @items, checks:)
+    def initialize(plan_file:, criteria_file:, base:, gate_files:, gate_checks:)
+      plan = read(plan_file)
+      @criteria = Criteria.new(read(criteria_file))
+      @checks = gate_checks.to_s.split("\n").reject(&:empty?)
+      diff = Diff.new(base, gate_files).text
+      @items = @criteria.items(roles: Criteria::ROLES.values)
+      @prompts = Prompts.new(plan:, diff:, items: @items, checks: @checks)
       @quotes = QuoteCheck.new(diff)
       @count = 0
-      Thread.report_on_exception = false
     end
 
     def call
-      findings = first_and_adversarial
-      decisions = findings.empty? ? [] : confirmed(findings).map { @quotes.call(it) }
-      judged = ask(@prompts.judge(with_required(findings, decisions)), :judge).fetch("items", []).grep(Hash)
-      Verdict.new(findings:, items: judged, decisions:, criteria_items: @items, checks: @checks)
+      findings = both_reviewers_read
+      decisions = required_or_optional(findings)
+      items = judged_items(findings, decisions)
+      Verdict.new(findings:, items:, decisions:, criteria_items: @items, checks: @checks)
     end
 
     private
 
-    def first_and_adversarial
-      answers = Criteria::ROLES.keys.map { |role| Thread.new { findings_of(ask(@prompts.role(role, @criteria.owned_by(Criteria::ROLES.fetch(role))), role)) } }.map(&:value)
-      Criteria::ROLES.keys.zip(answers).flat_map { |role, found| number(found, role.to_s) }
+    def read(file)
+      raise Failed, "no such file: #{file}" unless File.file?(file)
+      File.read(file, encoding: "UTF-8")
+    end
+
+    def both_reviewers_read
+      Thread.report_on_exception = false
+      roles = Criteria::ROLES.keys
+      answers = roles.map { |role| Thread.new { findings_of(ask(@prompts.role(role, @criteria.owned_by(Criteria::ROLES.fetch(role))), role)) } }.map(&:value)
+      roles.zip(answers).flat_map { |role, found| numbered(found, role.to_s) }
     end
 
     def findings_of(answer)
@@ -38,12 +47,21 @@ module Review
       list
     end
 
-    def number(findings, by) = findings.map { |finding| { "id" => "F#{@count += 1}", "by" => by }.merge(finding.slice("file", "line", "text")) }
+    def numbered(findings, by) = findings.map { |finding| { "id" => "F#{@count += 1}", "by" => by }.merge(finding.slice("file", "line", "text")) }
 
-    def confirmed(findings, again: true)
+    def required_or_optional(findings)
+      return [] if findings.empty?
+      traced(findings).map { @quotes.call(it) }
+    end
+
+    def traced(findings, again: true)
       decisions = ask(@prompts.confirm(findings), :confirm).fetch("decisions", []).grep(Hash)
       left = findings.reject { |finding| decisions.any? { it["finding"] == finding["id"] } }
-      again && left.any? ? decisions + confirmed(left, again: false) : decisions
+      again && left.any? ? decisions + traced(left, again: false) : decisions
+    end
+
+    def judged_items(findings, decisions)
+      ask(@prompts.judge(with_required(findings, decisions)), :judge).fetch("items", []).grep(Hash)
     end
 
     def with_required(findings, decisions)

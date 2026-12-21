@@ -1,9 +1,7 @@
-require "json"
+require "optparse"
 require_relative "../lib/ask_ai"
 require_relative "criteria"
-require_relative "diff"
 require_relative "failed"
-require_relative "options"
 require_relative "reviewer"
 
 module Review
@@ -20,25 +18,17 @@ module Review
       REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
     TEXT
 
+    ONE_LINE_USAGE = "usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]"
+
     def initialize(args)
       @args = args
     end
 
     def call
-      if ["-h", "--help"].include?(@args.first)
-        puts(USAGE)
-        return 0
-      end
-      options = Options.new(@args)
-      plan = read(options.plan)
-      criteria = Criteria.new(read(options.criteria))
-      checks = ENV["GATE_CHECKS"].to_s.split("\n").reject(&:empty?)
-      diff = Diff.new(options.base, ENV["GATE_FILES"]).text
-      verdict = Reviewer.new(plan:, criteria:, diff:, checks:).call
-      File.write(options.record, verdict.to_json) if options.record
-      problems = verdict.problems
-      puts(problems.empty? ? "pass" : problems)
-      problems.empty? ? 0 : 1
+      return show_usage if usage_asked?
+      verdict = review_changes
+      save_record(verdict)
+      report(verdict)
     rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
       warn "review: #{e.message}"
       2
@@ -46,9 +36,37 @@ module Review
 
     private
 
-    def read(file)
-      raise Failed, "no such file: #{file}" unless File.file?(file)
-      File.read(file, encoding: "UTF-8")
+    def usage_asked? = ["-h", "--help"].include?(@args.first)
+
+    def show_usage
+      puts(USAGE)
+      0
+    end
+
+    def review_changes
+      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], gate_checks: ENV["GATE_CHECKS"]).call
+    end
+
+    def options
+      @options ||= { base: "HEAD" }.tap do |found|
+        OptionParser.new do |o|
+          o.on("--plan=FILE") { found[:plan] = it }
+          o.on("--criteria=FILE") { found[:criteria] = it }
+          o.on("--base=COMMIT") { found[:base] = it }
+          o.on("--record=FILE") { found[:record] = it }
+        end.parse!(@args)
+        raise Failed, ONE_LINE_USAGE unless found[:plan] && found[:criteria]
+      end
+    end
+
+    def save_record(verdict)
+      File.write(options[:record], verdict.to_json) if options[:record]
+    end
+
+    def report(verdict)
+      problems = verdict.problems
+      puts(problems.empty? ? "pass" : problems)
+      problems.empty? ? 0 : 1
     end
   end
 end
