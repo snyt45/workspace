@@ -1,8 +1,8 @@
 class Gate
   class Check
-    SPEC_CHANGES = File.expand_path(ENV.fetch("GATE_SPEC_CHANGES", File.expand_path("spec_changes", __dir__)))
-    REVIEW = File.expand_path(ENV.fetch("GATE_REVIEW", File.expand_path("../review/review", __dir__)))
-    CRITERIA = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
+    SPEC_CHANGES = File.expand_path("spec_changes", __dir__)
+    REVIEW = File.expand_path("../review/review", __dir__)
+    CRITERIA = File.expand_path("../../acceptance-criteria.yml", __dir__)
 
     def initialize(state:, repo:, screen:, table:, failures:, limit:)
       @state = state
