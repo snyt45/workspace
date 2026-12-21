@@ -8,6 +8,7 @@ GEMFILE = File.join(__dir__, "Gemfile")
 SPEC_MD_RUNNER = File.join(__dir__, "spec_md_spec.rb")
 
 def main
+  return run_changed if ARGV == ["--changed"]
   parts = ARGV.empty? ? all_parts : ARGV.uniq
   abort "doctor: 部品が無い" if parts.empty?
   return exec(env_of(parts.first), *rspec_command(parts.first)) if parts.size == 1
@@ -25,6 +26,39 @@ def all_parts
     (tops + tops.flat_map { Dir[File.join(it, "*/")] }).select { specs_in(it).any? }.map { it.delete_prefix("#{kind_folder}/").chomp("/") }.sort
   end
   (folders + harness_tests).uniq
+end
+
+# 理由: これらが変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
+def everything
+  [File.basename(__FILE__), "spec_helper.rb", File.basename(GEMFILE), "#{File.basename(GEMFILE)}.lock", *Dir[File.join(__dir__, "spec_md*.rb")].map { File.basename(it) }]
+end
+
+def run_changed
+  files = ENV.fetch("GATE_FILES", "").lines.map(&:strip).reject(&:empty?)
+  abort "doctor: --changed は環境変数 GATE_FILES（変わったファイルを1行に1つ）が要る" if files.empty?
+  quoted = files.select { it.start_with?('"harness/') }
+  abort "doctor: GATE_FILES の行が引用符つきで、部品を選べない: #{quoted.first}" unless quoted.empty?
+  known = all_parts
+  parts = changed_parts(files, known)
+  puts "変わった部品: #{parts.empty? ? '（無し）' : parts.join(' ')}"
+  $stdout.flush
+  exit if parts.empty?
+  ARGV.replace(parts)
+  main
+end
+
+# 例: harness/tools/gate/spec.md → gate。harness/skills/lead/start-worker/spec.md → lead/start-worker。harness/README.md → 部品なし
+def changed_parts(files, known)
+  inside = files.filter_map { it.delete_prefix("harness/") if it.start_with?("harness/") }
+  return known if inside.any? { everything.include?(it) }
+  inside.filter_map { part_of(it, known) }.uniq
+end
+
+def part_of(file, known)
+  return (known.include?(file) ? file : nil) unless file.include?("/")
+  match = file.match(%r{\A(?:#{KINDS.join('|')})/([^/]+)/(?:([^/]+)/)?})
+  return nil unless match
+  [match[2] && "#{match[1]}/#{match[2]}", match[1]].compact.find { known.include?(it) }
 end
 
 def harness_tests = Dir[File.join(__dir__, "*_spec.rb")].map { File.basename(it) }.sort - [File.basename(SPEC_MD_RUNNER)]

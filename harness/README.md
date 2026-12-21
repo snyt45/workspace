@@ -21,6 +21,7 @@ AI が作業するための枠組み全体。lead が計画して worker に任�
 ```
 harness/doctor                  全部品の仕様を流す
 harness/doctor wt/portless-switch  1つの部品だけ流す（部品の中の道具は 部品/道具）
+harness/doctor --changed          環境変数 GATE_FILES（変わったファイル）が入る部品だけ流す。gate check の .gate が使う
 ```
 
 部品が2つ以上なら同時に走らせ、出力は部品の順に並べて、最後に落ちた部品の名前を出す。

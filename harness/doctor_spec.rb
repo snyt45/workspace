@@ -16,7 +16,7 @@ RSpec.describe "harness/doctor" do
     sandbox.write("harness/#{kind}/#{name}/#{name}_spec.rb", "require_relative \"../../spec_helper\"\n\nRSpec.part do\n#{body}end\n")
   end
 
-  def doctor(*args, chdir: sandbox.root) = sandbox.run([sandbox.path("harness/doctor"), *args], chdir:)
+  def doctor(*args, chdir: sandbox.root, env: {}) = sandbox.run([sandbox.path("harness/doctor"), *args], chdir:, env:)
 
   let(:passing) do
     <<~RUBY
@@ -92,6 +92,59 @@ RSpec.describe "harness/doctor" do
     write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     expect(doctor("q").stdout).not_to include("先の仕様")
     expect(doctor("q").stdout).to include("別の仕様")
+  end
+
+  it "--changed を付けると、GATE_FILES の変わったファイルが入る部品だけ走らせ、部品に入らないファイルは無視する" do
+    part(passing)
+    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    result = doctor("--changed", env: { "GATE_FILES" => "harness/guardrails/q/other.rb\nharness/README.md\nlib/x.rb" })
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout).to include("変わった部品: q\n").and include("別の仕様")
+    expect(result.stdout).not_to include("先の仕様")
+  end
+
+  it "--changed で、部品に入るファイルが無ければ何も走らせず exit 0、doctor 自身や spec_helper が変われば全部走らせる" do
+    part(passing)
+    none = doctor("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.md\n.gate" })
+    expect(none.exit_code).to eq 0
+    expect(none.stdout).to include("変わった部品: （無し）")
+    expect(none.stdout).not_to include("先の仕様")
+    all = doctor("--changed", env: { "GATE_FILES" => "harness/spec_helper.rb" })
+    expect(all.stdout).to include("先の仕様")
+  end
+
+  it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を、harness 直下の *_spec.rb はそのファイルを選ぶ" do
+    part(passing)
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    chosen = ->(*files) { doctor("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/変わった部品: (.*)\n/, 1] }
+    expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
+    expect(chosen.("harness/tools/p/samples/y", "harness/tools/p/spec.md")).to eq "p"
+    expect(chosen.("harness/own_spec.rb", "harness/tools/p/other/x.rb")).to eq "own_spec.rb p/other"
+  end
+
+  it "--changed で、doctor・spec_md の仲間・Gemfile が変われば、全部の部品を走らせる" do
+    part(passing)
+    sandbox.write("harness/spec_md_world.rb", "")
+    %w[doctor spec_md_world.rb Gemfile.lock].each do |file|
+      expect(doctor("--changed", env: { "GATE_FILES" => "harness/#{file}" }).stdout.scan("先の仕様").size).to eq(1), file
+    end
+  end
+
+  it "--changed で、GATE_FILES に引用符つきの行があれば、部品を黙って捨てず、理由を出して失敗する" do
+    part(passing)
+    result = doctor("--changed", env: { "GATE_FILES" => "\"harness/tools/p/\\343.rb\"" })
+    expect(result.exit_code).not_to eq 0
+    expect(result.output).to include("引用符つき")
+    outside = doctor("--changed", env: { "GATE_FILES" => "\"docs/\\343.md\"\nharness/tools/p/x.rb" })
+    expect(outside.exit_code).to eq 0
+  end
+
+  it "--changed に GATE_FILES が無ければ、理由を出して失敗する" do
+    part(passing)
+    result = doctor("--changed", env: { "GATE_FILES" => "" })
+    expect(result.exit_code).not_to eq 0
+    expect(result.output).to include("GATE_FILES")
   end
 
   it "無い部品の名前をつけると、失敗で分かる" do

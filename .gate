@@ -1,4 +1,3 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
-harness/** harness/doctor
-harness/** harness/doctor doctor_spec.rb
+harness/** harness/doctor --changed
 ** harness/tools/review/check-comments
