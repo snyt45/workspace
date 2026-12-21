@@ -36,9 +36,9 @@ def main
   diff = diff_text(options[:base])
   first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff), SHAPES.fetch(role))) } }.map(&:value)
   findings = number(first, "first") + number(adversarial, "adversarial")
-  judged = Thread.new { ask(judge_prompt(plan, diff, items, findings, checks), SHAPES.fetch(:judge)).fetch("items", []) }
   decisions = findings.empty? ? [] : confirmed(plan, diff, items, findings).map { checked_quotes(it, diff) }
-  puts JSON.generate("findings" => findings, "items" => judged.value, "decisions" => decisions)
+  judged = ask(judge_prompt(plan, diff, items, with_required(findings, decisions), checks), SHAPES.fetch(:judge)).fetch("items", [])
+  puts JSON.generate("findings" => findings, "items" => judged, "decisions" => decisions)
 rescue Failed => e
   abort "review: #{e.message}"
 end
@@ -71,6 +71,12 @@ def diff_text(base)
 end
 
 def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 出力の形\n\n#{JSON.generate(SHAPES.fetch(role))}\n\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
+
+# 理由: 判定役が、確かめる役の任意にした指摘を、確認項目の不合格の理由にしないように、必須かどうかを指摘に添えて渡す
+def with_required(findings, decisions)
+  required = decisions.select { it["required"] == true }.map { it["finding"] }
+  findings.map { it.merge("required" => required.include?(it["id"])) }
+end
 
 def judge_prompt(plan, diff, items, findings, checks)
   passed = checks.empty? ? "" : "\n## 成功した検査\n\n#{checks.map { "- #{it}" }.join("\n")}\n"

@@ -161,6 +161,22 @@ $ review --plan ../plan.md --criteria ../criteria.md | grep -o '"reason":"[^"]*"
 "reason":"引用した行が無い: app/b.dat:1。壊れる","required":false
 ```
 
+## 確かめが任意にした指摘は、review は、必須かどうかを添えて、確かめの後に判定の AI へ渡す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"壊れる","required":true},{"finding":"F2","scene":"","trace":[],"reason":"起きない","required":false}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md > /dev/null
+$ grep -o '"id":"F[0-9]","by":"first","file":"app/a.rb","line":1,"text":"[^"]*","required":[a-z]*' ../ai/judge.prompt
+"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"空が通る","required":true
+"id":"F2","by":"first","file":"app/a.rb","line":1,"text":"名前が曖昧","required":false
+```
+
 ## 確かめの答えに無い指摘があると、review は、答えに無い指摘だけを1回だけ聞き直す
 
 ```状態
