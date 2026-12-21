@@ -19,6 +19,7 @@ class StartingState < SpecMdWorld
     git(path("repo"), "checkout", "-q", "-b", settings["ブランチ"]) if settings["ブランチ"]
     settings.fetch("未送信", "0").to_i.times { |number| git(path("repo"), "commit", "-q", "--allow-empty", "-m", "未送信#{number}") }
     open_gate if settings.fetch("gate") == GATE_OPEN
+    link(*settings["リンク"].split(/\s{2,}/)) if settings["リンク"]
     @working_folder = working_folder_of(settings.fetch("作業場所"))
   end
 
@@ -64,6 +65,11 @@ class StartingState < SpecMdWorld
     git(path(name), "remote", "add", "origin", path("origin.git"))
     git(path(name), "push", "-q", "origin", "main")
     git(path(name), "remote", "set-head", "origin", "main")
+  end
+
+  def link(from, target)
+    FileUtils.mkdir_p(File.dirname(path(from)))
+    FileUtils.ln_s(path(target), path(from))
   end
 
   def open_gate

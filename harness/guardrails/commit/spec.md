@@ -131,6 +131,23 @@ gate  開いている
 理由    .git の中
 ```
 
+## リンク越しに .git の中のファイルを書き換えようとしても、commit は、リンク先の本物の場所で見て止める
+
+リンクはリポジトリの外にあり、`repo/.git` を指す。まだ無いフォルダのファイルも、リンクの先で見る場合
+
+```状態
+.gate  ある
+gate  開いている
+作業場所  repo の外
+リンク  shortcut  repo/.git
+```
+
+```hook
+止まる  Edit shortcut/gate.json
+理由    .git の中
+止まる  Write shortcut/newdir/new.txt
+```
+
 ## .git の外のファイルと、.gate が無いリポジトリの .git の中のファイルを書き換えようとしても、commit は、止めない
 
 ```状態
