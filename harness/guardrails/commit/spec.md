@@ -339,3 +339,46 @@ gate  閉じている
 ```hook
 確認を出す  git push origin main
 ```
+
+## 送る範囲に harness/parts.yml の変更があると、commit は、確認の文に変わった行を足す
+
+```状態
+gate  閉じている
+作業場所  repo
+parts.yml  2
+```
+
+```hook
+確認を出す  git push
+理由    push to main (main → origin/main, 1 commit(s))
+理由    harness/parts.yml changes:
+理由    +key1: 1
+理由    +key2: 2
+```
+
+## --all や --mirror の push でも、commit は、手元の main の parts.yml の変更を確認の文に足す
+
+```状態
+gate  閉じている
+作業場所  repo
+parts.yml  2
+```
+
+```hook
+確認を出す  git push --all
+理由    all branches → origin/main, 1 commit(s)
+理由    harness/parts.yml changes:
+理由    +key2: 2
+```
+
+## parts.yml の差を読めないと、commit は、読めなかったと確認の文に出す
+
+```状態
+gate  閉じている
+作業場所  repo
+```
+
+```hook
+確認を出す  git push origin nosuch:main
+理由    harness/parts.yml changes: could not read the diff
+```

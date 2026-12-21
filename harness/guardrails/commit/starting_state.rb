@@ -19,6 +19,7 @@ class StartingState < SpecMdWorld
     add_origin("repo")
     git(path("repo"), "checkout", "-q", "-b", settings["ブランチ"]) if settings["ブランチ"]
     settings.fetch("未送信", "0").to_i.times { |number| git(path("repo"), "commit", "-q", "--allow-empty", "-m", "未送信#{number}") }
+    commit_parts_lines(settings["parts.yml"].to_i) if settings["parts.yml"]
     open_gate if settings.fetch("gate") == GATE_OPEN
     link(*settings["リンク"].split(/\s{2,}/)) if settings["リンク"]
     @working_folder = working_folder_of(settings.fetch("作業場所"))
@@ -66,6 +67,12 @@ class StartingState < SpecMdWorld
     git(path(name), "remote", "add", "origin", path("origin.git"))
     git(path(name), "push", "-q", "origin", "main")
     git(path(name), "remote", "set-head", "origin", "main")
+  end
+
+  def commit_parts_lines(count)
+    write("repo/harness/parts.yml", (1..count).map { "key#{it}: #{it}\n" }.join)
+    git(path("repo"), "add", "harness/parts.yml")
+    git(path("repo"), "commit", "-q", "-m", "parts.yml")
   end
 
   def link(from, target)
