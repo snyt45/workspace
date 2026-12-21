@@ -9,36 +9,47 @@ USAGE = <<~TEXT
     結果      返事は止めず、画面には何も出さない。1つの失敗で残りを止めず、失敗は標準エラーに1行出す
 TEXT
 
-AGENT_FILES = File.join(__dir__, "agent-files")
-LINE_BREAK = /\r\n|\n|\r/
-FENCE = "```"
-LIST_MARK = /\A- /
+class StopHook
+  AGENT_FILES = File.join(__dir__, "agent-files")
+  LINE_BREAK = /\r\n|\n|\r/
+  FENCE = "```"
+  LIST_MARK = /\A- /
 
-def path_of(line)
-  text = line.strip.sub(LIST_MARK, "").delete_prefix("`").delete_suffix("`").strip
-  text if text.start_with?("/")
-end
+  def initialize(input, args)
+    @input = input
+    @args = args
+  end
 
-def paths_in(reply)
-  in_code = false
-  reply.split(LINE_BREAK).filter_map do |line|
-    in_code = !in_code if line.strip.start_with?(FENCE)
-    path_of(line) unless in_code || line.strip.start_with?(FENCE)
-  end.uniq
-end
+  def call
+    return puts(USAGE) if ["-h", "--help"].include?(@args.first)
+    paths_in(last_reply).each { add_to_history(it) }
+  end
 
-def main
-  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+  private
 
-  reply = JSON.parse(STDIN.read)["last_assistant_message"].to_s
-  paths_in(reply).each do |path|
+  def last_reply = JSON.parse(@input.read)["last_assistant_message"].to_s
+
+  def paths_in(reply)
+    in_code = false
+    reply.split(LINE_BREAK).filter_map do |line|
+      in_code = !in_code if line.strip.start_with?(FENCE)
+      path_of(line) unless in_code || line.strip.start_with?(FENCE)
+    end.uniq
+  end
+
+  def path_of(line)
+    text = line.strip.sub(LIST_MARK, "").delete_prefix("`").delete_suffix("`").strip
+    text if text.start_with?("/")
+  end
+
+  def add_to_history(path)
     _, error, status = Open3.capture3(AGENT_FILES, "ensure", path)
     warn "agent-files/hook: #{path}: #{error.lines.first.to_s.strip}" unless status.success?
   end
 end
 
 begin
-  main
+  StopHook.new(STDIN, ARGV).call
 rescue => e
   warn "agent-files/hook: #{e.message}"
   exit 1
