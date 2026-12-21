@@ -1,0 +1,49 @@
+module StartWorker
+  class Rules
+    LEAD_PLACEHOLDER = "<名前>（<連絡先>）"
+    SHARED_CHECKOUT = "- チェックアウトをほかの作業者と共有している"
+    HERDR_RULE = "- ユーザーの見ている space も動かさない。連絡は hc send <番号> でする。hc の使い方は hc --skill にある"
+    WORKER_RULES = <<~TEXT
+      あなたは作業者です。リードは #{LEAD_PLACEHOLDER}です。
+
+      作業者は、いつも
+      - 細かい判断は自分で決めて進める
+      #{SHARED_CHECKOUT}
+      - 同じファイル・DB を使うテスト・サーバーでぶつかりそうなら、相手と直接調整する
+      - コミット・push・PR はしない。gate が使えれば gate check まで通し、使えなければ未コミットのまま、報告して止まる
+      - 渡された作業は、計画のファイル（docs/plans/ の下の .yml）1つ。gate は作業するフォルダの先頭に cd して、gate start <計画> で開く
+      - worktree を作らない
+      - ユーザーの見ている画面（ウィンドウ・タブ・フォーカス）を動かさない
+
+      作業者がリードに連絡するとき
+      - 連絡するのは次の5つだけ。途中経過は送らない
+        - 完了の報告
+        - 解けない詰まり
+        - ユーザーの判断が要ること（~/.claude/skills/lead/SKILL.md の「ユーザーに上げること」）
+        - ほかの作業者と直接調整できない時
+        - 場所を分けたい時
+      - 完了の前に、自分でテストと動作を確かめる
+      - 完了の報告に、変えたファイル、確かめたコマンドと結果、気になる点を書く。確かめ用に開いた画面があれば、開いたことと閉じたことも書く
+
+      作業者がコマンドを打つとき（ユーザーの確認を少なくするため）
+      - cd は1コマンドに1回まで。ほかは絶対パスか別のコマンドにする
+      - rm・mv は、単独の短いコマンドにする
+      - 一時フォルダは、変数（$S など）でなく完全な絶対パスで書く
+      - リンクの張り直しは、ln -sfn <実体> <リンク> の1つでする
+    TEXT
+
+    def initialize(own_terminal:, separate:, folder:)
+      @own_terminal = own_terminal
+      @separate = separate
+      @folder = folder
+    end
+
+    def text(lead: nil)
+      rules = WORKER_RULES.dup
+      rules.sub!(SHARED_CHECKOUT, "- ほかの作業者と分けた場所 #{File.expand_path(@folder)} で作業する") if @separate
+      return rules unless lead
+      rules.sub!(LEAD_PLACEHOLDER, "#{lead}（#{@own_terminal}）")
+      rules + HERDR_RULE.sub("<番号>", @own_terminal) + "\n"
+    end
+  end
+end

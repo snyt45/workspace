@@ -1,0 +1,63 @@
+require_relative "failure"
+require_relative "options"
+require_relative "rules"
+require_relative "starter"
+
+module StartWorker
+  class Cli
+    USAGE = <<~TEXT
+      start-worker - start one worker claude in this herdr space, with a name and the worker rules
+      usage: start-worker [--separate] [--model <alias>] <folder>   (the task text on stdin)
+             start-worker --frame [--separate] [<folder>]
+        <folder>     where the worker works
+        --separate   <folder> is the worker's own place, not a checkout shared with other workers
+        --model      model alias (default: sonnet)
+        --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing
+      Only inside herdr-app. The worker joins the tab "workers <space>" of this terminal's space: the 1st makes the tab, the next split it (right, then each side down; 4 at most).
+      It names the worker (and this terminal, if it has no name), waits up to 60 seconds (START_WORKER_WAIT_SECONDS) for it to start working, and prints name, terminal, pane.
+      Nothing is started when: not in herdr, no folder, no task, the space has 4 workers, no free name.
+      When it started but stalled (confirmation, no start in time, ended), it exits 1 with the terminal and the end of its screen; the terminal is left running, nothing is answered or sent again.
+    TEXT
+
+    USAGE_LINE = "usage: start-worker [--separate] [--model <alias>] <folder> (start-worker --help)"
+
+    def initialize(args, own_terminal: ENV["HC_TERMINAL_ID"].to_s)
+      @args = args.dup
+      @own_terminal = own_terminal
+    end
+
+    def call
+      return show_usage if @args == ["-h"] || @args == ["--help"]
+      options = parse_options
+      options.frame ? print_frame(options) : Starter.new(options, own_terminal: @own_terminal).call
+      0
+    rescue Failure => e
+      warn "start-worker: #{e.message}"
+      1
+    end
+
+    private
+
+    def show_usage
+      puts USAGE
+      0
+    end
+
+    def parse_options
+      frame = @args.delete("--frame")
+      separate = @args.delete("--separate")
+      model = "sonnet"
+      if (index = @args.index("--model"))
+        model = @args[index + 1] or raise Failure, USAGE_LINE
+        @args.slice!(index, 2)
+      end
+      raise Failure, USAGE_LINE if @args.any? { it.start_with?("-") } || @args.size > 1
+      raise Failure, USAGE_LINE if @args.empty? && (!frame || separate)
+      Options.new(frame: !frame.nil?, separate: !separate.nil?, model:, folder: @args.first)
+    end
+
+    def print_frame(options)
+      puts Rules.new(own_terminal: @own_terminal, separate: options.separate, folder: options.folder).text
+    end
+  end
+end

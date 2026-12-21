@@ -1,0 +1,69 @@
+require "json"
+require "open3"
+require_relative "failure"
+require_relative "shell"
+
+module StartWorker
+  class Herdr
+    SPLIT_TARGETS = { 1 => [0, "right"], 2 => [0, "down"], 3 => [1, "down"] }
+
+    def initialize(own_terminal)
+      @own_terminal = own_terminal
+    end
+
+    def find_own_space
+      spaces.each do |space|
+        space["tabs"].each do |tab|
+          tab["terminals"].each { |terminal| return [space, terminal["pane"]] if terminal["terminal"] == @own_terminal }
+        end
+      end
+      raise Failure, "terminal #{@own_terminal} is not in any herdr space"
+    end
+
+    def workers_in(space)
+      tab = space["tabs"].find { it["name"].start_with?("workers") }
+      return [] unless tab
+      terminals = tab["terminals"].map do |terminal|
+        detail = Shell.hc_json("get", terminal["terminal"], "--json")
+        { terminal: terminal["terminal"], pane: terminal["pane"], created: detail["created_ms"], name: detail.dig("labels", "name") || terminal["terminal"] }
+      end
+      terminals.sort_by { it[:created] }
+    end
+
+    def start(space, workers, argv)
+      if workers.empty?
+        reply = run("tab.new", "--space", space["id"], "--name", "workers #{space["name"]}", "--argv", argv, "--focus", "false")
+      else
+        beside, direction = SPLIT_TARGETS.fetch(workers.size)
+        reply = run("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
+      end
+      terminal = reply["terminal"]
+      raise Failure, "unexpected reply from herdr-app: #{reply}" unless terminal
+      [terminal, reply["pane"] || pane_of(terminal)]
+    end
+
+    def rename_pane(name, pane) = run_ok?("pane.rename", "--pane", pane, "--name", name)
+
+    private
+
+    def spaces = JSON.parse(Shell.capture("herdr-app", "ls")).fetch("spaces")
+
+    def pane_of(terminal)
+      found = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
+      raise Failure, "started #{terminal}, but its pane is not in herdr-app ls. #{terminal} is left running" unless found&.dig("pane")
+      found["pane"]
+    end
+
+    def run(*words)
+      output, error, status = Open3.capture3("herdr-app", "do", *words)
+      reply = JSON.parse(output) rescue {}
+      raise Failure, "herdr-app do #{words.first} failed: #{reply['error'] || error.strip}" unless status.success?
+      reply
+    end
+
+    def run_ok?(*words)
+      _, _, status = Open3.capture3("herdr-app", "do", *words)
+      status.success?
+    end
+  end
+end
