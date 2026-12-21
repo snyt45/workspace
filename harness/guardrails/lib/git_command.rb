@@ -8,12 +8,21 @@ class GitCommand
 
   def initialize(command, start_dir)
     @command = command
-    @dir = start_dir
+    @start_dir = start_dir
   end
 
   # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b, all), push(a)]
   def actions
-    segments.filter_map { read(it) }.uniq
+    dir = @start_dir
+    segments.filter_map do |tokens|
+      drop_prefixes(tokens)
+      if tokens.first == "cd" && tokens[1]
+        dir = File.expand_path(tokens[1], dir)
+        next
+      end
+
+      git_action(tokens, dir)
+    end.uniq
   end
 
   private
@@ -25,26 +34,13 @@ class GitCommand
 
   def split_roughly = @command.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
 
-  def read(tokens)
-    drop_prefixes(tokens)
-    return change_dir(tokens[1]) if tokens.first == "cd" && tokens[1]
-
-    git_action(tokens)
-  end
-
   def drop_prefixes(tokens)
     tokens.shift while tokens.first&.match?(/\A\w+=/) || PREFIXES.include?(tokens.first)
   end
 
-  def change_dir(path)
-    @dir = File.expand_path(path, @dir)
-    nil
-  end
-
-  def git_action(tokens)
+  def git_action(tokens, dir)
     return nil unless tokens.shift&.match?(GIT)
 
-    dir = @dir
     until tokens.empty?
       token = tokens.shift
       case token

@@ -70,15 +70,17 @@ module Confidential
     end
 
     def reason_parts(findings)
-      secrets, words = findings.partition { it.kind == :secret }
+      secrets, words = findings.partition { it.kind == "secret" }
       [
         (secret_part(secrets) unless secrets.empty?),
         (word_part(words) unless words.empty?)
       ].compact
     end
 
-    def secret_part(secrets) = "Possible secrets (values not shown):\n#{secrets.map(&:text).join("\n")}\n#{SECRET_ADVICE}"
+    def bullets(findings) = findings.map { "- #{it.text}" }.join("\n")
 
-    def word_part(words) = "Internal words in a public repository:\n#{words.map(&:text).join("\n")}\n#{WORD_ADVICE}"
+    def secret_part(secrets) = "Possible secrets (values not shown):\n#{bullets(secrets)}\n#{SECRET_ADVICE}"
+
+    def word_part(words) = "Internal words in a public repository:\n#{bullets(words)}\n#{WORD_ADVICE}"
   end
 end

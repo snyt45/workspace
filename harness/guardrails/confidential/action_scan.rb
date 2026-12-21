@@ -1,11 +1,11 @@
 require "json"
 require "open3"
+require_relative "report"
 
 module Confidential
   class ActionScan
     SCAN = File.join(__dir__, "scan")
     DEFAULT_BASES = %w[origin/HEAD origin/main origin/master main master].freeze
-    Finding = Data.define(:kind, :key, :text)
 
     def initialize(action, notes)
       @action = action
@@ -50,7 +50,7 @@ module Confidential
     def scan(args)
       out, err, = Open3.capture3(SCAN, *args, chdir: root)
       @notes.concat(err.lines(chomp: true).reject(&:empty?))
-      out.lines.map { JSON.parse(it) }.map { Finding.new(it["kind"].to_sym, it["key"], "- #{it['text']}") }
+      out.lines.map { JSON.parse(it) }.map { Report::Finding.new(it["kind"], it["key"], it["text"]) }
     end
 
     def git(*args)

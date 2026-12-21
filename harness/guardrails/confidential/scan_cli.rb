@@ -1,3 +1,4 @@
+require "json"
 require "open3"
 require_relative "report"
 require_relative "secrets"
