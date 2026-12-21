@@ -217,7 +217,7 @@ app
 $ cat ../review.checks
 echo app
 $ cat ../review.args
---plan <場所>/plan.md --criteria <場所>/criteria.md --base <hash>
+--plan <場所>/plan.md --criteria <場所>/criteria.yml --base <hash>
 $ cat ../review.files
 app/a.txt
 $ gate ok
@@ -451,10 +451,10 @@ $ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
 開いた: step（範囲: app/**）
 計画: ../plan.md
 $ echo changed > app/a.txt
-$ cd app && GATE_CRITERIA=../../criteria.md gate check | tail -1
+$ cd app && GATE_CRITERIA=../../criteria.yml gate check | tail -1
 通った。ユーザーに差分を見せて ok をもらう
 $ cat ../review.args
---plan <場所>/plan.md --criteria <場所>/criteria.md --base <hash>
+--plan <場所>/plan.md --criteria <場所>/criteria.yml --base <hash>
 ```
 
 ## worktree の下のフォルダで打っても、gate は、worktree の先頭で打った時と同じに動く

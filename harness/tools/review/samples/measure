@@ -17,7 +17,7 @@ USAGE = <<~TEXT
     measure --recount <folder>
     measure --expand <sample> <empty folder>
   with no arguments, expands every sample next to this file into a temporary folder and runs review on it. with --folder, counts that one folder as it is. with --plans, expands every plan sample in plans/ the same way and runs review-plan on its plan (the criteria are not used), and prints the same lines.
-  --expand spreads one sample (a name like loans-fee, or plans/<name>) into an empty folder as a git repository: the files before the change (and plan.md) are committed as "initial", and the change is left in the working folder. a plan sample is spread with the files before the change of #{PLAN_REPOSITORY} and has no change. the answers are not copied. run `review --plan plan.md --criteria <acceptance-criteria.md>` in the folder. exits 1 and says why on stderr if the sample is unknown or the folder is not empty.
+  --expand spreads one sample (a name like loans-fee, or plans/<name>) into an empty folder as a git repository: the files before the change (and plan.md) are committed as "initial", and the change is left in the working folder. a plan sample is spread with the files before the change of #{PLAN_REPOSITORY} and has no change. the answers are not copied. run `review --plan plan.md --criteria <acceptance-criteria.yml>` in the folder. exits 1 and says why on stderr if the sample is unknown or the folder is not empty.
   --out keeps, for each sample, <name>.review.json (the answer of review) and <name>.match.json (the answers, the findings and the ties). --recount counts again from the *.match.json in a folder, without calling review or the AI.
   one line per sample: name, seconds of review, required findings (hit / miss / hold / unlisted), and the rows to fix (found as required / found as optional / missed). then the totals: miss = miss / (hit + miss), missed = rows to fix not found as required / rows to fix, and the largest seconds.
     hit: a required finding tied to a row to fix. miss: a required finding tied to a row that is not to fix. unlisted: a required finding tied to no row. hold: a required finding tied to a row marked 迷う (not in the totals). required counts the findings; hit, miss and hold count rows, so many findings tied to one row count once.
@@ -27,7 +27,7 @@ TEXT
 
 REVIEW = File.expand_path("../review", __dir__)
 REVIEW_PLAN = File.expand_path("../review-plan", __dir__)
-CRITERIA = File.expand_path("../../../acceptance-criteria.md", __dir__)
+CRITERIA = File.expand_path("../../../acceptance-criteria.yml", __dir__)
 MATCH_PROMPT = File.join(__dir__, "match.md")
 MATCH_SHAPE = AskAi.list_of(:matches, finding: AskAi::TEXT, row: { type: %w[string null] })
 JOBS = 4

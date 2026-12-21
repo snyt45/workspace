@@ -1,6 +1,6 @@
 class StartingState < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  CRITERIA = "## 価値がある\n\n- 目的を満たしている\n\n## 変更しやすい\n\n- 責務が分かれている\n\n## 合格の決め方\n\n- 説明の箇条書き\n"
+  CRITERIA = "criteria:\n- name: 価値がある\n  items:\n  - role: 初見レビュー\n    text: 目的を満たしている\n- name: 変更しやすい\n  items:\n  - role: 敵対的レビュー\n    text: 責務が分かれている\ndecision: 説明\n"
   PASSING_REVIEW = { findings: [], items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { file: "app/a.txt", line: 1 } },
                                 { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { file: "app/a.txt", line: 1 } }],
                      decisions: [] }.to_json
@@ -20,7 +20,7 @@ class StartingState < SpecMdWorld
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     FileUtils.ln_s(GATE, path("bin/gate"))
-    write("criteria.md", CRITERIA)
+    write("criteria.yml", CRITERIA)
     write("bin/fake-review", FAKE_REVIEW, executable: true)
     write("review.json", state.grep(/\Aレビュー  /).last.to_s.sub(/\Aレビュー  /, "").then { it.empty? ? PASSING_REVIEW : it })
     write("review.fail", "") if state.any?(/\Aレビュー失敗/)
@@ -30,7 +30,7 @@ class StartingState < SpecMdWorld
 
   # 理由: 打つコマンドは repo の中で動かし、社外秘の語の一覧は空にする（作業者の環境の語で結果が変わらないように）
   def command_folder = path("repo")
-  def command_env = { "CONFIDENTIAL_WORDS" => path("no-words"), "GATE_CRITERIA" => path("criteria.md") }
+  def command_env = { "CONFIDENTIAL_WORDS" => path("no-words"), "GATE_CRITERIA" => path("criteria.yml") }
 
   # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
   def steady(line) = line.gsub(COMMIT_HASH, "<hash>").gsub(/(?<=--base )\h{40}/, "<hash>").gsub(SECONDS, "<秒>").gsub(root, "<場所>")

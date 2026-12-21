@@ -6,7 +6,7 @@ AI が作業するための枠組み全体。lead が計画して worker に任�
 
 ## 受け入れ基準
 
-4つの基準（価値がある・変更しやすい・理解しやすい・信用できる）の確認項目と、合格の決め方は、[acceptance-criteria.md](acceptance-criteria.md)が正本。gate とレビューの AI が読む。
+4つの基準（価値がある・変更しやすい・理解しやすい・信用できる）の確認項目と、合格の決め方は、[acceptance-criteria.yml](acceptance-criteria.yml)が正本（YAML）。基準ごとに `name` と、確かめる役 `role`・確認項目 `text` の `items` を持ち、前置き `intro` と合格の決め方 `decision` の文も持つ。読むのは `tools/review/criteria.rb` の1か所で、gate とレビューの AI が使う。
 
 いま動いているのは、合格の決め方の1（自動チェック、gate check）だけ。
 

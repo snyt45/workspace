@@ -7,7 +7,7 @@ require_relative "../lib/ask_ai"
 
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
-  usage: review --plan <plan file> --criteria <acceptance-criteria.md> [--base <commit>]
+  usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>]
     calls the two reviews at the same time, then the judge and the confirmer at the same time. prints one JSON on stdout:
       {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason, scene, trace}]}
     reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
@@ -39,7 +39,7 @@ def main
   decisions = findings.empty? ? [] : confirmed(plan, diff, items, findings).map { checked_quotes(it, diff) }
   judged = ask(judge_prompt(plan, diff, items, with_required(findings, decisions), checks), SHAPES.fetch(:judge)).fetch("items", [])
   puts JSON.generate("findings" => findings, "items" => judged, "decisions" => decisions)
-rescue Failed => e
+rescue Failed, Criteria::Invalid => e
   abort "review: #{e.message}"
 end
 
@@ -50,7 +50,7 @@ def parse(args)
     o.on("--criteria=FILE") { options[:criteria] = it }
     o.on("--base=COMMIT") { options[:base] = it }
   end.parse!(args)
-  raise Failed, "usage: review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]" unless options[:plan] && options[:criteria]
+  raise Failed, "usage: review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>]" unless options[:plan] && options[:criteria]
   options
 end
 

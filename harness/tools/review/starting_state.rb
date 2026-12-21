@@ -4,7 +4,7 @@ class StartingState < SpecMdWorld
   REVIEW_PLAN = File.join(DOTFILES, "harness/tools/review/review-plan")
   MEASURE = File.join(DOTFILES, "harness/tools/review/samples/measure")
   ROLES = { "初見" => "first", "敵対的" => "adversarial", "判定" => "judge", "確かめ" => "confirm", "結び付け" => "match", "計画" => "plan" }
-  CRITERIA = "# 受け入れ基準\n\n## 価値がある\n\n- 目的を満たしている\n\n## 変更しやすい\n\n- 責務が分かれている\n\n## 合格の決め方\n\n- 説明の箇条書き\n"
+  CRITERIA = "criteria:\n- name: 価値がある\n  items:\n  - role: 初見レビュー\n    text: 目的を満たしている\n- name: 変更しやすい\n  items:\n  - role: 敵対的レビュー\n    text: 責務が分かれている\ndecision: 説明\n"
   PLAN = "## 目的\n入力を直す\n\n## 完了条件\n空が弾かれる\n\n## 設計方針\n既存に足す\n"
   PASSING_JUDGE = { items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { file: "app/a.rb", line: 1 } },
                             { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { file: "app/a.rb", line: 1 } }] }.to_json
@@ -35,7 +35,7 @@ class StartingState < SpecMdWorld
     FileUtils.ln_s(REVIEW, path("bin/review"))
     FileUtils.ln_s(REVIEW_PLAN, path("bin/review-plan"))
     FileUtils.ln_s(MEASURE, path("bin/measure"))
-    write("criteria.md", CRITERIA)
+    write("criteria.yml", CRITERIA)
     write("plan.md", PLAN)
     write("bin/fake-ai", FAKE_AI, executable: true)
     ROLES.each_value { |role| write("ai/#{role}.json", { "judge" => PASSING_JUDGE, "confirm" => NO_DECISIONS, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }

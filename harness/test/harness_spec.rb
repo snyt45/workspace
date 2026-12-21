@@ -107,7 +107,7 @@ RSpec.describe "harness/test/run" do
 
   it "--changed で、部品に入るファイルが無ければ何も走らせず exit 0、harness/test/ の下が変われば全部走らせる" do
     part(passing)
-    none = doctor("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.md\n.gate" })
+    none = doctor("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.yml\n.gate" })
     expect(none.exit_code).to eq 0
     expect(none.stdout).to include("変わった部品: （無し）")
     expect(none.stdout).not_to include("先の仕様")

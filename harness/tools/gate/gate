@@ -25,7 +25,7 @@ USAGE = <<~TEXT
   covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
   abort   記録を捨てる（作業ツリーには触らない）
   .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
-           「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。この行があるリポジトリでは、start に --plan が要る。不合格が3回になると check を受け付けず、計画の中身を変えるまで start を開かない。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.md）
+           「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。この行があるリポジトリでは、start に --plan が要る。不合格が3回になると check を受け付けず、計画の中身を変えるまで start を開かない。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.yml）
            変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
            検査のコマンドには、対象のファイル（持ち込みを除いた、変わったファイル）を環境変数 GATE_FILES に、1行に1つで渡す。@review のコマンドには、成功した自動チェックのコマンドも GATE_CHECKS に、1行に1つで渡す
   仕様は部品のフォルダの spec.md（## で始まる行が規則）。start・widen は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
@@ -35,7 +35,7 @@ TEXT
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
 DOTGATE = ".gate"
 REVIEW_LINE = /\A@review\s+(.+)/
-CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.md", __dir__)))
+CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
 MAX_FAILURES = 3
 PLAN_FIELDS = %w[目的 完了条件 設計方針]
 MANY_RULES = 10

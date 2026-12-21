@@ -1,16 +1,14 @@
-module Criteria
-  module_function
+require "yaml"
 
-  JUDGE_SECTION = "合格の決め方"
+module Criteria
+  Invalid = Class.new(StandardError)
+
+  module_function
 
   # 例: [["価値がある", ["目的を満たしている"]], ["変更しやすい", ["責務が分かれている", "同じ知識が2か所に無い"]]]
   def items(text)
-    text.split(/^(?=## )/).filter_map do |section|
-      title, *body = section.lines
-      next unless title.start_with?("## ")
-      name = title.delete_prefix("## ").strip
-      names = body.grep(/\A- /).map { it.delete_prefix("- ").strip }
-      [name, names] unless name == JUDGE_SECTION || names.empty?
-    end
+    YAML.safe_load(text).fetch("criteria").map { |criterion| [criterion.fetch("name"), criterion.fetch("items").map { it.fetch("text") }] }
+  rescue Psych::Exception, KeyError, NoMethodError => e
+    raise Invalid, "基準のファイルを読めない: #{e.message.lines.first.to_s.strip}"
   end
 end
