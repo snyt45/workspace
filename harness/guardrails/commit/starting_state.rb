@@ -73,7 +73,8 @@ class StartingState < SpecMdWorld
   end
 
   def open_gate
-    result = run([GATE, "start", "step", "*", "--msg", "x"], chdir: path("repo"))
+    write("plan.yml", "title: step\npurpose: x\nscope:\n  - \"**\"\nspec:\n  - x\ndesign:\n  - x\n")
+    result = run([GATE, "start", path("plan.yml")], chdir: path("repo"))
     raise "gate start failed: #{result.stderr}" unless result.success?
   end
 end

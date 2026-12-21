@@ -5,10 +5,9 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 
 言葉の意味:
 
-- 範囲: start で渡す、触ってよいファイルの指定（`app/**` など）。後から `gate widen` で足せる
+- 範囲: 計画の scope に書く、触ってよいファイルの glob の一覧（`app/**` など）。計画の scope を書き換えれば、開いたまま足せる
 - 持ち込み: start の時点ですでにあった、範囲の外の、コミットしていない変更。まとまりの対象にしない
-- 計画: start に `--plan` で渡す Markdown。`## 目的`、`## 完了条件`、`## 設計方針` の3つの見出しを持ち、どの下にも中身がある
-- --run: start で渡す検査のコマンド。check が実行する
+- 計画: start に渡す YAML のファイル。`title`・`purpose`（文）と、`scope`・`spec`・`design`（空でない文の配列）の5つのキーを持つ。読み方は tools/lib/plan.rb
 - `.gate`: リポジトリの一番上に置く、触った場所に合う検査の表。1行に「glob コマンド」を書き、状態では `検査の表  glob コマンド` と書く
 - 仕様: 部品のフォルダに置く `spec.md`。`## ` で始まる行が規則。gate が知っている仕様の形はこれだけで、`spec.md` が無い部品は仕様が無い物として扱う
 
@@ -30,18 +29,20 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 コミット済み  parts/legacy/legacy_spec.rb
 ```
 
-## 範囲とメッセージを渡して start すると、gate は、まとまりを開いて範囲を表示する
+## 計画を渡して start すると、gate は、まとまりを開いて、題と範囲を表示する
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 ```
 
 ## 範囲に入る部品に spec.md があるとき、gate は、start で、部品ごとに規則の見出しを出す
 
 ```console
-$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/clock/**）
+$ gate start ../clock.yml
+開いた: fix: 入力を検証する（範囲: parts/clock/**）
+計画: ../clock.yml
 仕様 parts/clock/spec.md
   規則1
   規則2
@@ -50,8 +51,9 @@ $ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
 ## spec.md が無い部品のとき、gate は、start で、規則を出さない
 
 ```console
-$ gate start step 'parts/legacy/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/legacy/**）
+$ gate start ../legacy.yml
+開いた: fix: 入力を検証する（範囲: parts/legacy/**）
+計画: ../legacy.yml
 ```
 
 ## 親のフォルダにも仕様があるとき、gate は、start で、範囲に入る子の部品の規則だけを出す
@@ -64,8 +66,9 @@ $ gate start step 'parts/legacy/**' --msg 'fix: 入力を検証する'
 ```
 
 ```console
-$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/clock/**）
+$ gate start ../clock.yml
+開いた: fix: 入力を検証する（範囲: parts/clock/**）
+計画: ../clock.yml
 仕様 parts/clock/spec.md
   規則1
   規則2
@@ -80,8 +83,9 @@ $ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
 
 ```console
 $ rm parts/clock/spec.md
-$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/**）
+$ gate start ../parts.yml
+開いた: fix: 入力を検証する（範囲: parts/**）
+計画: ../parts.yml
 仕様 parts/old/spec.md
   規則1
   規則2
@@ -99,8 +103,9 @@ $ gate start step 'parts/**' --msg 'fix: 入力を検証する'
 ```
 
 ```console
-$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/**）
+$ gate start ../parts.yml
+開いた: fix: 入力を検証する（範囲: parts/**）
+計画: ../parts.yml
 規則が多いので、数だけ出す（見るには: gate rules <部品のフォルダ>）
   parts/big/spec.md  30
   parts/clock/spec.md  2
@@ -117,8 +122,9 @@ $ gate rules parts/clock
 $ echo memo > doc/readme.txt
 $ echo memo > memo.txt
 $ git add doc/readme.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 持ち込み（対象外）: doc/readme.txt, memo.txt
 $ echo changed > app/a.txt
 $ gate check
@@ -134,56 +140,178 @@ M  doc/readme.txt
 ?? memo.txt
 ```
 
+## 計画のキーが足りないか形が違うと、gate は、足りないキーを全部出して、開かない
+
+```console
+$ printf 'title: 題\npurpose: ""\nscope: app/**\n' > ../plan.yml
+$ gate start ../plan.yml
+gate: 計画に、足りないキーか形の違うキーがある: purpose、scope、spec、design
+(exit 1)
+$ printf 'title: [' > ../plan.yml
+$ gate start ../plan.yml
+gate: 計画に、足りないキーか形の違うキーがある: yaml
+(exit 1)
+$ gate start ../none.yml
+gate: 計画のファイルが無い: ../none.yml
+(exit 1)
+```
+
+## 計画のファイルのほかを渡すと、gate は、使い方を出して、開かない
+
+```console
+$ gate start
+gate: usage: gate start <計画のファイル.yml>
+(exit 1)
+$ gate start ../app.yml --msg x
+gate: usage: gate start <計画のファイル.yml>
+(exit 1)
+$ gate start step 'app/**'
+gate: usage: gate start <計画のファイル.yml>
+(exit 1)
+```
+
+## 計画の scope か design を書き換えると、gate は、check の最初に知らせ、新しい scope を範囲にする
+
+```console
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ echo changed > doc/readme.txt
+$ gate check > /dev/null
+NG 範囲外: doc/readme.txt
+gate: check が通らない
+(exit 1)
+$ printf 'title: "fix: 入力を検証する"\npurpose: 目的\nscope:\n  - app/**\n  - doc/**\nspec:\n  - 仕様\ndesign:\n  - 設計\n' > ../app.yml
+$ gate check | head -1
+計画のファイルが変わった: <場所>/app.yml（前の check は無効）
+```
+
+## 計画の title・purpose・spec を書き換えると、gate は、check を通さず、開き直すように返す
+
+```console
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ echo changed > app/a.txt
+$ printf 'title: "fix: 入力を検証する"\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 別の仕様\ndesign:\n  - 設計\n' > ../app.yml
+$ gate check > /dev/null
+NG 計画の title・purpose・spec が、開いた時と違う（gate abort で開き直す）
+gate: check が通らない
+(exit 1)
+```
+
+## 検査の表に @review の行があるとき、gate は、start で、計画を review-plan に読ませ、必須の指摘を見つけたら開かない
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+計画のレビュー  {"findings":[{"place":"仕様 1","text":"何を見れば満たしたか分からない","required":true,"reason":"できたかを決められない","evidence":"計画 仕様 1"}]}
+```
+
+```console
+$ gate start ../app.yml
+NG 必須の指摘: F1（仕様 1） 何を見れば満たしたか分からない
+gate: 計画のレビューに必須の指摘があるので、開かない
+(exit 1)
+$ test -e .git/gate.json || echo 開いていない
+開いていない
+```
+
+## 計画のレビューを実行できないと、gate は、理由を出して開かない
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+計画のレビュー失敗
+```
+
+```console
+$ gate start ../app.yml
+gate: 計画のレビューを実行できない: AI の呼び出しが失敗（<場所>/bin/fake-plan-ai）: broken
+(exit 1)
+```
+
+## 不合格が3回になると、gate は、check を断り、開き直しても同じ計画の間は断り続け、title・purpose・spec を変えると数え直す
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+レビュー失敗
+```
+
+```console
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ echo changed > app/a.txt
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null
+NG レビューが失敗: broken
+gate: check が通らない
+(exit 1)
+$ gate check
+gate: 不合格が3回になった。計画の title・purpose・spec を変えて、gate abort のあと gate start をやり直す
+(exit 1)
+$ gate abort
+閉じた
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ gate check
+gate: 不合格が3回になった。計画の title・purpose・spec を変えて、gate abort のあと gate start をやり直す
+(exit 1)
+$ gate abort
+閉じた
+$ printf 'title: "fix: 入力を検証する"\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 別の仕様\ndesign:\n  - 設計\n' > ../app.yml
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null 2>&1 || true
+$ gate check > /dev/null
+NG レビューが失敗: broken
+gate: check が通らない
+(exit 1)
+```
+
 ## 範囲の中にコミットしていない変更が start の前からあると、gate は、まとまりの対象に入れる
 
 ```console
 $ echo early > app/a.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ gate check
  app/a.txt | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 通った。ユーザーに差分を見せて ok をもらう
 ```
 
-## --plan に計画を渡すと、gate は、3つの欄が埋まっていれば開き、足りなければ開かない
-
-```console
-$ printf '## 目的\n入力を検証する\n\n## 完了条件\n空の入力が弾かれる\n\n## 設計方針\n既存の検証に足す\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
-$ gate abort
-閉じた
-$ printf '## 目的\n入力を検証する\n\n## 完了条件\n\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-gate: 計画に、欄が無いか中身が空: 完了条件、設計方針
-(exit 1)
-```
-
 ## 計画のファイルが start の後に変わったとき、gate は、check の最初に知らせ、前の check を無効にする
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丁\n' > ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丁\n' > ../plan.yml
 $ gate ok
 gate: 見せた差分と今の差分が違う（gate check をやり直す）
 (exit 1)
 $ gate check | head -1 | sed 's#/.*/#<場所>/#'
-計画のファイルが変わった: <場所>/plan.md（前の check は無効）
+計画のファイルが変わった: <場所>/plan.yml（前の check は無効）
 ```
 
 ## check のあとに .gate が変わったとき、gate は、ok でコミットしない
 
 ```console
 $ echo changed > app/a.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ gate check > /dev/null
 $ echo '# 足した' >> .gate
 $ gate ok
@@ -202,10 +330,10 @@ gate: 見せた差分と今の差分が違う（gate check をやり直す）
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check
 app
@@ -217,7 +345,7 @@ app
 $ cat ../review.checks
 echo app
 $ cat ../review.args
---plan <場所>/plan.md --criteria <場所>/criteria.yml --base <hash>
+--plan <場所>/plan.yml --criteria <場所>/criteria.yml --base <hash>
 $ cat ../review.files
 app/a.txt
 $ gate ok
@@ -234,10 +362,10 @@ $ gate ok
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
 $ gate check > /dev/null
@@ -251,9 +379,10 @@ gate: check が通らない
 (exit 1)
 $ gate abort
 閉じた
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙1\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/none.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
 $ gate check > /dev/null
 NG 確認項目の根拠が確かめられない: 価値がある / 目的を満たしている
@@ -266,9 +395,10 @@ gate: check が通らない
 (exit 1)
 $ gate abort
 閉じた
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙2\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}' > ../review.json
 $ gate check > /dev/null
 NG 必須の指摘: F1（app/a.txt:1） 読めない（目的に反する）
@@ -288,49 +418,15 @@ $ gate check | tail -1
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
 NG レビューが失敗: broken
 gate: check が通らない
 (exit 1)
-```
-
-## 不合格が3回になると、gate は、check を断り、計画の中身が前と同じ間は start も開かない
-
-```状態
-コミット済み  app/a.txt
-検査の表  @review fake-review
-レビュー失敗
-```
-
-```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
-$ echo changed > app/a.txt
-$ gate check > /dev/null 2>&1 || true
-$ gate check > /dev/null 2>&1 || true
-$ gate check > /dev/null
-NG レビューが失敗: broken
-gate: check が通らない
-(exit 1)
-$ gate check
-gate: 不合格が3回になった。計画を変えて、gate abort のあと gate start をやり直す
-(exit 1)
-$ gate abort
-閉じた
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-gate: 計画の中身が前と同じ。計画を変えてから start する
-(exit 1)
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丁\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
 ```
 
 ## 自動チェックが失敗したとき、gate は、レビューを呼ばず、不合格に数えない
@@ -342,10 +438,10 @@ $ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null 2>&1 || true
 $ gate check > /dev/null 2>&1 || true
@@ -358,24 +454,12 @@ $ test -e ../review.args || echo 呼んでいない
 呼んでいない
 ```
 
-## 検査の表に @review の行があるのに、start に --plan が無いと、gate は、開かない
-
-```状態
-コミット済み  app/a.txt
-検査の表  @review fake-review
-```
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-gate: この .gate には @review があるので、--plan が要る
-(exit 1)
-```
-
 ## 範囲の中だけを触ったとき、gate は、check を通して差分を表示する
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ echo new > app/new.txt
 $ gate check
@@ -393,8 +477,9 @@ $ gate check
 ```
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ cd app && gate check > /dev/null
 NG run 失敗: false
@@ -405,8 +490,9 @@ gate: check が通らない
 ## 下のフォルダで check が通ったあと、gate は、先頭で ok を打っても、先頭で check が通ったあと下で ok を打っても、コミットする
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ cd app && gate check
  app/a.txt | 2 +-
@@ -414,28 +500,14 @@ $ cd app && gate check
 通った。ユーザーに差分を見せて ok をもらう
 $ gate ok
 コミットした: <hash> fix: 入力を検証する
-$ gate start next 'app/**' --msg 'fix: 続き'
-開いた: next（範囲: app/**）
+$ printf 'title: "fix: 続き"\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 仕様\ndesign:\n  - 設計\n' > ../next.yml
+$ gate start ../next.yml
+開いた: fix: 続き（範囲: app/**）
+計画: ../next.yml
 $ echo again > app/a.txt
 $ gate check > /dev/null
 $ cd app && gate ok
 コミットした: <hash> fix: 続き
-```
-
-## 下のフォルダで start と widen に渡した範囲を、gate は、先頭から見た物として読み、計画の相対パスは、打った場所から見た物として読む
-
-```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > app/plan.md
-$ cd app && gate start step 'app/**' --plan plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: plan.md
-$ cd doc && gate covers readme.txt
-(exit 1)
-$ cd app && gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-$ cd doc && gate covers readme.txt
-$ cd app && gate covers ../doc/readme.txt
-$ echo changed > doc/readme.txt
 ```
 
 ## 下のフォルダで GATE_CRITERIA に相対パスを渡しても、gate は、打った場所から見た同じファイルを、自分と review の両方で読む
@@ -446,15 +518,15 @@ $ echo changed > doc/readme.txt
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ cd app && GATE_CRITERIA=../../criteria.yml gate check | tail -1
 通った。ユーザーに差分を見せて ok をもらう
 $ cat ../review.args
---plan <場所>/plan.md --criteria <場所>/criteria.yml --base <hash>
+--plan <場所>/plan.yml --criteria <場所>/criteria.yml --base <hash>
 ```
 
 ## ok でコミットすると、gate は、記録を足し、gate log は、コミットの名前・題・check の回を新しい順に出す
@@ -464,8 +536,9 @@ $ cat ../review.args
 ```console
 $ gate log
 記録は無い
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
 $ gate ok
@@ -479,8 +552,9 @@ $ test -f .git/gate/log.jsonl && echo ある
 ## gate log にコミットを渡すと、gate は、check の画面を1回目から順に出し、知らないコミットなら失敗で終わる
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
 $ echo again > app/a.txt
@@ -507,17 +581,17 @@ gate: 記録が無い: 0000000
 ```
 
 ```console
-$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
-$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-計画: ../plan.md
+$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
 $ gate abort
 閉じた
-$ gate start next 'app/**' --plan ../plan.md --msg 'fix: 続き'
-開いた: next（範囲: app/**）
-計画: ../plan.md
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../plan.yml
 $ gate abort
 閉じた
 $ gate log
@@ -528,8 +602,9 @@ $ gate log
 
 ```console
 $ git worktree add -q ../side -b side
-$ cd ../side/app && gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ cd ../side/app && gate start ../../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../../app.yml
 $ echo changed > ../side/app/a.txt
 $ cd ../side/app && gate check
  app/a.txt | 2 +-
@@ -542,8 +617,9 @@ $ cd ../side/app && gate ok
 ## 仕様を直したとき、gate は、check で、消えた行と足された行を、差分の最初に出す
 
 ```console
-$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/**）
+$ gate start ../parts.yml
+開いた: fix: 入力を検証する（範囲: parts/**）
+計画: ../parts.yml
 仕様 parts/clock/spec.md
   規則1
   規則2
@@ -569,8 +645,9 @@ $ gate check
 ## 仕様が変わっていないとき、gate は、check で、仕様の変更を出さない
 
 ```console
-$ gate start step 'parts/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/**）
+$ gate start ../parts.yml
+開いた: fix: 入力を検証する（範囲: parts/**）
+計画: ../parts.yml
 仕様 parts/clock/spec.md
   規則1
   規則2
@@ -584,34 +661,12 @@ $ gate check
 通った。ユーザーに差分を見せて ok をもらう
 ```
 
-## widen で範囲を広げたとき、gate は、check で、広げた範囲も差分の最初に出す
-
-```console
-$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/clock/**）
-仕様 parts/clock/spec.md
-  規則1
-  規則2
-$ gate widen 'parts/old/**'
-広げた: step（範囲: parts/clock/**, parts/old/**）。前の check は無効。gate check をやり直す
-仕様 parts/old/spec.md
-  規則1
-  規則2
-$ echo '## 規則3' >> parts/clock/spec.md
-$ gate check
-広げた範囲: parts/old/**
-仕様の変更 parts/clock/spec.md
-+## 規則3
- parts/clock/spec.md | 1 +
- 1 file changed, 1 insertion(+)
-通った。ユーザーに差分を見せて ok をもらう
-```
-
 ## 範囲の外を触ったとき、gate は、check を通さず、触ったファイルを知らせる
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ echo new > doc/new.txt
 $ git rm -q doc/readme.txt
@@ -624,29 +679,13 @@ gate: check が通らない
 ## 差分が空のとき、gate は、check を通さない
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ gate check
 NG 差分が空
 gate: check が通らない
 (exit 1)
-```
-
-## --run のコマンドが失敗したとき、gate は、check を通さず、ok でもコミットしない
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'test -f app/a.txt' --run 'grep -q ok app/a.txt'
-開いた: step（範囲: app/**）
-$ echo changed > app/a.txt
-$ gate check > /dev/null
-NG run 失敗: grep -q ok app/a.txt
-gate: check が通らない
-(exit 1)
-$ gate ok
-gate: check が通っていない（gate check をやり直す）
-(exit 1)
-$ git log --format=%s
-first
 ```
 
 ## 変わったファイルが .gate の行の glob に当たるとき、gate は、check で、行の検査を走らせる
@@ -660,8 +699,10 @@ first
 ```
 
 ```console
-$ gate start step 'app/**' 'bad/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**, bad/**）
+$ printf 'title: "fix: 入力を検証する"\npurpose: 目的\nscope:\n  - app/**\n  - bad/**\nspec:\n  - 仕様\ndesign:\n  - 設計\n' > ../plan.yml
+$ gate start ../plan.yml
+開いた: fix: 入力を検証する（範囲: app/**, bad/**）
+計画: ../plan.yml
 $ echo changed > app/a.txt
 $ gate check
 app
@@ -689,8 +730,9 @@ glob が `**` だけの行は、どのファイルが変わっても走る。持
 
 ```console
 $ echo memo > doc/readme.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 持ち込み（対象外）: doc/readme.txt
 $ echo changed > app/a.txt
 $ gate check
@@ -711,8 +753,9 @@ app/a.txt
 ```
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
  app/a.txt | 2 +-
@@ -731,8 +774,9 @@ $ gate check
 ```
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'echo same'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
 same
@@ -754,8 +798,9 @@ same
 ```
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
 app
@@ -765,25 +810,12 @@ app
 通った。ユーザーに差分を見せて ok をもらう
 ```
 
-## .gate が無いとき、gate は、check で、--run の検査だけを走らせる
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'echo run'
-開いた: step（範囲: app/**）
-$ echo changed > app/a.txt
-$ gate check
-run
-検査: echo run (<秒>秒)
- app/a.txt | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-通った。ユーザーに差分を見せて ok をもらう
-```
-
 ## 範囲のファイルに秘密情報があるとき、gate は、check を通さず、値は出さずに場所を知らせる
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ secret-sample > app/a.txt
 $ secret-sample > app/new.txt
 $ gate check > /dev/null
@@ -810,8 +842,9 @@ gate: check が通らない
 ```
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check > /dev/null
 NG 秘密情報を調べられなかった: gitleaks が失敗したので、秘匿情報は調べなかった（broken）
@@ -823,8 +856,9 @@ gate: check が通らない
 
 ```console
 $ echo memo > doc/readme.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 持ち込み（対象外）: doc/readme.txt
 $ echo changed > app/a.txt
 $ gate check
@@ -844,8 +878,9 @@ gate: check が通らない
 ## start の後にコミットが増えたとき、gate は、check を通さず、ok でもコミットしない
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
  app/a.txt | 2 +-
@@ -865,8 +900,9 @@ gate: check が通らない
 ## check で見せた差分のままのとき、gate は、ok で範囲のファイルを start のメッセージでコミットする
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
  app/a.txt | 2 +-
@@ -883,8 +919,9 @@ gate: gate が開いていない（gate start）
 ## check のあとに差分が変わったとき、gate は、ok でコミットしない
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
  app/a.txt | 2 +-
@@ -901,8 +938,9 @@ first
 ## check をしていないとき、gate は、ok でコミットしない
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate ok
 gate: check が通っていない（gate check をやり直す）
@@ -912,8 +950,9 @@ gate: check が通っていない（gate check をやり直す）
 ## 範囲の中のファイルを削除や移動したとき、gate は、見せた差分のままコミットする
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ rm app/a.txt
 $ git rm -q app/b.txt
 $ git mv app/c.txt app/d.txt
@@ -935,8 +974,9 @@ $ git status --short
 ## 範囲の中のフォルダを移して元の場所にリンクを置いたとき、gate は、見せた差分のままコミットする
 
 ```console
-$ gate start step doc 'doc/**' 'shared/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: doc, doc/**, shared/**）
+$ gate start ../shared.yml
+開いた: fix: 入力を検証する（範囲: doc, doc/**, shared/**）
+計画: ../shared.yml
 $ mkdir shared
 $ git mv doc shared/doc
 $ ln -s shared/doc doc
@@ -956,8 +996,9 @@ $ git status --short
 git mv でなく mv で移した場合
 
 ```console
-$ gate start step doc 'doc/**' 'shared/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: doc, doc/**, shared/**）
+$ gate start ../shared.yml
+開いた: fix: 入力を検証する（範囲: doc, doc/**, shared/**）
+計画: ../shared.yml
 $ mkdir shared
 $ mv doc shared/doc
 $ ln -s shared/doc doc
@@ -980,8 +1021,9 @@ $ git status --short
 $ ln -s doc app/link
 $ git add app/link
 $ git commit -q -m link
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ rm app/link
 $ mkdir app/link
 $ echo new > app/link/new.txt
@@ -1001,8 +1043,9 @@ $ git status --short
 ## check のあとにリンクの指す先が変わったとき、gate は、ok でコミットしない
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ ln -s ../doc app/link
 $ gate check
@@ -1016,147 +1059,36 @@ gate: 見せた差分と今の差分が違う（gate check をやり直す）
 (exit 1)
 ```
 
-## widen で glob を足すと、gate は、足した所の変更も範囲に入れて、コミットできるようにする
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ echo changed > app/a.txt
-$ echo changed > doc/readme.txt
-$ gate check > /dev/null
-NG 範囲外: doc/readme.txt
-gate: check が通らない
-(exit 1)
-$ gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-$ gate check
-広げた範囲: doc/**
- app/a.txt      | 2 +-
- doc/readme.txt | 2 +-
- 2 files changed, 2 insertions(+), 2 deletions(-)
-通った。ユーザーに差分を見せて ok をもらう
-$ gate ok
-コミットした: <hash> fix: 入力を検証する
-$ git show --name-only --format=
-app/a.txt
-doc/readme.txt
-```
-
-## widen で範囲を足すと、gate は、足した範囲に入る部品の規則も出す
-
-```console
-$ gate start step 'parts/clock/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: parts/clock/**）
-仕様 parts/clock/spec.md
-  規則1
-  規則2
-$ gate widen 'parts/old/**'
-広げた: step（範囲: parts/clock/**, parts/old/**）。前の check は無効。gate check をやり直す
-仕様 parts/old/spec.md
-  規則1
-  規則2
-```
-
-## widen のあと、gate は、前の check を無効にして、check をやり直させる
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ echo changed > app/a.txt
-$ gate check
- app/a.txt | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-通った。ユーザーに差分を見せて ok をもらう
-$ gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-$ gate ok
-gate: check が通っていない（gate check をやり直す）
-(exit 1)
-```
-
-## widen の glob に持ち込みがあるとき、gate は、混ぜずに対象外のまま知らせる
-
-```console
-$ echo memo > doc/readme.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-持ち込み（対象外）: doc/readme.txt
-$ gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-持ち込み（対象外のまま）: doc/readme.txt
-$ echo changed > app/a.txt
-$ gate check > /dev/null
-$ gate ok
-コミットした: <hash> fix: 入力を検証する
-$ git show --name-only --format=
-app/a.txt
-$ git status --short
- M doc/readme.txt
-```
-
-## widen のあとも、gate は、前の範囲と --run を変えずに使う
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する' --run 'grep -q ok app/a.txt'
-開いた: step（範囲: app/**）
-$ gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-$ echo changed > app/a.txt
-$ echo new > other.txt
-$ gate check > /dev/null
-NG 範囲外: other.txt
-NG run 失敗: grep -q ok app/a.txt
-gate: check が通らない
-(exit 1)
-```
-
 ## abort すると、gate は、記録を捨て、作業フォルダの変更を残す
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 $ echo changed > app/a.txt
 $ gate abort
 閉じた
 $ git status --short
  M app/a.txt
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
 ```
 
 ## まとまりを開いている間、gate は、もう1つの start を断る
 
 ```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ gate start other 'doc/**' --msg 'docs: 直す'
-gate: すでに「step」が開いている。gate ok か gate abort で閉じる
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ gate start ../doc.yml
+gate: すでに「fix: 入力を検証する」が開いている。gate ok か gate abort で閉じる
 (exit 1)
 ```
 
-## start と widen に必要な指定が足りないとき、gate は、何もせず理由を言う
+## まとまりを開いていないとき、gate は、check・ok を断る
 
 ```console
-$ gate start step --msg 'fix: 入力を検証する'
-gate: 範囲の glob が無い
-(exit 1)
-$ gate start step 'app/**'
-gate: --msg が無い
-(exit 1)
-$ gate start
-gate: usage: gate start <名前> <glob>... --msg <メッセージ> [--plan <計画のファイル>]
-(exit 1)
-$ gate widen
-gate: 足す glob が無い
-(exit 1)
-```
-
-## まとまりを開いていないとき、gate は、widen・check・ok を断る
-
-```console
-$ gate widen 'doc/**'
-gate: gate が開いていない（gate start）
-(exit 1)
 $ gate check
 gate: gate が開いていない（gate start）
 (exit 1)
@@ -1165,54 +1097,3 @@ gate: gate が開いていない（gate start）
 (exit 1)
 ```
 
-## 範囲の中のパスを covers に渡すと、gate は、まだ無いファイルでも絶対パスでも相対パスでも、何も出さず成功で終わる
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ gate covers app/a.txt
-$ gate covers app/deep/new.txt
-$ gate covers "$PWD/app/a.txt"
-$ cd app && gate covers a.txt
-```
-
-## 範囲の外のパスを covers に渡すと、gate は、何も出さず終了コード 1 で終わる
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ gate covers doc/readme.txt
-(exit 1)
-$ gate covers "$PWD/doc/new.txt"
-(exit 1)
-$ gate covers /etc/hosts
-(exit 1)
-```
-
-## widen で広げた範囲のパスを covers に渡すと、gate は、成功で終わる
-
-```console
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ gate covers doc/readme.txt
-(exit 1)
-$ gate widen 'doc/**'
-広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
-$ gate covers doc/readme.txt
-```
-
-## まとまりを開いていないときや、パスの渡し方が違うとき、gate は、covers で、理由を1行出して終了コード 2 で終わる
-
-```console
-$ gate covers app/a.txt
-gate: gate が開いていない（gate start）
-(exit 2)
-$ gate start step 'app/**' --msg 'fix: 入力を検証する'
-開いた: step（範囲: app/**）
-$ gate covers
-gate: usage: gate covers <パス>
-(exit 2)
-$ gate covers app/a.txt app/b.txt
-gate: usage: gate covers <パス>
-(exit 2)
-```

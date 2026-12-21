@@ -3,35 +3,31 @@ require "digest"
 require "fileutils"
 require "json"
 require "open3"
-require "optparse"
 require "shellwords"
 require "time"
 require_relative "../review/criteria"
+require_relative "../lib/plan"
 
 USAGE = <<~TEXT
   gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
   usage:
-    gate start <名前> <glob>... --msg <コミットメッセージ> [--plan <計画のファイル>] [--run <コマンド>]...
-    gate widen <glob>...
+    gate start <計画のファイル.yml>
     gate check
     gate ok
     gate rules [<部品のフォルダ>...]
-    gate covers <パス>
     gate abort
     gate log [<コミット>]
-  start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。範囲の中にある変更は対象に入れ、範囲の外にある変更は「持ち込み」として対象から外す。--plan を渡すと、計画（## 目的・## 完了条件・## 設計方針の3欄）を状態に写し、欄が無いか中身が空なら開かない
-  widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
-  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。計画のファイルが開いた後に変わっていたら、最初に知らせる。全部通ると、範囲の差分・計画・.gate から作った照合用の値を保存する
-  ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
-  rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start と widen は、規則が多いと数だけを出す
-  covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
+  start   計画（YAML。title・purpose・scope・spec・design が要る）を読み、今の HEAD を覚え、scope の glob を触ってよい範囲として記録する。範囲の中にある変更は対象に入れ、範囲の外にある変更は「持ち込み」として対象から外す。キーが無いか形が違えば、足りないキーを全部出して開かない。.gate に @review の行があれば、先に tools/review/review-plan に計画を読ませ、必須の指摘があれば開かない。コミットメッセージは、title を1行目、purpose を本文にして作る。名前・glob・--msg などは渡せない
+  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・.gate の検査を調べ、走らせた検査と秒数・差分を出す。計画のファイルが開いた後に変わっていたら、最初に知らせ、scope と design は新しい方を使う。title・purpose・spec が変わっていれば止める。全部通ると、範囲の差分・計画・.gate から作った照合用の値を保存する
+  ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して計画から作ったメッセージでコミットする
+  rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start は、規則が多いと数だけを出す
   abort   記録を捨てる（作業ツリーには触らない）。check がレビューまで進んでいれば、捨てる前に作業の記録を残す
   log     通った作業の記録（.git/gate/log.jsonl。ok と、レビューまで進んだ abort が1件ずつ足す）を、コミットの短い名前・題・何回目の check かで、新しい順に出す。コミットを渡すと、その作業の check の画面を1回目から順にそのまま出す
   .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
-           「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。この行があるリポジトリでは、start に --plan が要る。不合格が3回になると check を受け付けず、計画の中身を変えるまで start を開かない。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.yml）
-           変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
+           「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。不合格が3回になると check を受け付ける前に、計画の title・purpose・spec のどれかを変えて開き直す必要がある（回数は、同じ title・purpose・spec の記録から数える）。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.yml）
+           変わったファイルが glob に当たる行のコマンドを走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
            検査のコマンドには、対象のファイル（持ち込みを除いた、変わったファイル）を環境変数 GATE_FILES に、1行に1つで渡す。@review のコマンドには、成功した自動チェックのコマンドも GATE_CHECKS に、1行に1つで渡す
-  仕様は部品のフォルダの spec.md（## で始まる行が規則）。start・widen は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
+  仕様は部品のフォルダの spec.md（## で始まる行が規則）。start は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
   状態は .git/gate.json（check ごとの画面も持つ）。開いている間、claude の git commit は hook（guardrails/commit）が止める。
 TEXT
 
@@ -40,7 +36,8 @@ DOTGATE = ".gate"
 REVIEW_LINE = /\A@review\s+(.+)/
 CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
 MAX_FAILURES = 3
-PLAN_FIELDS = %w[目的 完了条件 設計方針]
+REVIEW_PLAN = File.expand_path("../review/review-plan", __dir__)
+CO_AUTHOR = "Created by author with Claude Code"
 MANY_RULES = 10
 SPEC_FILE = "spec.md"
 RULE_LINE = /\A## (.+)/
@@ -71,39 +68,19 @@ class Gate
     @state_file = File.join(git("rev-parse", "--absolute-git-dir").strip, "gate.json")
   end
 
-  def start(name, files:, runs:, message:, plan: nil)
+  def start(plan_file)
     raise Failed, "すでに「#{state['name']}」が開いている。gate ok か gate abort で閉じる" if File.exist?(@state_file)
-    raise Failed, "範囲の glob が無い" if files.empty?
-    raise Failed, "--msg が無い" if message.to_s.empty?
-    raise Failed, "この .gate には @review があるので、--plan が要る" if plan.nil? && review_command
-    plan_state = plan && read_plan(plan)
-    refuse_same_plan(plan_state)
+    plan_state, plan = read_plan(plan_file)
+    check_plan_review(plan_file)
+    files = plan.scope
     carried = content_hashes(changed_paths.reject { |path| files.any? { allowed?(it, path) } })
+    message = [plan.title, plan.purpose, CO_AUTHOR].join("\n\n")
 
-    save("name" => name, "base" => head, "files" => files, "runs" => runs, "msg" => message, "carried" => carried, "widened" => [], "shown" => nil, "plan" => plan_state)
-    puts "開いた: #{name}（範囲: #{files.join(', ')}）"
-    puts "計画: #{plan}" if plan
+    save("name" => plan.title, "base" => head, "files" => files, "msg" => message, "carried" => carried, "shown" => nil, "plan" => plan_state, "failures" => earlier_failures(plan_state["key"]), "failures_before" => earlier_failures(plan_state["key"]))
+    puts "開いた: #{plan.title}（範囲: #{files.join(', ')}）"
+    puts "計画: #{plan_file}"
     puts "持ち込み（対象外）: #{carried.keys.join(', ')}" unless carried.empty?
     show_rules(parts_in(files))
-  end
-
-  def widen(globs)
-    raise Failed, "足す glob が無い" if globs.empty?
-    data = state
-    before = data["files"]
-    data["files"] = (before + globs).uniq
-    data["widened"] = (data.fetch("widened", []) + (globs - before)).uniq
-    save(data.merge("shown" => nil))
-    puts "広げた: #{data['name']}（範囲: #{data['files'].join(', ')}）。前の check は無効。gate check をやり直す"
-    carried = data["carried"].keys.select { |path| globs.any? { allowed?(it, path) } }
-    puts "持ち込み（対象外のまま）: #{carried.join(', ')}" unless carried.empty?
-    show_rules(parts_in(data["files"]) - parts_in(before))
-  end
-
-  def covers?(given)
-    data = state
-    relative = relative_to_top(given)
-    !relative.nil? && data["files"].any? { allowed?(it, relative) }
   end
 
   def rules(folders)
@@ -112,7 +89,7 @@ class Gate
   end
 
   def check
-    raise Failed, "不合格が#{MAX_FAILURES}回になった。計画を変えて、gate abort のあと gate start をやり直す" if state.fetch("failures", 0) >= MAX_FAILURES
+    raise Failed, "不合格が#{MAX_FAILURES}回になった。計画の title・purpose・spec を変えて、gate abort のあと gate start をやり直す" if state.fetch("failures", 0) >= MAX_FAILURES
     screen = +""
     @timings = []
     begin
@@ -176,7 +153,7 @@ class Gate
 
   def keep_record(outcome, data, paths, commit)
     entry = { "time" => Time.now.iso8601, "outcome" => outcome, "name" => data["name"], "title" => data["msg"].lines.first.to_s.strip, "commit" => commit,
-              "plan" => data["plan"]&.fetch("text"), "files" => paths, "checks" => data.fetch("checks", []), "screens" => data.fetch("screens", []) }
+              "plan" => data["plan"]&.fetch("text"), "plan_key" => data["plan"]&.fetch("key", nil), "failures" => data.fetch("failures", 0) - data.fetch("failures_before", 0), "files" => paths, "checks" => data.fetch("checks", []), "screens" => data.fetch("screens", []) }
     FileUtils.mkdir_p(File.dirname(log_file))
     File.open(log_file, "a") { it.puts JSON.generate(entry) }
   rescue SystemCallError, IOError => e
@@ -188,8 +165,6 @@ class Gate
     puts plan_notice if plan_notice
     problems = problems_found
     paths = own_paths
-    widened = state.fetch("widened", [])
-    puts "広げた範囲: #{widened.join(', ')}" unless widened.empty?
     spec_changes(paths).each { puts it }
     puts git("diff", "--stat", "HEAD", "--", *paths) unless paths.empty?
     puts "未追跡: #{(untracked & paths).join(', ')}" unless (untracked & paths).empty?
@@ -209,15 +184,12 @@ class Gate
     path = File.expand_path(file, @cwd)
     raise Failed, "計画のファイルが無い: #{file}" unless File.file?(path)
     text = File.read(path, encoding: "UTF-8")
-    missing = missing_plan_fields(text)
-    raise Failed, "計画に、欄が無いか中身が空: #{missing.join('、')}" unless missing.empty?
-    { "file" => path, "text" => text }
+    plan = Plan.read(text)
+    raise Failed, "計画に、足りないキーか形の違うキーがある: #{plan.missing.join('、')}" unless plan.valid?
+    [{ "file" => path, "text" => text, "key" => plan_key(plan), "design" => plan.design }, plan]
   end
 
-  def missing_plan_fields(text)
-    sections = text.split(/^(?=## )/).to_h { |part| title, *body = part.lines; [title.sub(/\A## /, "").strip, body.join.strip] }
-    PLAN_FIELDS.reject { sections[it] && !sections[it].empty? }
-  end
+  def plan_key(plan) = Digest::SHA256.hexdigest([plan.title, plan.purpose, plan.spec].to_json)
 
   def plan_text
     plan = state["plan"]
@@ -226,17 +198,40 @@ class Gate
 
   def plan_changed_notice
     plan = state["plan"]
-    return nil if plan.nil? || plan_text == plan["text"]
-    save(state.merge("shown" => nil, "plan" => plan.merge("text" => plan_text || plan["text"])))
+    return nil if plan.nil? || plan_text.nil? || plan_text == plan["text"]
+    changed = Plan.read(plan_text)
+    files = changed.valid? ? changed.scope : state["files"]
+    save(state.merge("shown" => nil, "files" => files, "plan" => plan.merge("text" => plan_text)))
     "計画のファイルが変わった: #{plan['file']}（前の check は無効）"
   end
 
   def plan_problems
     plan = state["plan"]
-    return [] unless plan
     return ["計画のファイルが無い: #{plan['file']}"] unless plan_text
-    missing = missing_plan_fields(plan_text)
-    missing.empty? ? [] : ["計画に、欄が無いか中身が空: #{missing.join('、')}"]
+    current = Plan.read(plan_text)
+    return ["計画に、足りないキーか形の違うキーがある: #{current.missing.join('、')}"] unless current.valid?
+    plan_key(current) == plan["key"] ? [] : ["計画の title・purpose・spec が、開いた時と違う（gate abort で開き直す）"]
+  end
+
+  def check_plan_review(plan_file)
+    return unless review_command
+
+    out, err, status = Open3.capture3(REVIEW_PLAN, File.expand_path(plan_file, @cwd), chdir: @dir)
+    raise Failed, "計画のレビューを実行できない: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless status.success?
+    verdict = JSON.parse(out)
+    required = verdict.fetch("decisions").select { it["required"] == true }.filter_map { |decision| verdict.fetch("findings").find { it["id"] == decision["finding"] } }
+    return if required.empty?
+
+    required.each { warn "NG 必須の指摘: #{it['id']}（#{it['place']}） #{it['text']}" }
+    raise Failed, "計画のレビューに必須の指摘があるので、開かない"
+  rescue JSON::ParserError, KeyError
+    raise Failed, "計画のレビューの出力の形が違う"
+  end
+
+  def earlier_failures(key)
+    return 0 unless File.file?(log_file)
+
+    File.readlines(log_file, chomp: true, encoding: "UTF-8").reject(&:empty?).map { JSON.parse(it) }.select { it["plan_key"] == key }.sum { it.fetch("failures", 0) }
   end
 
   # 理由: git commit -- <パス> は、フォルダがリンクに置き換わると、元のファイルの削除とリンクの追加を黙って落とす。HEAD から作った別の索引に、見せた変更だけを載せてコミットする
@@ -323,18 +318,7 @@ class Gate
 
   def count_failure
     data = state
-    failures = data.fetch("failures", 0) + 1
-    save(data.merge("failures" => failures))
-    return unless failures >= MAX_FAILURES
-    File.write(replan_memo, JSON.generate("plan" => Digest::SHA256.hexdigest(data["plan"]["text"])))
-  end
-
-  def replan_memo = File.join(File.dirname(@state_file), "gate-replan.json")
-
-  def refuse_same_plan(plan_state)
-    return unless File.exist?(replan_memo)
-    raise Failed, "計画の中身が前と同じ。計画を変えてから start する" if plan_state && JSON.parse(File.read(replan_memo))["plan"] == Digest::SHA256.hexdigest(plan_state["text"])
-    File.delete(replan_memo)
+    save(data.merge("failures" => data.fetch("failures", 0) + 1))
   end
 
   def review_verdict_problems(text, commands)
@@ -378,7 +362,7 @@ class Gate
     end
   end
 
-  def checks_to_run(paths) = (state["runs"] + dotgate_commands(paths)).uniq
+  def checks_to_run(paths) = dotgate_commands(paths).uniq
 
   def dotgate_commands(paths)
     file = File.join(@dir, DOTGATE)
@@ -407,22 +391,6 @@ class Gate
   end
 
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
-
-  def relative_to_top(given)
-    top = File.realpath(@dir)
-    real = real_path_of(File.expand_path(given, @cwd))
-    real.delete_prefix("#{top}/") if real.start_with?("#{top}/")
-  end
-
-  def real_path_of(path)
-    existing = path
-    missing = []
-    until File.exist?(existing)
-      missing.unshift(File.basename(existing))
-      existing = File.dirname(existing)
-    end
-    File.join(File.realpath(existing), *missing)
-  end
 
   def allowed?(glob, path)
     return true if glob == "**"
@@ -482,46 +450,19 @@ class Gate
   end
 end
 
-def start_options(args)
-  options = { runs: [], message: nil }
-  parser = OptionParser.new do |o|
-    o.on("--run=COMMAND") { options[:runs] << it }
-    o.on("--msg=MESSAGE") { options[:message] = it }
-    o.on("--plan=FILE") { options[:plan] = it }
-  end
-  name, *files = parser.permute(args)
-  [name, options.merge(files:)]
-end
-
-def covers_status(args)
-  return fail_covers("usage: gate covers <パス>") unless args.size == 1
-
-  Gate.new.covers?(args.first) ? 0 : 1
-rescue Gate::Failed => e
-  fail_covers(e.message)
-end
-
-def fail_covers(message)
-  warn "gate: #{message}"
-  2
-end
-
 def main(argv)
   command, *args = argv
   case command
   when nil, "-h", "--help" then puts USAGE
   when "start"
-    name, options = start_options(args)
-    abort "gate: usage: gate start <名前> <glob>... --msg <メッセージ> [--plan <計画のファイル>]" unless name
-    Gate.new.start(name, **options)
-  when "widen" then Gate.new.widen(args)
+    abort "gate: usage: gate start <計画のファイル.yml>" unless args.size == 1 && !args.first.start_with?("-")
+    Gate.new.start(args.first)
   when "check" then Gate.new.check
   when "ok" then Gate.new.ok
   when "rules" then Gate.new.rules(args)
-  when "covers" then exit covers_status(args)
   when "abort" then Gate.new.abort_gate
   when "log" then Gate.new.log(args.first)
-  else abort "gate: usage: gate start|widen|check|ok|rules|covers|abort|log（gate --help）"
+  else abort "gate: usage: gate start|check|ok|rules|abort|log（gate --help）"
   end
 rescue Gate::Failed => e
   abort "gate: #{e.message}"
