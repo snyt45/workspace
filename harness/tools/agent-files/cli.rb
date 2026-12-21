@@ -7,31 +7,31 @@ require_relative "picker"
 
 module AgentFiles
   class Cli
-  USAGE = <<~TEXT
-    agent-files - the files agents showed you, newest first; pick one and read it in herdr's preview
-    usage:
-      agent-files                                    pick with fzf (newest first, the file's head on the right);
-                                                     Enter opens it: HTML and PDF with open; Markdown and images as a preview
-                                                     in this pane's place (q comes back); anything else in nvim, read-only.
-                                                     Outside herdr-app: images with open, Markdown in nvim
-      agent-files add [--from <name>] <file> <title>
-                                                     add a line to the history (the same file moves to the top)
-                                                     and print the path that is opened later (the copy, if one is made).
-                                                     A comark Markdown file (.md) is drawn to one HTML file (comark-ui parts and
-                                                     Mermaid, the CSS inside, no outside file) and the copy is opened later.
-                                                     A file under /tmp is copied now and the copy is opened later
-                                                     (/tmp is gone after a restart); add it again after changing it.
-                                                     HTML that links agent-files.css gets the shared look: it is copied
-                                                     (wherever it is) with the CSS put inside as <style>
-        --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
-      agent-files ensure <file>                      for the Stop hook: add the file if the history has no line for it (title: the first
-                                                     "# " heading of Markdown, the <title> of HTML, else the file name). If it has one, add
-                                                     it again with the same title only when its copy is older than the file.
-                                                     Prints nothing. A missing file, a folder, and the copies here are skipped
-    The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
-    Adding takes a lock (reads.lock beside it) so that agents adding at the same time lose no line and no copy.
-    It keeps the newest #{History::KEEP_LINES} lines.
-  TEXT
+    USAGE = <<~TEXT
+      agent-files - the files agents showed you, newest first; pick one and read it in herdr's preview
+      usage:
+        agent-files                                    pick with fzf (newest first, the file's head on the right);
+                                                       Enter opens it: HTML and PDF with open; Markdown and images as a preview
+                                                       in this pane's place (q comes back); anything else in nvim, read-only.
+                                                       Outside herdr-app: images with open, Markdown in nvim
+        agent-files add [--from <name>] <file> <title>
+                                                       add a line to the history (the same file moves to the top)
+                                                       and print the path that is opened later (the copy, if one is made).
+                                                       A comark Markdown file (.md) is drawn to one HTML file (comark-ui parts and
+                                                       Mermaid, the CSS inside, no outside file) and the copy is opened later.
+                                                       A file under /tmp is copied now and the copy is opened later
+                                                       (/tmp is gone after a restart); add it again after changing it.
+                                                       HTML that links agent-files.css gets the shared look: it is copied
+                                                       (wherever it is) with the CSS put inside as <style>
+          --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
+        agent-files ensure <file>                      for the Stop hook: add the file if the history has no line for it (title: the first
+                                                       "# " heading of Markdown, the <title> of HTML, else the file name). If it has one, add
+                                                       it again with the same title only when its copy is older than the file.
+                                                       Prints nothing. A missing file, a folder, and the copies here are skipped
+      The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
+      Adding takes a lock (reads.lock beside it) so that agents adding at the same time lose no line and no copy.
+      It keeps the newest #{History::KEEP_LINES} lines.
+    TEXT
 
     USAGE_LINE = "usage: agent-files | agent-files add [--from <name>] <file> <title> (agent-files --help)"
 

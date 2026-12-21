@@ -1,6 +1,7 @@
 require "json"
 require "fileutils"
 require_relative "failure"
+require_relative "say"
 require_relative "herdr"
 require_relative "port"
 require_relative "recipe"

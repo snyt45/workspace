@@ -1,4 +1,5 @@
 require_relative "failure"
+require_relative "say"
 
 module Wt
   class Recipe

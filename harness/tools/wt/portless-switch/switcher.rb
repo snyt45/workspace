@@ -5,6 +5,14 @@ require_relative "routes"
 
 module PortlessSwitch
   class Switcher
+    def list
+      routes = Routes.new
+      hosts = routes.named_hosts
+      return puts("no names yet: none points anywhere and no worktree is running") if hosts.empty?
+      width = hosts.map(&:size).max
+      hosts.each { |host| puts "http://#{host.ljust(width)} -> #{routes.target_of(host) || '(not set)'}" }
+    end
+
     def pick_and_switch(name)
       host = "#{name}.localhost"
       routes = Routes.new

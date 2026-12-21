@@ -1,6 +1,5 @@
 require "uri"
 require_relative "failure"
-require_relative "routes"
 require_relative "switcher"
 
 module PortlessSwitch
@@ -47,21 +46,13 @@ module PortlessSwitch
 
     def run_command
       case @args
-      in [] then list_targets
+      in [] then @switcher.list
       in [name] unless name.start_with?("-") then @switcher.pick_and_switch(name)
       in [name, "--stopped", worktree] unless name.start_with?("-") then @switcher.leave(name, worktree)
       in [name, %r{\Ahttp://[^/]+/?\z} => url] unless name.start_with?("-") then @switcher.point_at_url(name, URI(url))
       in [name, worktree] unless name.start_with?("-") || worktree.match?(%r{\A-|[/:]}) then @switcher.point_at_worktree(name, worktree)
       else raise Failure, USAGE_LINE
       end
-    end
-
-    def list_targets
-      routes = Routes.new
-      hosts = routes.named_hosts
-      return puts("no names yet: none points anywhere and no worktree is running") if hosts.empty?
-      width = hosts.map(&:size).max
-      hosts.each { |host| puts "http://#{host.ljust(width)} -> #{routes.target_of(host) || '(not set)'}" }
     end
   end
 end

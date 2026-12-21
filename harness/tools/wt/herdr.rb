@@ -1,6 +1,7 @@
 require "json"
 require "open3"
 require_relative "failure"
+require_relative "say"
 
 module Wt
   # herdr の中（HC_TERMINAL_ID があり herdr-app が PATH にある）でだけ、space を開け閉めする

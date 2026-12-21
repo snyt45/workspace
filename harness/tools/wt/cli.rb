@@ -1,6 +1,7 @@
 require "optparse"
 require_relative "commands"
 require_relative "failure"
+require_relative "say"
 require_relative "repository"
 
 module Wt
