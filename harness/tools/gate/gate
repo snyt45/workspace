@@ -1,17 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
-require "digest"
-require "fileutils"
-require "json"
-require "open3"
-require "shellwords"
-require "time"
-require_relative "../lib/plan"
-require_relative "state"
-require_relative "records"
-require_relative "repo"
-require_relative "screen"
-require_relative "check_table"
-require_relative "check"
+%w[digest fileutils json open3 shellwords time].each { require it }
+%w[../lib/plan state records repo screen check_table check context commit start check_command ok abort log].each { require_relative it }
 
 USAGE = <<~TEXT
   gate - commit only the diff the user has seen, one small piece of work at a time
@@ -20,124 +9,13 @@ USAGE = <<~TEXT
   .gate at the repository top, and tools/gate/checks for every repository: one "glob command" per line. State is .git/gate.json; while it is open the hook (guardrails/commit) stops a claude git commit.
 TEXT
 
-COMMON_CHECKS = File.expand_path("checks", __dir__)
-HARNESS = File.expand_path("../..", __dir__)
-DOTGATE = ".gate"
-MAX_FAILURES = 3
-REVIEW_PLAN = File.expand_path("../review/review-plan", __dir__)
-CO_AUTHOR = "Created by author with Claude Code"
-
-class Gate
-  def initialize(cwd = Dir.pwd)
-    @cwd = cwd
-    @repo = Repo.new(Repo.top_of(cwd))
-    git_dir = @repo.git("rev-parse", "--absolute-git-dir").strip
-    @state = State.new(File.join(git_dir, "gate.json"))
-    @records = Records.new(File.join(git_dir, "gate", "log.jsonl"))
-    @index = File.join(git_dir, "gate-index")
-  end
-
-  def start(plan_file)
-    raise Failed, "already open: #{start_plan.title} (gate ok or gate abort first)" if @state.open?
-    path = File.expand_path(plan_file, @cwd)
-    raise Failed, "no plan file: #{plan_file}" unless File.file?(path)
-    text = File.read(path, encoding: "UTF-8")
-    plan = Plan.read(text)
-    raise Failed, "plan has missing or malformed keys: #{plan.missing.join(', ')}" unless plan.valid?
-    check_plan_review(path)
-    carried = @repo.content_hashes(@repo.changed_paths.reject { plan.in_scope?(it) })
-    @state.create(plan: { "file" => path, "text" => text }, base: @repo.head, carried: carried)
-    puts "opened: #{plan.title} (scope: #{plan.scope.join(', ')})"
-    puts "plan: #{plan_file}"
-    puts "carried in (left alone): #{carried.keys.join(', ')}" unless carried.empty?
-  end
-
-  def check
-    raise Failed, "#{MAX_FAILURES} failures. change title, purpose or spec in the plan, then gate abort and gate start again" if failures >= MAX_FAILURES
-    check = build_check(Screen.new)
-    begin
-      check.call
-    ensure
-      @state.add_attempt(check.attempt)
-    end
-  end
-
-  def ok
-    raise Failed, "check has not passed (run gate check)" unless @state.passed
-    raise Failed, "HEAD moved since start" unless @repo.head == @state.base
-    paths = @repo.own_paths(@state.carried)
-    raise Failed, "diff changed since check (run gate check again)" unless build_check(nil).fingerprint(paths) == @state.passed
-    raise Failed, "touched carried-in files: #{@repo.touched(@state.carried).join(', ')}" unless @repo.touched(@state.carried).empty?
-
-    commit_only(paths, [start_plan.title, start_plan.purpose, CO_AUTHOR].join("\n\n"))
-    keep_record("ok", paths, @repo.head)
-    puts "committed: #{@repo.git('log', '-1', '--format=%h %s').strip}"
-  end
-
-  def abort_gate
-    keep_record("abort", @repo.own_paths(@state.carried), nil) if @state.open? && @state.attempts.any? { it["reviewed"] }
-    @state.delete if @state.open?
-    puts "closed"
-  end
-
-  def log(commit = nil)
-    commit ? print(@records.screens(commit)) : puts(@records.rows)
-  end
-
-  private
-
-  def build_check(screen)
-    table = CheckTable.new(common: File.read(COMMON_CHECKS, encoding: "UTF-8"), dotgate: File.join(@repo.dir, DOTGATE).then { File.file?(it) ? File.read(it, encoding: "UTF-8") : nil }, harness: HARNESS)
-    Check.new(state: @state, repo: @repo, screen:, table:, failures:, limit: MAX_FAILURES)
-  end
-
-  def keep_record(outcome, paths, commit)
-    @records.add(outcome:, commit:, plan: @state.plan["text"], files: paths, attempts: @state.attempts)
-    @state.delete
-  end
-
-  def failures = @state.attempts.count { it["failed"] } + @records.failures(@state.plan["text"])
-
-  def start_plan = Plan.read(@state.plan["text"])
-
-  def check_plan_review(plan_file)
-    out, err, status = Open3.capture3(REVIEW_PLAN, plan_file, chdir: @repo.dir)
-    raise Failed, "plan review could not run: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless [0, 1].include?(status.exitstatus)
-    return if status.success?
-
-    out.lines(chomp: true).each { warn it }
-    raise Failed, "plan review found a required issue; not opened"
-  end
-
-  # 理由: git commit -- <パス> は、フォルダがリンクに置き換わると、元のファイルの削除とリンクの追加を黙って落とす。HEAD から作った別の索引に、見せた変更だけを載せてコミットする
-  def commit_only(paths, message)
-    env = { "GIT_INDEX_FILE" => @index }
-    present, gone = paths.partition { @repo.present?(it) }
-    @repo.git("read-tree", "HEAD", env:)
-    @repo.git("update-index", "--force-remove", "--", *gone, env:) unless gone.empty?
-    @repo.git("update-index", "--add", "--replace", "--", *present, env:) unless present.empty?
-    @repo.git("commit", "-q", "-m", message, env:)
-    @repo.git("reset", "-q", "HEAD", "--", *paths)
-  ensure
-    FileUtils.rm_f(@index)
-  end
-end
-
-def main(argv)
-  command, *args = argv
-  case command
-  when nil, "-h", "--help" then puts USAGE
-  when "start"
-    abort "gate: usage: gate start <plan.yml>" unless args.size == 1 && !args.first.start_with?("-")
-    Gate.new.start(args.first)
-  when "check" then Gate.new.check
-  when "ok" then Gate.new.ok
-  when "abort" then Gate.new.abort_gate
-  when "log" then Gate.new.log(args.first)
+COMMANDS = { "start" => Gate::Start, "check" => Gate::CheckCommand, "ok" => Gate::Ok, "abort" => Gate::Abort, "log" => Gate::Log }
+begin
+  command, *args = ARGV
+  if command.nil? || %w[-h --help].include?(command) then puts USAGE
+  elsif COMMANDS.key?(command) then COMMANDS[command].new(Gate::Context.new).call(*args)
   else abort "gate: usage: gate start|check|ok|abort|log (gate --help)"
   end
 rescue Gate::Failed => e
   e.message.to_s.empty? ? exit(1) : abort("gate: #{e.message}")
 end
-
-main(ARGV)
