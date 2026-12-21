@@ -313,15 +313,11 @@ class Gate
 
   def check_plan_review(plan_file)
     out, err, status = Open3.capture3(REVIEW_PLAN, File.expand_path(plan_file, @cwd), chdir: @dir)
-    raise Failed, "plan review could not run: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless status.success?
-    verdict = JSON.parse(out)
-    required = verdict.fetch("decisions").select { it["required"] == true }.filter_map { |decision| verdict.fetch("findings").find { it["id"] == decision["finding"] } }
-    return if required.empty?
+    raise Failed, "plan review could not run: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless [0, 1].include?(status.exitstatus)
+    return if status.success?
 
-    required.each { warn "required finding #{it['id']} (#{it['place']}): #{it['text']}" }
+    out.lines(chomp: true).each { warn it }
     raise Failed, "plan review found a required issue; not opened"
-  rescue JSON::ParserError, KeyError
-    raise Failed, "plan review output has the wrong shape"
   end
 
   def earlier_failures(key)

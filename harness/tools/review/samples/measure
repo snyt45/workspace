@@ -149,13 +149,14 @@ rescue JSON::ParserError
 end
 
 def review_plan(setup)
+  record = File.join(Dir.mktmpdir("measure-record"), "review-plan.json")
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  output, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], chdir: setup[:folder])
+  _, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], "--save-result", record, chdir: setup[:folder])
   seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review-plan failed: #{error.strip.lines.first.to_s.strip}" unless status.success?
-  [seconds, JSON.parse(output)]
+  raise Failed, "review-plan failed: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
+  [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
 rescue JSON::ParserError
-  raise Failed, "review-plan output is not JSON: #{output.to_s[0, 100]}"
+  raise Failed, "the review-plan record is not JSON"
 end
 
 def findings_of(review_json)

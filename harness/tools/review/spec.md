@@ -424,7 +424,7 @@ review: cannot read the criteria file: wrong shape at criteria
 (exit 2)
 ```
 
-## 計画を読ませると、review は、指摘に id と計画の場所を付け、必須か任意かを分けた JSON を出す
+## 計画を読ませると、review は、必須の指摘を1件1行で出し、無ければ pass と出す
 
 `review-plan <計画のファイル>` を、リポジトリのフォルダで打つと、AI を1回呼ぶ。指摘の場所は、計画の欄の名前と、箇条書きの何番目か。必須の指摘が、引いた計画の文かファイルの場所（evidence）を持つ場合
 
@@ -434,7 +434,22 @@ review: cannot read the criteria file: wrong shape at criteria
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.md > ../verdict.txt; echo $?
+1
+$ cat ../verdict.txt
+required finding: F1 (仕様 2) 何を見れば満たしたか分からない (できたかを決められない)
+```
+
+## --save-result を渡すと、review は、指摘に id と計画の場所を付け、必須か任意かを分けた JSON を渡したファイルに書く
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+計画  {"findings":[{"place":"仕様 2","text":"何を見れば満たしたか分からない","required":true,"reason":"できたかを決められない","evidence":"計画 仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
+```
+
+```console
+$ review-plan ../plan.md --save-result ../record.json > /dev/null || true
+$ cat ../record.json
 {"findings":[{"id":"F1","place":"仕様 2","text":"何を見れば満たしたか分からない"},{"id":"F2","place":"範囲（足す）","text":"app/b.rb を変える"}],"decisions":[{"finding":"F1","required":true,"reason":"できたかを決められない"},{"finding":"F2","required":false,"reason":"好み"}]}
 ```
 
@@ -446,11 +461,13 @@ $ review-plan ../plan.md
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.md --save-result ../record.json
+pass
+$ cat ../record.json
 {"findings":[{"id":"F1","place":"設計方針 1","text":"決まりと違う"}],"decisions":[{"finding":"F1","required":false,"reason":"made optional: no evidence shown. 違う"}]}
 ```
 
-## 計画のファイルが無いか、AI が失敗するか、答えが JSON でないと、review は、理由を標準エラー出力に出して失敗で終わる
+## 計画のファイルが無いか、AI が失敗するか、答えが JSON でないと、review は、理由を標準エラー出力に出して終了コード2で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
@@ -460,13 +477,13 @@ $ review-plan ../plan.md
 ```console
 $ review-plan ../none.md
 review-plan: no such file: ../none.md
-(exit 1)
+(exit 2)
 $ review-plan ../plan.md
 review-plan: AI call failed (<場所>/bin/fake-ai): boom
-(exit 1)
+(exit 2)
 ```
 
-## 答えが JSON の配列や数値だと、review は、出力の頭を標準エラー出力に出して失敗で終わる
+## 答えが JSON の配列や数値だと、review は、出力の頭を標準エラー出力に出して終了コード2で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
@@ -476,7 +493,7 @@ review-plan: AI call failed (<場所>/bin/fake-ai): boom
 ```console
 $ review-plan ../plan.md
 review-plan: AI output is not a JSON object: [1,2]
-(exit 1)
+(exit 2)
 ```
 
 ## 見本を空のフォルダに広げると、review は、変更前をコミット済みにし、変更を作業フォルダに置いた git のリポジトリを作る

@@ -157,7 +157,7 @@ plan     fix: 入力を検証する
 
 ```console
 $ gate start ../app.yml
-required finding F1 (仕様 1): 何を見れば満たしたか分からない
+required finding: F1 (仕様 1) 何を見れば満たしたか分からない (できたかを決められない)
 gate: plan review found a required issue; not opened
 (exit 1)
 $ test -e .git/gate.json || echo 開いていない
