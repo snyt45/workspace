@@ -13,21 +13,16 @@ USAGE = <<~TEXT
     reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
     decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
     exits 1 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON.
-  REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: #{AskAi::DEFAULT_COMMAND}, asked to answer in the shape each role needs)
+  REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape each role needs)
   REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
 TEXT
 
 PROMPTS = File.join(__dir__, "prompts")
-TEXT = { type: "string" }
-WHOLE = { type: "integer" }
-YES_NO = { type: "boolean" }
+TEXT, WHOLE, YES_NO = AskAi::TEXT, AskAi::WHOLE, AskAi::YES_NO
 
-def record(**fields) = { type: "object", properties: fields, required: fields.keys }
-def list_of(name, **fields) = record(name => { type: "array", items: record(**fields) })
-
-FINDINGS = list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
-ITEMS = list_of(:items, criterion: TEXT, item: TEXT, pass: YES_NO, evidence: { type: "object", properties: { file: TEXT, line: WHOLE, check: TEXT } })
-DECISIONS = list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
+FINDINGS = AskAi.list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
+ITEMS = AskAi.list_of(:items, criterion: TEXT, item: TEXT, pass: YES_NO, evidence: { type: "object", properties: { file: TEXT, line: WHOLE, check: TEXT } })
+DECISIONS = AskAi.list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: AskAi.record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
 SHAPES = { first: FINDINGS, adversarial: FINDINGS, judge: ITEMS, confirm: DECISIONS }
 Failed = Class.new(StandardError)
 Thread.report_on_exception = false

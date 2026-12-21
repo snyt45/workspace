@@ -5,7 +5,7 @@ review は、成果物が基準に合うかを調べる道具。道具は3つ。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
 `review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、受け入れ判定と指摘の確かめに同時に渡す。判定は確認項目ごとの合否を、確かめは指摘ごとの必須か任意かを、たどった場面（scene）と引用した行（trace）と一緒に決める。標準出力に、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ出す。
-既定のコマンドの AI には、役ごとに答えの形（JSON Schema）を渡す。答えの JSON の中に `structured_output` があれば、その中身を答えとして読む。答えが JSON として読めない時は、行の頭が `{` の所から読める最後の JSON の物を読み、文字列の中の JSON で使えないバックスラッシュは、文字として読む。
+既定のコマンドの AI には、役ごとに答えの形（JSON Schema）を渡す。答えの JSON の中に `structured_output` があれば、その中身を答えとして読む。答え全体が JSON として読めなければ、前置きの文があっても、囲みがあっても、読まずに失敗にする。review-plan と `samples/measure` の AI にも、同じに答えの形を渡す。
 AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。
 AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード1で終わる。
 
@@ -180,12 +180,12 @@ $ grep -c '空が通る' ../ai/confirm.prompt || true
 0
 ```
 
-## 答えが形を決めた出力か、JSON で使えないバックスラッシュを含むと、review は、中身の JSON を読む
+## 答えが形を決めた出力だと、review は、structured_output の中身を読む
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"type":"result","structured_output":{"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}}
-確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"/\A\d/ と C:\user に合う","required":false}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"/\\A\\d/ と C:\\user に合う","required":false}]}
 ```
 
 ```console
@@ -206,21 +206,19 @@ $ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
 1
 ```
 
-## 答えの JSON の前に文があるか、JSON が2つ続くと、review は、最後の JSON を読む
-
-状態の答えの `\n` は、改行として渡る場合
+## 答えの JSON の前に文があると、review は、読まずに理由を出して失敗で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  まとめます。\n{"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
-確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"前の方","required":false}]}\n{"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"後の方","required":false}]}
 ```
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"text":"[^"]*"\|"reason":"[^"]*"'
-"text":"空が通る"
-"reason":"後の方"
+$ review --plan ../plan.md --criteria ../criteria.md
+review: AI の出力が JSON でない: まとめます。
+{"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+(exit 1)
 ```
 
 ## 判定の出力に確認項目が欠けていても、review は、補わずに出す

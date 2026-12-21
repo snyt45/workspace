@@ -38,29 +38,18 @@ module AskAi
   end
 
   def parse(text, label, excerpt)
-    whole = JSON.parse(text.strip.sub(/\A```(?:json)?\n/, "").sub(/\n```\z/, ""))
+    whole = JSON.parse(text)
     raise Error, "#{label} の出力が JSON の物でない: #{text[0, excerpt]}" unless whole.is_a?(Hash)
     whole.fetch("structured_output", whole)
   rescue JSON::ParserError
-    json_objects(text).last or raise Error, "#{label} の出力が JSON でない: #{text.to_s.strip[0, excerpt]}"
+    raise Error, "#{label} の出力が JSON でない: #{text.to_s.strip[0, excerpt]}"
   end
 
-  def json_objects(text)
-    lines = text.to_s.strip.lines
-    found = []
-    from = 0
-    while from < lines.size
-      to = lines[from].start_with?("{") && (lines.size - 1).downto(from).find { |last| json_object(lines[from..last].join) }
-      found << json_object(lines[from..to].join) if to
-      from = (to || from) + 1
-    end
-    found
-  end
+  # 例: AskAi.list_of(:findings, text: AskAi::TEXT) => 答えの形（JSON Schema）。call の schema: に渡す
+  TEXT = { type: "string" }
+  WHOLE = { type: "integer" }
+  YES_NO = { type: "boolean" }
 
-  def json_object(text)
-    json = JSON.parse(text.gsub(/\\(["\\\/bfnrt]|u\h{4})|\\/) { $1 ? $& : "\\\\" })
-    json if json.is_a?(Hash)
-  rescue JSON::ParserError
-    nil
-  end
+  def record(**fields) = { type: "object", properties: fields, required: fields.keys }
+  def list_of(name, **fields) = record(name => { type: "array", items: record(**fields) })
 end
