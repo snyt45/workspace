@@ -61,4 +61,12 @@ RSpec.part do
       expect(Plan.read("title: !ruby/object:Object {}\n").missing).to eq(%w[yaml])
     end
   end
+
+  requirement "範囲の glob に当たるかを、plan は、** ・フォルダ/** ・ファイルの glob の3つの書き方で返す" do
+    it "返す" do
+      plan = Plan.read(full)
+      expect([plan.in_scope?("app/models/user.rb"), plan.in_scope?("spec/models/user_spec.rb"), plan.in_scope?("app/a.rb")]).to eq [true, true, false]
+      expect([Plan.matches?("**", "x/y"), Plan.matches?("doc/**", "doc/a/b"), Plan.matches?("doc/**", "docs/a")]).to eq [true, true, false]
+    end
+  end
 end

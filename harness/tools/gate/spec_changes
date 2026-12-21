@@ -1,18 +1,10 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "open3"
 
-USAGE = <<~TEXT
-  spec_changes - print the lines added to and removed from spec.md files, for gate check's files stage
-  usage: spec_changes   (the files come from the environment variable GATE_FILES, one per line; run it at the repository top)
-    prints "spec changed: <path>", then each changed line as "+<line>" or "-<line>". prints nothing for a spec.md that did not change. exits 1 when git fails.
-TEXT
-
-SPEC_FILE = "spec.md"
-
 def main
-  return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
+  return puts("spec_changes - print the lines added to and removed from the spec.md files in GATE_FILES (one per line), for gate check. Exits 1 when git fails") if ARGV.first == "--help"
   abort "spec_changes: usage: spec_changes (spec_changes --help)" unless ARGV.empty?
-  paths = ENV.fetch("GATE_FILES", "").split("\n").reject(&:empty?).select { File.basename(it) == SPEC_FILE }
+  paths = ENV.fetch("GATE_FILES", "").split("\n").reject(&:empty?).select { File.basename(it) == "spec.md" }
   paths.each do |path|
     lines = changed_lines(path).reject { |_, text| text.strip.empty? }
     puts "spec changed: #{path}", *lines.map { |sign, text| "#{sign}#{text}" } unless lines.empty?

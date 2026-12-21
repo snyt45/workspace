@@ -8,6 +8,12 @@ class Plan
 
   def self.read(text) = new(text)
 
+  def self.matches?(glob, path)
+    return true if glob == "**"
+    return path.start_with?(glob.delete_suffix("**")) if glob.end_with?("/**")
+    File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
+  end
+
   def initialize(text)
     data = YamlText.new(text).data
     data = nil unless data.is_a?(Hash)
@@ -21,6 +27,8 @@ class Plan
   end
 
   def valid? = missing.empty?
+
+  def in_scope?(path) = scope.any? { Plan.matches?(it, path) }
 
   private
 

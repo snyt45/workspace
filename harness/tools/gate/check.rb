@@ -1,0 +1,121 @@
+class Gate
+  class Check
+    SPEC_CHANGES = File.expand_path(ENV.fetch("GATE_SPEC_CHANGES", File.expand_path("spec_changes", __dir__)))
+    REVIEW = File.expand_path(ENV.fetch("GATE_REVIEW", File.expand_path("../review/review", __dir__)))
+    CRITERIA = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
+
+    def initialize(state:, repo:, screen:, table:, failures:, limit:)
+      @state = state
+      @repo = repo
+      @screen = screen
+      @table = table
+      @failures, @limit = failures, limit
+      @timings = []
+      @review = { "reviewed" => false, "failed" => false }
+    end
+
+    def call
+      started = clock
+      passed = plan_stage && files_stage && checks_stage && review_stage
+      @state.pass(passed ? fingerprint(paths) : nil)
+      outcome = @review["failed"] ? "attempt #{@failures + 1} of #{@limit}" : "not counted"
+      @screen.finish(passed ? "✓ PASSED · gate ok to commit" : "✗ FAILED · #{outcome}", clock - started)
+      raise Failed, "" unless passed
+    end
+
+    def attempt = { "screen" => @screen.text, "checks" => @timings, "review_command" => REVIEW }.merge(@review)
+
+    def fingerprint(changed) = Digest::SHA256.hexdigest([@repo.content_hashes(changed), live_text, @table.dotgate, @table.common].to_json)
+
+    private
+
+    def paths = @repo.own_paths(@state.carried)
+
+    def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    def live_text = File.file?(@state.plan["file"]) ? File.read(@state.plan["file"], encoding: "UTF-8") : nil
+
+    def start_plan = Plan.read(@state.plan["text"])
+
+    def live_plan = Plan.read(live_text.to_s)
+
+    def scope_plan = live_plan.valid? ? live_plan : start_plan
+
+    def plan_stage
+      @screen.row("plan", start_plan.title)
+      (plan_changes.map { "· #{it}" } + plan_problems.map { "✗ #{it}" }).each { @screen.row(nil, it) }
+      plan_problems.empty?
+    end
+
+    def plan_changes
+      return [] if live_text.nil? || live_text == @state.plan["text"] || !live_plan.valid?
+      changes = []
+      changes << "scope changed" unless live_plan.scope == start_plan.scope
+      changes << "design changed" unless live_plan.design == start_plan.design
+      changes.empty? ? ["plan file changed"] : changes
+    end
+
+    def plan_problems
+      return ["plan file is gone: #{@state.plan['file']}"] unless live_text
+      return ["plan has missing or malformed keys: #{live_plan.missing.join(', ')}"] unless live_plan.valid?
+      Records.plan_key(live_text) == Records.plan_key(@state.plan["text"]) ? [] : ["title, purpose or spec changed since start (gate abort, then gate start)"]
+    end
+
+    def files_stage
+      outside = paths.reject { scope_plan.in_scope?(it) }
+      found = []
+      found << "HEAD moved (start #{@state.base[0, 7]}, now #{@repo.head[0, 7]})" unless @repo.head == @state.base
+      found << "touched carried-in files: #{@repo.touched(@state.carried).join(', ')}" unless @repo.touched(@state.carried).empty?
+      found << "outside scope: #{outside.join(', ')}" unless outside.empty?
+      found << "no changes" if paths.empty?
+      changes, broken = found.empty? ? spec_changes : [[], nil]
+      found << broken if broken
+      if found.empty?
+        @screen.row("files", "#{paths.size} in scope")
+        changes.each { @screen.row(nil, it) }
+        return true
+      end
+      found.each_with_index { |text, index| @screen.row(index.zero? ? "files" : nil, "✗ #{text}") }
+      @screen.row(nil, "  add it to scope in the plan if it belongs to this work") unless outside.empty?
+      false
+    end
+
+    def spec_changes
+      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, SPEC_CHANGES, chdir: @repo.dir)
+      [out.lines(chomp: true), (status.success? ? nil : "spec_changes failed: #{err.strip.lines.first.to_s.strip}")]
+    end
+
+    def checks_stage
+      if @table.old_review_line?
+        @screen.row("checks", "✗ .gate has an old @review line (review is always called now; remove the line)")
+        return false
+      end
+      @table.entries(paths).each_with_index.map { |entry, index| run(entry, index.zero? ? "checks" : nil) }.all?
+    end
+
+    def run(entry, label)
+      started = clock
+      output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, entry.command, chdir: @repo.dir)
+      @timings << { "command" => entry.name, "seconds" => (clock - started).round(1) }
+      @screen.row(label, "#{status.success? ? '✓' : '✗'} #{entry.name}", clock - started)
+      output.lines(chomp: true).each { @screen.row(nil, "    #{it}") } unless status.success?
+      status.success?
+    end
+
+    def review_stage
+      command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(@state.plan["file"]), "--criteria", Shellwords.escape(CRITERIA), "--base", @state.base].join(" ")
+      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => @table.entries(paths).map(&:name).join("\n") }, command, chdir: @repo.dir)
+      @review["reviewed"] = true
+      @review["failed"] = status.exitstatus == 1
+      return review_lines(out, status.exitstatus == 0 ? "✓" : "✗") if [0, 1].include?(status.exitstatus)
+      @screen.row("review", "✗ review could not run: #{err.strip.lines.first.to_s.strip}")
+      false
+    end
+
+    def review_lines(text, mark)
+      lines = text.lines(chomp: true).reject(&:empty?)
+      (lines.empty? ? ["pass"] : lines).each_with_index { |line, index| @screen.row(index.zero? ? "review" : nil, "#{mark} #{line}") }
+      mark == "✓"
+    end
+  end
+end

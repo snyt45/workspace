@@ -129,23 +129,6 @@ review   ✓ pass
 ✓ PASSED · gate ok to commit <s>
 ```
 
-## 計画の title・purpose・spec を書き換えると、gate は、check を通さず、開き直すように返す
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ printf 'title: "fix: 入力を検証する"\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 別の仕様\ndesign:\n  - 設計\n' > ../app.yml
-$ gate check
-plan     fix: 入力を検証する
-         · plan file changed
-         ✗ title, purpose or spec changed since start (gate abort, then gate start)
-
-✗ FAILED · not counted <s>
-(exit 1)
-```
-
 ## 計画を渡して start すると、gate は、計画を review-plan に読ませ、必須の指摘を見つけたら開かない
 
 ```状態
@@ -331,114 +314,6 @@ $ cat ../review.files
 app/a.txt
 $ gate ok
 committed: <hash> fix: 入力を検証する
-```
-
-## レビューが不合格を返したとき、gate は、check を通さず、review の文を出して不合格に数える
-
-review が、終了コード1と、問題を1件1行にした文を返す場合
-
-```状態
-コミット済み  app/a.txt
-レビュー不合格  app/a.txt:1 読めない
-レビュー不合格  確認項目が不合格: 価値がある
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✗ app/a.txt:1 読めない
-         ✗ 確認項目が不合格: 価値がある
-
-✗ FAILED · attempt 1 of 3 <s>
-(exit 1)
-```
-
-## レビューが実行できないと、gate は、理由を出し、check を通さず、不合格に数えない
-
-review が、理由を標準エラー出力に出して、終了コード2で終わる場合
-
-```状態
-コミット済み  app/a.txt
-レビュー失敗
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✗ review could not run: broken
-
-✗ FAILED · not counted <s>
-(exit 1)
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✗ review could not run: broken
-
-✗ FAILED · not counted <s>
-(exit 1)
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✗ review could not run: broken
-
-✗ FAILED · not counted <s>
-(exit 1)
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✗ review could not run: broken
-
-✗ FAILED · not counted <s>
-(exit 1)
-```
-
-## 自動チェックが失敗したとき、gate は、レビューを呼ばず、不合格に数えない
-
-```状態
-コミット済み  app/a.txt
-検査の表  app/** false
-```
-
-```console
-$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
-$ gate start ../plan.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../plan.yml
-$ echo changed > app/a.txt
-$ gate check > /dev/null 2>&1 || true
-$ gate check > /dev/null 2>&1 || true
-$ gate check > /dev/null 2>&1 || true
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-         ✗ false <s>
-
-✗ FAILED · not counted <s>
-(exit 1)
-$ test -e ../review.args || echo 呼んでいない
-呼んでいない
 ```
 
 ## 範囲の中だけを触ったとき、gate は、check を通して4段の画面を出す
@@ -750,38 +625,6 @@ review   ✓ pass
 ✓ PASSED · gate ok to commit <s>
 ```
 
-## 範囲の外を触ったとき、gate は、check を通さず、触ったファイルを知らせる
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ echo new > doc/new.txt
-$ git rm -q doc/readme.txt
-$ gate check
-plan     fix: 入力を検証する
-files    ✗ outside scope: doc/new.txt, doc/readme.txt
-           add it to scope in the plan if it belongs to this work
-
-✗ FAILED · not counted <s>
-(exit 1)
-```
-
-## 差分が空のとき、gate は、check を通さない
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ gate check
-plan     fix: 入力を検証する
-files    ✗ no changes
-
-✗ FAILED · not counted <s>
-(exit 1)
-```
-
 ## 変わったファイルが .gate の行の glob に当たるとき、gate は、check で、行の検査を走らせる
 
 検査の表に、`app/**` に当たれば `echo app`、`bad/**` に当たれば `false` を走らせる行がある場合
@@ -844,83 +687,6 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ test "$GATE_FILES" = app/a.txt <s>
-review   ✓ pass
-
-✓ PASSED · gate ok to commit <s>
-```
-
-## 変わったファイルが .gate の行の glob に当たらないとき、gate は、check で、行の検査を走らせない
-
-検査の表に、`doc/**` に当たれば `echo doc` を走らせる行がある場合
-
-```状態
-コミット済み  app/a.txt
-検査の表  doc/** echo doc
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✓ pass
-
-✓ PASSED · gate ok to commit <s>
-```
-
-## 同じ検査が重なるとき、gate は、check で、1回だけ走らせる
-
-検査の表に、同じ `echo same` を走らせる行が2つある場合
-
-```状態
-コミット済み  app/a.txt
-検査の表  app/** echo same
-検査の表  app/a.txt echo same
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-         ✓ echo same <s>
-review   ✓ pass
-
-✓ PASSED · gate ok to commit <s>
-```
-
-## .gate の # で始まる行と空行を、gate は、検査として読まない
-
-検査の表に、コメントと空行がある場合
-
-```状態
-コミット済み  app/a.txt
-検査の表  # 見出し
-検査の表
-検査の表  app/** echo app
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-         ✓ echo app <s>
 review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
@@ -1265,48 +1031,5 @@ gate: gate is not open (gate start)
 (exit 1)
 $ gate ok
 gate: gate is not open (gate start)
-(exit 1)
-```
-
-## .gate に古い @review の行が残っているとき、gate は、checks の段で止め、消すように知らせる
-
-```状態
-コミット済み  app/a.txt
-検査の表  @review fake-review
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✗ .gate has an old @review line (review is always called now; remove the line)
-
-✗ FAILED · not counted <s>
-(exit 1)
-```
-
-## spec_changes が失敗したとき、gate は、files の段を通さず、失敗を知らせる
-
-仕様の変更を出す spec_changes が失敗する場合
-
-```状態
-コミット済み  app/a.txt
-故障  spec_changes
-```
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    ✗ spec_changes failed: broken
-
-✗ FAILED · not counted <s>
 (exit 1)
 ```

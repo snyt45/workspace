@@ -8,36 +8,30 @@ require "time"
 require_relative "../lib/plan"
 require_relative "state"
 require_relative "records"
+require_relative "repo"
+require_relative "screen"
+require_relative "check_table"
+require_relative "check"
 
 USAGE = <<~TEXT
   gate - commit only the diff the user has seen, one small piece of work at a time
   usage: gate start <plan.yml> | check | ok | abort | log [<commit>]
-  start   read the plan (YAML: title, purpose, scope, spec, design), remember HEAD, and open. Reviews the plan first; a required finding stops it. Changes outside scope already there are "carried in" and left alone
-  check   print four stages: plan, files, checks, review. Later stages are skipped after a stage with a ✗. Three failed reviews stop check until the plan's title, purpose or spec changes
-  ok      commit the target with the plan's message, only if the diff now equals the diff check showed
-  abort   drop the state (the working tree is untouched). If check reached the review stage, keep a record first
-  log     list finished work (.git/gate/log.jsonl), newest first. With a commit, print that work's check screens from the first
-  .gate   a table at the repository top: one "glob command" per line (# comments and blank lines are ignored). tools/gate/checks is the table for every repository
-  state is .git/gate.json. While it is open, a claude git commit is stopped by the hook (guardrails/commit).
+  start opens a plan (reviewed first; carried-in changes outside scope are left alone). check prints four stages (plan, files, checks, review) and stops at the first ✗; three failed reviews stop check until the plan's title, purpose or spec changes. ok commits only the diff check showed. abort drops the state. log lists finished work (.git/gate/log.jsonl), or prints one work's screens.
+  .gate at the repository top, and tools/gate/checks for every repository: one "glob command" per line. State is .git/gate.json; while it is open the hook (guardrails/commit) stops a claude git commit.
 TEXT
 
 COMMON_CHECKS = File.expand_path("checks", __dir__)
-SPEC_CHANGES = File.expand_path(ENV.fetch("GATE_SPEC_CHANGES", File.expand_path("spec_changes", __dir__)))
 HARNESS = File.expand_path("../..", __dir__)
 DOTGATE = ".gate"
-CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
 MAX_FAILURES = 3
-REVIEW = File.expand_path(ENV.fetch("GATE_REVIEW", File.expand_path("../review/review", __dir__)))
 REVIEW_PLAN = File.expand_path("../review/review-plan", __dir__)
 CO_AUTHOR = "Created by author with Claude Code"
-LABEL_WIDTH = 9
-TIME_COLUMN = 56
 
 class Gate
   def initialize(cwd = Dir.pwd)
     @cwd = cwd
-    @dir = top_of(cwd)
-    git_dir = git("rev-parse", "--absolute-git-dir").strip
+    @repo = Repo.new(Repo.top_of(cwd))
+    git_dir = @repo.git("rev-parse", "--absolute-git-dir").strip
     @state = State.new(File.join(git_dir, "gate.json"))
     @records = Records.new(File.join(git_dir, "gate", "log.jsonl"))
     @index = File.join(git_dir, "gate-index")
@@ -51,8 +45,8 @@ class Gate
     plan = Plan.read(text)
     raise Failed, "plan has missing or malformed keys: #{plan.missing.join(', ')}" unless plan.valid?
     check_plan_review(path)
-    carried = content_hashes(changed_paths.reject { |changed| plan.scope.any? { allowed?(it, changed) } })
-    @state.create(plan: { "file" => path, "text" => text }, base: head, carried: carried)
+    carried = @repo.content_hashes(@repo.changed_paths.reject { plan.in_scope?(it) })
+    @state.create(plan: { "file" => path, "text" => text }, base: @repo.head, carried: carried)
     puts "opened: #{plan.title} (scope: #{plan.scope.join(', ')})"
     puts "plan: #{plan_file}"
     puts "carried in (left alone): #{carried.keys.join(', ')}" unless carried.empty?
@@ -60,41 +54,42 @@ class Gate
 
   def check
     raise Failed, "#{MAX_FAILURES} failures. change title, purpose or spec in the plan, then gate abort and gate start again" if failures >= MAX_FAILURES
-    @screen = +""
-    @timings = []
-    @review = { "reviewed" => false, "failed" => false }
+    check = build_check(Screen.new)
     begin
-      run_check
+      check.call
     ensure
-      @state.add_attempt({ "screen" => @screen, "checks" => @timings }.merge(@review))
+      @state.add_attempt(check.attempt)
     end
   end
 
   def ok
     raise Failed, "check has not passed (run gate check)" unless @state.passed
-    raise Failed, "HEAD moved since start" unless head == @state.base
-    paths = own_paths
-    raise Failed, "diff changed since check (run gate check again)" unless fingerprint(paths) == @state.passed
-    raise Failed, "touched carried-in files: #{touched_carried.join(', ')}" unless touched_carried.empty?
+    raise Failed, "HEAD moved since start" unless @repo.head == @state.base
+    paths = @repo.own_paths(@state.carried)
+    raise Failed, "diff changed since check (run gate check again)" unless build_check(nil).fingerprint(paths) == @state.passed
+    raise Failed, "touched carried-in files: #{@repo.touched(@state.carried).join(', ')}" unless @repo.touched(@state.carried).empty?
 
     commit_only(paths, [start_plan.title, start_plan.purpose, CO_AUTHOR].join("\n\n"))
-    keep_record("ok", paths, head)
-    puts "committed: #{git('log', '-1', '--format=%h %s').strip}"
+    keep_record("ok", paths, @repo.head)
+    puts "committed: #{@repo.git('log', '-1', '--format=%h %s').strip}"
   end
 
   def abort_gate
-    keep_record("abort", own_paths, nil) if @state.open? && @state.attempts.any? { it["reviewed"] }
+    keep_record("abort", @repo.own_paths(@state.carried), nil) if @state.open? && @state.attempts.any? { it["reviewed"] }
     @state.delete if @state.open?
     puts "closed"
   end
 
   def log(commit = nil)
-    return print(@records.screens(commit)) if commit
-    rows = @records.rows
-    puts(rows.empty? ? "no records" : rows)
+    commit ? print(@records.screens(commit)) : puts(@records.rows)
   end
 
   private
+
+  def build_check(screen)
+    table = CheckTable.new(common: File.read(COMMON_CHECKS, encoding: "UTF-8"), dotgate: File.join(@repo.dir, DOTGATE).then { File.file?(it) ? File.read(it, encoding: "UTF-8") : nil }, harness: HARNESS)
+    Check.new(state: @state, repo: @repo, screen:, table:, failures:, limit: MAX_FAILURES)
+  end
 
   def keep_record(outcome, paths, commit)
     @records.add(outcome:, commit:, plan: @state.plan["text"], files: paths, attempts: @state.attempts)
@@ -105,143 +100,8 @@ class Gate
 
   def start_plan = Plan.read(@state.plan["text"])
 
-  def live_text = File.file?(@state.plan["file"]) ? File.read(@state.plan["file"], encoding: "UTF-8") : nil
-
-  def scope
-    now = live_text && Plan.read(live_text)
-    (now&.valid? ? now : start_plan).scope
-  end
-
-  def run_check
-    started = clock
-    @commands = nil
-    before = failures
-    passed = plan_stage && files_stage && checks_stage && review_stage
-    @state.pass(passed ? fingerprint(own_paths) : nil)
-    seconds = format("%.1fs", clock - started)
-    puts_screen ""
-    if passed
-      puts_screen "#{'✓ PASSED · gate ok to commit'.ljust(TIME_COLUMN + LABEL_WIDTH)} #{seconds}"
-    else
-      outcome = @review["failed"] ? "attempt #{before + 1} of #{MAX_FAILURES}" : "not counted"
-      puts_screen "#{"✗ FAILED · #{outcome}".ljust(TIME_COLUMN + LABEL_WIDTH)} #{seconds}"
-      raise Failed, ""
-    end
-  end
-
-  def puts_screen(line)
-    @screen << "#{line}\n"
-    $stderr.puts(line)
-  end
-
-  def show(label, text, seconds = nil)
-    head = (label || "").ljust(LABEL_WIDTH)
-    body = seconds ? "#{text.ljust(TIME_COLUMN - 1)} #{format('%.1fs', seconds)}" : text
-    puts_screen "#{head}#{body}".rstrip
-  end
-
-  def named(command) = command.delete_prefix('"$GATE_HARNESS"/')
-
-  def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
-  def plan_stage
-    show("plan", start_plan.title)
-    plan_changes.each { show(nil, "· #{it}") }
-    problems = plan_problems
-    problems.each { show(nil, "✗ #{it}") }
-    problems.empty?
-  end
-
-  def files_stage
-    paths = own_paths
-    found = []
-    found << "HEAD moved (start #{@state.base[0, 7]}, now #{head[0, 7]})" unless head == @state.base
-    found << "touched carried-in files: #{touched_carried.join(', ')}" unless touched_carried.empty?
-    found << "outside scope: #{outside(paths).join(', ')}" unless outside(paths).empty?
-    found << "no changes" if paths.empty?
-    changes, broken = found.empty? ? spec_change_lines(paths) : [[], nil]
-    found << broken if broken
-    if found.empty?
-      show("files", "#{paths.size} in scope")
-      changes.each { show(nil, it) }
-    else
-      found.each_with_index { |text, index| show(index.zero? ? "files" : nil, "✗ #{text}") }
-      show(nil, "  add it to scope in the plan if it belongs to this work") unless outside(paths).empty?
-    end
-    found.empty?
-  end
-
-  def spec_change_lines(paths)
-    out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, SPEC_CHANGES, chdir: @dir)
-    [out.lines(chomp: true), (status.success? ? nil : "spec_changes failed: #{err.strip.lines.first.to_s.strip}")]
-  end
-
-  def checks_stage
-    paths = own_paths
-    old = dotgate_text.to_s.lines.map(&:strip).grep(/\A@review\b/)
-    unless old.empty?
-      show("checks", "✗ .gate has an old @review line (review is always called now; remove the line)")
-      return false
-    end
-    commands = checks_to_run(paths)
-    commands.each_with_index.map { |command, index| run_timed(command, paths, index.zero? ? "checks" : nil) }.all?
-  end
-
-  def run_timed(command, paths, label)
-    started = clock
-    output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n"), "GATE_HARNESS" => HARNESS }, command, chdir: @dir)
-    seconds = clock - started
-    @timings << { "command" => command, "seconds" => seconds.round(1) }
-    show(label, "#{status.success? ? '✓' : '✗'} #{named(command)}", seconds)
-    output.lines(chomp: true).each { show(nil, "    #{it}") } unless status.success?
-    status.success?
-  end
-
-  def review_stage
-    paths = own_paths
-    command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(@state.plan["file"]), "--criteria", Shellwords.escape(CRITERIA_FILE), "--base", @state.base].join(" ")
-    out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => checks_to_run(paths).map { named(it) }.join("\n") }, command, chdir: @dir)
-    @review["reviewed"] = true
-    case status.exitstatus
-    when 0 then show_review_lines(out, "✓")
-    when 1
-      show_review_lines(out, "✗")
-      @review["failed"] = true
-    else
-      show("review", "✗ review could not run: #{err.strip.lines.first.to_s.strip}")
-    end
-    status.exitstatus == 0
-  end
-
-  def show_review_lines(text, mark)
-    lines = text.lines(chomp: true).reject(&:empty?)
-    (lines.empty? ? ["pass"] : lines).each_with_index { |line, index| show(index.zero? ? "review" : nil, "#{mark} #{line}") }
-  end
-
-  def top_of(folder)
-    out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel", chdir: folder)
-    status.success? ? out.strip : folder
-  end
-
-  def plan_changes
-    return [] if live_text.nil? || live_text == @state.plan["text"]
-    now = Plan.read(live_text)
-    return [] unless now.valid?
-    changes = []
-    changes << "scope changed" unless now.scope == start_plan.scope
-    changes << "design changed" unless now.design == start_plan.design
-    changes.empty? ? ["plan file changed"] : changes
-  end
-
-  def plan_problems
-    return ["plan file is gone: #{@state.plan['file']}"] unless live_text
-    current = Plan.read(live_text)
-    return ["plan has missing or malformed keys: #{current.missing.join(', ')}"] unless current.valid?
-    Records.plan_key(live_text) == Records.plan_key(@state.plan["text"]) ? [] : ["title, purpose or spec changed since start (gate abort, then gate start)"]
-  end
-
   def check_plan_review(plan_file)
-    out, err, status = Open3.capture3(REVIEW_PLAN, plan_file, chdir: @dir)
+    out, err, status = Open3.capture3(REVIEW_PLAN, plan_file, chdir: @repo.dir)
     raise Failed, "plan review could not run: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless [0, 1].include?(status.exitstatus)
     return if status.success?
 
@@ -252,73 +112,14 @@ class Gate
   # 理由: git commit -- <パス> は、フォルダがリンクに置き換わると、元のファイルの削除とリンクの追加を黙って落とす。HEAD から作った別の索引に、見せた変更だけを載せてコミットする
   def commit_only(paths, message)
     env = { "GIT_INDEX_FILE" => @index }
-    present, gone = paths.partition { present?(it) }
-    git("read-tree", "HEAD", env:)
-    git("update-index", "--force-remove", "--", *gone, env:) unless gone.empty?
-    git("update-index", "--add", "--replace", "--", *present, env:) unless present.empty?
-    git("commit", "-q", "-m", message, env:)
-    git("reset", "-q", "HEAD", "--", *paths)
+    present, gone = paths.partition { @repo.present?(it) }
+    @repo.git("read-tree", "HEAD", env:)
+    @repo.git("update-index", "--force-remove", "--", *gone, env:) unless gone.empty?
+    @repo.git("update-index", "--add", "--replace", "--", *present, env:) unless present.empty?
+    @repo.git("commit", "-q", "-m", message, env:)
+    @repo.git("reset", "-q", "HEAD", "--", *paths)
   ensure
     FileUtils.rm_f(@index)
-  end
-
-  def checks_to_run(paths) = @commands ||= (table_commands(File.read(COMMON_CHECKS, encoding: "UTF-8"), paths) + table_commands(dotgate_text.to_s, paths)).uniq
-
-  def table_commands(text, paths)
-    text.lines(chomp: true).map(&:strip).reject { it.empty? || it.start_with?("#") }.filter_map do |line|
-      glob, command = line.split(/\s+/, 2)
-      command if command && paths.any? { allowed?(glob, it) }
-    end
-  end
-
-  def outside(paths) = paths.reject { |path| scope.any? { allowed?(it, path) } }
-
-  def allowed?(glob, path)
-    return true if glob == "**"
-    return path.start_with?(glob.delete_suffix("**")) if glob.end_with?("/**")
-    File.fnmatch?(glob, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
-  end
-
-  def changed_paths
-    out = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
-    out.split("\0").reject(&:empty?).map { it[3..] }.sort
-  end
-
-  def own_paths = changed_paths - @state.carried.keys
-
-  def touched_carried = @state.carried.reject { |path, hash| content_hash(path) == hash }.keys
-
-  def fingerprint(paths) = Digest::SHA256.hexdigest([content_hashes(paths), live_text, dotgate_text, File.read(COMMON_CHECKS, encoding: "UTF-8")].to_json)
-
-  def dotgate_text = File.file?(File.join(@dir, DOTGATE)) ? File.read(File.join(@dir, DOTGATE), encoding: "UTF-8") : nil
-
-  def content_hashes(paths) = paths.to_h { [it, content_hash(it)] }
-
-  def present?(path)
-    file = File.join(@dir, path)
-    !under_link?(path) && (File.symlink?(file) || File.file?(file) || submodule?(file))
-  end
-
-  def submodule?(folder) = File.exist?(File.join(folder, ".git"))
-
-  def under_link?(path)
-    parent = File.dirname(path)
-    parent != "." && (File.symlink?(File.join(@dir, parent)) || under_link?(parent))
-  end
-
-  def content_hash(path)
-    file = File.join(@dir, path)
-    return "deleted" unless present?(path)
-    return "link #{File.readlink(file)}" if File.symlink?(file)
-    File.file?(file) ? Digest::SHA256.file(file).hexdigest : "deleted"
-  end
-
-  def head = git("rev-parse", "HEAD").strip
-
-  def git(*args, env: {})
-    out, err, status = Open3.capture3(env, "git", *args, chdir: @dir)
-    raise Failed, "git #{args.first} failed: #{err.strip}" unless status.success?
-    out
   end
 end
 

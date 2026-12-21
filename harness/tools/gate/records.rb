@@ -22,7 +22,7 @@ class Gate
       all.select { self.class.plan_key(it["plan"]) == key }.sum { |record| record.fetch("attempts", []).count { it["failed"] } }
     end
 
-    def rows = all.reverse.map { row(it) }
+    def rows = all.empty? ? ["no records"] : all.reverse.map { row(it) }
 
     def screens(commit)
       found = all.reverse.find { it["commit"]&.start_with?(commit) }
