@@ -1,4 +1,6 @@
 require "json"
+require_relative "../../tools/lib/plan"
+require_relative "../../tools/gate/state"
 require "open3"
 
 module Commit
@@ -18,7 +20,8 @@ module Commit
 
     def open_gate_name
       file = gate_state_file
-      JSON.parse(File.read(file))["name"] if file && File.exist?(file)
+      state = Gate::State.new(file) if file
+      Plan.read(state.plan["text"]).title if state&.open?
     end
 
     def gated?
