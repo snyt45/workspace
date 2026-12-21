@@ -32,7 +32,7 @@ module Review
       result = read_plan
       save_result(result)
       report(result)
-    rescue Failed, OptionParser::ParseError => e
+    rescue Failed, OptionParser::ParseError, SystemCallError, ArgumentError => e
       warn "review-plan: #{e.message}"
       2
     end

@@ -12,13 +12,14 @@ module AskAiContract
   TEXT
 
   class Cli
-    def initialize(args)
+    def initialize(args, contract: Contract.new)
       @args = args
+      @contract = contract
     end
 
     def call
       return show_usage if ["-h", "--help"].include?(@args.first)
-      differences = Contract.new.differences
+      differences = @contract.differences
       puts(differences.empty? ? "same" : differences)
       differences.empty? ? 0 : 1
     rescue AskAi::Error => e
@@ -41,14 +42,17 @@ module AskAiContract
     ENVELOPE_KEYS = %w[type subtype is_error result structured_output]
     SECONDS = 120
 
+    def initialize(real_answer: -> { ask_with_path(ENV.fetch("PATH")) })
+      @real_answer = real_answer
+    end
+
     def differences
-      real, fake = [real_answer, fake_answer]
+      real = @real_answer.call
+      fake = fake_answer
       envelope_differences(real, fake) + shape_differences(real, fake)
     end
 
     private
-
-    def real_answer = ask_with_path(ENV.fetch("PATH"))
 
     def fake_answer
       sandbox = Sandbox.new

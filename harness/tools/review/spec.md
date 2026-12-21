@@ -483,6 +483,34 @@ review-plan: AI call failed (<場所>/bin/fake-ai): boom
 (exit 2)
 ```
 
+## 保存先に書けないか、計画が読めないか、待つ秒数が数でないと、review は、理由を標準エラー出力に出して終了コード2で終わる
+
+終了コード1は「必須の指摘がある」の意味なので、実行できなかった時に1を返さない。review と review-plan のどちらでも同じに2で終わる場合
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+```
+
+```console
+$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../no/such/result.json
+review: No such file or directory @ rb_sysopen - ../no/such/result.json
+(exit 2)
+$ review-plan ../plan.md --save-result ../no/such/record.json
+review-plan: No such file or directory @ rb_sysopen - ../no/such/record.json
+(exit 2)
+$ chmod 000 ../plan.md
+$ review-plan ../plan.md
+review-plan: Permission denied @ rb_sysopen - ../plan.md
+(exit 2)
+$ chmod 644 ../plan.md
+$ REVIEW_AI_TIMEOUT_SECONDS=abc review-plan ../plan.md
+review-plan: invalid value for Float(): "abc"
+(exit 2)
+$ REVIEW_AI_TIMEOUT_SECONDS=abc review --plan ../plan.md --criteria ../criteria.yml
+review: invalid value for Float(): "abc"
+(exit 2)
+```
+
 ## 答えが JSON の配列や数値だと、review は、出力の頭を標準エラー出力に出して終了コード2で終わる
 
 ```状態

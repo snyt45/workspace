@@ -29,7 +29,7 @@ module Review
       result = review_changes
       save_result(result)
       report(result)
-    rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
+    rescue Failed, Criteria::Invalid, OptionParser::ParseError, SystemCallError, ArgumentError => e
       warn "review: #{e.message}"
       2
     end
