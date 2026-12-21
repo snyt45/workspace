@@ -9,7 +9,7 @@ class StartingState < SpecMdWorld
   FAKE_GITLEAKS = "#!/bin/sh\necho broken >&2\nexit 2\n"
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
   SECONDS = /(?<=\()\d+\.\d(?=秒\))/
-  COMMIT_HASH = /(?<=コミットした: |start 時 |今 )\h{7}/
+  COMMIT_HASH = /(?<=コミットした: |start 時 |今 )\h{7}|\A\h{7}(?=  )/
 
   def initialize(state)
     super()

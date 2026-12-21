@@ -5,6 +5,7 @@ require "json"
 require "open3"
 require "optparse"
 require "shellwords"
+require "time"
 require_relative "../review/criteria"
 
 USAGE = <<~TEXT
@@ -17,19 +18,21 @@ USAGE = <<~TEXT
     gate rules [<部品のフォルダ>...]
     gate covers <パス>
     gate abort
+    gate log [<コミット>]
   start   今の HEAD を覚え、触ってよい範囲（名前の後ろの glob）と検査コマンドを記録する。範囲の中にある変更は対象に入れ、範囲の外にある変更は「持ち込み」として対象から外す。--plan を渡すと、計画（## 目的・## 完了条件・## 設計方針の3欄）を状態に写し、欄が無いか中身が空なら開かない
   widen   開いた後に、触ってよい範囲へ glob を足す（狭める・検査コマンドやメッセージを変えることはしない）。足した所に持ち込みがあれば、対象外のまま知らせる。前の check は無効になる
   check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・--run と .gate の検査を調べ、走らせた検査と秒数・差分を出す。計画のファイルが開いた後に変わっていたら、最初に知らせる。全部通ると、範囲の差分・計画・.gate から作った照合用の値を保存する
   ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して --msg でコミットする
   rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start と widen は、規則が多いと数だけを出す
   covers  パスが今の範囲の中かを、終了コードで返す（0 中・1 外・2 開いていないなど）。まだ無いファイルでも、絶対パスでも、今いるフォルダからの相対パスでもよい
-  abort   記録を捨てる（作業ツリーには触らない）
+  abort   記録を捨てる（作業ツリーには触らない）。check がレビューまで進んでいれば、捨てる前に作業の記録を残す
+  log     通った作業の記録（.git/gate/log.jsonl。ok と、レビューまで進んだ abort が1件ずつ足す）を、コミットの短い名前・題・何回目の check かで、新しい順に出す。コミットを渡すと、その作業の check の画面を1回目から順にそのまま出す
   .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
            「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。この行があるリポジトリでは、start に --plan が要る。不合格が3回になると check を受け付けず、計画の中身を変えるまで start を開かない。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.yml）
            変わったファイルが glob に当たる行のコマンドを、--run に足して走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
            検査のコマンドには、対象のファイル（持ち込みを除いた、変わったファイル）を環境変数 GATE_FILES に、1行に1つで渡す。@review のコマンドには、成功した自動チェックのコマンドも GATE_CHECKS に、1行に1つで渡す
   仕様は部品のフォルダの spec.md（## で始まる行が規則）。start・widen は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
-  状態は .git/gate.json。開いている間、claude の git commit は hook（guardrails/commit）が止める。
+  状態は .git/gate.json（check ごとの画面も持つ）。開いている間、claude の git commit は hook（guardrails/commit）が止める。
 TEXT
 
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
@@ -42,6 +45,22 @@ MANY_RULES = 10
 SPEC_FILE = "spec.md"
 RULE_LINE = /\A## (.+)/
 LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
+
+class Tee
+  def initialize(io, log)
+    @io = io
+    @log = log
+  end
+
+  def write(*parts) = parts.sum { |part| @log << part.to_s && @io.write(part) }
+  def print(*parts) = write(*parts)
+  def flush = @io.flush
+
+  def puts(*lines)
+    lines = [""] if lines.empty?
+    write(*lines.flatten.map { it.to_s.end_with?("\n") ? it.to_s : "#{it}\n" })
+  end
+end
 
 class Gate
   Failed = Class.new(StandardError)
@@ -94,6 +113,77 @@ class Gate
 
   def check
     raise Failed, "不合格が#{MAX_FAILURES}回になった。計画を変えて、gate abort のあと gate start をやり直す" if state.fetch("failures", 0) >= MAX_FAILURES
+    screen = +""
+    @timings = []
+    begin
+      recording(screen) { run_check }
+    ensure
+      save(state.merge("screens" => state.fetch("screens", []) + [screen], "checks" => @timings))
+    end
+  end
+
+  def ok
+    raise Failed, "check が通っていない（gate check をやり直す）" unless state["shown"]
+    raise Failed, "HEAD が進んでいる" unless head == state["base"]
+    paths = own_paths
+    raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
+    raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
+
+    data = state
+    commit_only(paths, data["msg"])
+    File.delete(@state_file)
+    keep_record("ok", data, paths, head)
+    puts "コミットした: #{git('log', '-1', '--format=%h %s').strip}"
+  end
+
+  def abort_gate
+    if File.exist?(@state_file)
+      data = state
+      keep_record("abort", data, own_paths, nil) if data.fetch("screens", []).any? { it.include?("レビュー:") }
+      File.delete(@state_file)
+    end
+    puts "閉じた"
+  end
+
+  def log(commit = nil)
+    records = File.file?(log_file) ? File.readlines(log_file, chomp: true, encoding: "UTF-8").reject(&:empty?).map { JSON.parse(it) }.reverse : []
+    return puts(records.empty? ? "記録は無い" : records.map { log_row(it) }) if commit.nil?
+
+    found = records.find { it["commit"]&.start_with?(commit) }
+    raise Failed, "記録が無い: #{commit}" unless found
+    print found["screens"].join
+  end
+
+  private
+
+  def recording(log)
+    out = $stdout
+    err = $stderr
+    $stdout = Tee.new(out, log)
+    $stderr = Tee.new(err, log)
+    yield
+  ensure
+    $stdout = out
+    $stderr = err
+  end
+
+  def log_file = File.join(File.dirname(@state_file), "gate", "log.jsonl")
+
+  def log_row(record)
+    mark = record["outcome"] == "ok" ? "✓ PASSED" : "✗ ABORTED"
+    "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{record['title']}  #{mark} · attempt #{record['screens'].size}"
+  end
+
+  def keep_record(outcome, data, paths, commit)
+    entry = { "time" => Time.now.iso8601, "outcome" => outcome, "name" => data["name"], "title" => data["msg"].lines.first.to_s.strip, "commit" => commit,
+              "plan" => data["plan"]&.fetch("text"), "files" => paths, "checks" => data.fetch("checks", []), "screens" => data.fetch("screens", []) }
+    FileUtils.mkdir_p(File.dirname(log_file))
+    File.open(log_file, "a") { it.puts JSON.generate(entry) }
+  rescue SystemCallError, IOError => e
+    warn "記録を残せなかった: #{e.message}"
+  end
+
+  def run_check
     plan_notice = plan_changed_notice
     puts plan_notice if plan_notice
     problems = problems_found
@@ -109,25 +199,6 @@ class Gate
     problems.each { warn "NG #{it}" }
     raise Failed, "check が通らない"
   end
-
-  def ok
-    raise Failed, "check が通っていない（gate check をやり直す）" unless state["shown"]
-    raise Failed, "HEAD が進んでいる" unless head == state["base"]
-    paths = own_paths
-    raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
-    raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
-
-    commit_only(paths, state["msg"])
-    File.delete(@state_file)
-    puts "コミットした: #{git('log', '-1', '--format=%h %s').strip}"
-  end
-
-  def abort_gate
-    File.delete(@state_file) if File.exist?(@state_file)
-    puts "閉じた"
-  end
-
-  private
 
   def top_of(folder)
     out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel", chdir: folder)
@@ -322,7 +393,9 @@ class Gate
   def run_timed(command, paths)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     passed = system({ "GATE_FILES" => paths.join("\n") }, command, chdir: @dir)
-    puts format("検査: %s (%.1f秒)", command, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+    seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    @timings << { "command" => command, "seconds" => seconds.round(1) }
+    puts format("検査: %s (%.1f秒)", command, seconds)
     passed
   end
 
@@ -447,7 +520,8 @@ def main(argv)
   when "rules" then Gate.new.rules(args)
   when "covers" then exit covers_status(args)
   when "abort" then Gate.new.abort_gate
-  else abort "gate: usage: gate start|widen|check|ok|rules|covers|abort（gate --help）"
+  when "log" then Gate.new.log(args.first)
+  else abort "gate: usage: gate start|widen|check|ok|rules|covers|abort|log（gate --help）"
   end
 rescue Gate::Failed => e
   abort "gate: #{e.message}"

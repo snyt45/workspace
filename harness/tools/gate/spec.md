@@ -457,6 +457,71 @@ $ cat ../review.args
 --plan <場所>/plan.md --criteria <場所>/criteria.yml --base <hash>
 ```
 
+## ok でコミットすると、gate は、記録を足し、gate log は、コミットの名前・題・check の回を新しい順に出す
+
+記録が無いうちの gate log は、無いと言って成功で終わる場合
+
+```console
+$ gate log
+記録は無い
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ gate log
+<hash>  fix: 入力を検証する  ✓ PASSED · attempt 1
+$ test -f .git/gate/log.jsonl && echo ある
+ある
+```
+
+## gate log にコミットを渡すと、gate は、check の画面を1回目から順に出し、知らないコミットなら失敗で終わる
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+$ echo again > app/a.txt
+$ gate check > /dev/null
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ gate log $(git rev-parse --short HEAD)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate log 0000000
+gate: 記録が無い: 0000000
+(exit 1)
+```
+
+## レビューまで進んだ作業を abort すると、gate は、記録に残し、レビューまで進んでいない作業を abort しても、記録に残さない
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ gate check > /dev/null
+$ gate abort
+閉じた
+$ gate log
+-------  fix: 入力を検証する  ✗ ABORTED · attempt 1
+$ gate start next 'app/**' --msg 'fix: 続き'
+gate: この .gate には @review があるので、--plan が要る
+(exit 1)
+```
+
 ## worktree の下のフォルダで打っても、gate は、worktree の先頭で打った時と同じに動く
 
 ```console
