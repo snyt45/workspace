@@ -27,10 +27,12 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 1体いるとき、start-worker は、1体目の右にペインを割って2体目を立てる
@@ -47,10 +49,12 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do pane.split --pane p2 --direction right --argv [launch]
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 2体いるとき、start-worker は、1体目の下にペインを割って3体目を立てる
@@ -68,10 +72,12 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do pane.split --pane p2 --direction down --argv [launch]
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 3体いるとき、start-worker は、2体目の下にペインを割って4体目を立てる
@@ -90,10 +96,12 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do pane.split --pane p3 --direction down --argv [launch]
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## ほかの space の作業者を、start-worker は、数えない
@@ -114,10 +122,12 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 同じ space に4体いるとき、start-worker は、何も立てずに、いる作業者の名前を出して失敗する
@@ -150,12 +160,14 @@ name: moss
 terminal: t9
 pane: p9
 task: delivered
+agent claude (usage 0%)
 $ calls
 herdr-app do pane.rename --pane p1 --name ace
 hc label t1 name=ace
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 $ launched t9 | grep あなたは
 あなたは作業者です。リードは ace（t1）です。
 ```
@@ -235,12 +247,15 @@ $ launched t9 | grep ^claude
 claude --permission-mode auto --model opus
 ```
 
-## CLAUDE_GO=1 のとき、start-worker は、作業者を claude-go で起動する
+## CLAUDE_GO=1 のとき、start-worker は、使用量を読まずに、作業者を claude-go で起動する
 
 ```console
-$ printf '作業A' | CLAUDE_GO=1 HC_TERMINAL_ID=t1 start-worker repo >/dev/null
+$ printf '作業A' | CLAUDE_GO=1 HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude-go (CLAUDE_GO=1)
 $ launched t9 | grep ^claude
 claude-go --permission-mode auto --model sonnet
+$ calls | tail -1
+hc label t9 agent=claude-go
 ```
 
 ## CLAUDE_GO が 1 でないとき、start-worker は、作業者を claude で起動する
@@ -249,6 +264,105 @@ claude-go --permission-mode auto --model sonnet
 $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo >/dev/null
 $ launched t9 | grep ^claude
 claude --permission-mode auto --model sonnet
+```
+
+## 使用量が50%未満のとき、start-worker は、作業者を claude で起動する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+使用量  5h 49% 7d 12%
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude (usage 49%)
+```
+
+## 使用量が50%（5h と 7d の高いほう）で作業者が自分だけのとき、start-worker は、1人目を claude-go で起動する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+使用量  5h 50% 7d 12%
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude-go (usage 50%)
+$ launched t9 | grep ^claude
+claude-go --permission-mode auto --model sonnet
+$ calls | tail -1
+hc label t9 agent=claude-go
+```
+
+## 使用量が70%で3人目を立てるとき、start-worker は、Go が1人なら claude-go で起動して、3人のうち2人を Go にする
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
+端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude
+名前  worker  fizz  kai  moss
+使用量  5h 12% 7d 70%
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude-go (usage 70%)
+```
+
+## 使用量が70%でも Go が目標に届いているとき、start-worker は、claude で起動する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
+端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude-go
+名前  worker  fizz  kai  moss
+使用量  5h 12% 7d 70%
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude (usage 70%)
+```
+
+## 使用量が90%のとき、start-worker は、同じ space の作業者が全員 Go でも、3人目を claude-go で起動する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
+端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude-go
+名前  worker  fizz  kai  moss
+使用量  5h 90% 7d 12%
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
+agent claude-go (usage 90%)
+```
+
+## agent の札を付ける命令が失敗したとき、start-worker は、端末を残して失敗する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+故障  hc label agent
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo
+start-worker: could not label t9 (p9) agent=claude. It is left running
+(exit 1)
+```
+
+## 使用量が読めないとき、start-worker は、理由を1行出して、claude で起動する
+
+```状態
+端末  t1  p1  場所=app / lead  札=mina
+使用量  読めない
+```
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo 2>&1 | grep usage
+start-worker: could not read the usage, starting claude: statusline: no status line with a 5h or 7d field on the screen
+agent claude (usage unreadable)
 ```
 
 ## --frame を付けると、start-worker は、何も立てずに、作業者の決まりを名前と連絡先を空欄のまま出す
@@ -341,6 +455,7 @@ $ calls
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 待つ秒数のうちに作業が始まらないとき、start-worker は、端末を残して画面の終わりを出し、失敗する
@@ -362,6 +477,7 @@ $ calls
 herdr-app do tab.new --space sp-app --name workers app --argv [launch] --focus false
 herdr-app do pane.rename --pane p9 --name moss
 hc label t9 name=moss
+hc label t9 agent=claude
 ```
 
 ## 始めてすぐ作業者の端末が終わったとき、start-worker は、画面の終わりを出して失敗する

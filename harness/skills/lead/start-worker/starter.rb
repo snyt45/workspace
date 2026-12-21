@@ -1,4 +1,5 @@
 require "json"
+require_relative "agent_choice"
 require_relative "failure"
 require_relative "herdr"
 require_relative "naming"
@@ -26,10 +27,12 @@ module StartWorker
       workers = workers_with_room(space)
       worker_name = @naming.free_name("worker")
       lead = lead_name_or_new(own_pane)
-      terminal, pane = @herdr.start(space, workers, command_for(folder, "#{@rules.text(lead:)}\n#{task}"))
+      choice = AgentChoice.new(@own_terminal).call(workers)
+      terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, "#{@rules.text(lead:)}\n#{task}"))
       @naming.name_worker(worker_name, terminal, pane)
+      @naming.label_agent(choice.agent, terminal, pane)
       Waiter.new(terminal, pane).call
-      puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered"
+      puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end
 
     private
@@ -58,11 +61,9 @@ module StartWorker
       @naming.free_name("lead").tap { @naming.name_lead(it, own_pane) }
     end
 
-    def command_for(folder, prompt)
+    def command_for(agent, folder, prompt)
       JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} #{quote(prompt)}"])
     end
-
-    def agent = ENV["CLAUDE_GO"] == "1" ? "claude-go" : "claude"
 
     def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
   end

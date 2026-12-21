@@ -1,7 +1,7 @@
 class StartingState < SpecMdWorld
   START_WORKER = File.join(DOTFILES, "harness/skills/lead/start-worker/start-worker")
   CHARACTERS = { "worker" => ["moss"], "lead" => ["ace"] }
-  TERMINAL_KEYS = { "場所" => "where", "札" => "name", "状態" => "status" }
+  TERMINAL_KEYS = { "場所" => "where", "札" => "name", "状態" => "status", "エージェント" => "agent" }
 
   WORLD =<<~'RUBY'
     require "json"
@@ -26,7 +26,7 @@ class StartingState < SpecMdWorld
       terminal = find_terminal(args.first) or exit(1)
       status = terminal["status"] && { "state" => terminal["status"] }
       puts({ "address" => terminal["address"], "created_ms" => terminal["created_ms"], "state" => terminal["state"], "status" => status,
-             "labels" => { "name" => terminal["name"] }.compact }.compact.to_json)
+             "labels" => { "name" => terminal["name"], "agent" => terminal["agent"] }.compact }.compact.to_json)
     when "ls"
       name = args[args.index("--label") + 1].split("=", 2).last
       puts({ "terminals" => $world["terminals"].select { it["name"] == name }.map { { "address" => it["address"] } } }.to_json)
@@ -34,7 +34,9 @@ class StartingState < SpecMdWorld
       puts find_terminal(args.last)["screen"]
     when "label"
       record("hc", *ARGV)
-      find_terminal(args.first)["name"] = args[1].split("=", 2).last
+      exit 1 if args[1].start_with?("agent=") && broken?("hc label agent")
+      key, value = args[1].split("=", 2)
+      find_terminal(args.first)[key] = value
       save
     else
       record("hc", *ARGV)
@@ -87,6 +89,13 @@ class StartingState < SpecMdWorld
     end
   RUBY
 
+  # 理由: 本物の statusline.rb usage は画面を読むので、試験では使用量の行をそのまま出す代わりの物を置く。「読めない」は本物と同じく失敗で終わる
+  FAKE_STATUSLINE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+    usage = File.read(File.join(__dir__, "..", "bin", "usage.txt"))
+    abort "statusline: no status line with a 5h or 7d field on the screen" if usage == "読めない"
+    puts usage
+  RUBY
+
   CALLS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     require "json"
     file = File.join(__dir__, "calls.log")
@@ -120,6 +129,8 @@ class StartingState < SpecMdWorld
     write("bin/launched", LAUNCHED, executable: true)
     write("bin/launch/claude", FAKE_CLAUDE, executable: true)
     write("bin/launch/claude-go", FAKE_CLAUDE, executable: true)
+    write(".claude/statusline.rb", FAKE_STATUSLINE, executable: true)
+    write("bin/usage.txt", state.grep(/\A使用量/).map { it.split(/\s{2,}/, 2).last }.first || "5h 0% 7d 0%")
     write("bin/world.json", { terminals: terminals_of(state), launched: launched_of(state), next: 9, broken: state.grep(/\A故障/).map { it.split(/\s{2,}/, 2).last } }.to_json)
     write(".config/herdr-app/mods/agent-cards/characters.json", { characters: characters_of(state) }.to_json)
     FileUtils.ln_s(START_WORKER, path("bin/start-worker"))
@@ -138,7 +149,7 @@ class StartingState < SpecMdWorld
       _, address, pane, *pairs = line.split(/\s{2,}/)
       fields = pairs.to_h { it.split("=", 2) }.transform_keys { TERMINAL_KEYS.fetch(it) }
       space, tab = fields["where"].split(" / ", 2)
-      { address:, pane:, space:, tab:, name: fields["name"], status: fields["status"] || "idle", state: "live", created_ms: index + 1, screen: "" }.compact
+      { address:, pane:, space:, tab:, name: fields["name"], agent: fields["agent"], status: fields["status"] || "idle", state: "live", created_ms: index + 1, screen: "" }.compact
     end
   end
 

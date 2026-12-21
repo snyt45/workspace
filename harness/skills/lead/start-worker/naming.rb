@@ -28,6 +28,10 @@ module StartWorker
       raise Failure, "#{report(name, failed)}. #{terminal} (#{pane}) is left running" unless failed.empty?
     end
 
+    def label_agent(agent, terminal, pane)
+      raise Failure, "could not label #{terminal} (#{pane}) agent=#{agent}. It is left running" unless system("hc", "label", terminal, "agent=#{agent}", out: File::NULL)
+    end
+
     private
 
     def name_terminal(name, terminal, pane)
