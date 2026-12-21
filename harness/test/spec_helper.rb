@@ -28,5 +28,6 @@ end
 
 def wording_problems(group)
   part = group.metadata[:part_name]
+  return ["requirement outside RSpec.part: #{group.description} (#{group.location})"] unless part
   RequirementSentence.new(group.description, part).problems.map { "requirement wording: #{part}: #{it}: #{group.description} (#{group.location})" }
 end

@@ -5,12 +5,13 @@ RSpec.part do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
-  def run_with(sentence, name: "p")
+  def run_with(sentence, name: "p", inside_part: true)
     %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
       sandbox.write("harness/test/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness/test", file)), executable: file == "run")
     end
     body = "  requirement(#{sentence.inspect}) { it(\"x\") { expect(1).to eq 1 } }\n"
-    sandbox.write("harness/tools/#{name}/#{name}_spec.rb", "require_relative \"../../test/spec_helper\"\n\nRSpec.part do\n#{body}end\n")
+    group = inside_part ? "RSpec.part" : "RSpec.describe \"x\""
+    sandbox.write("harness/tools/#{name}/#{name}_spec.rb", "require_relative \"../../test/spec_helper\"\n\n#{group} do\n#{body}end\n")
     sandbox.run([sandbox.path("harness/test/run")], chdir: sandbox.root)
   end
 
@@ -43,6 +44,14 @@ RSpec.part do
       result = run_with("p は、これを動かす")
       expect(result.exit_code).to eq 1
       expect(result.output).to include("requirement wording: p: 指す言葉「これ」: p は、これを動かす")
+    end
+  end
+
+  requirement "RSpec.part の外にある requirement は、spec_helper は、文と場所を出して失敗にする" do
+    it "確かめる" do
+      result = run_with("p は、動く", inside_part: false)
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("requirement outside RSpec.part: p は、動く (./harness/tools/p/p_spec.rb:4)")
     end
   end
 end

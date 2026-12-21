@@ -1,7 +1,7 @@
 require_relative "spec_helper"
 require_relative "sandbox"
 
-RSpec.describe "harness/test/limits" do
+RSpec.part do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
@@ -32,7 +32,7 @@ RSpec.describe "harness/test/limits" do
     sandbox.run([sandbox.path("harness/test/limits")], chdir: sandbox.root, env: { "GATE_FILES" => (files || []).join("\n") })
   end
 
-  requirement "どの部品も上限の内なら、何も出さず成功で終わる" do
+  requirement "どの部品も上限の内なら、limits は、何も出さず成功で終わる" do
     it "終わる" do
       build_repo
       result = limits
@@ -41,7 +41,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "上限を超える項目ごとに、部品・項目・今の値・上限を出して失敗で終わる" do
+  requirement "上限を超える項目ごとに、limits は、部品・項目・今の値・上限を出して失敗で終わる" do
     it "規則・仕様の行・コードの行・偽物の数を数える" do
       build_repo(parts: parts_yml.sub("rules: 2", "rules: 1").sub("spec_lines: 10", "spec_lines: 4").sub("code_lines: 3", "code_lines: 2").sub("fakes: 1", "fakes: 0"))
       result = limits
@@ -57,7 +57,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "表にある部品のフォルダが無い時、引数がある時、git のリポジトリの外では、理由を出して失敗で終わる" do
+  requirement "表にある部品のフォルダが無い時、引数がある時、git のリポジトリの外では、limits は、理由を出して失敗で終わる" do
     it "終わる" do
       build_repo(parts: parts_yml + "ghost:\n  mission: 無い\n  limits:\n    rules: 1\n")
       expect(limits.stderr).to include("limits: no folder for part ghost")
@@ -68,7 +68,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "HEAD を読めない時は、parts.yml が無いものとして通さず、理由を出して失敗で終わる" do
+  requirement "HEAD を読めない時は、limits は、parts.yml が無いものとして通さず、理由を出して失敗で終わる" do
     it "終わる" do
       sandbox.write("harness/test/limits", File.read(File.join(Sandbox::DOTFILES, "harness/test/limits")), executable: true)
       sandbox.write("harness/parts.yml", parts_yml)
@@ -80,7 +80,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "使い方を聞かれたら、何をするかを出して成功で終わる" do
+  requirement "使い方を聞かれたら、limits は、何をするかを出して成功で終わる" do
     it "終わる" do
       build_repo
       result = sandbox.run([sandbox.path("harness/test/limits"), "--help"], chdir: sandbox.root)
@@ -89,7 +89,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "偽物の数は、FAKE_ の定数の定義と fake_command の呼び出しを数え、コードの行には starting_state.rb を数えない" do
+  requirement "limits は、偽物を FAKE_ の定数の定義と fake_command の呼び出しで数え、コードの行には starting_state.rb を数えない" do
     it "数える" do
       build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 0").sub("rules: 2", "rules: 9"))
       sandbox.write("harness/tools/gate/sub/starting_state.rb", "x\ny\nfake_command(\"git\")\n")
@@ -98,7 +98,7 @@ RSpec.describe "harness/test/limits" do
     end
   end
 
-  requirement "harness/parts.yml をほかのファイルと一緒に変えると、失敗で終わる" do
+  requirement "harness/parts.yml をほかのファイルと一緒に変えると、limits は、失敗で終わる" do
     it "終わる" do
       build_repo
       result = limits(files: ["harness/parts.yml", "harness/tools/gate/gate"])
