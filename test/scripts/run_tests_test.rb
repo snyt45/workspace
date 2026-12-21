@@ -26,6 +26,14 @@ describe "run_tests.rb" do
     assert_includes result.stdout, "2 files, 1 failed"
   end
 
+  it "samples/ の下のファイルは、ほかの道具の見本なので、テストとして走らせない" do
+    sandbox.passing_test("a_test.rb")
+    sandbox.failing_test("tools/samples/loans/before/test/loan_test.rb")
+    result = sandbox.run_tests
+    assert_equal 0, result.exit_code, result.output
+    assert_includes result.stdout, "1 files, 0 failed"
+  end
+
   it "support/ の下のファイルはテストとして走らせない" do
     sandbox.failing_test("test/support/helper_test.rb")
     sandbox.passing_test("test/real_test.rb")

@@ -16,21 +16,28 @@ describe "Sandbox のホームと後始末" do
     refute File.exist?(root)
   end
 
-  it "cleanup は、一時フォルダの名前を引数に持つプロセスと、TERM を無視するプロセスを止める" do
-    pid = Process.spawn(RbConfig.ruby, "-e", 'trap("TERM", "IGNORE"); sleep', sandbox.root, [:out, :err] => File::NULL)
-    sleep 0.3
-    sandbox.cleanup
-    Process.wait(pid)
-    assert_nil((Process.kill(0, pid) rescue nil))
+  # 理由: 子プロセスが準備できたことを、固定の待ち時間でなく、パイプの1行で知る
+  def spawn_ready(code, *args, env: {})
+    reader, writer = IO.pipe
+    pid = Process.spawn(env, RbConfig.ruby, "-e", "#{code}; $stdout.puts 'ready'; $stdout.flush; sleep", *args, out: writer, err: File::NULL)
+    writer.close
+    assert_equal "ready\n", reader.gets
+    Process.detach(pid)
+    pid
   end
 
-  it "cleanup は、一時フォルダのファイルを開いたままのプロセスを止める" do
-    file = sandbox.write("held.txt", "x")
-    pid = Process.spawn(RbConfig.ruby, "-e", "f = File.open(ARGV[0]); sleep", file, [:out, :err] => File::NULL)
-    sleep 0.3
-    Process.detach(pid)
+  def gone?(pid) = 20.times.any? { Process.kill(0, pid) rescue (break true); sleep 0.1; false } == true
+
+  it "cleanup は、一時フォルダの名前を引数に持つプロセスと、TERM を無視するプロセスを止める" do
+    pid = spawn_ready('trap("TERM", "IGNORE")', sandbox.root)
     sandbox.cleanup
-    sleep 0.3
-    assert_nil((Process.kill(0, pid) rescue nil))
+    assert gone?(pid)
+  end
+
+  it "cleanup は、一時フォルダの名前を引数に持たず、そこのファイルを開いたままのプロセスも止める" do
+    file = sandbox.write("held.txt", "x")
+    pid = spawn_ready('$held = File.open(ENV.fetch("HELD"))', env: { "HELD" => file })
+    sandbox.cleanup
+    assert gone?(pid)
   end
 end

@@ -11,7 +11,7 @@ USAGE = <<~TEXT
   usage: run_tests.rb
 
   Runs every *_test.rb of the git repository you are in (tracked and untracked, not ignored;
-  files under support/ are helpers, not tests), one process per file with the Ruby running
+  files under support/ are helpers, and files under samples/ are fixtures of other tools, not tests), one process per file with the Ruby running
   this script, from the top of the repository, as many at a time as the Mac has cores. Prints in
   file-name order, each file as soon as it and the ones before it are done. Exits 1 when any file fails.
   A file that runs longer than RUN_TESTS_TIME_LIMIT seconds (default 60) is stopped with everything it
@@ -35,7 +35,7 @@ end
 def test_files(top)
   listed, = Open3.capture2("git", "ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", chdir: top)
   listed.lines(chomp: true).sort.select do |path|
-    path.end_with?("_test.rb") && !path.split("/").include?("support") && File.file?(File.join(top, path))
+    path.end_with?("_test.rb") && !path.split("/").intersect?(%w[support samples]) && File.file?(File.join(top, path))
   end
 end
 
