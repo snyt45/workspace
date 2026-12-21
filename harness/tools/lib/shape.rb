@@ -41,8 +41,7 @@ module Shape
 
   def check_array(value, schema, path)
     return [path] if value.size < schema.fetch("minItems", 0)
-    sub = schema["items"]
-    sub ? value.each_with_index.flat_map { |item, index| check(item, sub, path + [index]) } : []
+    value.each_with_index.flat_map { |item, index| check(item, schema.fetch("items"), path + [index]) }
   end
 
   def type_ok?(value, type)
