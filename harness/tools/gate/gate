@@ -376,7 +376,9 @@ class Gate
 
   def run_timed(command, paths)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    passed = system({ "GATE_FILES" => paths.join("\n") }, command, chdir: @dir)
+    output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, command, chdir: @dir)
+    print output
+    passed = status.success?
     seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     @timings << { "command" => command, "seconds" => seconds.round(1) }
     puts format("検査: %s (%.1f秒)", command, seconds)

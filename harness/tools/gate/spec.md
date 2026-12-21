@@ -573,6 +573,36 @@ gate: 記録が無い: 0000000
 (exit 1)
 ```
 
+## 検査のコマンドが出力を出すと、gate は、出力を画面と記録に入れ、gate log が、失敗した check の分も出し直す
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** test -f app/fixed || { echo 失敗の中身; exit 1; }
+```
+
+```console
+$ gate start ../app.yml
+開いた: fix: 入力を検証する（範囲: app/**）
+計画: ../app.yml
+$ echo changed > app/a.txt
+$ gate check > /dev/null 2>&1 || true
+$ touch app/fixed
+$ gate check > /dev/null
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ gate log $(git rev-parse --short HEAD)
+失敗の中身
+検査: test -f app/fixed || { echo 失敗の中身; exit 1; } (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+NG run 失敗: test -f app/fixed || { echo 失敗の中身; exit 1; }
+検査: test -f app/fixed || { echo 失敗の中身; exit 1; } (<秒>秒)
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+未追跡: app/fixed
+通った。ユーザーに差分を見せて ok をもらう
+```
+
 ## レビューまで進んだ作業を abort すると、gate は、記録に残し、レビューまで進んでいない作業を abort しても、記録に残さない
 
 ```状態
