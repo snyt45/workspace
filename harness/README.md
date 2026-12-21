@@ -105,7 +105,7 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 ### 進行管理
 
 - [lead](skills/lead): ユーザーはリードとだけやり取りする。同じ部品に、リードの話題を新しいリードに引き継ぐ [handoff](skills/lead/handoff)（会話が20万トークンを超えた時とユーザーが頼んだ時）と、herdr の中で作業者の claude を1体、名前と作業者の決まりを付けて立て、作業の文を渡す [start-worker](skills/lead/start-worker) がある
-- [write-plan](skills/write-plan): 大きめの仕事の始まりに、コードを変えずに計画の md を書いて止まり、決めることを聞く。計画があれば次の作業と待っている判断を出す。同じ部品に、判断を選ぶだけの形に下調べする decision.md（旧 decision スキル）と、要件・仕様・受け入れ条件を場面・主語・することの順の文で書く ears.md（旧 ears スキル）がある
+- [write-plan](skills/write-plan): 大きめの仕事の始まりに、コードを変えずに計画の md を書いて止まり、決めることを聞く。計画があれば次の作業と待っている判断を出す。コミット1つ分の計画の型の説明もここだけにあり、読み方は `tools/lib/plan.rb` の1か所。同じ部品に、判断を選ぶだけの形に下調べする decision.md（旧 decision スキル）と、要件・仕様・受け入れ条件を場面・主語・することの順の文で書く ears.md（旧 ears スキル）がある
 - [prototype](skills/prototype): 方向が決まっていない時に、小さな案を作らせて比べ、ユーザーに選んでもらう（旧 variants）
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す（旧 peek）
 
