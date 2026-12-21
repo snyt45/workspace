@@ -46,11 +46,11 @@ module Confidential
       0
     end
 
-    def actions = GitCommand.actions(hook.dig("tool_input", "command").to_s, hook["cwd"] || Dir.pwd)
+    def actions = GitCommand.new(hook.dig("tool_input", "command").to_s, hook["cwd"] || Dir.pwd).actions
 
     def hook = @hook ||= JSON.parse(@input.read.force_encoding(Encoding::UTF_8))
 
-    def fresh(findings) = Questioned.first_time("confidential", hook["session_id"], findings.map(&:key))
+    def fresh(findings) = Questioned.new("confidential", hook["session_id"]).first_time(findings.map(&:key))
 
     def say_notes
       puts JSON.generate("systemMessage" => "#{HOOK_LABEL}#{@notes.join(' / ')}") unless @notes.empty?

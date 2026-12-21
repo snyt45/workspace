@@ -47,7 +47,7 @@ module Comment
     def first_time_lines(label)
       labeled = @change.added_comments.select { label.prefix.match?(it.body) }.map(&:line)
       keys = labeled.to_h { ["#{@change.path}\t#{it}", it] }
-      Questioned.first_time("comment", @change.session_id, keys.keys).map { keys.fetch(it) }
+      Questioned.new("comment", @change.session_id).first_time(keys.keys).map { keys.fetch(it) }
     end
 
     def bullets(lines) = lines.map { "- #{it}" }.join("\n")

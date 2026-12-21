@@ -76,7 +76,7 @@ module Commit
       STOPPED
     end
 
-    def actions = @actions ||= GitCommand.actions(tool_input["command"].to_s, cwd)
+    def actions = @actions ||= GitCommand.new(tool_input["command"].to_s, cwd).actions
 
     def cwd = hook["cwd"] || Dir.pwd
 
