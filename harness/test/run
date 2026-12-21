@@ -53,9 +53,11 @@ end
 
 class Doctor
   BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
+  SUMMARY = /^\d+ examples?, \d+ failures?.*$/
 
   def initialize(args)
-    @args = args
+    @verbose = args.include?("--verbose")
+    @args = args - ["--verbose"]
     @test_folder = __dir__
     @gemfile = File.join(@test_folder, "Gemfile")
     @parts = Parts.new(harness: File.dirname(@test_folder), test_folder: @test_folder)
@@ -87,12 +89,11 @@ class Doctor
 
   def run(parts)
     abort "run: no parts" if parts.empty?
-    return exec(env_of(parts.first), *rspec_command(parts.first)) if parts.size == 1
     report(parts, run_in_parallel(parts))
   end
 
   def report(parts, results)
-    failed = results.reject(&:last).map(&:first)
+    failed = results.reject { it[2] }.map(&:first)
     puts "#{parts.size} parts, #{failed.size} failed"
     puts "failed parts: #{failed.join(' ')}" unless failed.empty?
     exit 1 unless failed.empty?
@@ -108,13 +109,24 @@ class Doctor
     end
     parts.map do |part|
       output, status = results[part].pop
-      print output
-      [part, status.success?]
+      show(part, output, status.success?)
+      [part, output, status.success?]
     end
   end
 
+  def show(part, output, passed)
+    return print(output) if @verbose
+    puts "#{part} #{output[SUMMARY]}"
+    print failure_part(output) unless passed
+  end
+
+  def failure_part(output)
+    kept = output.sub(/^Pending:.*?(?=^(Failures:|Finished in ))/m, "").sub(/^Failed examples:.*/m, "").sub(SUMMARY, "")
+    kept.lines.reject { it.match?(/\A[.F*]+\n\z|\AFinished in |\ARandomized with seed/) }.join.squeeze("\n")
+  end
+
   def env_of(part) = { "BUNDLE_GEMFILE" => @gemfile, "PARTS" => part }
-  def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", "documentation", *@parts.specs_of(part)]
+  def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", @verbose ? "documentation" : "progress", *@parts.specs_of(part)]
 end
 
 Doctor.new(ARGV).call

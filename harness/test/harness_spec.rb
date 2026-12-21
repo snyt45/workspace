@@ -18,7 +18,7 @@ RSpec.describe "harness/test/run" do
     sandbox.write("harness/#{kind}/#{name}/#{name}_spec.rb", "require_relative \"../../test/spec_helper\"\n\nRSpec.part do\n#{body}end\n")
   end
 
-  def doctor(*args, chdir: sandbox.root, env: {}) = sandbox.run([sandbox.path("harness/test/run"), *args], chdir:, env:)
+  def doctor(*args, verbose: true, chdir: sandbox.root, env: {}) = sandbox.run([sandbox.path("harness/test/run"), *(verbose ? ["--verbose"] : []), *args], chdir:, env:)
 
   let(:passing) do
     <<~RUBY
@@ -39,6 +39,38 @@ RSpec.describe "harness/test/run" do
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout).to include("tools/p\n  p は、先の仕様\n    first\n    second\n  p は、人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
     expect(result.stdout).to include("3 examples, 0 failures, 1 pending")
+  end
+
+  it "通常は、部品ごとの件数の1行と最後の「N parts, 0 failed」だけを出す（部品が1つでも同じ）" do
+    part(passing)
+    one = doctor(verbose: false)
+    expect(one.exit_code).to eq(0), one.output
+    expect(one.stdout).to eq "p 3 examples, 0 failures, 1 pending\n1 parts, 0 failed\n"
+    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    two = doctor(verbose: false)
+    expect(two.stdout).to eq "p 3 examples, 0 failures, 1 pending\nq 1 example, 0 failures\n2 parts, 0 failed\n"
+  end
+
+  it "通常で落ちた時は、落ちた例の名前・場所・中身と最後の2行を出し、通った例の文や点の行や skip の一覧は出さない。exit 1" do
+    part(passing + "\nrequirement \"p は、後の仕様\" do\n  it(\"落ちるほう\") { expect(1).to eq 2 }\nend\n")
+    result = doctor(verbose: false)
+    expect(result.exit_code).to eq 1
+    expect(result.stdout.scan("1 failure").size).to eq 1
+    expect(result.stdout).to start_with("p 4 examples, 1 failure, 1 pending\n\nFailures:\n")
+    expect(result.stdout).to include("落ちるほう").and include("p_spec.rb:14").and include("expected: 2")
+    expect(result.stdout).not_to include("Failed examples:")
+    expect(result.stdout).not_to include("\n\n\n")
+    expect(result.stdout).to include("1 parts, 1 failed\nfailed parts: p\n")
+    expect(result.stdout).not_to include("first")
+    expect(result.stdout).not_to include("Pending:")
+  end
+
+  it "例の外で起きた失敗（読み込みのエラー）も、通常で原因を出して exit 1" do
+    part(passing)
+    sandbox.write("harness/tools/p/broken_spec.rb", "raise \"load boom\"\n")
+    result = doctor(verbose: false)
+    expect(result.exit_code).to eq 1
+    expect(result.stdout).to include("load boom")
   end
 
   it "落ちる it があれば exit 1" do
