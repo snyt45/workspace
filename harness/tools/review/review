@@ -4,6 +4,7 @@ require "open3"
 require "optparse"
 require_relative "criteria"
 require_relative "../lib/ask_ai"
+require_relative "../lib/ai_answers"
 
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
@@ -18,12 +19,7 @@ USAGE = <<~TEXT
 TEXT
 
 PROMPTS = File.join(__dir__, "prompts")
-TEXT, WHOLE, YES_NO = AskAi::TEXT, AskAi::WHOLE, AskAi::YES_NO
-
-FINDINGS = AskAi.list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
-ITEMS = AskAi.list_of(:items, criterion: TEXT, item: TEXT, pass: YES_NO, evidence: { type: "object", properties: { file: TEXT, line: WHOLE, check: TEXT } })
-DECISIONS = AskAi.list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: AskAi.record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
-SHAPES = { first: FINDINGS, adversarial: FINDINGS, judge: ITEMS, confirm: DECISIONS }
+SHAPES = { first: AiAnswers::FINDINGS, adversarial: AiAnswers::FINDINGS, judge: AiAnswers::ITEMS, confirm: AiAnswers::DECISIONS }
 Failed = Class.new(StandardError)
 Thread.report_on_exception = false
 

@@ -1,7 +1,6 @@
 require "json"
 require "open3"
 require "shellwords"
-require_relative "shape"
 
 module AskAi
   module_function
@@ -45,11 +44,4 @@ module AskAi
   rescue JSON::ParserError
     raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, excerpt]}"
   end
-
-  TEXT = Shape::TEXT
-  WHOLE = Shape::WHOLE
-  YES_NO = Shape::YES_NO
-
-  def record(**fields) = Shape.record(**fields)
-  def list_of(name, **fields) = Shape.list_of(name, **fields)
 end

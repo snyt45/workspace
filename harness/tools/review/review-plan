@@ -1,6 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
 require_relative "../lib/ask_ai"
+require_relative "../lib/ai_answers"
 
 USAGE = <<~TEXT
   review-plan - read a plan before anything is built, and point out what would go wrong if it were built as written
@@ -17,7 +18,6 @@ TEXT
 PROMPT = File.join(__dir__, "prompts", "plan.md")
 Failed = Class.new(StandardError)
 TOOLS = "Read,Grep,Glob"
-SHAPE = AskAi.list_of(:findings, place: AskAi::TEXT, text: AskAi::TEXT, required: AskAi::YES_NO, reason: AskAi::TEXT, evidence: AskAi::TEXT)
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
@@ -31,7 +31,7 @@ rescue Failed => e
 end
 
 def ask(prompt)
-  AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS, schema: SHAPE, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+  AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS, schema: AiAnswers::PLAN_FINDINGS, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
 rescue AskAi::Error => e
   raise Failed, e.message
 end

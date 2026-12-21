@@ -5,6 +5,7 @@ require "open3"
 require "optparse"
 require "tmpdir"
 require_relative "../../lib/ask_ai"
+require_relative "../../lib/ai_answers"
 
 PLAN_REPOSITORY = "loans-giveback"
 
@@ -29,7 +30,6 @@ REVIEW = File.expand_path("../review", __dir__)
 REVIEW_PLAN = File.expand_path("../review-plan", __dir__)
 CRITERIA = File.expand_path("../../../acceptance-criteria.yml", __dir__)
 MATCH_PROMPT = File.join(__dir__, "match.md")
-MATCH_SHAPE = AskAi.list_of(:matches, finding: AskAi::TEXT, row: { type: %w[string null] })
 JOBS = 4
 FIX = "直すべき"
 NOT_FIX = ["直さなくてよい", "問題ではない"]
@@ -178,7 +178,7 @@ def tie(rows, findings)
 end
 
 def ask(prompt)
-  AskAi.call(prompt, command: ENV["MEASURE_AI"], schema: MATCH_SHAPE, seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
+  AskAi.call(prompt, command: ENV["MEASURE_AI"], schema: AiAnswers::MATCHES, seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
                      label: "tie AI", excerpt: 100)
 rescue AskAi::Error => e
   raise Failed, e.message

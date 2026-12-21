@@ -1,26 +1,32 @@
-require_relative "yaml_file"
+require_relative "yaml_text"
 
-module Plan
-  SHAPE = Shape.record(
-    title: Shape::FILLED_TEXT,
-    purpose: Shape::FILLED_TEXT,
-    scope: Shape.filled_list(Shape::FILLED_TEXT),
-    spec: Shape.filled_list(Shape::FILLED_TEXT),
-    design: Shape.filled_list(Shape::FILLED_TEXT)
-  )
-  Result = Struct.new(:title, :purpose, :scope, :spec, :design, :missing, keyword_init: true) do
-    def valid? = missing.empty?
+class Plan
+  TEXT_KEYS = %w[title purpose]
+  LIST_KEYS = %w[scope spec design]
+
+  attr_reader :title, :purpose, :scope, :spec, :design, :missing
+
+  def self.read(text) = new(text)
+
+  def initialize(text)
+    data = YamlText.new(text).data
+    data = nil unless data.is_a?(Hash)
+    @missing = data ? (TEXT_KEYS + LIST_KEYS).reject { valid_key?(it, data[it]) } : ["yaml"]
+    data ||= {}
+    @title = data["title"].to_s.strip
+    @purpose = data["purpose"].to_s.strip
+    @scope = data["scope"]
+    @spec = data["spec"]
+    @design = data["design"]
   end
 
-  module_function
+  def valid? = missing.empty?
 
-  def read(text)
-    file = YamlFile.read(text, SHAPE)
-    return result({}, ["yaml"]) unless file.data.is_a?(Hash)
-    result(file.data, Shape.failing_keys(file.data, SHAPE))
+  private
+
+  def valid_key?(key, value)
+    TEXT_KEYS.include?(key) ? filled_text?(value) : value.is_a?(Array) && !value.empty? && value.all? { filled_text?(it) }
   end
 
-  def result(data, missing)
-    Result.new(title: data["title"].to_s.strip, purpose: data["purpose"].to_s.strip, scope: data["scope"], spec: data["spec"], design: data["design"], missing: missing)
-  end
+  def filled_text?(value) = value.is_a?(String) && value.match?(/\S/)
 end
