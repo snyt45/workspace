@@ -22,7 +22,7 @@ class NvimSandbox < Sandbox
   LUA
 
   def keymaps_on_a_tracked_file
-    result = run(["nvim", "--headless", File.join(DOTFILES, "README.md"), "-c", "lua #{READ_KEYMAPS.tr("\n", ' ')}", "+qa"], chdir: DOTFILES)
+    result = run(["nvim", "--headless", File.join(DOTFILES, "README.md"), "-c", "lua #{READ_KEYMAPS.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: READ_ONLY_HOMES)
     JSON.parse(result.stdout, symbolize_names: true).map { Keymap.new(**it) }
   end
 end

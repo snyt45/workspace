@@ -53,15 +53,28 @@ class Sandbox
   end
 RUBY
 
+  # 理由: 例が起こす子プロセスが、本物のホームフォルダ（~/.config など）を書き換えないようにする。HOME の下の置き場は、例が自分で使う home とぶつからない名前にする
+  HOME_FOLDERS = { "HOME" => ".sandbox-home", "XDG_CONFIG_HOME" => ".sandbox-home/config", "XDG_CACHE_HOME" => ".sandbox-home/cache",
+                   "XDG_DATA_HOME" => ".sandbox-home/data", "XDG_STATE_HOME" => ".sandbox-home/state" }
+
+  # 理由: 本物の nvim の設定とプラグインを読む例だけが、読む場所（設定とデータ）を本物に戻して使う。書く場所（HOME・キャッシュ・状態）は一時フォルダのまま
+  READ_ONLY_HOMES = %w[XDG_CONFIG_HOME XDG_DATA_HOME].to_h { [it, ENV.fetch(it) { File.join(Dir.home, { "XDG_CONFIG_HOME" => ".config", "XDG_DATA_HOME" => ".local/share" }.fetch(it)) }] }
+
   attr_reader :root
 
   def initialize
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
     FileUtils.mkdir_p([path("bin"), path("switches")])
     REAL_HERDR_COMMANDS.each { fake_command(it, exit_code: 1) }
+    replace_home
   end
 
-  def cleanup = FileUtils.rm_rf(@root)
+  def cleanup
+    stop_leftover_processes
+    restore_home
+    FileUtils.rm_rf(@root)
+  end
+
   def path(*parts) = File.join(@root, *parts)
 
   def folder(*parts)
@@ -109,6 +122,30 @@ RUBY
   end
 
   private
+
+  def replace_home
+    @saved_home = HOME_FOLDERS.keys.to_h { [it, ENV[it]] }
+    HOME_FOLDERS.each { |name, relative| ENV[name] = folder(relative) }
+  end
+
+  def restore_home = @saved_home&.each { |name, value| ENV[name] = value }
+
+  # 理由: 例が起こしたプロセスが、一時フォルダのファイルを開いたまま、または一時フォルダの名前を引数に持ったまま残るのを止める。TERM を無視する物は KILL で止める
+  def stop_leftover_processes
+    2.times do |round|
+      pids = leftover_pids
+      break if pids.empty?
+      Process.kill(round.zero? ? "TERM" : "KILL", *pids) rescue nil
+      sleep 0.2
+    end
+  end
+
+  def leftover_pids
+    listed, = Open3.capture2("ps", "-axo", "pid=,command=")
+    by_command = listed.lines.filter_map { |line| pid, command = line.strip.split(" ", 2); pid.to_i if command&.include?(@root) }
+    opened, = Open3.capture2("lsof", "-t", "+D", @root, err: File::NULL)
+    (by_command + opened.split.map(&:to_i)).uniq - [Process.pid]
+  end
 
   def recorded_calls(name)
     file = path("bin/#{name}.calls")
