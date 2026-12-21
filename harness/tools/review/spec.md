@@ -401,8 +401,8 @@ review: no such file: ../none.md
 
 ```console
 $ echo 'criteria: [' > ../broken.yml
-$ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: cannot read the criteria file'
-review: cannot read the criteria file
+$ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: cannot read the criteria file: not valid YAML'
+review: cannot read the criteria file: not valid YAML
 $ echo 'title: なし' > ../shapeless.yml
 $ review --plan ../plan.md --criteria ../shapeless.yml
 review: cannot read the criteria file: wrong shape at criteria

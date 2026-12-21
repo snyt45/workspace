@@ -16,7 +16,12 @@ module Criteria
 
   def criteria(text)
     file = YamlFile.read(text, SHAPE)
-    raise Invalid, "cannot read the criteria file: wrong shape at #{YamlFile.describe(file.problems.first).then { it.empty? ? "the top level" : it }}" unless file.valid?
+    raise Invalid, "cannot read the criteria file: #{reason(file.problems)}" unless file.valid?
     file.data["criteria"]
+  end
+
+  def reason(problems)
+    return "not valid YAML" if problems == YamlFile::YAML_UNREADABLE
+    "wrong shape at #{YamlFile.describe(problems.first).then { it.empty? ? "the top level" : it }}"
   end
 end

@@ -26,9 +26,11 @@ RSpec.part do
     end
   end
 
-  requirement "読めない基準は Invalid にする" do
+  requirement "読めない基準は Invalid にし、YAML として読めない時と形の違う時で文を分ける" do
     it "断る" do
-      expect { Criteria.items("criteria: 1") }.to raise_error(Criteria::Invalid, /cannot read the criteria file/)
+      expect { Criteria.items("criteria: [") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: not valid YAML")
+      expect { Criteria.items("criteria: 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at criteria")
+      expect { Criteria.items("- 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at the top level")
     end
   end
 end

@@ -13,6 +13,14 @@ RSpec.part do
     end
   end
 
+  requirement "真偽の値は true か false だけが合う" do
+    it "合う" do
+      expect(Shape.problems(true, Shape::YES_NO)).to eq([])
+      expect(Shape.problems(false, Shape::YES_NO)).to eq([])
+      expect(Shape.problems("true", Shape::YES_NO)).to eq([[]])
+    end
+  end
+
   requirement "合わない最上位のキーの名前を、形の定義の並びで返す" do
     it "返す" do
       expect(Shape.failing_keys({ "name" => "a", "tags" => [], "count" => "x" }, schema)).to eq(%w[tags count])
