@@ -7,12 +7,12 @@ require_relative "../lib/ask_ai"
 
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
-  usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>]
-    calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). prints one JSON on stdout:
+  usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]
+    calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "合格", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --record, writes the whole answer as one JSON to that file:
       {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason, scene, trace}]}
     reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
     decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
-    exits 1 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON.
+    exits 2 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON, or a file is missing.
   REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape each role needs)
   REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
 TEXT
@@ -37,10 +37,51 @@ def main
   first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff), SHAPES.fetch(role))) } }.map(&:value)
   findings = number(first, "first") + number(adversarial, "adversarial")
   decisions = findings.empty? ? [] : confirmed(plan, diff, items, findings).map { checked_quotes(it, diff) }
-  judged = ask(judge_prompt(plan, diff, items, with_required(findings, decisions), checks), SHAPES.fetch(:judge)).fetch("items", [])
-  puts JSON.generate("findings" => findings, "items" => judged, "decisions" => decisions)
-rescue Failed, Criteria::Invalid => e
-  abort "review: #{e.message}"
+  judged = ask(judge_prompt(plan, diff, items, with_required(findings, decisions), checks), SHAPES.fetch(:judge)).fetch("items", []).grep(Hash)
+  verdict = { "findings" => findings, "items" => judged, "decisions" => decisions }
+  File.write(options[:record], JSON.generate(verdict)) if options[:record]
+  problems = verdict_problems(verdict, items, checks)
+  puts(problems.empty? ? "合格" : problems)
+  exit(problems.empty? ? 0 : 1)
+rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
+  warn "review: #{e.message}"
+  exit 2
+end
+
+# 理由: 合否は、答えの形を知っている review が決める。確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘のどれかがあれば不合格
+def verdict_problems(verdict, items, checks)
+  item_problems(items, verdict["items"], checks) + verdict["findings"].flat_map { finding_problems(it, verdict["decisions"]) }
+end
+
+def item_problems(criteria, answered, checks)
+  criteria.flat_map do |criterion, names|
+    names.filter_map do |name|
+      item = answered.find { it["criterion"] == criterion && it["item"] == name }
+      label = "#{criterion} / #{name}"
+      if item.nil? then "確認項目が判定に無い: #{label}"
+      elsif item["pass"] != true then "確認項目が不合格: #{label}"
+      elsif !evidence_found?(item["evidence"], checks) then "確認項目の根拠が確かめられない: #{label}"
+      end
+    end
+  end
+end
+
+def evidence_found?(evidence, checks)
+  return false unless evidence.is_a?(Hash)
+  return checks.include?(evidence["check"]) if evidence["check"]
+  file = evidence["file"].to_s
+  line = evidence["line"]
+  File.file?(file) && line.is_a?(Integer) && line.between?(1, File.foreach(file).count)
+end
+
+def finding_problems(finding, decisions)
+  decision = decisions.find { it["finding"] == finding["id"] }
+  place = "#{finding['id']}（#{finding['file']}:#{finding['line']}）"
+  if decision.nil? then ["指摘に判定が無い: #{place}"]
+  elsif ![true, false].include?(decision["required"]) then ["指摘の判定の required が真偽でない: #{place}"]
+  elsif decision["required"] == true then ["必須の指摘: #{place} #{finding['text']}（#{decision['reason']}）"]
+  else []
+  end
 end
 
 def parse(args)
@@ -49,6 +90,7 @@ def parse(args)
     o.on("--plan=FILE") { options[:plan] = it }
     o.on("--criteria=FILE") { options[:criteria] = it }
     o.on("--base=COMMIT") { options[:base] = it }
+    o.on("--record=FILE") { options[:record] = it }
   end.parse!(args)
   raise Failed, "usage: review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>]" unless options[:plan] && options[:criteria]
   options

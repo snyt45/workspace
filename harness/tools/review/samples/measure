@@ -136,15 +136,16 @@ end
 
 def review(setup, criteria)
   env = { "GATE_FILES" => setup[:files] && File.read(setup[:files], encoding: "UTF-8") }
-  command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria]
+  record = File.join(Dir.mktmpdir("measure-record"), "review.json")
+  command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria, "--record", record]
   command += ["--base", setup[:base]] if setup[:base]
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  output, error, status = Open3.capture3(env, *command, chdir: setup[:folder])
+  _, error, status = Open3.capture3(env, *command, chdir: setup[:folder])
   seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review が失敗: #{error.strip.lines.first.to_s.strip}" unless status.success?
-  [seconds, JSON.parse(output)]
+  raise Failed, "review が実行できなかった: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
+  [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
 rescue JSON::ParserError
-  raise Failed, "review の出力が JSON でない: #{output.to_s[0, 100]}"
+  raise Failed, "review の記録が JSON でない"
 end
 
 def review_plan(setup)
