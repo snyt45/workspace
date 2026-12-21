@@ -11,19 +11,7 @@ class StartingState < SpecMdWorld
   EMPTY_FINDINGS = { findings: [] }.to_json
   NO_DECISIONS = { decisions: [] }.to_json
   NO_MATCHES = { matches: [] }.to_json
-  FAKE_AI = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
-    prompt = STDIN.read
-    names = { "初見レビュー" => "first", "敵対的レビュー" => "adversarial", "受け入れ判定" => "judge", "指摘の確かめ" => "confirm", "結び付け" => "match", "計画のレビュー" => "plan" }
-    role = names.find { |name, _| prompt.include?("# 役: #{name}") }&.last or exit 3
-    folder = File.join(__dir__, "..", "ai")
-    File.write(File.join(folder, "#{role}.prompt"), prompt)
-    if File.exist?(File.join(folder, "#{role}.fail"))
-      warn "boom"
-      exit 1
-    end
-    sleep 10 if File.exist?(File.join(folder, "#{role}.slow"))
-    print File.read(File.join(folder, "#{role}.json"))
-  RUBY
+  ROLE_MARKERS = { "# 役: 初見レビュー" => "first", "# 役: 敵対的レビュー" => "adversarial", "# 役: 受け入れ判定" => "judge", "# 役: 指摘の確かめ" => "confirm", "# 役: 結び付け" => "match", "# 役: 計画のレビュー" => "plan" }
 
   def initialize(state)
     super()
@@ -37,10 +25,10 @@ class StartingState < SpecMdWorld
     FileUtils.ln_s(MEASURE, path("bin/measure"))
     write("criteria.yml", CRITERIA)
     write("plan.md", PLAN)
-    write("bin/fake-ai", FAKE_AI, executable: true)
+    fake_claude("fake-ai", roles: ROLE_MARKERS)
     ROLES.each_value { |role| write("ai/#{role}.json", { "judge" => PASSING_JUDGE, "confirm" => NO_DECISIONS, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }
     state.grep(/\A(#{ROLES.keys.join("|")})  /) { |line| name, json = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.json", json.gsub("\\n", "\n")) }
-    state.grep(/\A(失敗|遅い)  /) { |line| kind, name = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.#{kind == '失敗' ? 'fail' : 'slow'}", "") }
+    state.grep(/\A(失敗|遅い)  /) { |line| kind, name = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.#{kind == '失敗' ? 'fail' : 'slow'}", "boom") }
   end
 
   def command_folder = path("repo")

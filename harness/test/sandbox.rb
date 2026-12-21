@@ -53,6 +53,28 @@ class Sandbox
   end
 RUBY
 
+  # 理由: 偽物の答えの包みが本物とずれると、AskAi の読み方が偽物にだけ合って通ってしまう。本物と同じ包みで返し、ずれは tools/lib/ask_ai_contract が確かめる
+  FAKE_CLAUDE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+    require "json"
+    prompt = STDIN.read
+    roles = JSON.parse(File.read("#{__FILE__}.roles"))
+    role = roles.find { |marker, _| prompt.include?(marker) }&.last or exit 3
+    folder = File.join(__dir__, "..", "ai")
+    File.write(File.join(folder, "#{role}.prompt"), prompt)
+    if File.exist?(File.join(folder, "#{role}.fail"))
+      warn File.read(File.join(folder, "#{role}.fail"))
+      exit 1
+    end
+    sleep 10 if File.exist?(File.join(folder, "#{role}.slow"))
+    reply = File.read(File.join(folder, "#{role}.json"))
+    answer = JSON.parse(reply) rescue nil
+    if answer.is_a?(Hash) && !answer.key?("structured_output")
+      print JSON.generate("type" => "result", "subtype" => "success", "is_error" => false, "result" => "", "structured_output" => answer)
+    else
+      print reply
+    end
+  RUBY
+
   # 理由: 例が起こす子プロセスが、本物のホームフォルダ（~/.config など）を書き換えないようにする。HOME の下の置き場は、例が自分で使う home とぶつからない名前にする
   HOME_FOLDERS = { "HOME" => ".sandbox-home", "XDG_CONFIG_HOME" => ".sandbox-home/config", "XDG_CACHE_HOME" => ".sandbox-home/cache",
                    "XDG_DATA_HOME" => ".sandbox-home/data", "XDG_STATE_HOME" => ".sandbox-home/state" }
@@ -95,6 +117,13 @@ RUBY
   def fake_command(name, replies: {}, exit_code: 0, reads_input: false, picks: nil, then_ruby: "")
     write("bin/#{name}", "#{FAKE_COMMAND}#{then_ruby}\nexit #{exit_code}\n", executable: true)
     write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)
+  end
+
+  # 例: roles が { "# 役: 初見レビュー" => "first" } なら、渡された文に「# 役: 初見レビュー」があれば ai/first.json を返す
+  def fake_claude(name = "claude", roles:)
+    write("bin/#{name}", FAKE_CLAUDE, executable: true)
+    write("bin/#{name}.roles", roles.to_json)
+    folder("ai")
   end
 
   def switch_on(switch) = write("switches/#{switch}", "")

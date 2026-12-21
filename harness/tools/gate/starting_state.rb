@@ -5,7 +5,6 @@ class StartingState < SpecMdWorld
                 "if [ -e \"$here/review.fail\" ]; then echo broken >&2; exit 2; fi\ncat \"$here/review.out\"\n[ -e \"$here/review.problems\" ] && exit 1\nexit 0\n"
   FAKE_GITLEAKS = "#!/bin/sh\necho broken >&2\nexit 2\n"
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
-  FAKE_PLAN_AI = "#!/bin/sh\nhere=$(dirname \"$0\")/..\ncat > \"$here/plan-review.prompt\"\nif [ -e \"$here/plan-review.fail\" ]; then echo broken >&2; exit 1; fi\ncat \"$here/plan-review.json\"\n"
   PLAN_TITLE = "fix: 入力を検証する"
   PLANS = { "app" => %w[app/**], "clock" => %w[parts/clock/**], "parts" => %w[parts/**], "legacy" => %w[parts/legacy/**], "shared" => %w[doc doc/** shared/**], "doc" => %w[doc/**] }
   SECONDS = / +\d+\.\ds\z/
@@ -27,9 +26,9 @@ class StartingState < SpecMdWorld
     write("review.out", problems.empty? ? "pass\n" : problems.join("\n") + "\n")
     write("review.problems", "") unless problems.empty?
     write("review.fail", "") if state.any?(/\Aレビュー失敗/)
-    write("bin/fake-plan-ai", FAKE_PLAN_AI, executable: true)
-    write("plan-review.json", state.grep(/\A計画のレビュー  /).last.to_s.sub(/\A計画のレビュー  /, "").then { it.empty? ? '{"findings":[]}' : it })
-    write("plan-review.fail", "") if state.any?(/\A計画のレビュー失敗/)
+    fake_claude("fake-plan-ai", roles: { "# 役: 計画のレビュー" => "plan" })
+    write("ai/plan.json", state.grep(/\A計画のレビュー  /).last.to_s.sub(/\A計画のレビュー  /, "").then { it.empty? ? '{"findings":[]}' : it })
+    write("ai/plan.fail", "broken") if state.any?(/\A計画のレビュー失敗/)
     PLANS.each { |name, scope| write("#{name}.yml", plan_yaml(PLAN_TITLE, scope)) }
     write("bin/secret-sample", SECRET_SAMPLE, executable: true)
     write("bin/gitleaks", FAKE_GITLEAKS, executable: true) if state.any?(/\A故障  gitleaks/)
