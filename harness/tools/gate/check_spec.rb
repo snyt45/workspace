@@ -55,7 +55,7 @@ RSpec.part do
     it "止める" do
       File.write(File.join(dir, "b"), "x\n")
       expect(run_check.first).to eq :failed
-      expect(io.string).to include("files    ✗ outside scope: b", "add it to scope in the plan", "not counted")
+      expect(io.string).to include("files    ✗ outside scope: b", "ask the lead to add it to scope in the plan", "not counted")
     end
 
     it "変更が無い・HEAD が動いた・持ち込みに触れた時も止める" do

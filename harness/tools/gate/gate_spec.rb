@@ -205,6 +205,22 @@ RSpec.part do
     end
   end
 
+  requirement "gate は、start で review-plan の任意の指摘を1件1行で出して開く" do
+    it "任意の指摘があると、gate は、1件1行で出し、必須の指摘が無ければ開く" do
+      plan_review = { findings: [
+        { place: "仕様 2", text: "境界の値が決まっていない", required: false, reason: "細部", evidence: "計画 仕様 2" },
+        { place: "仕様 3", text: "無い時の扱いが決まっていない", required: false, reason: "細部", evidence: "計画 仕様 3" },
+      ] }.to_json
+      console(<<~'SCREEN', files: %w[app/a.txt], plan_review:)
+        $ gate start ../app.yml
+        opened: fix: 入力を検証する (scope: app/**)
+        plan: ../app.yml
+        optional finding F1 (仕様 2) 境界の値が決まっていない (細部)
+        optional finding F2 (仕様 3) 無い時の扱いが決まっていない (細部)
+      SCREEN
+    end
+  end
+
   requirement "gate は、計画の scope か design が変わると、plan の段で知らせ、前の check を無効にする" do
     it "計画の scope か design を書き換えると、gate は、check の plan の段で知らせ、新しい scope を範囲にする" do
       console(<<~'SCREEN')
@@ -215,7 +231,7 @@ RSpec.part do
         $ gate check
         plan     fix: 入力を検証する
         files    ✗ outside scope: doc/readme.txt
-                   add it to scope in the plan if it belongs to this work
+                   ask the lead to add it to scope in the plan if it belongs to this work
 
         ✗ FAILED · not counted <s>
         (exit 1)
@@ -291,7 +307,7 @@ RSpec.part do
         ✗ FAILED · attempt 3 of 3 <s>
         (exit 1)
         $ gate check
-        gate: 3 failures. change title, purpose or spec in the plan, then gate abort and gate start again
+        gate: 3 failures. ask the lead to change title, purpose or spec in the plan, then gate abort and gate start again
         (exit 1)
         $ gate abort
         closed
@@ -299,7 +315,7 @@ RSpec.part do
         opened: fix: 入力を検証する (scope: app/**)
         plan: ../app.yml
         $ gate check
-        gate: 3 failures. change title, purpose or spec in the plan, then gate abort and gate start again
+        gate: 3 failures. ask the lead to change title, purpose or spec in the plan, then gate abort and gate start again
         (exit 1)
         $ gate abort
         closed

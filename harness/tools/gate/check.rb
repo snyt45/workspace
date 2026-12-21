@@ -76,7 +76,7 @@ class Gate
         return true
       end
       found.each_with_index { |text, index| @screen.row(index.zero? ? "files" : nil, "✗ #{text}") }
-      @screen.row(nil, "  add it to scope in the plan if it belongs to this work") unless outside.empty?
+      @screen.row(nil, "  ask the lead to add it to scope in the plan if it belongs to this work") unless outside.empty?
       false
     end
 

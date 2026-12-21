@@ -494,27 +494,51 @@ review: cannot read the criteria file: wrong shape at criteria
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-計画  {"findings":[{"place":"仕様 2","text":"何を見れば満たしたか分からない","required":true,"reason":"できたかを決められない","evidence":"計画 仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
+計画  {"findings":[{"place":"仕様 2","text":"目的の延滞が長い順と仕様の期限の古い順が食い違う","required":true,"reason":"目的と仕様の食い違い","evidence":"計画 目的・仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
 ```
 
 ```console
 $ review-plan ../plan.md > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
-required finding: F1 (仕様 2) 何を見れば満たしたか分からない (できたかを決められない)
+required finding: F1 (仕様 2) 目的の延滞が長い順と仕様の期限の古い順が食い違う (目的と仕様の食い違い)
 ```
 
 ## --save-result を渡すと、review は、指摘に id と計画の場所を付け、必須か任意かを分けた JSON を渡したファイルに書く
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-計画  {"findings":[{"place":"仕様 2","text":"何を見れば満たしたか分からない","required":true,"reason":"できたかを決められない","evidence":"計画 仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
+計画  {"findings":[{"place":"仕様 2","text":"目的の延滞が長い順と仕様の期限の古い順が食い違う","required":true,"reason":"目的と仕様の食い違い","evidence":"計画 目的・仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
 ```
 
 ```console
 $ review-plan ../plan.md --save-result ../record.json > /dev/null || true
 $ cat ../record.json
-{"findings":[{"id":"F1","place":"仕様 2","text":"何を見れば満たしたか分からない"},{"id":"F2","place":"範囲（足す）","text":"app/b.rb を変える"}],"decisions":[{"finding":"F1","required":true,"reason":"できたかを決められない"},{"finding":"F2","required":false,"reason":"好み"}]}
+{"findings":[{"id":"F1","place":"仕様 2","text":"目的の延滞が長い順と仕様の期限の古い順が食い違う"},{"id":"F2","place":"範囲（足す）","text":"app/b.rb を変える"}],"decisions":[{"finding":"F1","required":true,"reason":"目的と仕様の食い違い"},{"finding":"F2","required":false,"reason":"好み"}]}
+```
+
+## 細部の指摘だけだと、review は、pass と出して任意のままにする
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+計画  {"findings":[{"place":"仕様 2","text":"境界の値が決まっていない","required":false,"reason":"細部","evidence":"計画 仕様 2"}]}
+```
+
+```console
+$ review-plan ../plan.md --save-result ../record.json
+pass
+$ cat ../record.json
+{"findings":[{"id":"F1","place":"仕様 2","text":"境界の値が決まっていない"}],"decisions":[{"finding":"F1","required":false,"reason":"細部"}]}
+```
+
+## 計画のレビューの指示文に、review は、必須にする4つの方向と、細部を任意にする決まりを入れる
+
+```console
+$ review-plan ../plan.md > /dev/null
+$ grep -A5 '^見るのは、方向の誤りだけ' ../ai/plan.prompt | grep -c '^- '
+4
+$ grep -c '細部が決まっていないという指摘は、required を false' ../ai/plan.prompt
+1
 ```
 
 ## 必須とした指摘に引いた物が無いと、review は、任意にして理由に書く
@@ -655,7 +679,7 @@ loans-fee.review.json
 $ measure --plans | grep -c 'required 0'
 9
 $ measure --plans | grep '^active-list'
-active-list  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 1 (required 0, optional 0, missed 1)
+active-list  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (required 0, optional 0, missed 0)
 $ measure --plans | grep '^days-left'
 days-left  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (required 0, optional 0, missed 0)
 ```
