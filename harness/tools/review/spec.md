@@ -303,6 +303,21 @@ item missing from the judgement: 変更しやすい / 責務が分かれてい�
 finding has no decision: F1 (app/a.rb:1)
 ```
 
+## 判定の根拠の check が検査の一覧に無くても、review は、file と line が実在すれば、根拠を確かめたとする
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1,"check":"a.rb が1行になった"}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"check":"どの検査にも無い文"}}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+1
+$ cat ../verdict.txt
+item evidence not verified: 変更しやすい / 責務が分かれている
+```
+
 ## 判定の出力に確認項目が欠けていても、review は、補わずに出す
 
 ```状態

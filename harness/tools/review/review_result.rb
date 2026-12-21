@@ -30,8 +30,10 @@ module Review
     end
 
     def evidence_found?(evidence)
-      return false unless evidence.is_a?(Hash)
-      return @checks.include?(evidence["check"]) if evidence["check"]
+      evidence.is_a?(Hash) && (@checks.include?(evidence["check"]) || place_exists?(evidence))
+    end
+
+    def place_exists?(evidence)
       file = evidence["file"].to_s
       line = evidence["line"]
       File.file?(file) && line.is_a?(Integer) && line.between?(1, File.foreach(file).count)
