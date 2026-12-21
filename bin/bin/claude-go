@@ -1,0 +1,30 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "open3"
+
+def key
+  return [ENV["OPENCODE_GO_KEY"], nil] unless ENV["OPENCODE_GO_KEY"].to_s.empty?
+
+  out, status = Open3.capture2("security", "find-generic-password", "-a", ENV.fetch("USER"), "-s", "OPENCODE_GO_KEY", "-w", err: File::NULL)
+  return [out.strip, nil] if status.success? && !out.strip.empty?
+
+  [nil, "claude-go: no key: set $OPENCODE_GO_KEY, or add it to the macOS Keychain (see the claude-go section of docs/manual-setup.md)"]
+rescue SystemCallError => e
+  [nil, "claude-go: no key: #{e.message}"]
+end
+
+auth, problem = key
+if problem
+  warn problem
+  exit 1
+end
+
+env = {
+  "ANTHROPIC_BASE_URL" => "https://opencode.ai/inference/go",
+  "ANTHROPIC_AUTH_TOKEN" => auth,
+  "ANTHROPIC_DEFAULT_OPUS_MODEL" => "glm-5.3",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL" => "deepseek-v4.1-flash",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL" => "hy4-flash",
+  "CLAUDE_GO" => "1"
+}
+args = ARGV.any? { it == "--model" || it.start_with?("--model=") } ? ARGV : ["--model", "sonnet", *ARGV]
+exec(env, "claude", *args)

@@ -235,6 +235,22 @@ $ launched t9 | grep ^claude
 claude --permission-mode auto --model opus
 ```
 
+## CLAUDE_GO=1 のとき、start-worker は、作業者を claude-go で起動する
+
+```console
+$ printf '作業A' | CLAUDE_GO=1 HC_TERMINAL_ID=t1 start-worker repo >/dev/null
+$ launched t9 | grep ^claude
+claude-go --permission-mode auto --model sonnet
+```
+
+## CLAUDE_GO が 1 でないとき、start-worker は、作業者を claude で起動する
+
+```console
+$ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo >/dev/null
+$ launched t9 | grep ^claude
+claude --permission-mode auto --model sonnet
+```
+
 ## --frame を付けると、start-worker は、何も立てずに、作業者の決まりを名前と連絡先を空欄のまま出す
 
 ```console

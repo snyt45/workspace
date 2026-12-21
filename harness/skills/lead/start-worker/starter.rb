@@ -59,8 +59,10 @@ module StartWorker
     end
 
     def command_for(folder, prompt)
-      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec claude --permission-mode auto --model #{quote(@options.model)} #{quote(prompt)}"])
+      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} #{quote(prompt)}"])
     end
+
+    def agent = ENV["CLAUDE_GO"] == "1" ? "claude-go" : "claude"
 
     def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
   end

@@ -19,7 +19,7 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 
 ## リードが新しいリードを立てるとき
 
-- `claude --permission-mode auto --model opus` で立てる
+- `claude --permission-mode auto --model opus` で立てる。リードの環境の `$CLAUDE_GO` が `1` のときと、claude-go に替えるときは `claude-go --permission-mode auto --model opus` で立てる
 - ユーザーの見ている画面のフォーカスを動かさない
 - 動いているリードと作業者の誰とも重ならない名前を付ける
 - 最初の指示は `/lead` で始め、次の2つを書く
@@ -33,6 +33,19 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 - `--focus false` を付け、最初の指示は `--task` で渡す。返り値の `terminal` が、新しいリードの番号（連絡先）になる
 - 名前は `~/.claude/skills/lead/scripts/pick_name.rb lead` で引き、`pane.rename` と `hc label <番号> name=<名前>` の両方で付ける。何も返らなければ、付けずにユーザーに知らせる
 - 自分を閉じるときは、最後のコマンドとして `pane.close --pane <自分のペインの id>` を打つ。タブは閉じない（ユーザーの nvim のペインが同居していることがある）
+
+## claude-go に替えるとき
+
+- 新しいリードは `claude-go --permission-mode auto --model opus` で立てる（ほかの引数と最初の指示は同じ）
+- 鍵は新しいリードが Keychain から読む（herdr が立てる端末には環境変数が引き継がれない）
+- 引き継ぎの手順は、下の「リードの会話が20万トークンを超えたとき」と同じ
+
+## 全リードを一度に claude-go に替えるとき
+
+- `herdr-app ls` で、各 space の `lead` タブにある claude-code の端末を見つける
+- 自分以外の各リードに `hc send <端末> "ユーザーの指示で一括で claude-go に切り替える。handoff スキルの「claude-go に替えるとき」に従って、claude-go で新しいリードを立てて引き継ぎ、自分を閉じて"` と送る
+- 自分がまだ claude なら、自分も「claude-go に替えるとき」の手順で claude-go のリードに替わる
+- 作業者は、新しいリードが `start-worker` で立て直す（`$CLAUDE_GO` が `1` なので claude-go で立つ）
 
 ## リードの会話が20万トークンを超えたとき、ユーザーに頼まれたとき
 

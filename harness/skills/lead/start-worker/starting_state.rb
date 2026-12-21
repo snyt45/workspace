@@ -102,7 +102,7 @@ class StartingState < SpecMdWorld
 
   FAKE_CLAUDE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     lines = ARGV.last.lines(chomp: true)
-    puts "cwd: #{Dir.pwd}", "claude #{ARGV[0..-2].join(' ')}"
+    puts "cwd: #{Dir.pwd}", "#{File.basename($0)} #{ARGV[0..-2].join(' ')}"
     if ENV["LAUNCHED_FULL"]
       puts lines
     else
@@ -119,6 +119,7 @@ class StartingState < SpecMdWorld
     write("bin/calls", CALLS, executable: true)
     write("bin/launched", LAUNCHED, executable: true)
     write("bin/launch/claude", FAKE_CLAUDE, executable: true)
+    write("bin/launch/claude-go", FAKE_CLAUDE, executable: true)
     write("bin/world.json", { terminals: terminals_of(state), launched: launched_of(state), next: 9, broken: state.grep(/\A故障/).map { it.split(/\s{2,}/, 2).last } }.to_json)
     write(".config/herdr-app/mods/agent-cards/characters.json", { characters: characters_of(state) }.to_json)
     FileUtils.ln_s(START_WORKER, path("bin/start-worker"))
@@ -126,7 +127,7 @@ class StartingState < SpecMdWorld
     folder("worktrees", "repo-b")
   end
 
-  def command_env = { "HC_TERMINAL_ID" => nil, "HOME" => root }
+  def command_env = { "HC_TERMINAL_ID" => nil, "HOME" => root, "CLAUDE_GO" => nil }
 
   def steady(line) = line.gsub(root, "<場所>")
 
