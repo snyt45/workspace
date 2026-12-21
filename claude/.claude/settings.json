@@ -1,7 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "ENABLE_LSP_TOOL": "1"
+    "ENABLE_LSP_TOOL": "1",
+    "CLAUDE_CODE_WEB_SEARCH_MODEL": "haiku"
   },
   "attribution": {
     "commit": "Created by author with Claude Code",
