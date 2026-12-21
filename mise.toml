@@ -42,9 +42,9 @@ wait_for = ["tools"]
 run = 'npm ci --prefix harness/tools/agent-files/render'
 
 [tasks.harness-gems]
-description = "harness の RSpec を harness/Gemfile.lock の版どおりに Homebrew の Ruby へ入れる"
+description = "harness の RSpec を harness/test/Gemfile.lock の版どおりに Homebrew の Ruby へ入れる"
 wait_for = ["packages"]
-run = 'BUNDLE_GEMFILE=harness/Gemfile /opt/homebrew/opt/ruby/bin/bundle install'
+run = 'BUNDLE_GEMFILE=harness/test/Gemfile /opt/homebrew/opt/ruby/bin/bundle install'
 
 [tasks.test]
 description = "リポジトリのテスト（*_test.rb）を全部流す"

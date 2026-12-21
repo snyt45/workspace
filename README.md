@@ -94,7 +94,7 @@ brew upgrade
 | `mise run herdr-mods` | herdr-app の mod を `herdr-mods.txt` の版どおりに入れる |
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
 | `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
-| `mise run harness-gems` | `harness/doctor` が使う RSpec を、`harness/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |
+| `mise run harness-gems` | `harness/test/run` が使う RSpec を、`harness/test/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |
 | `mise run test` | リポジトリのテスト（`test/` の下の `*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |
 

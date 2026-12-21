@@ -1,4 +1,4 @@
-require_relative "../../spec_helper"
+require_relative "../../test/spec_helper"
 require_relative "plan"
 
 RSpec.part do

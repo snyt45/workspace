@@ -1,22 +1,24 @@
 require_relative "spec_helper"
-require_relative "test/sandbox"
+require_relative "sandbox"
 
-RSpec.describe "harness/doctor" do
+HARNESS = File.expand_path("..", __dir__)
+
+RSpec.describe "harness/test/run" do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
   def part(body, name: "p")
-    %w[doctor spec_helper.rb Gemfile Gemfile.lock].each do |file|
-      sandbox.write("harness/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness", file)), executable: file == "doctor")
+    %w[run spec_helper.rb Gemfile Gemfile.lock].each do |file|
+      sandbox.write("harness/test/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness/test", file)), executable: file == "run")
     end
     write_part("tools", name, body)
   end
 
   def write_part(kind, name, body)
-    sandbox.write("harness/#{kind}/#{name}/#{name}_spec.rb", "require_relative \"../../spec_helper\"\n\nRSpec.part do\n#{body}end\n")
+    sandbox.write("harness/#{kind}/#{name}/#{name}_spec.rb", "require_relative \"../../test/spec_helper\"\n\nRSpec.part do\n#{body}end\n")
   end
 
-  def doctor(*args, chdir: sandbox.root, env: {}) = sandbox.run([sandbox.path("harness/doctor"), *args], chdir:, env:)
+  def doctor(*args, chdir: sandbox.root, env: {}) = sandbox.run([sandbox.path("harness/test/run"), *args], chdir:, env:)
 
   let(:passing) do
     <<~RUBY
@@ -68,7 +70,7 @@ RSpec.describe "harness/doctor" do
 
   it "harness 直下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
     part(passing)
-    sandbox.write("harness/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     result = doctor
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout.lines.grep(/\A(tools\/|own)/).map(&:strip)).to eq %w[tools/p own]
@@ -78,7 +80,7 @@ RSpec.describe "harness/doctor" do
     spec_md_part("# sub\n\n## sub は、あいさつする\n\n```console\n$ echo hello\nhello\n```\n")
     sandbox.write("harness/tools/p/sub/spec.md", File.read(sandbox.path("harness/tools/s/spec.md")))
     sandbox.write("harness/tools/p/sub/starting_state.rb", File.read(sandbox.path("harness/tools/s/starting_state.rb")))
-    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
     result = doctor
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout.lines.grep(%r{\Atools/}).map(&:strip)).to eq %w[tools/p tools/p/other tools/p/sub tools/s]
@@ -103,29 +105,29 @@ RSpec.describe "harness/doctor" do
     expect(result.stdout).not_to include("先の仕様")
   end
 
-  it "--changed で、部品に入るファイルが無ければ何も走らせず exit 0、doctor 自身や spec_helper が変われば全部走らせる" do
+  it "--changed で、部品に入るファイルが無ければ何も走らせず exit 0、harness/test/ の下が変われば全部走らせる" do
     part(passing)
     none = doctor("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.md\n.gate" })
     expect(none.exit_code).to eq 0
     expect(none.stdout).to include("変わった部品: （無し）")
     expect(none.stdout).not_to include("先の仕様")
-    all = doctor("--changed", env: { "GATE_FILES" => "harness/spec_helper.rb" })
+    all = doctor("--changed", env: { "GATE_FILES" => "harness/test/spec_helper.rb" })
     expect(all.stdout).to include("先の仕様")
   end
 
   it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を、harness 直下の *_spec.rb はそのファイルを選ぶ" do
     part(passing)
-    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
-    sandbox.write("harness/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     chosen = ->(*files) { doctor("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/変わった部品: (.*)\n/, 1] }
     expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
     expect(chosen.("harness/tools/p/samples/y", "harness/tools/p/spec.md")).to eq "p"
     expect(chosen.("harness/own_spec.rb", "harness/tools/p/other/x.rb")).to eq "own_spec.rb p/other"
   end
 
-  it "--changed で、doctor・spec_md の仲間・Gemfile が変われば、全部の部品を走らせる" do
+  it "--changed で、harness/test/ の下（run・sandbox・spec_md・Gemfile）が変われば、全部の部品を走らせる" do
     part(passing)
-    %w[doctor test/spec_md/spec_md_world.rb test/sandbox.rb Gemfile.lock].each do |file|
+    %w[test/run test/spec_md/spec_md_world.rb test/sandbox.rb test/Gemfile.lock].each do |file|
       expect(doctor("--changed", env: { "GATE_FILES" => "harness/#{file}" }).stdout.scan("先の仕様").size).to eq(1), file
     end
   end
@@ -224,5 +226,30 @@ RSpec.describe "harness/doctor" do
   it "it が1つも無ければ、exit 1" do
     part("  requirement(\"空の仕様\") { }\n")
     expect(doctor.exit_code).to eq 1
+  end
+end
+
+RSpec.part do
+  let(:sandbox) { Sandbox.new }
+  after { sandbox.cleanup }
+
+  unlinked = %w[tools/review]
+  tools = Dir[File.join(HARNESS, "{tools,skills}", "{*,*/*}")].select { File.executable?(File.join(it, File.basename(it))) }.map { it.delete_prefix("#{HARNESS}/") }
+
+  requirement "どの tool も、-h と --help で使い方を出して成功で終わり、bin/bin のリンク越しでも同じに動く" do
+    tools.sort.each do |tool|
+      name = File.basename(tool)
+      it tool do
+        executable = File.join(Sandbox::DOTFILES, "harness", tool, name)
+        link = File.join(Sandbox::DOTFILES, "bin/bin", name)
+        expect(File.readlink(link)).to eq "../../harness/#{tool}/#{name}" unless unlinked.include?(tool)
+
+        [executable, *(link unless unlinked.include?(tool))].product(%w[-h --help]).each do |command, option|
+          result = sandbox.run([command, option])
+          expect(result.exit_code).to eq(0), "#{command} #{option}: #{result.output}"
+          expect(result.stdout).to start_with("#{name} - "), "#{command} #{option}: #{result.output}"
+        end
+      end
+    end
   end
 end

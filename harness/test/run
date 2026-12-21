@@ -2,15 +2,16 @@
 require "etc"
 require "open3"
 
+HARNESS = File.dirname(__dir__)
 KINDS = %w[skills tools guardrails]
 BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
 GEMFILE = File.join(__dir__, "Gemfile")
-SPEC_MD_RUNNER = File.join(__dir__, "test/spec_md/spec_md_spec.rb")
+SPEC_MD_RUNNER = File.join(__dir__, "spec_md/spec_md_spec.rb")
 
 def main
   return run_changed if ARGV == ["--changed"]
   parts = ARGV.empty? ? all_parts : ARGV.uniq
-  abort "doctor: 部品が無い" if parts.empty?
+  abort "run: 部品が無い" if parts.empty?
   return exec(env_of(parts.first), *rspec_command(parts.first)) if parts.size == 1
 
   failed = run_parts(parts).reject(&:last).map(&:first)
@@ -21,23 +22,18 @@ end
 
 def all_parts
   folders = KINDS.flat_map do |kind|
-    kind_folder = File.join(__dir__, kind)
+    kind_folder = File.join(HARNESS, kind)
     tops = Dir[File.join(kind_folder, "*/")]
     (tops + tops.flat_map { Dir[File.join(it, "*/")] }).select { specs_in(it).any? }.map { it.delete_prefix("#{kind_folder}/").chomp("/") }.sort
   end
   (folders + harness_tests).uniq
 end
 
-# 理由: これらと harness/test/ の下（テストの仕組み）が変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
-def everything
-  [File.basename(__FILE__), "spec_helper.rb", File.basename(GEMFILE), "#{File.basename(GEMFILE)}.lock"]
-end
-
 def run_changed
   files = ENV.fetch("GATE_FILES", "").lines.map(&:strip).reject(&:empty?)
-  abort "doctor: --changed は環境変数 GATE_FILES（変わったファイルを1行に1つ）が要る" if files.empty?
+  abort "run: --changed は環境変数 GATE_FILES（変わったファイルを1行に1つ）が要る" if files.empty?
   quoted = files.select { it.start_with?('"harness/') }
-  abort "doctor: GATE_FILES の行が引用符つきで、部品を選べない: #{quoted.first}" unless quoted.empty?
+  abort "run: GATE_FILES の行が引用符つきで、部品を選べない: #{quoted.first}" unless quoted.empty?
   known = all_parts
   parts = changed_parts(files, known)
   puts "変わった部品: #{parts.empty? ? '（無し）' : parts.join(' ')}"
@@ -50,7 +46,8 @@ end
 # 例: harness/tools/gate/spec.md → gate。harness/skills/lead/start-worker/spec.md → lead/start-worker。harness/README.md → 部品なし
 def changed_parts(files, known)
   inside = files.filter_map { it.delete_prefix("harness/") if it.start_with?("harness/") }
-  return known if inside.any? { everything.include?(it) || it.start_with?("test/") }
+  # 理由: harness/test/ の下（テストの仕組み）が変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
+  return known if inside.any? { it.start_with?("test/") }
   inside.filter_map { part_of(it, known) }.uniq
 end
 
@@ -63,7 +60,7 @@ end
 
 def harness_tests = Dir[File.join(__dir__, "*_spec.rb")].map { File.basename(it) }.sort
 
-def folders_of(part) = KINDS.map { File.join(__dir__, it, part) }
+def folders_of(part) = KINDS.map { File.join(HARNESS, it, part) }
 
 def specs_in(folder)
   specs = Dir[File.join(folder, "*_spec.rb")].sort

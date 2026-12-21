@@ -1,7 +1,7 @@
 def RSpec.part(&)
   path = File.expand_path(caller_locations(1, 1).first.path)
-  folder = File.dirname(path).delete_prefix(__dir__).delete_prefix("/")
-  folder = File.basename(path, "_spec.rb") if folder.empty?
+  folder = File.dirname(path).delete_prefix(File.dirname(__dir__)).delete_prefix("/")
+  folder = File.basename(path, "_spec.rb") if folder.empty? || folder == "test"
   RSpec.describe(folder, part: true, &)
 end
 

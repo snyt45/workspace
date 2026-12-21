@@ -1,5 +1,5 @@
 require "diff/lcs"
-require_relative "../../spec_helper"
+require_relative "../spec_helper"
 require_relative "spec_md"
 require_relative "spec_md_world"
 

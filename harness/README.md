@@ -14,14 +14,14 @@ AI が作業するための枠組み全体。lead が計画して worker に任�
 
 部品を直す時の一番の課題は、部品を理解して作っても、作業の途中の指摘で雑に直してしまうこと。直すうちに部品の使命がブレ、細かい基準や記述が増え、何が要って何が要らないか分からなくなる。だから、仕様を先に置く。
 
-## 一番のコア: 部品ごとの仕様と doctor
+## 一番のコア: 部品ごとの仕様と run
 
-部品ごとに仕様を持つ。doctor が全部品の仕様を流し、部品が仕様どおりかを見る。
+部品ごとに仕様を持つ。run が全部品の仕様を流し、部品が仕様どおりかを見る。
 
 ```
-harness/doctor                  全部品の仕様を流す
-harness/doctor wt/portless-switch  1つの部品だけ流す（部品の中の道具は 部品/道具）
-harness/doctor --changed          環境変数 GATE_FILES（変わったファイル）が入る部品だけ流す。gate check の .gate が使う
+harness/test/run                  全部品の仕様を流す
+harness/test/run wt/portless-switch  1つの部品だけ流す（部品の中の道具は 部品/道具）
+harness/test/run --changed          環境変数 GATE_FILES（変わったファイル）が入る部品だけ流す。gate check の .gate が使う
 ```
 
 部品が2つ以上なら同時に走らせ、出力は部品の順に並べて、最後に落ちた部品の名前を出す。
@@ -86,14 +86,15 @@ hook の例は、`hook` の枠に書く。行は「種類、空白2つ以上、�
 
 requirement に規則を書き、it に検査を書く。
 
-## ハーネス自身のテスト
+## ハーネス自身のテストと、テストの仕組み
 
-harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリの自動チェックで、doctor が部品のあとに流す。
+テストの仕組みは `harness/test/` に置く。どの部品にも属さない物だけで、部品の spec が使う準備（`starting_state.rb`、`agent_files_sandbox.rb` など）は部品のフォルダにある。
 
-- `doctor_spec.rb`: doctor 自身の動き
-- `all_tools_spec.rb`: どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
-
-テストの仕組みは `harness/test/` に置く。`sandbox.rb`（一時フォルダ。HOME と XDG_* を替え、残ったプロセスを止める。dotfiles の `test/` も使う）と、`spec_md/`（spec.md を読み、打って、比べる）。部品の spec が使う準備（`starting_state.rb`、`agent_files_sandbox.rb` など）は、部品のフォルダに置く。`harness/test/` の下が変わると、`doctor --changed` は全部の部品を流す。
+- `run`: 入口（旧 doctor）。部品を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。`harness/test/` の下が変わると、`--changed` は全部の部品を流す
+- `harness_spec.rb`: ハーネス全体の決まり。部品のあとに流す。`run` 自身の動きと、どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動くこと
+- `sandbox.rb`: 一時フォルダ。HOME と XDG_* を替え、残ったプロセスを止める。dotfiles の `test/` も使う
+- `spec_md/`: spec.md を読み、例を打ち、画面を比べる
+- `spec_helper.rb`・`Gemfile`・`Gemfile.lock`: RSpec の読み込みと、入れる gem の版
 
 ## 部品の地図
 

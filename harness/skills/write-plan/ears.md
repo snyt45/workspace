@@ -48,6 +48,6 @@ Claude は、システムや人が守ることを、読む人が1通りに読め
 
 ## 部品の spec.md を書くとき
 
-細かい決まりは `~/.dotfiles/harness/README.md` にあり、`harness/doctor` が検査する。ここより、そちらに従う。
+細かい決まりは `~/.dotfiles/harness/README.md` にあり、`harness/test/run` が検査する。ここより、そちらに従う。
 
 もとの考え方: [EARS: Easy Approach to Requirements Syntax](https://alistairmavin.com/ears/)（Alistair Mavin）

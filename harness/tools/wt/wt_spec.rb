@@ -1,4 +1,4 @@
-require_relative "../../spec_helper"
+require_relative "../../test/spec_helper"
 require_relative "../../../test/support/wt_sandbox"
 
 # 理由: 端末（画面）につないだ時の出力は、コマンドの出力を並べる spec.md では書けない
