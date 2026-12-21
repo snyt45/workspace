@@ -8,7 +8,7 @@
 
 1. 計画を渡して開く: `gate start <計画.yml>`。計画は YAML（title・purpose・scope・spec・design）で、書き方は [write-plan](skills/write-plan) にある。計画は、いつも [review-plan](tools/review) に読ませ、必須の指摘があれば開かない
 2. 作る: lead が計画のファイル1つを worker に渡す。ユーザーとやり取りするのは lead だけ
-3. 確かめる: `gate check`。範囲の外を触っていないか、検査の表（どのリポジトリにも当てる秘密情報とコメントの検査と、リポジトリの `.gate` の検査）が通るかを見て、通ったあとに、いつも [review](tools/review) が初見レビューと敵対的レビューで基準に照らす。review は終了コードで返し、0 は合格、1 は不合格、2 は実行できない（数えない）。不合格が3回になると check を断り、計画から見直す。`.gate` に `@review` の行は無い
+3. 確かめる: `gate check`。範囲の外を触っていないか、検査の表（どのリポジトリにも当てる `tools/gate/checks` と、リポジトリの `.gate`）が通るかを見て、通ったあとに [review](tools/review) が基準に照らす。不合格が3回になると check を断り、計画から見直す
 4. 承認する: ユーザーが差分を見て承認すると、`gate ok` が、見せた差分と同じ物だけをコミットする
 
 途中の操作は [guardrails](guardrails) が自動で止める。コミットは gate を通す、本番を指すコマンドや秘密情報は通さない、根拠のない完了報告は差し戻す。作業の記録は `.git/gate/log.jsonl` に残り、`gate log` で読める。
@@ -58,8 +58,8 @@
 
 部品の品質がハーネスの品質を決めるので、部品は仕様を先に置いて守る。
 
-- 部品ごとの仕様は、部品のフォルダの `spec.md`。規則の文と、打つコマンドと画面の例を書く。例はそのまま実行され、画面が違えば差分を出す。画面に書けない物だけを `<部品>_spec.rb` に書く
+- 部品ごとの仕様は、部品のフォルダの `spec.md`。規則の文と、打つコマンドと画面の例を書く。例はそのまま実行され、画面が違えば差分を出す。画面に書けない物は `<部品>_spec.rb`（RSpec）に書く。gate だけは、仕様を `gate_spec.rb` で持つ
 - `harness/test/run` が全部品の仕様を流す。部品を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check は `.gate` からこれを呼ぶ
 - spec.md の書き方（規則の文の形、例の付け方）は `harness/test/spec_md/spec_md.rb` が検査する。例を実行する所は同じフォルダの `spec_md_world.rb`
 - 道具の偽物と hook を使った始めの状態は、部品の `starting_state.rb` が作る
-- 仕様を変えると、gate check が消えた行と足された行を差分の最初に出す。使命のぶれを防ぐ仕組みは、まだ無い
+- 部品ごとの使命と量の上限は `parts.yml`。上限は `harness/test/limits` が守り、変えるコミットは `parts.yml` だけにする
