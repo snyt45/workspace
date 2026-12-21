@@ -8,7 +8,7 @@ require_relative "../lib/ask_ai"
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
   usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]
-    calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "合格", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --record, writes the whole answer as one JSON to that file:
+    calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "pass", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --record, writes the whole answer as one JSON to that file:
       {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason, scene, trace}]}
     reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
     decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
@@ -48,7 +48,6 @@ rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
   exit 2
 end
 
-# 理由: 合否は、答えの形を知っている review が決める。確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘のどれかがあれば不合格
 def verdict_problems(verdict, items, checks)
   item_problems(items, verdict["items"], checks) + verdict["findings"].flat_map { finding_problems(it, verdict["decisions"]) }
 end
@@ -114,7 +113,6 @@ end
 
 def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 出力の形\n\n#{JSON.generate(SHAPES.fetch(role))}\n\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
 
-# 理由: 判定役が、確かめる役の任意にした指摘を、確認項目の不合格の理由にしないように、必須かどうかを指摘に添えて渡す
 def with_required(findings, decisions)
   required = decisions.select { it["required"] == true }.map { it["finding"] }
   findings.map { it.merge("required" => required.include?(it["id"])) }
