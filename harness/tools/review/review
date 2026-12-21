@@ -23,6 +23,7 @@ TEXT, WHOLE, YES_NO = AskAi::TEXT, AskAi::WHOLE, AskAi::YES_NO
 FINDINGS = AskAi.list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
 ITEMS = AskAi.list_of(:items, criterion: TEXT, item: TEXT, pass: YES_NO, evidence: { type: "object", properties: { file: TEXT, line: WHOLE, check: TEXT } })
 DECISIONS = AskAi.list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: AskAi.record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
+ROLE_NAMES = { first: "初見レビュー", adversarial: "敵対的レビュー" }
 SHAPES = { first: FINDINGS, adversarial: FINDINGS, judge: ITEMS, confirm: DECISIONS }
 Failed = Class.new(StandardError)
 Thread.report_on_exception = false
@@ -31,10 +32,11 @@ def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   options = parse(ARGV)
   plan = read(options[:plan])
-  items = Criteria.items(read(options[:criteria]))
+  criteria_text = read(options[:criteria])
+  items = Criteria.items(criteria_text, roles: Criteria::AI_ROLES)
   checks = ENV["GATE_CHECKS"].to_s.split("\n").reject(&:empty?)
   diff = diff_text(options[:base])
-  first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff), SHAPES.fetch(role))) } }.map(&:value)
+  first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff, Criteria.owned_by(criteria_text, ROLE_NAMES.fetch(role))), SHAPES.fetch(role))) } }.map(&:value)
   findings = number(first, "first") + number(adversarial, "adversarial")
   decisions = findings.empty? ? [] : confirmed(plan, diff, items, findings).map { checked_quotes(it, diff) }
   judged = ask(judge_prompt(plan, diff, items, with_required(findings, decisions), checks), SHAPES.fetch(:judge)).fetch("items", []).grep(Hash)
@@ -111,7 +113,10 @@ def diff_text(base)
   [tracked, *added].join
 end
 
-def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 出力の形\n\n#{JSON.generate(SHAPES.fetch(role))}\n\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
+def prompt(role, plan, diff, owned = [])
+  assigned = owned.empty? ? "" : "\n## 受け持ちの確認項目\n\n#{owned.map { "- #{it}" }.join("\n")}\n"
+  "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 出力の形\n\n#{JSON.generate(SHAPES.fetch(role))}\n#{assigned}\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
+end
 
 def with_required(findings, decisions)
   required = decisions.select { it["required"] == true }.map { it["finding"] }

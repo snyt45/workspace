@@ -243,6 +243,21 @@ review: AI output is not JSON: まとめます。
 (exit 2)
 ```
 
+## 基準の項目の role が AI の受け持ちを決め、review は、検査と hook の項目を AI の判定に出さない
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.yml > /dev/null
+$ grep -A2 '^## 受け持ちの確認項目' ../ai/first.prompt | tail -1
+- 目的を満たしている
+$ grep -A2 '^## 受け持ちの確認項目' ../ai/adversarial.prompt | tail -1
+- 責務が分かれている
+$ grep -c '検査で見る項目\|hook で見る項目' ../ai/judge.prompt || true
+0
+$ grep -c '目的を満たしている' ../ai/judge.prompt
+1
+```
+
 ## 確認項目が全部合格で必須の指摘が無いと、review は、pass の1行を出して終了コード0で終わる
 
 ```console
