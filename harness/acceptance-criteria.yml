@@ -1,8 +1,8 @@
 ---
 intro: |
-  成果物が合格かを決める基準。gate とレビューの AI が読む。確認項目は1行に1つで、役の小見出し（検査・初見レビュー・敵対的レビュー・今ある reply の hook）のどれか1つの下に1度だけ置く。判定は項目ごとに合否と根拠を出す。
+  成果物が合格かを決める基準。gate とレビューの AI が読む。確認項目は1つずつ、`role`（確かめる役。検査・初見レビュー・敵対的レビュー・今ある reply の hook のどれか1つ）を持つ。判定は項目ごとに合否と根拠を出す。
 
-  合否を決めるのは受け入れ判定。各項目の小見出しの役が、その根拠を出す。コードや文章ごとの細かい項目は、スキルの [design-principles](skills/design-principles)（設計・コード）、[writing-rules](skills/writing-rules)（文章・図）、[nihongo](skills/nihongo)（日本語）が持つ。リポジトリ固有の規約は、そのリポジトリの文書を判定に加える。
+  合否を決めるのは受け入れ判定。各項目の `role` の役が、その根拠を出す。コードや文章ごとの細かい項目は、スキルの [design-principles](skills/design-principles)（設計・コード）、[writing-rules](skills/writing-rules)（文章・図）、[nihongo](skills/nihongo)（日本語）が持つ。リポジトリ固有の規約は、そのリポジトリの文書を判定に加える。
 
   worker は作業前に読む。読み飛ばしても、判定が同じ項目を当てるので合格しない。
 criteria:
