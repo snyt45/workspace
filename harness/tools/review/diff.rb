@@ -9,11 +9,23 @@ module Review
     end
 
     def text
-      return "" if @files&.empty?
-      [tracked, *untracked.map { added(it) }].join
+      @text ||= render
+    end
+
+    # 理由: 差分が大きいと、1回の AI の呼び出しが読む量と書く量が増えて、時間内に終わらない。ファイル単位で分けて、並列に読ませる
+    def chunks(limit)
+      grouped = text.scrub.split(/^(?=diff --git )/).each_with_object([]) do |file, groups|
+        groups.last && groups.last.bytesize + file.bytesize <= limit ? groups.last << file : groups << +file
+      end
+      grouped.empty? ? [""] : grouped
     end
 
     private
+
+    def render
+      return "" if @files&.empty?
+      [tracked, *untracked.map { added(it) }].join
+    end
 
     def scope = @files ? ["--", *@files] : []
 

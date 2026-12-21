@@ -3,6 +3,7 @@ require_relative "../lib/ask_ai"
 require_relative "criteria"
 require_relative "failed"
 require_relative "reviewer"
+require_relative "thinking_off_proxy"
 
 module Review
   class Cli
@@ -26,9 +27,11 @@ module Review
 
     def call
       return show_usage if usage_asked?
-      result = review_changes
-      save_result(result)
-      report(result)
+      ThinkingOffProxy.with_ai_env(ENV) do |ai_env|
+        result = review_changes(ai_env)
+        save_result(result)
+        report(result)
+      end
     rescue Failed, Criteria::Invalid, OptionParser::ParseError, SystemCallError, ArgumentError => e
       warn "review: #{e.message}"
       2
@@ -43,9 +46,10 @@ module Review
       0
     end
 
-    def review_changes
-      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], gate_checks: ENV["GATE_CHECKS"]).call
+    def review_changes(ai_env)
+      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], gate_checks: ENV["GATE_CHECKS"], ai_env:).call
     end
+
 
     def options
       @options ||= { base: "HEAD" }.tap do |found|

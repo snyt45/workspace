@@ -3,6 +3,7 @@ require_relative "../lib/ask_ai"
 require_relative "../lib/ai_answers"
 require_relative "failed"
 require_relative "plan_review_result"
+require_relative "thinking_off_proxy"
 
 module Review
   class PlanCli
@@ -29,9 +30,11 @@ module Review
 
     def call
       return show_usage if usage_asked?
-      result = read_plan
-      save_result(result)
-      report(result)
+      ThinkingOffProxy.with_ai_env(ENV) do |ai_env|
+        result = read_plan(ai_env)
+        save_result(result)
+        report(result)
+      end
     rescue Failed, OptionParser::ParseError, SystemCallError, ArgumentError => e
       warn "review-plan: #{e.message}"
       2
@@ -46,9 +49,9 @@ module Review
       0
     end
 
-    def read_plan
+    def read_plan(ai_env)
       raise Failed, "no such file: #{plan_file}" unless File.file?(plan_file)
-      PlanReviewResult.new(ask.fetch("findings", nil))
+      PlanReviewResult.new(ask(ai_env).fetch("findings", nil))
     end
 
     def options
@@ -63,12 +66,13 @@ module Review
       @args.first
     end
 
-    def ask
+    def ask(ai_env)
       prompt = "#{File.read(PROMPT)}\n## 計画\n\n#{File.read(plan_file, encoding: 'UTF-8')}\n"
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS, schema: AiAnswers::PLAN_FINDINGS, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+      AskAi.call(prompt, command: ENV["REVIEW_AI"], env: ai_env, tools: TOOLS, schema: AiAnswers::PLAN_FINDINGS, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
     rescue AskAi::Error => e
       raise Failed, e.message
     end
+
 
     def save_result(result)
       File.write(options[:save_result], result.to_json) if options[:save_result]
