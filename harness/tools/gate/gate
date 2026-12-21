@@ -9,39 +9,38 @@ require_relative "../review/criteria"
 require_relative "../lib/plan"
 
 USAGE = <<~TEXT
-  gate - 小さなまとまり1つぶんの直しを、見せた差分と同じものだけ、ok でコミットする
+  gate - commit only the diff the user has seen, one small piece of work at a time
   usage:
-    gate start <計画のファイル.yml>
+    gate start <plan.yml>
     gate check
     gate ok
-    gate rules [<部品のフォルダ>...]
     gate abort
-    gate log [<コミット>]
-  start   計画（YAML。title・purpose・scope・spec・design が要る）を読み、今の HEAD を覚え、scope の glob を触ってよい範囲として記録する。範囲の中にある変更は対象に入れ、範囲の外にある変更は「持ち込み」として対象から外す。キーが無いか形が違えば、足りないキーを全部出して開かない。.gate に @review の行があれば、先に tools/review/review-plan に計画を読ませ、必須の指摘があれば開かない。コミットメッセージは、title を1行目、purpose を本文にして作る。名前・glob・--msg などは渡せない
-  check   範囲・コミット数・秘匿情報（guardrails/confidential の scan）・.gate の検査を調べ、走らせた検査と秒数・差分を出す。計画のファイルが開いた後に変わっていたら、最初に知らせ、scope と design は新しい方を使う。title・purpose・spec が変わっていれば止める。全部通ると、範囲の差分・計画・.gate から作った照合用の値を保存する
-  ok      check で見せた差分と今の差分が同じときだけ、範囲のファイルを add して計画から作ったメッセージでコミットする
-  rules   範囲（フォルダを渡せばそのフォルダ）に入る部品の仕様の規則を出す。start は、規則が多いと数だけを出す
-  abort   記録を捨てる（作業ツリーには触らない）。check がレビューまで進んでいれば、捨てる前に作業の記録を残す
-  log     通った作業の記録（.git/gate/log.jsonl。ok と、レビューまで進んだ abort が1件ずつ足す）を、コミットの短い名前・題・何回目の check かで、新しい順に出す。コミットを渡すと、その作業の check の画面を1回目から順にそのまま出す
-  .gate    リポジトリの先頭に置く、触った場所に合う検査の表。1行に「glob コマンド」（# で始まる行と空行は読まない）。
-           「@review コマンド」の行があれば、自動チェックが全部通った後に、そのコマンドを --plan --criteria --base 付きで呼び、返った JSON を機械で確かめる（確認項目の欠け・不合格・実在しない根拠・判定の無い指摘・必須の指摘は不合格）。不合格が3回になると check を受け付ける前に、計画の title・purpose・spec のどれかを変えて開き直す必要がある（回数は、同じ title・purpose・spec の記録から数える）。基準のファイルは環境変数 GATE_CRITERIA で替えられる（既定は harness/acceptance-criteria.yml）
-           変わったファイルが glob に当たる行のコマンドを走らせる（同じコマンドは1回だけ）。glob が ** だけの行は、どのファイルにも当たる。無ければ何もしない
-           検査のコマンドには、対象のファイル（持ち込みを除いた、変わったファイル）を環境変数 GATE_FILES に、1行に1つで渡す。@review のコマンドには、成功した自動チェックのコマンドも GATE_CHECKS に、1行に1つで渡す
-  仕様は部品のフォルダの spec.md（## で始まる行が規則）。start は範囲に入る部品の規則を、check は spec.md の変更を、差分の最初に出す
-  状態は .git/gate.json（check ごとの画面も持つ）。開いている間、claude の git commit は hook（guardrails/commit）が止める。
+    gate log [<commit>]
+  start   read the plan (YAML: title, purpose, scope, spec, design), remember HEAD, record scope as the files you may touch. Changes inside scope are the target; changes outside are "carried in" and left alone. Reviews the plan first (tools/review/review-plan) and refuses to open on a required finding. The commit message is the title, then the purpose.
+  check   run five stages and print them: plan, files, checks, spec, review. Stages after the first one with a ✗ are skipped. A passing check saves a fingerprint of the target, the plan and the check tables.
+          plan    title, purpose and spec must match what start saw (scope and design are re-read from the plan file)
+          files   changes in scope; fails on changes outside scope, new commits, touched carried-in files, an empty target
+          checks  harness/tools/gate/checks (secrets, comments) and the repository's .gate, for the files that match; the target files go in GATE_FILES, one per line
+          spec    one line per check the review reports (today: the acceptance criteria items)
+          review  the review command (GATE_REVIEW, default tools/review/review) is called with --plan --criteria --base. Its JSON is checked here. Three failed reviews stop check until the plan's title, purpose or spec changes
+  ok      commit the target with the plan's message, only if the diff now equals the diff check showed
+  abort   drop the state (the working tree is untouched). If check reached the review stage, keep a record first
+  log     list finished work (.git/gate/log.jsonl), newest first. With a commit, print that work's check screens from the first
+  .gate   a table at the repository top: one "glob command" per line (# comments and blank lines are ignored). A glob of ** matches every file. GATE_CRITERIA replaces the criteria file (default harness/acceptance-criteria.yml)
+  state is .git/gate.json. While it is open, a claude git commit is stopped by the hook (guardrails/commit).
 TEXT
 
-CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
+COMMON_CHECKS = File.expand_path("checks", __dir__)
+SPEC_CHANGES = File.expand_path(ENV.fetch("GATE_SPEC_CHANGES", File.expand_path("spec_changes", __dir__)))
+HARNESS = File.expand_path("../..", __dir__)
 DOTGATE = ".gate"
-REVIEW_LINE = /\A@review\s+(.+)/
 CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.yml", __dir__)))
 MAX_FAILURES = 3
+REVIEW = File.expand_path(ENV.fetch("GATE_REVIEW", File.expand_path("../review/review", __dir__)))
 REVIEW_PLAN = File.expand_path("../review/review-plan", __dir__)
 CO_AUTHOR = "Created by author with Claude Code"
-MANY_RULES = 10
-SPEC_FILE = "spec.md"
-RULE_LINE = /\A## (.+)/
-LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
+LABEL_WIDTH = 9
+TIME_COLUMN = 56
 
 class Tee
   def initialize(io, log)
@@ -69,7 +68,7 @@ class Gate
   end
 
   def start(plan_file)
-    raise Failed, "すでに「#{state['name']}」が開いている。gate ok か gate abort で閉じる" if File.exist?(@state_file)
+    raise Failed, "already open: #{state['name']} (gate ok or gate abort first)" if File.exist?(@state_file)
     plan_state, plan = read_plan(plan_file)
     check_plan_review(plan_file)
     files = plan.scope
@@ -77,19 +76,13 @@ class Gate
     message = [plan.title, plan.purpose, CO_AUTHOR].join("\n\n")
 
     save("name" => plan.title, "base" => head, "files" => files, "msg" => message, "carried" => carried, "shown" => nil, "plan" => plan_state, "failures" => earlier_failures(plan_state["key"]), "failures_before" => earlier_failures(plan_state["key"]))
-    puts "開いた: #{plan.title}（範囲: #{files.join(', ')}）"
-    puts "計画: #{plan_file}"
-    puts "持ち込み（対象外）: #{carried.keys.join(', ')}" unless carried.empty?
-    show_rules(parts_in(files))
-  end
-
-  def rules(folders)
-    parts = folders.empty? ? parts_in(state["files"]) : parts_in(folders.map { "#{it.chomp('/')}/**" })
-    show_rules(parts, summarize: folders.empty?)
+    puts "opened: #{plan.title} (scope: #{files.join(', ')})"
+    puts "plan: #{plan_file}"
+    puts "carried in (left alone): #{carried.keys.join(', ')}" unless carried.empty?
   end
 
   def check
-    raise Failed, "不合格が#{MAX_FAILURES}回になった。計画の title・purpose・spec を変えて、gate abort のあと gate start をやり直す" if state.fetch("failures", 0) >= MAX_FAILURES
+    raise Failed, "#{MAX_FAILURES} failures. change title, purpose or spec in the plan, then gate abort and gate start again" if state.fetch("failures", 0) >= MAX_FAILURES
     screen = +""
     @timings = []
     begin
@@ -100,34 +93,34 @@ class Gate
   end
 
   def ok
-    raise Failed, "check が通っていない（gate check をやり直す）" unless state["shown"]
-    raise Failed, "HEAD が進んでいる" unless head == state["base"]
+    raise Failed, "check has not passed (run gate check)" unless state["shown"]
+    raise Failed, "HEAD moved since start" unless head == state["base"]
     paths = own_paths
-    raise Failed, "見せた差分と今の差分が違う（gate check をやり直す）" unless fingerprint(paths) == state["shown"]
-    raise Failed, "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
+    raise Failed, "diff changed since check (run gate check again)" unless fingerprint(paths) == state["shown"]
+    raise Failed, "touched carried-in files: #{touched_carried.join(', ')}" unless touched_carried.empty?
 
     data = state
     commit_only(paths, data["msg"])
     File.delete(@state_file)
     keep_record("ok", data, paths, head)
-    puts "コミットした: #{git('log', '-1', '--format=%h %s').strip}"
+    puts "committed: #{git('log', '-1', '--format=%h %s').strip}"
   end
 
   def abort_gate
     if File.exist?(@state_file)
       data = state
-      keep_record("abort", data, own_paths, nil) if data.fetch("screens", []).any? { it.include?("レビュー:") }
+      keep_record("abort", data, own_paths, nil) if data.fetch("screens", []).any? { it.match?(/^review /) }
       File.delete(@state_file)
     end
-    puts "閉じた"
+    puts "closed"
   end
 
   def log(commit = nil)
     records = File.file?(log_file) ? File.readlines(log_file, chomp: true, encoding: "UTF-8").reject(&:empty?).map { JSON.parse(it) }.reverse : []
-    return puts(records.empty? ? "記録は無い" : records.map { log_row(it) }) if commit.nil?
+    return puts(records.empty? ? "no records" : records.map { log_row(it) }) if commit.nil?
 
     found = records.find { it["commit"]&.start_with?(commit) }
-    raise Failed, "記録が無い: #{commit}" unless found
+    raise Failed, "no record: #{commit}" unless found
     print found["screens"].join
   end
 
@@ -157,22 +150,162 @@ class Gate
     FileUtils.mkdir_p(File.dirname(log_file))
     File.open(log_file, "a") { it.puts JSON.generate(entry) }
   rescue SystemCallError, IOError => e
-    warn "記録を残せなかった: #{e.message}"
+    warn "could not write the record: #{e.message}"
   end
 
   def run_check
-    plan_notice = plan_changed_notice
-    puts plan_notice if plan_notice
-    problems = problems_found
+    started = clock
+    @commands = nil
+    counted = false
+    passed = plan_stage && files_stage && checks_stage
+    if passed
+      counted = true
+      passed = review_stage
+    end
     paths = own_paths
-    spec_changes(paths).each { puts it }
-    puts git("diff", "--stat", "HEAD", "--", *paths) unless paths.empty?
-    puts "未追跡: #{(untracked & paths).join(', ')}" unless (untracked & paths).empty?
-    save(state.merge("shown" => problems.empty? ? fingerprint(paths) : nil))
-    return puts("通った。ユーザーに差分を見せて ok をもらう") if problems.empty?
+    save(state.merge("shown" => passed ? fingerprint(paths) : nil))
+    seconds = format("%.1fs", clock - started)
+    puts_screen ""
+    if passed
+      puts_screen "#{'✓ PASSED · gate ok to commit'.ljust(TIME_COLUMN + LABEL_WIDTH)} #{seconds}"
+    else
+      outcome = counted ? "attempt #{state.fetch('failures', 0)} of #{MAX_FAILURES}" : "not counted"
+      puts_screen "#{"✗ FAILED · #{outcome}".ljust(TIME_COLUMN + LABEL_WIDTH)} #{seconds}"
+      raise Failed, ""
+    end
+  end
 
-    problems.each { warn "NG #{it}" }
-    raise Failed, "check が通らない"
+  def puts_screen(line) = $stderr.puts(line)
+
+  def show(label, text, seconds = nil)
+    head = (label || "").ljust(LABEL_WIDTH)
+    body = seconds ? "#{text.ljust(TIME_COLUMN - 1)} #{format('%.1fs', seconds)}" : text
+    puts_screen "#{head}#{body}".rstrip
+  end
+
+  def named(command) = command.delete_prefix('"$GATE_HARNESS"/')
+
+  def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def plan_stage
+    refresh_plan
+    show("plan", state["name"])
+    plan_changes.each { show(nil, "· #{it}") }
+    problems = plan_problems
+    problems.each { show(nil, "✗ #{it}") }
+    problems.empty?
+  end
+
+  def files_stage
+    paths = own_paths
+    found = []
+    found << "HEAD moved (start #{state['base'][0, 7]}, now #{head[0, 7]})" unless head == state["base"]
+    found << "touched carried-in files: #{touched_carried.join(', ')}" unless touched_carried.empty?
+    found << "outside scope: #{outside(paths).join(', ')}" unless outside(paths).empty?
+    found << "no changes" if paths.empty?
+    changes, broken = found.empty? ? spec_change_lines(paths) : [[], nil]
+    found << broken if broken
+    if found.empty?
+      show("files", "#{paths.size} in scope")
+      changes.each { show(nil, it) }
+    else
+      found.each_with_index { |text, index| show(index.zero? ? "files" : nil, "✗ #{text}") }
+      show(nil, "  add it to scope in the plan if it belongs to this work") unless outside(paths).empty?
+    end
+    found.empty?
+  end
+
+  def spec_change_lines(paths)
+    out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, SPEC_CHANGES, chdir: @dir)
+    [out.lines(chomp: true), (status.success? ? nil : "spec_changes failed: #{err.strip.lines.first.to_s.strip}")]
+  end
+
+  def checks_stage
+    paths = own_paths
+    old = dotgate_text.to_s.lines.map(&:strip).grep(/\A@review\b/)
+    unless old.empty?
+      show("checks", "✗ .gate has an old @review line (review is always called now; remove the line)")
+      return false
+    end
+    commands = checks_to_run(paths)
+    commands.each_with_index.map { |command, index| run_timed(command, paths, index.zero? ? "checks" : nil) }.all?
+  end
+
+  def run_timed(command, paths, label)
+    started = clock
+    output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n"), "GATE_HARNESS" => HARNESS }, command, chdir: @dir)
+    seconds = clock - started
+    @timings << { "command" => command, "seconds" => seconds.round(1) }
+    show(label, "#{status.success? ? '✓' : '✗'} #{named(command)}", seconds)
+    output.lines(chomp: true).each { show(nil, "    #{it}") } unless status.success?
+    status.success?
+  end
+
+  def review_stage
+    paths = own_paths
+    plan = state["plan"]
+    command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(plan["file"]), "--criteria", Shellwords.escape(CRITERIA_FILE), "--base", state["base"]].join(" ")
+    out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => checks_to_run(paths).map { named(it) }.join("\n") }, command, chdir: @dir)
+    return review_failed("review failed: #{err.strip.lines.first.to_s.strip}") unless status.success?
+
+    verdict = JSON.parse(out)
+    return review_failed("review output has the wrong shape") unless verdict.is_a?(Hash) && %w[findings items decisions].all? { verdict[it].is_a?(Array) && verdict[it].all?(Hash) }
+    spec_ok = show_items(verdict["items"], checks_to_run(paths).map { named(it) })
+    review_ok = show_findings(verdict["findings"], verdict["decisions"])
+    count_failure unless spec_ok && review_ok
+    spec_ok && review_ok
+  rescue JSON::ParserError
+    review_failed("review output is not JSON")
+  end
+
+  def review_failed(text)
+    show("review", "✗ #{text}")
+    count_failure
+    false
+  end
+
+  def show_items(items, commands)
+    rows = Criteria.items(File.read(CRITERIA_FILE, encoding: "UTF-8")).flat_map do |criterion, names|
+      names.map do |name|
+        item = items.find { it["criterion"] == criterion && it["item"] == name }
+        label = "#{criterion} / #{name}"
+        if item.nil? then [false, "#{label} (missing from the review)"]
+        elsif item["pass"] != true then [false, label]
+        elsif !evidence_found?(item["evidence"], commands) then [false, "#{label} (evidence not found)"]
+        else [true, label]
+        end
+      end
+    end
+    rows.each_with_index { |(good, text), index| show(index.zero? ? "spec" : nil, "#{good ? '✓' : '✗'} #{text}") }
+    rows.all?(&:first)
+  end
+
+  def show_findings(findings, decisions)
+    rows = findings.map do |finding|
+      decision = decisions.find { it["finding"] == finding["id"] }
+      place = "#{finding['file']}:#{finding['line']}"
+      if decision.nil? then [false, "#{place}  #{finding['text']} (no decision)"]
+      elsif ![true, false].include?(decision["required"]) then [false, "#{place}  #{finding['text']} (required is not true or false)"]
+      elsif decision["required"] then [false, "#{place}  #{finding['text']} (#{decision['reason']})"]
+      else [nil, "#{place}  #{finding['text']}"]
+      end
+    end
+    rows = [[true, "no findings"]] if rows.empty?
+    rows.each_with_index { |(good, text), index| show(index.zero? ? "review" : nil, "#{{ true => '✓', false => '✗', nil => '·' }[good]} #{text}") }
+    rows.none? { it.first == false }
+  end
+
+  def count_failure
+    data = state
+    save(data.merge("failures" => data.fetch("failures", 0) + 1))
+  end
+
+  def evidence_found?(evidence, commands)
+    return false unless evidence.is_a?(Hash)
+    return commands.include?(evidence["check"]) if evidence["check"]
+    file = File.join(@dir, evidence["file"].to_s)
+    line = evidence["line"]
+    File.file?(file) && line.is_a?(Integer) && line.between?(1, File.foreach(file).count)
   end
 
   def top_of(folder)
@@ -182,10 +315,10 @@ class Gate
 
   def read_plan(file)
     path = File.expand_path(file, @cwd)
-    raise Failed, "計画のファイルが無い: #{file}" unless File.file?(path)
+    raise Failed, "no plan file: #{file}" unless File.file?(path)
     text = File.read(path, encoding: "UTF-8")
     plan = Plan.read(text)
-    raise Failed, "計画に、足りないキーか形の違うキーがある: #{plan.missing.join('、')}" unless plan.valid?
+    raise Failed, "plan has missing or malformed keys: #{plan.missing.join(', ')}" unless plan.valid?
     [{ "file" => path, "text" => text, "key" => plan_key(plan), "design" => plan.design }, plan]
   end
 
@@ -196,36 +329,46 @@ class Gate
     plan && File.file?(plan["file"]) ? File.read(plan["file"], encoding: "UTF-8") : nil
   end
 
-  def plan_changed_notice
+  def refresh_plan
     plan = state["plan"]
-    return nil if plan.nil? || plan_text.nil? || plan_text == plan["text"]
-    changed = Plan.read(plan_text)
-    files = changed.valid? ? changed.scope : state["files"]
-    save(state.merge("shown" => nil, "files" => files, "plan" => plan.merge("text" => plan_text)))
-    "計画のファイルが変わった: #{plan['file']}（前の check は無効）"
+    return if plan.nil? || plan_text.nil? || plan_text == plan["text"]
+    now = Plan.read(plan_text)
+    save(state.merge("shown" => nil, "files" => now.valid? ? now.scope : state["files"], "plan" => plan.merge("start_text" => plan.fetch("start_text", plan["text"]), "text" => plan_text)))
+  end
+
+  def plan_changes
+    plan = state["plan"]
+    return [] if plan.nil? || plan_text.nil?
+    start = plan.fetch("start_text", plan["text"])
+    return [] if plan_text == start
+    now = Plan.read(plan_text)
+    return [] unless now.valid?
+    before = Plan.read(start)
+    changes = []
+    changes << "scope changed" unless now.scope == before.scope
+    changes << "design changed" unless now.design == before.design
+    changes.empty? ? ["plan file changed"] : changes
   end
 
   def plan_problems
     plan = state["plan"]
-    return ["計画のファイルが無い: #{plan['file']}"] unless plan_text
+    return ["plan file is gone: #{plan['file']}"] unless plan_text
     current = Plan.read(plan_text)
-    return ["計画に、足りないキーか形の違うキーがある: #{current.missing.join('、')}"] unless current.valid?
-    plan_key(current) == plan["key"] ? [] : ["計画の title・purpose・spec が、開いた時と違う（gate abort で開き直す）"]
+    return ["plan has missing or malformed keys: #{current.missing.join(', ')}"] unless current.valid?
+    plan_key(current) == plan["key"] ? [] : ["title, purpose or spec changed since start (gate abort, then gate start)"]
   end
 
   def check_plan_review(plan_file)
-    return unless review_command
-
     out, err, status = Open3.capture3(REVIEW_PLAN, File.expand_path(plan_file, @cwd), chdir: @dir)
-    raise Failed, "計画のレビューを実行できない: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless status.success?
+    raise Failed, "plan review could not run: #{err.strip.lines.first.to_s.strip.delete_prefix("review-plan: ")}" unless status.success?
     verdict = JSON.parse(out)
     required = verdict.fetch("decisions").select { it["required"] == true }.filter_map { |decision| verdict.fetch("findings").find { it["id"] == decision["finding"] } }
     return if required.empty?
 
-    required.each { warn "NG 必須の指摘: #{it['id']}（#{it['place']}） #{it['text']}" }
-    raise Failed, "計画のレビューに必須の指摘があるので、開かない"
+    required.each { warn "required finding #{it['id']} (#{it['place']}): #{it['text']}" }
+    raise Failed, "plan review found a required issue; not opened"
   rescue JSON::ParserError, KeyError
-    raise Failed, "計画のレビューの出力の形が違う"
+    raise Failed, "plan review output has the wrong shape"
   end
 
   def earlier_failures(key)
@@ -248,148 +391,13 @@ class Gate
     FileUtils.rm_f(index)
   end
 
-  def spec?(path) = File.basename(path) == SPEC_FILE
+  def checks_to_run(paths) = @commands ||= (table_commands(File.read(COMMON_CHECKS, encoding: "UTF-8"), paths) + table_commands(dotgate_text.to_s, paths)).uniq
 
-  # 理由: ファイルは、それを含む spec.md のあるフォルダのうち一番深い物の部品として数える（親の部品の仕様を子の部品が引き込まない）
-  def parts_in(globs)
-    files = git("ls-files", "--cached", "--others", "--exclude-standard").split("\n").select { present?(it) }
-    inside = files.select { |path| globs.any? { allowed?(it, path) } }
-    specs = files.select { spec?(it) }.to_h { [File.dirname(it), it] }
-    owners = inside.filter_map { |path| specs.keys.select { path.start_with?("#{it}/") }.max_by(&:size) }.uniq
-    owners.map { specs[it] }.sort
-  end
-
-  def rules_of(path) = File.readlines(File.join(@dir, path), chomp: true).filter_map { RULE_LINE.match(it)&.[](1) }
-
-  def show_rules(parts, summarize: true)
-    listed = parts.to_h { [it, rules_of(it)] }
-    if summarize && listed.values.sum(&:size) > MANY_RULES
-      puts "規則が多いので、数だけ出す（見るには: gate rules <部品のフォルダ>）"
-      listed.each { |path, rules| puts "  #{path}  #{rules.size}" }
-    else
-      listed.each { |path, rules| puts "仕様 #{path}", *rules.map { "  #{it}" } }
-    end
-  end
-
-  def spec_changes(paths)
-    paths.flat_map do |path|
-      lines = spec?(path) ? changed_lines(path).reject { |_, text| text.strip.empty? } : []
-      lines.empty? ? [] : ["仕様の変更 #{path}", *lines.map { |sign, text| "#{sign}#{text}" }]
-    end
-  end
-
-  def changed_lines(path)
-    return File.readlines(File.join(@dir, path), chomp: true).map { ["+", it] } if untracked.include?(path)
-    git("diff", "-U0", "HEAD", "--", path).lines(chomp: true).drop_while { !it.start_with?("@@") }.grep(/\A[+-]/).map { [it[0], it[1..]] }
-  end
-
-  def problems_found
-    paths = own_paths
-    found = []
-    found << "HEAD が進んでいる（start 時 #{state['base'][0, 7]}、今 #{head[0, 7]}）" unless head == state["base"]
-    found << "持ち込みのファイルを触っている: #{touched_carried.join(', ')}" unless touched_carried.empty?
-    found << "範囲外: #{outside(paths).join(', ')}" unless outside(paths).empty?
-    found << "差分が空" if paths.empty?
-    found.concat(plan_problems)
-    found.concat(leaks_in(paths))
-    commands = checks_to_run(paths)
-    commands.each { |command| found << "run 失敗: #{command}" unless run_timed(command, paths) }
-    found.concat(review_problems(paths, commands)) if found.empty? && review_command
-    found
-  end
-
-  def review_command
-    file = File.join(@dir, DOTGATE)
-    return nil unless File.file?(file)
-    File.readlines(file, chomp: true, encoding: "UTF-8").filter_map { REVIEW_LINE.match(it.strip)&.[](1) }.first
-  end
-
-  def review_problems(paths, commands)
-    plan = state["plan"]
-    return ["計画が無い（--plan で開き直す）"] unless plan
-    command = [review_command, "--plan", Shellwords.escape(plan["file"]), "--criteria", Shellwords.escape(CRITERIA_FILE), "--base", state["base"]].join(" ")
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => commands.join("\n") }, command, chdir: @dir)
-    puts format("レビュー: %s (%.1f秒)", review_command, Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
-    found = status.success? ? review_verdict_problems(out, commands) : ["レビューが失敗: #{err.strip.lines.first.to_s.strip}"]
-    count_failure unless found.empty?
-    found
-  end
-
-  def count_failure
-    data = state
-    save(data.merge("failures" => data.fetch("failures", 0) + 1))
-  end
-
-  def review_verdict_problems(text, commands)
-    verdict = JSON.parse(text)
-    return ["レビューの出力の形が違う"] unless verdict.is_a?(Hash) && %w[findings items decisions].all? { verdict[it].is_a?(Array) && verdict[it].all?(Hash) }
-    item_problems(verdict["items"], commands) + finding_problems(verdict["findings"], verdict["decisions"])
-  rescue JSON::ParserError
-    ["レビューの出力が JSON でない"]
-  end
-
-  def item_problems(items, commands)
-    Criteria.items(File.read(CRITERIA_FILE, encoding: "UTF-8")).flat_map do |criterion, names|
-      names.filter_map do |name|
-        item = items.find { it["criterion"] == criterion && it["item"] == name }
-        label = "#{criterion} / #{name}"
-        if item.nil? then "確認項目が判定に無い: #{label}"
-        elsif item["pass"] != true then "確認項目が不合格: #{label}"
-        elsif !evidence_found?(item["evidence"], commands) then "確認項目の根拠が確かめられない: #{label}"
-        end
-      end
-    end
-  end
-
-  def evidence_found?(evidence, commands)
-    return false unless evidence.is_a?(Hash)
-    return commands.include?(evidence["check"]) if evidence["check"]
-    file = File.join(@dir, evidence["file"].to_s)
-    line = evidence["line"]
-    File.file?(file) && line.is_a?(Integer) && line.between?(1, File.foreach(file).count)
-  end
-
-  def finding_problems(findings, decisions)
-    findings.flat_map do |finding|
-      decision = decisions.find { it["finding"] == finding["id"] }
-      place = "#{finding['id']}（#{finding['file']}:#{finding['line']}）"
-      if decision.nil? then ["指摘に判定が無い: #{place}"]
-      elsif ![true, false].include?(decision["required"]) then ["指摘の判定の required が真偽でない: #{place}"]
-      elsif decision["required"] == true then ["必須の指摘: #{place} #{finding['text']}（#{decision['reason']}）"]
-      else []
-      end
-    end
-  end
-
-  def checks_to_run(paths) = dotgate_commands(paths).uniq
-
-  def dotgate_commands(paths)
-    file = File.join(@dir, DOTGATE)
-    return [] unless File.file?(file)
-
-    File.readlines(file, chomp: true, encoding: "UTF-8").map(&:strip).reject { it.empty? || it.start_with?("#") }.reject { REVIEW_LINE.match?(it) }.filter_map do |line|
+  def table_commands(text, paths)
+    text.lines(chomp: true).map(&:strip).reject { it.empty? || it.start_with?("#") }.filter_map do |line|
       glob, command = line.split(/\s+/, 2)
       command if command && paths.any? { allowed?(glob, it) }
     end
-  end
-
-  def run_timed(command, paths)
-    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, command, chdir: @dir)
-    print output
-    passed = status.success?
-    seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-    @timings << { "command" => command, "seconds" => seconds.round(1) }
-    puts format("検査: %s (%.1f秒)", command, seconds)
-    passed
-  end
-
-  def leaks_in(paths)
-    out, err, status = Open3.capture3(CONFIDENTIAL_SCAN, "files", *paths, chdir: @dir)
-    return [] if status.success?
-    return ["秘密情報を調べられなかった: #{err.lines.first.to_s.strip}"] unless status.exitstatus == 1
-    out.lines.map { JSON.parse(it).then { |leak| "#{LEAK_LABELS.fetch(leak['kind'])}: #{leak['text']}" } }
   end
 
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
@@ -405,13 +413,11 @@ class Gate
     out.split("\0").reject(&:empty?).map { it[3..] }.sort
   end
 
-  def untracked = git("ls-files", "--others", "--exclude-standard").split("\n")
-
   def own_paths = changed_paths - state["carried"].keys
 
   def touched_carried = state["carried"].reject { |path, hash| content_hash(path) == hash }.keys
 
-  def fingerprint(paths) = Digest::SHA256.hexdigest([content_hashes(paths), plan_text, dotgate_text].to_json)
+  def fingerprint(paths) = Digest::SHA256.hexdigest([content_hashes(paths), plan_text, dotgate_text, File.read(COMMON_CHECKS, encoding: "UTF-8"), REVIEW, SPEC_CHANGES].to_json)
 
   def dotgate_text = File.file?(File.join(@dir, DOTGATE)) ? File.read(File.join(@dir, DOTGATE), encoding: "UTF-8") : nil
 
@@ -439,7 +445,7 @@ class Gate
   def head = git("rev-parse", "HEAD").strip
 
   def state
-    raise Failed, "gate が開いていない（gate start）" unless File.exist?(@state_file)
+    raise Failed, "gate is not open (gate start)" unless File.exist?(@state_file)
     JSON.parse(File.read(@state_file))
   end
 
@@ -447,7 +453,7 @@ class Gate
 
   def git(*args, env: {})
     out, err, status = Open3.capture3(env, "git", *args, chdir: @dir)
-    raise Failed, "git #{args.first} が失敗: #{err.strip}" unless status.success?
+    raise Failed, "git #{args.first} failed: #{err.strip}" unless status.success?
     out
   end
 end
@@ -457,17 +463,16 @@ def main(argv)
   case command
   when nil, "-h", "--help" then puts USAGE
   when "start"
-    abort "gate: usage: gate start <計画のファイル.yml>" unless args.size == 1 && !args.first.start_with?("-")
+    abort "gate: usage: gate start <plan.yml>" unless args.size == 1 && !args.first.start_with?("-")
     Gate.new.start(args.first)
   when "check" then Gate.new.check
   when "ok" then Gate.new.ok
-  when "rules" then Gate.new.rules(args)
   when "abort" then Gate.new.abort_gate
   when "log" then Gate.new.log(args.first)
-  else abort "gate: usage: gate start|check|ok|rules|abort|log（gate --help）"
+  else abort "gate: usage: gate start|check|ok|abort|log (gate --help)"
   end
 rescue Gate::Failed => e
-  abort "gate: #{e.message}"
+  e.message.to_s.empty? ? exit(1) : abort("gate: #{e.message}")
 end
 
 main(ARGV)
