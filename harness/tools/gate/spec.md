@@ -54,9 +54,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -119,9 +117,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate check
@@ -130,9 +126,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -187,7 +181,7 @@ gate: plan review could not run: AI call failed (<場所>/bin/fake-plan-ai): bro
 
 ```状態
 コミット済み  app/a.txt
-レビュー失敗
+レビュー不合格  app/a.txt:1 読めない
 ```
 
 ```console
@@ -202,7 +196,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-review   ✗ review failed: broken
+review   ✗ app/a.txt:1 読めない
 
 ✗ FAILED · attempt 3 of 3 <s>
 (exit 1)
@@ -230,7 +224,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-review   ✗ review failed: broken
+review   ✗ app/a.txt:1 読めない
 
 ✗ FAILED · attempt 3 of 3 <s>
 (exit 1)
@@ -248,9 +242,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -268,9 +260,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丁\n' > ../plan.yml
@@ -283,9 +273,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -302,9 +290,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ echo '# 足した' >> .gate
@@ -334,9 +320,7 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ echo app <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ cat ../review.checks
@@ -351,106 +335,36 @@ $ gate ok
 committed: <hash> fix: 入力を検証する
 ```
 
-## レビューの答えに欠けか不合格があると、gate は、check を通さず、理由を出して不合格に数える
+## レビューが不合格を返したとき、gate は、check を通さず、review の文を出して不合格に数える
 
-確認項目の欠け、不合格の項目、実在しない根拠、判定の無い指摘、必須の指摘のどれでも、check は通らない場合
+review が、終了コード1と、問題を1件1行にした文を返す場合
 
 ```状態
 コミット済み  app/a.txt
+レビュー不合格  app/a.txt:1 読めない
+レビュー不合格  確認項目が不合格: 価値がある
 ```
 
 ```console
-$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
-$ gate start ../plan.yml
+$ gate start ../app.yml
 opened: fix: 入力を検証する (scope: app/**)
-plan: ../plan.yml
+plan: ../app.yml
 $ echo changed > app/a.txt
-$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
 $ gate check
 plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✗ 変更しやすい / 責務が分かれている (missing from the review)
-review   ✓ no findings
+review   ✗ app/a.txt:1 読めない
+         ✗ 確認項目が不合格: 価値がある
 
 ✗ FAILED · attempt 1 of 3 <s>
 (exit 1)
-$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-spec     ✗ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
-
-✗ FAILED · attempt 2 of 3 <s>
-(exit 1)
-$ gate abort
-closed
-$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙1\ndesign:\n  - 丙\n' > ../plan.yml
-$ gate start ../plan.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../plan.yml
-$ printf '%s' '{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/none.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-spec     ✗ 価値がある / 目的を満たしている (evidence not found)
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
-
-✗ FAILED · attempt 1 of 3 <s>
-(exit 1)
-$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[]}' > ../review.json
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✗ app/a.txt:1  読めない (no decision)
-
-✗ FAILED · attempt 2 of 3 <s>
-(exit 1)
-$ gate abort
-closed
-$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙2\ndesign:\n  - 丙\n' > ../plan.yml
-$ gate start ../plan.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../plan.yml
-$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}' > ../review.json
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✗ app/a.txt:1  読めない (目的に反する)
-
-✗ FAILED · attempt 1 of 3 <s>
-(exit 1)
-$ printf '%s' '{"findings":[{"id":"F1","by":"first","file":"app/a.txt","line":1,"text":"読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.txt","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.txt","line":1}}],"decisions":[{"finding":"F1","required":false,"reason":"どの項目にも当たらない"}]}' > ../review.json
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   · app/a.txt:1  読めない
-
-✓ PASSED · gate ok to commit <s>
 ```
 
-## レビューのコマンドが失敗すると、gate は、check を通さず、不合格に数える
+## レビューが実行できないと、gate は、理由を出し、check を通さず、不合格に数えない
+
+review が、理由を標準エラー出力に出して、終了コード2で終わる場合
 
 ```状態
 コミット済み  app/a.txt
@@ -458,19 +372,45 @@ review   · app/a.txt:1  読めない
 ```
 
 ```console
-$ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
-$ gate start ../plan.yml
+$ gate start ../app.yml
 opened: fix: 入力を検証する (scope: app/**)
-plan: ../plan.yml
+plan: ../app.yml
 $ echo changed > app/a.txt
 $ gate check
 plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-review   ✗ review failed: broken
+review   ✗ review could not run: broken
 
-✗ FAILED · attempt 1 of 3 <s>
+✗ FAILED · not counted <s>
+(exit 1)
+$ gate check
+plan     fix: 入力を検証する
+files    1 in scope
+checks   ✓ tools/gate/secrets <s>
+         ✓ tools/review/check-comments <s>
+review   ✗ review could not run: broken
+
+✗ FAILED · not counted <s>
+(exit 1)
+$ gate check
+plan     fix: 入力を検証する
+files    1 in scope
+checks   ✓ tools/gate/secrets <s>
+         ✓ tools/review/check-comments <s>
+review   ✗ review could not run: broken
+
+✗ FAILED · not counted <s>
+(exit 1)
+$ gate check
+plan     fix: 入力を検証する
+files    1 in scope
+checks   ✓ tools/gate/secrets <s>
+         ✓ tools/review/check-comments <s>
+review   ✗ review could not run: broken
+
+✗ FAILED · not counted <s>
 (exit 1)
 ```
 
@@ -516,9 +456,7 @@ plan     fix: 入力を検証する
 files    2 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -558,9 +496,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -575,9 +511,7 @@ plan     fix: 続き
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ cd app && gate ok
@@ -601,9 +535,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ cat ../review.args
@@ -626,9 +558,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -651,9 +581,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ echo again > app/a.txt
@@ -662,9 +590,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -674,18 +600,14 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate log 0000000
@@ -713,9 +635,7 @@ files    2 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ test -f app/fixed || { echo 失敗の中身; exit 1; } <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -734,9 +654,7 @@ files    2 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ test -f app/fixed || { echo 失敗の中身; exit 1; } <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -758,9 +676,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate abort
@@ -787,9 +703,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ cd ../side/app && gate ok
@@ -816,9 +730,7 @@ files    2 in scope
          -```
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -835,9 +747,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -896,9 +806,7 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ echo app <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ mkdir bad
@@ -938,9 +846,7 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ test "$GATE_FILES" = app/a.txt <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -964,9 +870,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -992,9 +896,7 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ echo same <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -1021,9 +923,7 @@ files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
          ✓ echo app <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 ```
@@ -1112,9 +1012,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ echo more >> doc/readme.txt
@@ -1141,9 +1039,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ echo other > doc/readme.txt
@@ -1171,9 +1067,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -1196,9 +1090,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ echo changed again > app/a.txt
@@ -1235,9 +1127,7 @@ plan     fix: 入力を検証する
 files    4 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -1263,9 +1153,7 @@ plan     fix: 入力を検証する
 files    3 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -1290,9 +1178,7 @@ plan     fix: 入力を検証する
 files    3 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -1320,9 +1206,7 @@ plan     fix: 入力を検証する
 files    2 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ gate ok
@@ -1346,9 +1230,7 @@ plan     fix: 入力を検証する
 files    2 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ ln -sfn ../parts app/link
@@ -1428,9 +1310,7 @@ plan     fix: 入力を検証する
 files    1 in scope
 checks   ✓ tools/gate/secrets <s>
          ✓ tools/review/check-comments <s>
-spec     ✓ 価値がある / 目的を満たしている
-         ✓ 変更しやすい / 責務が分かれている
-review   ✓ no findings
+review   ✓ pass
 
 ✓ PASSED · gate ok to commit <s>
 $ GATE_REVIEW=true gate ok

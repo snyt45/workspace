@@ -1,11 +1,8 @@
 class StartingState < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   CRITERIA = "criteria:\n- name: 価値がある\n  items:\n  - role: 初見レビュー\n    text: 目的を満たしている\n- name: 変更しやすい\n  items:\n  - role: 敵対的レビュー\n    text: 責務が分かれている\ndecision: 説明\n"
-  PASSING_REVIEW = { findings: [], items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { check: "tools/gate/secrets" } },
-                                { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { check: "tools/gate/secrets" } }],
-                     decisions: [] }.to_json
   FAKE_REVIEW = "#!/bin/sh\nhere=$(dirname \"$0\")/..\necho \"$*\" > \"$here/review.args\"\necho \"$GATE_FILES\" > \"$here/review.files\"\necho \"$GATE_CHECKS\" > \"$here/review.checks\"\n" \
-                "if [ -e \"$here/review.fail\" ]; then echo broken >&2; exit 1; fi\ncat \"$here/review.json\"\n"
+                "if [ -e \"$here/review.fail\" ]; then echo broken >&2; exit 2; fi\ncat \"$here/review.out\"\n[ -e \"$here/review.problems\" ] && exit 1\nexit 0\n"
   FAKE_GITLEAKS = "#!/bin/sh\necho broken >&2\nexit 2\n"
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
   FAKE_PLAN_AI = "#!/bin/sh\nhere=$(dirname \"$0\")/..\ncat > \"$here/plan-review.prompt\"\nif [ -e \"$here/plan-review.fail\" ]; then echo broken >&2; exit 1; fi\ncat \"$here/plan-review.json\"\n"
@@ -26,7 +23,9 @@ class StartingState < SpecMdWorld
     %w[spec_changes secrets].each { FileUtils.ln_s(File.join(File.dirname(GATE), it), path("bin/#{it}")) }
     write("criteria.yml", CRITERIA)
     write("bin/fake-review", FAKE_REVIEW, executable: true)
-    write("review.json", state.grep(/\Aレビュー  /).last.to_s.sub(/\Aレビュー  /, "").then { it.empty? ? PASSING_REVIEW : it })
+    problems = state.grep(/\Aレビュー不合格  /).map { it.sub(/\Aレビュー不合格  /, "") }
+    write("review.out", problems.empty? ? "pass\n" : problems.join("\n") + "\n")
+    write("review.problems", "") unless problems.empty?
     write("review.fail", "") if state.any?(/\Aレビュー失敗/)
     write("bin/fake-plan-ai", FAKE_PLAN_AI, executable: true)
     write("plan-review.json", state.grep(/\A計画のレビュー  /).last.to_s.sub(/\A計画のレビュー  /, "").then { it.empty? ? '{"findings":[]}' : it })

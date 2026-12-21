@@ -5,7 +5,6 @@ require "json"
 require "open3"
 require "shellwords"
 require "time"
-require_relative "../review/criteria"
 require_relative "../lib/plan"
 
 USAGE = <<~TEXT
@@ -21,8 +20,7 @@ USAGE = <<~TEXT
           plan    title, purpose and spec must match what start saw (scope and design are re-read from the plan file)
           files   changes in scope; fails on changes outside scope, new commits, touched carried-in files, an empty target
           checks  harness/tools/gate/checks (secrets, comments) and the repository's .gate, for the files that match; the target files go in GATE_FILES, one per line
-          spec    one line per check the review reports (today: the acceptance criteria items)
-          review  the review command (GATE_REVIEW, default tools/review/review) is called with --plan --criteria --base. Its JSON is checked here. Three failed reviews stop check until the plan's title, purpose or spec changes
+          review  the review command (GATE_REVIEW, default tools/review/review) is called with --plan --criteria --base. Its exit code decides: 0 pass, 1 fail (counted), 2 could not run (not counted); its lines are shown as they are. Three failed reviews stop check until the plan's title, purpose or spec changes
   ok      commit the target with the plan's message, only if the diff now equals the diff check showed
   abort   drop the state (the working tree is untouched). If check reached the review stage, keep a record first
   log     list finished work (.git/gate/log.jsonl), newest first. With a commit, print that work's check screens from the first
@@ -156,12 +154,9 @@ class Gate
   def run_check
     started = clock
     @commands = nil
-    counted = false
-    passed = plan_stage && files_stage && checks_stage
-    if passed
-      counted = true
-      passed = review_stage
-    end
+    failures = state.fetch("failures", 0)
+    passed = plan_stage && files_stage && checks_stage && review_stage
+    counted = state.fetch("failures", 0) > failures
     paths = own_paths
     save(state.merge("shown" => passed ? fingerprint(paths) : nil))
     seconds = format("%.1fs", clock - started)
@@ -246,66 +241,24 @@ class Gate
     plan = state["plan"]
     command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(plan["file"]), "--criteria", Shellwords.escape(CRITERIA_FILE), "--base", state["base"]].join(" ")
     out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => checks_to_run(paths).map { named(it) }.join("\n") }, command, chdir: @dir)
-    return review_failed("review failed: #{err.strip.lines.first.to_s.strip}") unless status.success?
-
-    verdict = JSON.parse(out)
-    return review_failed("review output has the wrong shape") unless verdict.is_a?(Hash) && %w[findings items decisions].all? { verdict[it].is_a?(Array) && verdict[it].all?(Hash) }
-    spec_ok = show_items(verdict["items"], checks_to_run(paths).map { named(it) })
-    review_ok = show_findings(verdict["findings"], verdict["decisions"])
-    count_failure unless spec_ok && review_ok
-    spec_ok && review_ok
-  rescue JSON::ParserError
-    review_failed("review output is not JSON")
-  end
-
-  def review_failed(text)
-    show("review", "✗ #{text}")
-    count_failure
-    false
-  end
-
-  def show_items(items, commands)
-    rows = Criteria.items(File.read(CRITERIA_FILE, encoding: "UTF-8")).flat_map do |criterion, names|
-      names.map do |name|
-        item = items.find { it["criterion"] == criterion && it["item"] == name }
-        label = "#{criterion} / #{name}"
-        if item.nil? then [false, "#{label} (missing from the review)"]
-        elsif item["pass"] != true then [false, label]
-        elsif !evidence_found?(item["evidence"], commands) then [false, "#{label} (evidence not found)"]
-        else [true, label]
-        end
-      end
+    case status.exitstatus
+    when 0 then show_review_lines(out, "✓")
+    when 1
+      show_review_lines(out, "✗")
+      count_failure
+    else show("review", "✗ review could not run: #{err.strip.lines.first.to_s.strip}")
     end
-    rows.each_with_index { |(good, text), index| show(index.zero? ? "spec" : nil, "#{good ? '✓' : '✗'} #{text}") }
-    rows.all?(&:first)
+    status.exitstatus == 0
   end
 
-  def show_findings(findings, decisions)
-    rows = findings.map do |finding|
-      decision = decisions.find { it["finding"] == finding["id"] }
-      place = "#{finding['file']}:#{finding['line']}"
-      if decision.nil? then [false, "#{place}  #{finding['text']} (no decision)"]
-      elsif ![true, false].include?(decision["required"]) then [false, "#{place}  #{finding['text']} (required is not true or false)"]
-      elsif decision["required"] then [false, "#{place}  #{finding['text']} (#{decision['reason']})"]
-      else [nil, "#{place}  #{finding['text']}"]
-      end
-    end
-    rows = [[true, "no findings"]] if rows.empty?
-    rows.each_with_index { |(good, text), index| show(index.zero? ? "review" : nil, "#{{ true => '✓', false => '✗', nil => '·' }[good]} #{text}") }
-    rows.none? { it.first == false }
+  def show_review_lines(text, mark)
+    lines = text.lines(chomp: true).reject(&:empty?)
+    (lines.empty? ? ["pass"] : lines).each_with_index { |line, index| show(index.zero? ? "review" : nil, "#{mark} #{line}") }
   end
 
   def count_failure
     data = state
     save(data.merge("failures" => data.fetch("failures", 0) + 1))
-  end
-
-  def evidence_found?(evidence, commands)
-    return false unless evidence.is_a?(Hash)
-    return commands.include?(evidence["check"]) if evidence["check"]
-    file = File.join(@dir, evidence["file"].to_s)
-    line = evidence["line"]
-    File.file?(file) && line.is_a?(Integer) && line.between?(1, File.foreach(file).count)
   end
 
   def top_of(folder)
