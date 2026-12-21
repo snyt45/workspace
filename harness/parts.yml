@@ -2,7 +2,7 @@
 gate:
   mission: gate は、計画に書いた範囲の変更だけを、検査とレビューに通してからコミットし、通した記録を残す。
   limits:
-    rules: 54        # spec.md の「## 」の行と、*_spec.rb の requirement の数
-    spec_lines: 1356 # spec.md と *_spec.rb の行
-    code_lines: 491  # 部品のフォルダの、spec.md・*_spec.rb・starting_state.rb のほかのファイルの行
-    fakes: 3         # FAKE_ で始まる定数の定義と、fake_command の呼び出しの数
+    rules: 32        # spec.md の「## 」の行と、*_spec.rb の requirement の数
+    spec_lines: 1193 # spec.md と *_spec.rb の行
+    code_lines: 489  # 部品のフォルダの、spec.md・*_spec.rb・starting_state.rb のほかのファイルの行
+    fakes: 0         # FAKE_ で始まる定数の定義と、fake_command の呼び出しの数
