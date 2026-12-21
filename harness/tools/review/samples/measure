@@ -12,8 +12,9 @@ USAGE = <<~TEXT
   usage:
     measure [--out <folder>]
     measure --folder <expanded folder> --plan <plan file> --answers <answers.tsv> [--name <name>] [--base <commit>] [--files <file list>] [--criteria <file>] [--out <folder>]
+    measure --plans [--out <folder>]
     measure --recount <folder>
-  with no arguments, expands every sample next to this file into a temporary folder and runs review on it. with --folder, counts that one folder as it is.
+  with no arguments, expands every sample next to this file into a temporary folder and runs review on it. with --folder, counts that one folder as it is. with --plans, expands every plan sample in plans/ the same way and runs review-plan on its plan (the criteria are not used), and prints the same lines.
   --out keeps, for each sample, <name>.review.json (the answer of review) and <name>.match.json (the answers, the findings and the ties). --recount counts again from the *.match.json in a folder, without calling review or the AI.
   one line per sample: name, seconds of review, required findings (hit / miss / hold / unlisted), and the rows to fix (found as required / found as optional / missed). then the totals: miss = miss / (hit + miss), missed = rows to fix not found as required / rows to fix, and the largest seconds.
     hit: a required finding tied to a row to fix. miss: a required finding tied to a row that is not to fix. unlisted: a required finding tied to no row. hold: a required finding tied to a row marked 迷う (not in the totals). required counts the findings; hit, miss and hold count rows, so many findings tied to one row count once.
@@ -22,6 +23,7 @@ USAGE = <<~TEXT
 TEXT
 
 REVIEW = File.expand_path("../review", __dir__)
+REVIEW_PLAN = File.expand_path("../review-plan", __dir__)
 CRITERIA = File.expand_path("../../../acceptance-criteria.md", __dir__)
 EXPAND = File.join(__dir__, "expand")
 MATCH_PROMPT = File.join(__dir__, "match.md")
@@ -46,8 +48,10 @@ def parse(args)
   options = {}
   OptionParser.new do |o|
     %i[folder plan answers name base files criteria out recount].each { |key| o.on("--#{key}=VALUE") { options[key] = it } }
+    o.on("--plans") { options[:plans] = true }
   end.parse!(args)
   raise Failed, "余った引数: #{args.join(' ')}" unless args.empty?
+  raise Failed, "--plans は --folder と一緒に使えない" if options[:plans] && (options[:folder] || options[:recount])
   given = %i[folder plan answers].select { options[it] }
   raise Failed, "--folder には --plan と --answers が要る" unless given.empty? || given.size == 3
   %i[folder plan answers files criteria out recount].each { |key| options[key] &&= File.expand_path(options[key]) }
@@ -55,7 +59,7 @@ def parse(args)
 end
 
 def measured(options)
-  jobs = options[:folder] ? [external_job(options)] : sample_names.map { |name| ->(folder) { expanded_job(name, folder) } }
+  jobs = options[:folder] ? [external_job(options)] : sample_names(options[:plans]).map { |name| ->(folder) { expanded_job(name, folder, options[:plans]) } }
   FileUtils.mkdir_p(options[:out]) if options[:out]
   Dir.mktmpdir("measure") do |temp|
     waiting = Queue.new
@@ -67,17 +71,18 @@ def measured(options)
   end.sort_by { it[:name] }
 end
 
-def sample_names = Dir[File.join(__dir__, "*", "change.diff")].map { File.basename(File.dirname(it)) }.sort
+def sample_names(plans) = plans ? Dir[File.join(__dir__, "plans", "*", "plan.md")].map { File.basename(File.dirname(it)) }.sort : Dir[File.join(__dir__, "*", "change.diff")].map { File.basename(File.dirname(it)) }.sort
 
 def external_job(options)
   name = options[:name] || File.basename(File.expand_path(options[:folder]))
   ->(_folder) { { name:, folder: options[:folder], plan: options[:plan], answers: options[:answers], base: options[:base], files: options[:files] } }
 end
 
-def expanded_job(name, folder)
-  _, error, status = Open3.capture3(EXPAND, name, folder)
+def expanded_job(name, folder, plans)
+  directory = plans ? File.join("plans", name) : name
+  _, error, status = Open3.capture3(EXPAND, directory, folder)
   raise Failed, "expand が失敗: #{error.strip}" unless status.success?
-  { name:, folder:, plan: File.join(folder, "plan.md"), answers: File.join(__dir__, name, "answers.tsv") }
+  { name:, folder:, plan: File.join(folder, "plan.md"), answers: File.join(__dir__, directory, "answers.tsv"), plans: }
 end
 
 def run(job, temp, index, options)
@@ -85,7 +90,7 @@ def run(job, temp, index, options)
   setup = job.call(File.join(temp, index.to_s))
   name = setup[:name]
   rows = read_rows(setup[:answers])
-  seconds, review_json = review(setup, options[:criteria] || CRITERIA)
+  seconds, review_json = setup[:plans] ? review_plan(setup) : review(setup, options[:criteria] || CRITERIA)
   findings = findings_of(review_json)
   result = { name:, seconds:, rows:, findings:, matches: tie(rows, findings) }
   keep(result, review_json, options[:out]) if options[:out]
@@ -118,14 +123,24 @@ rescue JSON::ParserError
   raise Failed, "review の出力が JSON でない: #{output.to_s[0, 100]}"
 end
 
+def review_plan(setup)
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  output, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], chdir: setup[:folder])
+  seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  raise Failed, "review-plan が失敗: #{error.strip.lines.first.to_s.strip}" unless status.success?
+  [seconds, JSON.parse(output)]
+rescue JSON::ParserError
+  raise Failed, "review-plan の出力が JSON でない: #{output.to_s[0, 100]}"
+end
+
 def findings_of(review_json)
   required = review_json.fetch("decisions", []).select { it["required"] == true }.map { it["finding"] }
-  review_json.fetch("findings").map { |f| { id: f["id"], file: f["file"], line: f["line"], text: f["text"], required: required.include?(f["id"]) } }
+  review_json.fetch("findings").map { |f| { id: f["id"], file: f["file"], line: f["line"], place: f["place"], text: f["text"], required: required.include?(f["id"]) } }
 end
 
 def tie(rows, findings)
   return {} if findings.empty?
-  prompt = "#{File.read(MATCH_PROMPT)}\n## 正解の行\n\n#{JSON.generate(rows.map { it.slice(:id, :problem) })}\n\n## 指摘\n\n#{JSON.generate(findings.map { it.slice(:id, :file, :line, :text) })}\n"
+  prompt = "#{File.read(MATCH_PROMPT)}\n## 正解の行\n\n#{JSON.generate(rows.map { it.slice(:id, :problem) })}\n\n## 指摘\n\n#{JSON.generate(findings.map { it.slice(:id, :file, :line, :place, :text).compact })}\n"
   list = ask(prompt)["matches"]
   raise Failed, "結び付けの答えに matches の配列が無い" unless list.is_a?(Array) && list.all?(Hash)
   tied = list.to_h { [it["finding"], it["row"]] }
@@ -178,7 +193,7 @@ def report(results)
   sums = all.map(&:last).each_with_object(Hash.new(0)) { |c, sum| %i[hit miss fix fix_required].each { |key| sum[key] += c[key] } }
   return if done.empty?
   puts "total  miss #{ratio(sums[:miss], sums[:hit] + sums[:miss])}  missed #{ratio(sums[:fix] - sums[:fix_required], sums[:fix])}  max #{format('%.1f', done.map { it[:seconds] }.max || 0)}s"
-  all.each { |r, c| c[:unlisted].each { |f| puts "unlisted  #{r[:name]}  #{f[:file]}:#{f[:line]}  #{f[:text]}" } }
+  all.each { |r, c| c[:unlisted].each { |f| puts "unlisted  #{r[:name]}  #{f[:place] || "#{f[:file]}:#{f[:line]}"}  #{f[:text]}" } }
 end
 
 def ratio(part, whole) = whole.zero? ? "0/0" : "#{part}/#{whole} (#{(part * 100.0 / whole).round}%)"

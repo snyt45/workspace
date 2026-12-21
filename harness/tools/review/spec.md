@@ -1,11 +1,11 @@
 # review
 
-review は、成果物が基準に合うかを調べる道具。道具は2つ。足されたコメントを調べる `check-comments` と、2つのレビューと受け入れ判定を行う `review` 本体。
+review は、成果物が基準に合うかを調べる道具。道具は3つ。足されたコメントを調べる `check-comments`、2つのレビューと受け入れ判定を行う `review` 本体、作る前の計画を読む `review-plan`。
 `check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも。環境変数 GATE_FILES があれば、そこに並べたファイルだけ）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
 `review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、受け入れ判定に渡す。標準出力に、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ出す。
-AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒（既定300）で打ち切る。
+AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。
 AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード1で終わる。
 
 どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。1つ上のフォルダに、計画 `plan.md` と、確認項目が2つの `criteria.md` がある。
@@ -222,6 +222,61 @@ review: ファイルが無い: ../none.md
 (exit 1)
 ```
 
+## 計画を読ませると、review は、指摘に id と計画の場所を付け、必須か任意かを分けた JSON を出す
+
+`review-plan <計画のファイル>` を、リポジトリのフォルダで打つと、AI を1回呼ぶ。指摘の場所は、計画の欄の名前と、箇条書きの何番目か。必須の指摘が、引いた計画の文かファイルの場所（evidence）を持つ場合
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+計画  {"findings":[{"place":"仕様 2","text":"何を見れば満たしたか分からない","required":true,"reason":"できたかを決められない","evidence":"計画 仕様 2"},{"place":"範囲（足す）","text":"app/b.rb を変える","required":false,"reason":"好み"}]}
+```
+
+```console
+$ review-plan ../plan.md
+{"findings":[{"id":"F1","place":"仕様 2","text":"何を見れば満たしたか分からない"},{"id":"F2","place":"範囲（足す）","text":"app/b.rb を変える"}],"decisions":[{"finding":"F1","required":true,"reason":"できたかを決められない"},{"finding":"F2","required":false,"reason":"好み"}]}
+```
+
+## 必須とした指摘に引いた物が無いと、review は、任意にして理由に書く
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+計画  {"findings":[{"place":"設計方針 1","text":"決まりと違う","required":true,"reason":"違う"}]}
+```
+
+```console
+$ review-plan ../plan.md
+{"findings":[{"id":"F1","place":"設計方針 1","text":"決まりと違う"}],"decisions":[{"finding":"F1","required":false,"reason":"示す根拠が無いので任意にした。違う"}]}
+```
+
+## 計画のファイルが無いか、AI が失敗するか、答えが JSON でないと、review は、理由を標準エラー出力に出して失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+失敗  計画
+```
+
+```console
+$ review-plan ../none.md
+review-plan: ファイルが無い: ../none.md
+(exit 1)
+$ review-plan ../plan.md
+review-plan: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+(exit 1)
+```
+
+## 答えが JSON の配列や数値だと、review は、出力の頭を標準エラー出力に出して失敗で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+計画  [1,2]
+```
+
+```console
+$ review-plan ../plan.md
+review-plan: AI の出力が JSON の物でない: [1,2]
+(exit 1)
+```
+
 ## 見本を空のフォルダに広げると、review は、変更前をコミット済みにし、変更を作業フォルダに置いた git のリポジトリを作る
 
 見本は `samples/<名前>/` にあり、変更前のファイル一式（`before/`）、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。広げた先に、正解の一覧は入らない場合
@@ -252,6 +307,23 @@ expand: 空のフォルダでない: app
 (exit 1)
 ```
 
+## 計画の見本を広げると、review は、図書の貸出の見本を、変更なしのリポジトリとして計画と一緒に置く
+
+計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.md`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/loans-giveback/before` を使い、広げた先に正解の一覧は入らない場合
+
+```console
+$ expand plans/active-list ../out
+$ git -C ../out status --short
+$ git -C ../out log --format=%s
+initial
+$ ls ../out
+CLAUDE.md
+docs
+lib
+plan.md
+test
+```
+
 ## 引数なしで見本を数えると、review は、見本ごとに1行を出し、--out を渡すと見本ごとの JSON を残す
 
 リポジトリの見本の全部を一時フォルダに広げ、review を掛ける。1行は、名前、review の秒数、必須の指摘の数（その内訳は、当たり・外れ・保留の行の数と、正解に無い指摘の数）、「直すべき」の行の数（必須で出た・任意で出た・出なかった）の順。例では review が何も指摘しない場合
@@ -262,6 +334,19 @@ loans-fee  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 1 (require
 $ ls ../kept | head -2
 loans-fee.match.json
 loans-fee.review.json
+```
+
+## --plans を渡すと、review は、計画の見本の全部に review-plan を掛け、同じ形の1行と合計を出す
+
+計画の見本を1つずつ広げ、計画を review-plan に掛ける。指摘の場所は、ファイルと行でなく、計画の場所で並べる。例では review-plan が何も指摘しない場合
+
+```console
+$ measure --plans | grep -c 'required 0'
+9
+$ measure --plans | grep '^active-list'
+active-list  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 1 (required 0, optional 0, missed 1)
+$ measure --plans | grep '^days-left'
+days-left  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (required 0, optional 0, missed 0)
 ```
 
 ## 広げ済みのフォルダを渡すと、review は、指摘を正解の行に結び、当たり・外れ・見逃しと合計を出す

@@ -4,11 +4,16 @@ require "open3"
 module AskAi
   module_function
 
-  DEFAULT_COMMAND = "claude -p --safe-mode --model sonnet --tools Read"
+  DEFAULT_TOOLS = "Read"
   DEFAULT_SECONDS = 300
   Error = Class.new(StandardError)
 
-  def call(prompt, command:, seconds:, label: "AI", excerpt: 200)
+  def command_with(tools) = "claude -p --safe-mode --model sonnet --tools #{tools}"
+
+  DEFAULT_COMMAND = command_with(DEFAULT_TOOLS)
+
+  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, label: "AI", excerpt: 200)
+    command ||= command_with(tools)
     output, error, status = run(command, prompt, seconds, label)
     raise Error, "#{label} の呼び出しが失敗（#{command}）: #{error.strip.lines.first.to_s.strip}" unless status.success?
     parse(output, label, excerpt)
