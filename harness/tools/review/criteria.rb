@@ -1,25 +1,24 @@
-require "yaml"
+require_relative "../lib/yaml_file"
 
 module Criteria
   Invalid = Class.new(StandardError)
   AI_ROLES = %w[初見レビュー 敵対的レビュー]
+  SHAPE = Shape.record(criteria: { type: "array", items: Shape.record(name: Shape::TEXT, items: { type: "array", items: Shape.record(role: Shape::TEXT, text: Shape::TEXT) }) })
 
   module_function
 
-  # 例: [["価値がある", ["目的を満たしている"]], ["変更しやすい", ["責務が分かれている", "同じ知識が2か所に無い"]]]
   def items(text, roles: nil)
     criteria(text).filter_map do |criterion|
-      names = criterion.fetch("items").select { roles.nil? || roles.include?(it.fetch("role")) }.map { it.fetch("text") }
-      [criterion.fetch("name"), names] unless names.empty?
+      names = criterion["items"].select { roles.nil? || roles.include?(it["role"]) }.map { it["text"] }
+      [criterion["name"], names] unless names.empty?
     end
   end
 
-  # 例: ["計画の目的を満たしている", "計画の完了条件を満たしている"]
-  def owned_by(text, role) = criteria(text).flat_map { |criterion| criterion.fetch("items").select { it.fetch("role") == role }.map { it.fetch("text") } }
+  def owned_by(text, role) = criteria(text).flat_map { |criterion| criterion["items"].select { it["role"] == role }.map { it["text"] } }
 
   def criteria(text)
-    YAML.safe_load(text).fetch("criteria").each { |criterion| criterion.fetch("name") && criterion.fetch("items").each { it.fetch("role") && it.fetch("text") } }
-  rescue Psych::Exception, KeyError, NoMethodError => e
-    raise Invalid, "cannot read the criteria file: #{e.message.lines.first.to_s.strip}"
+    file = YamlFile.read(text, SHAPE)
+    raise Invalid, "cannot read the criteria file: wrong shape at #{YamlFile.describe(file.problems.first).then { it.empty? ? "the top level" : it }}" unless file.valid?
+    file.data["criteria"]
   end
 end

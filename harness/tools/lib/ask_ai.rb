@@ -1,6 +1,7 @@
 require "json"
 require "open3"
 require "shellwords"
+require_relative "shape"
 
 module AskAi
   module_function
@@ -45,11 +46,10 @@ module AskAi
     raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, excerpt]}"
   end
 
-  # 例: AskAi.list_of(:findings, text: AskAi::TEXT) => 答えの形（JSON Schema）。call の schema: に渡す
-  TEXT = { type: "string" }
-  WHOLE = { type: "integer" }
-  YES_NO = { type: "boolean" }
+  TEXT = Shape::TEXT
+  WHOLE = Shape::WHOLE
+  YES_NO = Shape::YES_NO
 
-  def record(**fields) = { type: "object", properties: fields, required: fields.keys }
-  def list_of(name, **fields) = record(name => { type: "array", items: record(**fields) })
+  def record(**fields) = Shape.record(**fields)
+  def list_of(name, **fields) = Shape.list_of(name, **fields)
 end

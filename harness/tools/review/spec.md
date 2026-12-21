@@ -405,7 +405,7 @@ $ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: can
 review: cannot read the criteria file
 $ echo 'title: なし' > ../shapeless.yml
 $ review --plan ../plan.md --criteria ../shapeless.yml
-review: cannot read the criteria file: key not found: "criteria"
+review: cannot read the criteria file: wrong shape at criteria
 (exit 2)
 ```
 
