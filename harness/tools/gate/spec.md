@@ -515,11 +515,13 @@ $ echo changed > app/a.txt
 $ gate check > /dev/null
 $ gate abort
 閉じた
+$ gate start next 'app/**' --plan ../plan.md --msg 'fix: 続き'
+開いた: next（範囲: app/**）
+計画: ../plan.md
+$ gate abort
+閉じた
 $ gate log
 -------  fix: 入力を検証する  ✗ ABORTED · attempt 1
-$ gate start next 'app/**' --msg 'fix: 続き'
-gate: この .gate には @review があるので、--plan が要る
-(exit 1)
 ```
 
 ## worktree の下のフォルダで打っても、gate は、worktree の先頭で打った時と同じに動く
