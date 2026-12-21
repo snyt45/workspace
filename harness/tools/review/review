@@ -8,15 +8,27 @@ require_relative "../lib/ask_ai"
 USAGE = <<~TEXT
   review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
   usage: review --plan <plan file> --criteria <acceptance-criteria.md> [--base <commit>]
-    calls the two reviews at the same time, then the judge. prints one JSON on stdout:
-      {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason}]}
-    reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items and decisions are the judge's answer as it is. missing items are not filled in.
+    calls the two reviews at the same time, then the judge and the confirmer at the same time. prints one JSON on stdout:
+      {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason, scene, trace}]}
+    reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
+    decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
     exits 1 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON.
-  REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: #{AskAi::DEFAULT_COMMAND})
+  REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: #{AskAi::DEFAULT_COMMAND}, asked to answer in the shape each role needs)
   REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
 TEXT
 
 PROMPTS = File.join(__dir__, "prompts")
+TEXT = { type: "string" }
+WHOLE = { type: "integer" }
+YES_NO = { type: "boolean" }
+
+def record(**fields) = { type: "object", properties: fields, required: fields.keys }
+def list_of(name, **fields) = record(name => { type: "array", items: record(**fields) })
+
+FINDINGS = list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
+ITEMS = list_of(:items, criterion: TEXT, item: TEXT, pass: YES_NO, evidence: { type: "object", properties: { file: TEXT, line: WHOLE, check: TEXT } })
+DECISIONS = list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
+SHAPES = { first: FINDINGS, adversarial: FINDINGS, judge: ITEMS, confirm: DECISIONS }
 Failed = Class.new(StandardError)
 Thread.report_on_exception = false
 
@@ -27,10 +39,11 @@ def main
   items = Criteria.items(read(options[:criteria]))
   checks = ENV["GATE_CHECKS"].to_s.split("\n").reject(&:empty?)
   diff = diff_text(options[:base])
-  first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff))) } }.map(&:value)
+  first, adversarial = [:first, :adversarial].map { |role| Thread.new { findings_of(ask(prompt(role, plan, diff), SHAPES.fetch(role))) } }.map(&:value)
   findings = number(first, "first") + number(adversarial, "adversarial")
-  verdict = ask(judge_prompt(plan, diff, items, findings, checks))
-  puts JSON.generate("findings" => findings, "items" => verdict.fetch("items", []), "decisions" => verdict.fetch("decisions", []))
+  judged = Thread.new { ask(judge_prompt(plan, diff, items, findings, checks), SHAPES.fetch(:judge)).fetch("items", []) }
+  decisions = findings.empty? ? [] : confirmed(plan, diff, items, findings).map { checked_quotes(it, diff) }
+  puts JSON.generate("findings" => findings, "items" => judged.value, "decisions" => decisions)
 rescue Failed => e
   abort "review: #{e.message}"
 end
@@ -62,13 +75,40 @@ def diff_text(base)
   [tracked, *added].join
 end
 
-def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
+def prompt(role, plan, diff) = "#{File.read(File.join(PROMPTS, "#{role}.md"))}\n## 出力の形\n\n#{JSON.generate(SHAPES.fetch(role))}\n\n## 計画\n\n#{plan}\n\n## 差分\n\n#{diff}\n"
 
 def judge_prompt(plan, diff, items, findings, checks)
   passed = checks.empty? ? "" : "\n## 成功した検査\n\n#{checks.map { "- #{it}" }.join("\n")}\n"
   listed = items.flat_map { |criterion, names| names.map { "- #{JSON.generate('criterion' => criterion, 'item' => it)}" } }
   "#{prompt(:judge, plan, diff)}#{passed}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
 end
+
+def confirm_prompt(plan, diff, items, findings)
+  "#{prompt(:confirm, plan, diff)}\n## 確認項目\n\n#{items.flat_map(&:last).map { "- #{it}" }.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
+end
+
+def confirmed(plan, diff, items, findings, again: true)
+  decisions = ask(confirm_prompt(plan, diff, items, findings), SHAPES.fetch(:confirm)).fetch("decisions", []).grep(Hash)
+  left = findings.reject { |finding| decisions.any? { it["finding"] == finding["id"] } }
+  again && left.any? ? decisions + confirmed(plan, diff, items, left, again: false) : decisions
+end
+
+def checked_quotes(decision, diff)
+  return decision unless decision["required"] == true
+  trace = Array(decision["trace"]).grep(Hash)
+  absent = trace.find { !quoted?(it, diff) }
+  return decision if trace.any? && !absent
+  why = absent ? "引用した行が無い: #{absent['file']}:#{absent['line']}" : "引用が無い"
+  decision.merge("required" => false, "reason" => "#{why}。#{decision['reason']}")
+end
+
+def quoted?(place, diff)
+  quote = squeezed(place["quote"].to_s.lines.first.to_s)
+  text = File.file?(place["file"].to_s) ? File.read(place["file"], encoding: "UTF-8") : ""
+  !quote.empty? && [text, diff].any? { squeezed(it).include?(quote) }
+end
+
+def squeezed(text) = text.scrub.gsub(/\s+/, " ").strip
 
 def findings_of(answer)
   list = answer["findings"]
@@ -81,8 +121,8 @@ def number(findings, by)
   findings.map { |finding| { "id" => "F#{@count += 1}", "by" => by }.merge(finding.slice("file", "line", "text")) }
 end
 
-def ask(prompt)
-  AskAi.call(prompt, command: ENV.fetch("REVIEW_AI", AskAi::DEFAULT_COMMAND), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+def ask(prompt, schema)
+  AskAi.call(prompt, command: ENV["REVIEW_AI"], schema:, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
 rescue AskAi::Error => e
   raise Failed, e.message
 end

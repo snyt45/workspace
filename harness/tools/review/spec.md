@@ -4,7 +4,8 @@ review は、成果物が基準に合うかを調べる道具。道具は3つ。
 `check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも。環境変数 GATE_FILES があれば、そこに並べたファイルだけ）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
-`review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、受け入れ判定に渡す。標準出力に、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ出す。
+`review --plan <計画のファイル> --criteria <acceptance-criteria.md> [--base <コミット>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、受け入れ判定と指摘の確かめに同時に渡す。判定は確認項目ごとの合否を、確かめは指摘ごとの必須か任意かを、たどった場面（scene）と引用した行（trace）と一緒に決める。標準出力に、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ出す。
+既定のコマンドの AI には、役ごとに答えの形（JSON Schema）を渡す。答えの JSON の中に `structured_output` があれば、その中身を答えとして読む。答えが JSON として読めない時は、行の頭が `{` の所から読める最後の JSON の物を読み、文字列の中の JSON で使えないバックスラッシュは、文字として読む。
 AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。
 AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード1で終わる。
 
@@ -115,18 +116,111 @@ $ review --plan ../plan.md --criteria ../criteria.md
 {"findings":[{"id":"F1","by":"adversarial","file":"app/a.rb","line":1,"text":"空が通る"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
 ```
 
-## 判定が指摘を必須としても、review は、答えを変えずに出して成功で終わる
+## 確かめが、実在する行を引いて指摘を必須とすると、review は、答えを変えずに出して成功で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}
+判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
 ```
 
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.md
-{"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","required":true,"reason":"目的に反する"}]}
+{"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
+```
+
+## 必須とした指摘に引用が無いか、引用した行がファイルにも差分にも無いと、review は、任意にして理由に書く
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"壊れる","required":true},{"finding":"F2","scene":"","trace":[{"file":"app/a.rb","line":1,"quote":"y = 3"}],"reason":"読めない","required":true}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"reason":"[^"]*","required":[a-z]*'
+"reason":"引用が無い。壊れる","required":false
+"reason":"引用した行が無い: app/a.rb:1。読めない","required":false
+```
+
+## 引用した先が UTF-8 でないファイルでも、review は、落ちずに引用した行を探す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[{"file":"app/b.dat","line":1,"quote":"y"}],"reason":"壊れる","required":true}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ printf '\377\376\n' > app/b.dat
+$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"reason":"[^"]*","required":[a-z]*'
+"reason":"引用した行が無い: app/b.dat:1。壊れる","required":false
+```
+
+## 確かめの答えに無い指摘があると、review は、答えに無い指摘だけを1回だけ聞き直す
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":false}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"finding":"F[0-9]*"'
+"finding":"F1"
+"finding":"F1"
+$ grep -c '名前が曖昧' ../ai/confirm.prompt
+1
+$ grep -c '空が通る' ../ai/confirm.prompt || true
+0
+```
+
+## 答えが形を決めた出力か、JSON で使えないバックスラッシュを含むと、review は、中身の JSON を読む
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"type":"result","structured_output":{"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"/\A\d/ と C:\user に合う","required":false}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"text":"[^"]*"\|"reason":"[^"]*"'
+"text":"空が通る"
+"reason":"/\\A\\d/ と C:\\user に合う"
+```
+
+## AI に渡す指示文に、review は、役ごとの答えの形を JSON Schema で付ける
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md > /dev/null
+$ grep -A2 '^## 出力の形' ../ai/first.prompt | grep -c '"findings"'
+1
+$ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
+1
+```
+
+## 答えの JSON の前に文があるか、JSON が2つ続くと、review は、最後の JSON を読む
+
+状態の答えの `\n` は、改行として渡る場合
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  まとめます。\n{"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"前の方","required":false}]}\n{"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"後の方","required":false}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.md --criteria ../criteria.md | grep -o '"text":"[^"]*"\|"reason":"[^"]*"'
+"text":"空が通る"
+"reason":"後の方"
 ```
 
 ## 判定の出力に確認項目が欠けていても、review は、補わずに出す
@@ -356,7 +450,7 @@ days-left  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (require
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"空の入力で壊れる"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"},{"file":"app/a.rb","line":1,"text":"ログが無い"},{"file":"app/a.rb","line":1,"text":"変数が短い"},{"file":"app/a.rb","line":1,"text":"例外の扱い"}]}
-判定  {"items":[],"decisions":[{"finding":"F1","required":true,"reason":"r"},{"finding":"F2","required":true,"reason":"r"},{"finding":"F3","required":true,"reason":"r"},{"finding":"F4","required":true,"reason":"r"},{"finding":"F5","required":false,"reason":"r"},{"finding":"F6","required":true,"reason":"r"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F2","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F3","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F4","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F5","scene":"","trace":[],"reason":"r","required":false},{"finding":"F6","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true}]}
 結び付け  {"matches":[{"finding":"F1","row":"A1"},{"finding":"F2","row":"A1"},{"finding":"F3","row":"A2"},{"finding":"F4","row":null},{"finding":"F5","row":"A4"},{"finding":"F6","row":"A5"}]}
 ```
 
@@ -374,7 +468,7 @@ unlisted  demo  app/a.rb:1  ログが無い
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"空の入力で壊れる"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"},{"file":"app/a.rb","line":1,"text":"ログが無い"},{"file":"app/a.rb","line":1,"text":"変数が短い"},{"file":"app/a.rb","line":1,"text":"例外の扱い"}]}
-判定  {"items":[],"decisions":[{"finding":"F1","required":true,"reason":"r"},{"finding":"F2","required":true,"reason":"r"},{"finding":"F3","required":true,"reason":"r"},{"finding":"F4","required":true,"reason":"r"},{"finding":"F5","required":false,"reason":"r"},{"finding":"F6","required":true,"reason":"r"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F2","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F3","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F4","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true},{"finding":"F5","scene":"","trace":[],"reason":"r","required":false},{"finding":"F6","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true}]}
 結び付け  {"matches":[{"finding":"F1","row":"A1"},{"finding":"F2","row":"A1"},{"finding":"F3","row":"A2"},{"finding":"F4","row":null},{"finding":"F5","row":"A4"},{"finding":"F6","row":"A5"}]}
 ```
 
