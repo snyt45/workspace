@@ -385,6 +385,93 @@ $ gate check
 通った。ユーザーに差分を見せて ok をもらう
 ```
 
+## 下のフォルダで check を打っても、gate は、先頭で打った時と同じに、.gate の検査を走らせて止める
+
+```状態
+コミット済み  app/a.txt
+検査の表  app/** false
+```
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ cd app && gate check > /dev/null
+NG run 失敗: false
+gate: check が通らない
+(exit 1)
+```
+
+## 下のフォルダで check が通ったあと、gate は、先頭で ok を打っても、先頭で check が通ったあと下で ok を打っても、コミットする
+
+```console
+$ gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > app/a.txt
+$ cd app && gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ gate ok
+コミットした: <hash> fix: 入力を検証する
+$ gate start next 'app/**' --msg 'fix: 続き'
+開いた: next（範囲: app/**）
+$ echo again > app/a.txt
+$ gate check > /dev/null
+$ cd app && gate ok
+コミットした: <hash> fix: 続き
+```
+
+## 下のフォルダで start と widen に渡した範囲を、gate は、先頭から見た物として読み、計画の相対パスは、打った場所から見た物として読む
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > app/plan.md
+$ cd app && gate start step 'app/**' --plan plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: plan.md
+$ cd doc && gate covers readme.txt
+(exit 1)
+$ cd app && gate widen 'doc/**'
+広げた: step（範囲: app/**, doc/**）。前の check は無効。gate check をやり直す
+$ cd doc && gate covers readme.txt
+$ cd app && gate covers ../doc/readme.txt
+$ echo changed > doc/readme.txt
+```
+
+## 下のフォルダで GATE_CRITERIA に相対パスを渡しても、gate は、打った場所から見た同じファイルを、自分と review の両方で読む
+
+```状態
+コミット済み  app/a.txt
+検査の表  @review fake-review
+```
+
+```console
+$ printf '## 目的\n甲\n\n## 完了条件\n乙\n\n## 設計方針\n丙\n' > ../plan.md
+$ gate start step 'app/**' --plan ../plan.md --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+計画: ../plan.md
+$ echo changed > app/a.txt
+$ cd app && GATE_CRITERIA=../../criteria.md gate check | tail -1
+通った。ユーザーに差分を見せて ok をもらう
+$ cat ../review.args
+--plan <場所>/plan.md --criteria <場所>/criteria.md --base <hash>
+```
+
+## worktree の下のフォルダで打っても、gate は、worktree の先頭で打った時と同じに動く
+
+```console
+$ git worktree add -q ../side -b side
+$ cd ../side/app && gate start step 'app/**' --msg 'fix: 入力を検証する'
+開いた: step（範囲: app/**）
+$ echo changed > ../side/app/a.txt
+$ cd ../side/app && gate check
+ app/a.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+通った。ユーザーに差分を見せて ok をもらう
+$ cd ../side/app && gate ok
+コミットした: <hash> fix: 入力を検証する
+```
+
 ## 仕様を直したとき、gate は、check で、消えた行と足された行を、差分の最初に出す
 
 ```console

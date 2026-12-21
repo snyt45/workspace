@@ -35,7 +35,7 @@ TEXT
 CONFIDENTIAL_SCAN = File.expand_path("../../guardrails/confidential/scan", __dir__)
 DOTGATE = ".gate"
 REVIEW_LINE = /\A@review\s+(.+)/
-CRITERIA_FILE = ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.md", __dir__))
+CRITERIA_FILE = File.expand_path(ENV.fetch("GATE_CRITERIA", File.expand_path("../../acceptance-criteria.md", __dir__)))
 MAX_FAILURES = 3
 PLAN_FIELDS = %w[目的 完了条件 設計方針]
 MANY_RULES = 10
@@ -46,8 +46,9 @@ LEAK_LABELS = { "secret" => "秘密情報", "word" => "社内の語" }
 class Gate
   Failed = Class.new(StandardError)
 
-  def initialize(dir = Dir.pwd)
-    @dir = dir
+  def initialize(cwd = Dir.pwd)
+    @cwd = cwd
+    @dir = top_of(cwd)
     @state_file = File.join(git("rev-parse", "--absolute-git-dir").strip, "gate.json")
   end
 
@@ -128,8 +129,13 @@ class Gate
 
   private
 
+  def top_of(folder)
+    out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel", chdir: folder)
+    status.success? ? out.strip : folder
+  end
+
   def read_plan(file)
-    path = File.expand_path(file, @dir)
+    path = File.expand_path(file, @cwd)
     raise Failed, "計画のファイルが無い: #{file}" unless File.file?(path)
     text = File.read(path, encoding: "UTF-8")
     missing = missing_plan_fields(text)
@@ -330,8 +336,8 @@ class Gate
   def outside(paths) = paths.reject { |path| state["files"].any? { allowed?(it, path) } }
 
   def relative_to_top(given)
-    top = File.realpath(git("rev-parse", "--show-toplevel").strip)
-    real = real_path_of(File.expand_path(given, @dir))
+    top = File.realpath(@dir)
+    real = real_path_of(File.expand_path(given, @cwd))
     real.delete_prefix("#{top}/") if real.start_with?("#{top}/")
   end
 
