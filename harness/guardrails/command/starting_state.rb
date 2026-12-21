@@ -1,11 +1,11 @@
 class StartingState < SpecMdWorld
-  HOOK = File.join(DOTFILES, "harness/guardrails/command/hook")
+  FOLDER = File.join(DOTFILES, "harness/guardrails/command")
   HOOK_LABEL = "【guardrails/command】"
   NO_FILE = "（ファイルが無い）"
 
   def initialize(state)
     super()
-    FileUtils.cp(HOOK, path("hook"))
+    %w[hook cli.rb].each { FileUtils.cp(File.join(FOLDER, it), path(it)) }
     words = state.first.split(/\s+/, 2).last
     write("production-words", "#{words}\n") unless words == NO_FILE
   end
