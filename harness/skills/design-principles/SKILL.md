@@ -78,7 +78,8 @@ AI で作ったコードは、やりたいことは動いていても、知識�
 置き場所が正しくても、全部読まないと何をしているか分からないコードは直しにくい。
 レシピと同じで、何を作るか・手順・材料が、読む順に見えるようにする。
 
-- 関数・クラス・メソッドの名前だけで目的が分かるようにし、処理は名前の付いた手順に分ける。1つの塊に条件と変換と保存を溶かさない
+- 書く前に、することを日本語の5〜7行の筋書きにする。一番上のメソッド（クラスなら public の `call`）は、その筋書きを1行1手順のメソッド呼び出しで、そのまま読める形にする。1つの塊に条件と変換と保存を溶かさない
+- 組み立て（`new` の連鎖・環境変数・Thread・JSON の形）は、名前の付いた下の private の手順に押し下げ、`call` の下に読む順に並べる。クラスを増やすのが目的ではない。名前だけで何が返るか分かれば、クラスは減らしてよい
 - 名前は中身や役割で付ける。`a` / `tmp` / `data` / `result` のような、何が入っているか分からない名前にしない
 - 境界を流れる値は、中身の見えない `inputs` / `rows` にせず、名前付きの Struct にする
 - 値や前提は使う場所の近くに置く。先に要るもの（前提の検査・準備）は先に書く
@@ -87,6 +88,22 @@ AI で作ったコードは、やりたいことは動いていても、知識�
 
 例：
 - 名詞を落とさない命名（`count` ではなく `point_record_count`）
+- 筋書きがそのまま `call` になる形（review）:
+  ```ruby
+  def call   # Cli: 差分を調べ、結果を保存し、合否を出す
+    return show_usage if usage_asked?
+    result = review_changes
+    save_result(result)
+    report(result)
+  end
+
+  def call   # Reviewer: 2人が読み、指摘をコードで確かめ、確認項目を判定する
+    findings = both_reviewers_read
+    decisions = required_or_optional(findings)
+    items = judged_items(findings, decisions)
+    ReviewResult.new(findings:, items:, decisions:, criteria_items: @items, checks: @checks)
+  end
+  ```
 
 ## レビューするとき
 
