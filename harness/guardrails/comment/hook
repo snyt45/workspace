@@ -13,10 +13,10 @@ USAGE = <<~TEXT
 TEXT
 
 HOOK_LABEL = "【guardrails/comment】"
-BANNED_ADVICE = "回避策を説明するコメントなら、コメントを名前に移さず、回避策そのものをファーストプリンシプルで直す（要らなければ消す）。" \
-                "ほかは、消すか、名前と構造で表す。" \
-                "「理由: 」で残してよいのは、外の道具の癖のように自分のコードでは直せない物だけ（出力の例は「例: 」）。"
-FIX_FIRST = "直す前に「（guardrails/comment の指摘で直す）」と1行書く。"
+BANNED_ADVICE = "If the comment explains a workaround, fix the workaround itself from first principles (delete it if it is not needed) instead of moving the comment into a name. " \
+                "Otherwise delete it, or express it with names and structure. " \
+                "Keep a \"理由: \" comment only for a quirk of an outside tool that your own code cannot fix (a concrete output example is marked \"例: \")."
+FIX_FIRST = "Before fixing, write one line: \"（guardrails/comment の指摘で直す）\"."
 
 Label = Data.define(:name, :question) do
   def prefix = AddedComments::LABEL_PREFIXES.fetch(name)
@@ -25,11 +25,11 @@ Finding = Data.define(:lines, :message)
 
 LABELS = [
   Label.new("理由",
-            "外の道具の癖で、自分のコードでは直せない物か確かめる。自分の設計の説明なら、名前と構造で表して消す。" \
-            "確かめて外の道具の癖だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。"),
+            "Check that it is a quirk of an outside tool that your own code cannot fix. If it explains your own design, delete it and express it with names and structure. " \
+            "If it is such a quirk, delete the line once, then write the same line again (the second time passes)."),
   Label.new("例",
-            "処理の説明ではなく、出力や値の具体的な例か確かめる。説明なら、名前と構造で表して消す。" \
-            "確かめて具体的な例だったら、その行を一度消してから、同じ行を書き直す（2回目は通る）。")
+            "Check that it is a concrete example of an output or a value, not an explanation of the processing. If it explains, delete it and express it with names and structure. " \
+            "If it is a concrete example, delete the line once, then write the same line again (the second time passes).")
 ]
 
 Change = Data.define(:path, :session_id, :before, :after, :first_line)
@@ -56,7 +56,7 @@ end
 def banned_finding(path, comments)
   lines = comments.select { AddedComments.plain?(it) }.map(&:line)
   return nil if lines.empty?
-  Finding.new(lines, "#{path} にコメントを足した:\n#{bullets(lines)}\n#{BANNED_ADVICE}")
+  Finding.new(lines, "#{path}: comments added:\n#{bullets(lines)}\n#{BANNED_ADVICE}")
 end
 
 def labeled_findings(path, comments, session_id)
@@ -64,7 +64,7 @@ def labeled_findings(path, comments, session_id)
     labeled = comments.select { label.prefix.match?(it.body) }.map(&:line)
     first_time = mark_questioned(session_id, path, labeled)
     next nil if first_time.empty?
-    Finding.new(first_time, "#{path} に「#{label.name}: 」のコメントを足した:\n#{bullets(first_time)}\n#{label.question}")
+    Finding.new(first_time, "#{path}: \"#{label.name}: \" comments added:\n#{bullets(first_time)}\n#{label.question}")
   end
 end
 
@@ -82,7 +82,7 @@ def bullets(lines) = lines.map { "- #{it}" }.join("\n")
 
 def send_back(findings)
   puts JSON.generate(
-    "systemMessage" => "#{HOOK_LABEL}足されたコメント #{findings.sum { it.lines.size }} 行を差し戻した",
+    "systemMessage" => "#{HOOK_LABEL}#{findings.sum { it.lines.size }} added comment line(s) sent back",
     "decision" => "block",
     "reason" => HOOK_LABEL + findings.map(&:message).join("\n\n") + "\n" + FIX_FIRST
   )

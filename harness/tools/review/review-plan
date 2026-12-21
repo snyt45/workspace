@@ -21,9 +21,9 @@ SHAPE = AskAi.list_of(:findings, place: AskAi::TEXT, text: AskAi::TEXT, required
 
 def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
-  abort "review-plan: usage: review-plan <計画のファイル>" unless ARGV.size == 1
+  abort "review-plan: usage: review-plan <plan file>" unless ARGV.size == 1
   plan = ARGV.first
-  raise Failed, "ファイルが無い: #{plan}" unless File.file?(plan)
+  raise Failed, "no such file: #{plan}" unless File.file?(plan)
   answer = ask("#{File.read(PROMPT)}\n## 計画\n\n#{File.read(plan, encoding: 'UTF-8')}\n")
   puts JSON.generate(shaped(answer.fetch("findings", nil)))
 rescue Failed => e
@@ -37,12 +37,12 @@ rescue AskAi::Error => e
 end
 
 def shaped(list)
-  raise Failed, "AI の出力に findings の配列が無い" unless list.is_a?(Array) && list.all? { it.is_a?(Hash) && it["place"].is_a?(String) && it["text"].is_a?(String) }
+  raise Failed, "no findings array in the AI output" unless list.is_a?(Array) && list.all? { it.is_a?(Hash) && it["place"].is_a?(String) && it["text"].is_a?(String) }
   findings = list.each_with_index.map { |f, i| { "id" => "F#{i + 1}", "place" => f["place"], "text" => f["text"] } }
   decisions = list.each_with_index.map do |f, i|
     required = f["required"] == true && !f["evidence"].to_s.strip.empty?
     reason = f["reason"].to_s
-    reason = "示す根拠が無いので任意にした。#{reason}" if f["required"] == true && !required
+    reason = "made optional: no evidence shown. #{reason}" if f["required"] == true && !required
     { "finding" => "F#{i + 1}", "required" => required, "reason" => reason }
   end
   { "findings" => findings, "decisions" => decisions }

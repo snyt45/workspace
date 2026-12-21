@@ -34,7 +34,7 @@ def main(args)
   abort_with("usage: scan staged|tracked|range <範囲>|files [<ファイル>...] (scan --help)", 64) unless usable
   ENV["PATH"] = [ENV["PATH"], EXTRA_PATH].compact.join(":")
   root, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel")
-  abort_with("git のリポジトリの外", 3) unless status.success?
+  abort_with("outside a git repository", 3) unless status.success?
   root = root.strip
   report = Report.new([], [], false)
   targets = mode == "files" ? rest.map { File.expand_path(it) }.select { File.file?(it) } : rest
@@ -76,7 +76,7 @@ def run_gitleaks(args, root, report)
     end
   end
 rescue Errno::ENOENT
-  not_checked(report, "gitleaks が入っていないので、秘匿情報は調べなかった（mise use -g gitleaks）")
+  not_checked(report, "gitleaks is not installed, so secrets were not checked (mise use -g gitleaks)")
 end
 
 def not_checked(report, note)
@@ -93,7 +93,7 @@ def scan_words(mode, targets, root, report)
   patterns = internal_patterns
   return if patterns.empty?
   visibility = visibility_of(root)
-  return report.notes << "リポジトリが公開か分からないので、社外秘の語は調べなかった" if visibility.nil?
+  return report.notes << "cannot tell whether the repository is public, so internal words were not checked" if visibility.nil?
   return unless visibility == "PUBLIC"
   lines = added_lines(mode, targets, root)
   patterns.each { |pattern| lines.each { report.findings << word_finding(pattern, it) if pattern.match?(it.text) } }
@@ -125,7 +125,7 @@ def file_lines(file, root)
 end
 
 def word_finding(pattern, added)
-  Finding.new("word", "word\t#{added.file}\t#{added.number}\t#{pattern.source}", "#{added.file}:#{added.number}（社内の語 /#{pattern.source}/）")
+  Finding.new("word", "word\t#{added.file}\t#{added.number}\t#{pattern.source}", "#{added.file}:#{added.number} (internal word /#{pattern.source}/)")
 end
 
 def visibility_of(root)

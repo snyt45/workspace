@@ -19,7 +19,7 @@ module AskAi
   def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200)
     command ||= command_with(tools, schema)
     output, error, status = run(command, prompt, seconds, label)
-    raise Error, "#{label} の呼び出しが失敗（#{command}）: #{error.strip.lines.first.to_s.strip}" unless status.success?
+    raise Error, "#{label} call failed (#{command}): #{error.strip.lines.first.to_s.strip}" unless status.success?
     parse(output, label, excerpt)
   end
 
@@ -30,7 +30,7 @@ module AskAi
       err = Thread.new { stderr.read }
       unless waiter.join(seconds)
         Process.kill("KILL", waiter.pid)
-        raise Error, "#{label} の呼び出しが #{seconds.to_i}秒で終わらなかった（#{command}）"
+        raise Error, "#{label} call did not finish in #{seconds.to_i}s (#{command})"
       end
       writer.join
       [out.value, err.value, waiter.value]
@@ -39,10 +39,10 @@ module AskAi
 
   def parse(text, label, excerpt)
     whole = JSON.parse(text)
-    raise Error, "#{label} の出力が JSON の物でない: #{text[0, excerpt]}" unless whole.is_a?(Hash)
+    raise Error, "#{label} output is not a JSON object: #{text[0, excerpt]}" unless whole.is_a?(Hash)
     whole.fetch("structured_output", whole)
   rescue JSON::ParserError
-    raise Error, "#{label} の出力が JSON でない: #{text.to_s.strip[0, excerpt]}"
+    raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, excerpt]}"
   end
 
   # 例: AskAi.list_of(:findings, text: AskAi::TEXT) => 答えの形（JSON Schema）。call の schema: に渡す

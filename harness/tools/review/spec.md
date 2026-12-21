@@ -145,8 +145,8 @@ $ cat ../record.json
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml --record ../record.json > /dev/null || true
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../record.json
-"reason":"引用が無い。壊れる","required":false
-"reason":"引用した行が無い: app/a.rb:1。読めない","required":false
+"reason":"no quote. 壊れる","required":false
+"reason":"quoted line not found: app/a.rb:1. 読めない","required":false
 ```
 
 ## 引用した先が UTF-8 でないファイルでも、review は、落ちずに引用した行を探す
@@ -162,7 +162,7 @@ $ echo 'x = 2' > app/a.rb
 $ printf '\377\376\n' > app/b.dat
 $ review --plan ../plan.md --criteria ../criteria.yml --record ../record.json > /dev/null || true
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../record.json
-"reason":"引用した行が無い: app/b.dat:1。壊れる","required":false
+"reason":"quoted line not found: app/b.dat:1. 壊れる","required":false
 ```
 
 ## 確かめが任意にした指摘は、review は、必須かどうかを添えて、確かめの後に判定の AI へ渡す
@@ -238,7 +238,7 @@ $ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml
-review: AI の出力が JSON でない: まとめます。
+review: AI output is not JSON: まとめます。
 {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
 (exit 2)
 ```
@@ -248,7 +248,7 @@ review: AI の出力が JSON でない: まとめます。
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml
-合格
+pass
 ```
 
 ## 確認項目が不合格か、必須の指摘があると、review は、問題を1件1行で出して終了コード1で終わる
@@ -265,8 +265,8 @@ $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
-確認項目が不合格: 価値がある / 目的を満たしている
-必須の指摘: F1（app/a.rb:1） 意図が読めない（目的に反する）
+item failed: 価値がある / 目的を満たしている
+required finding: F1 (app/a.rb:1) 意図が読めない (目的に反する)
 ```
 
 ## 確認項目が判定に無いか、根拠の行が無いか、指摘に判定が無いと、review は、1件1行で出して終了コード1で終わる
@@ -283,9 +283,9 @@ $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
-確認項目の根拠が確かめられない: 価値がある / 目的を満たしている
-確認項目が判定に無い: 変更しやすい / 責務が分かれている
-指摘に判定が無い: F1（app/a.rb:1）
+item evidence not verified: 価値がある / 目的を満たしている
+item missing from the judgement: 変更しやすい / 責務が分かれている
+finding has no decision: F1 (app/a.rb:1)
 ```
 
 ## 判定の出力に確認項目が欠けていても、review は、補わずに出す
@@ -342,7 +342,7 @@ $ grep -c '成功した検査' ../ai/first.prompt || true
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml
-review: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+review: AI call failed (<場所>/bin/fake-ai): boom
 (exit 2)
 ```
 
@@ -356,7 +356,7 @@ review: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml
-review: AI の呼び出しが 1秒で終わらなかった（<場所>/bin/fake-ai）
+review: AI call did not finish in 1s (<場所>/bin/fake-ai)
 (exit 2)
 ```
 
@@ -370,7 +370,7 @@ review: AI の呼び出しが 1秒で終わらなかった（<場所>/bin/fake-a
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.md --criteria ../criteria.yml
-review: AI の出力が JSON でない: 合格です
+review: AI output is not JSON: 合格です
 (exit 2)
 ```
 
@@ -378,7 +378,7 @@ review: AI の出力が JSON でない: 合格です
 
 ```console
 $ review --plan ../none.md --criteria ../criteria.yml
-review: ファイルが無い: ../none.md
+review: no such file: ../none.md
 (exit 2)
 ```
 
@@ -386,11 +386,11 @@ review: ファイルが無い: ../none.md
 
 ```console
 $ echo 'criteria: [' > ../broken.yml
-$ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: 基準のファイルを読めない'
-review: 基準のファイルを読めない
+$ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: cannot read the criteria file'
+review: cannot read the criteria file
 $ echo 'title: なし' > ../shapeless.yml
 $ review --plan ../plan.md --criteria ../shapeless.yml
-review: 基準のファイルを読めない: key not found: "criteria"
+review: cannot read the criteria file: key not found: "criteria"
 (exit 2)
 ```
 
@@ -417,7 +417,7 @@ $ review-plan ../plan.md
 
 ```console
 $ review-plan ../plan.md
-{"findings":[{"id":"F1","place":"設計方針 1","text":"決まりと違う"}],"decisions":[{"finding":"F1","required":false,"reason":"示す根拠が無いので任意にした。違う"}]}
+{"findings":[{"id":"F1","place":"設計方針 1","text":"決まりと違う"}],"decisions":[{"finding":"F1","required":false,"reason":"made optional: no evidence shown. 違う"}]}
 ```
 
 ## 計画のファイルが無いか、AI が失敗するか、答えが JSON でないと、review は、理由を標準エラー出力に出して失敗で終わる
@@ -429,10 +429,10 @@ $ review-plan ../plan.md
 
 ```console
 $ review-plan ../none.md
-review-plan: ファイルが無い: ../none.md
+review-plan: no such file: ../none.md
 (exit 1)
 $ review-plan ../plan.md
-review-plan: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+review-plan: AI call failed (<場所>/bin/fake-ai): boom
 (exit 1)
 ```
 
@@ -445,7 +445,7 @@ review-plan: AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
 
 ```console
 $ review-plan ../plan.md
-review-plan: AI の出力が JSON の物でない: [1,2]
+review-plan: AI output is not a JSON object: [1,2]
 (exit 1)
 ```
 
@@ -472,10 +472,10 @@ test
 
 ```console
 $ measure --expand none ../out
-measure: 見本が無い: none
+measure: no such sample: none
 (exit 1)
 $ measure --expand loans-fee app
-measure: 空のフォルダでない: app
+measure: not an empty folder: app
 (exit 1)
 ```
 
@@ -571,7 +571,7 @@ unlisted  demo  app/a.rb:1  ログが無い
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
 $ echo 'x = 2' > app/a.rb
 $ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
-demo  failed: 結び付けの AI の呼び出しが失敗（<場所>/bin/fake-ai）: boom
+demo  failed: tie AI call failed (<場所>/bin/fake-ai): boom
 (exit 1)
 ```
 
@@ -580,11 +580,11 @@ demo  failed: 結び付けの AI の呼び出しが失敗（<場所>/bin/fake-ai
 ```console
 $ printf 'A1\ta\tb\t直すべき\n' > ../answers.tsv
 $ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
-demo  failed: 正解の行が id・場所・問題・分け方・理由の5列でない: A1	a	b	直すべき
+demo  failed: an answer row does not have the 5 columns id, place, problem, kind, reason: A1	a	b	直すべき
 (exit 1)
 $ printf 'A1\ta\tb\t好み\tc\n' > ../answers.tsv
 $ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
-demo  failed: 分け方が知らない値: 好み
+demo  failed: unknown kind: 好み
 (exit 1)
 ```
 

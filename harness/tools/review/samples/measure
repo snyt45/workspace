@@ -54,10 +54,10 @@ def parse(args)
     %i[folder plan answers name base files criteria out recount].each { |key| o.on("--#{key}=VALUE") { options[key] = it } }
     o.on("--plans") { options[:plans] = true }
   end.parse!(args)
-  raise Failed, "余った引数: #{args.join(' ')}" unless args.empty?
-  raise Failed, "--plans は --folder と一緒に使えない" if options[:plans] && (options[:folder] || options[:recount])
+  raise Failed, "extra arguments: #{args.join(' ')}" unless args.empty?
+  raise Failed, "--plans cannot be used with --folder" if options[:plans] && (options[:folder] || options[:recount])
   given = %i[folder plan answers].select { options[it] }
-  raise Failed, "--folder には --plan と --answers が要る" unless given.empty? || given.size == 3
+  raise Failed, "--folder needs --plan and --answers" unless given.empty? || given.size == 3
   %i[folder plan answers files criteria out recount].each { |key| options[key] &&= File.expand_path(options[key]) }
   options
 end
@@ -89,12 +89,12 @@ def expanded_job(name, folder, plans)
 end
 
 def expand(*args)
-  raise Failed, "usage: measure --expand <見本> <空のフォルダ>" unless args.size == 2
+  raise Failed, "usage: measure --expand <sample> <empty folder>" unless args.size == 2
   sample, folder = args
   source = File.join(__dir__, sample)
   plans = sample.start_with?("plans/")
-  raise Failed, "見本が無い: #{sample}" unless File.file?(File.join(source, plans ? "plan.md" : "change.diff"))
-  raise Failed, "空のフォルダでない: #{folder}" if File.exist?(folder) && !(File.directory?(folder) && Dir.children(folder).empty?)
+  raise Failed, "no such sample: #{sample}" unless File.file?(File.join(source, plans ? "plan.md" : "change.diff"))
+  raise Failed, "not an empty folder: #{folder}" if File.exist?(folder) && !(File.directory?(folder) && Dir.children(folder).empty?)
   FileUtils.mkdir_p(folder)
   FileUtils.cp_r(File.join(plans ? File.join(__dir__, PLAN_REPOSITORY) : source, "before", "."), folder)
   FileUtils.cp(File.join(source, "plan.md"), folder)
@@ -106,7 +106,7 @@ end
 
 def git(folder, *args)
   _, error, status = Open3.capture3("git", "-C", folder, *args)
-  raise Failed, "git #{args.first} が失敗: #{error.strip}" unless status.success?
+  raise Failed, "git #{args.first} failed: #{error.strip}" unless status.success?
 end
 
 def run(job, temp, index, options)
@@ -124,12 +124,12 @@ rescue StandardError => e
 end
 
 def read_rows(file)
-  raise Failed, "ファイルが無い: #{file}" unless File.file?(file)
+  raise Failed, "no such file: #{file}" unless File.file?(file)
   File.readlines(file, chomp: true, encoding: "UTF-8").reject(&:empty?).map do |line|
     columns = line.split("\t", -1)
-    raise Failed, "正解の行が id・場所・問題・分け方・理由の5列でない: #{line[0, 60]}" unless columns.size == 5
+    raise Failed, "an answer row does not have the 5 columns id, place, problem, kind, reason: #{line[0, 60]}" unless columns.size == 5
     id, place, problem, kind, reason = columns
-    raise Failed, "分け方が知らない値: #{kind}" unless [FIX, *NOT_FIX, HOLD].include?(kind)
+    raise Failed, "unknown kind: #{kind}" unless [FIX, *NOT_FIX, HOLD].include?(kind)
     { id:, place:, problem:, kind:, reason: }
   end
 end
@@ -142,20 +142,20 @@ def review(setup, criteria)
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   _, error, status = Open3.capture3(env, *command, chdir: setup[:folder])
   seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review が実行できなかった: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
+  raise Failed, "review could not run: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
   [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
 rescue JSON::ParserError
-  raise Failed, "review の記録が JSON でない"
+  raise Failed, "the review record is not JSON"
 end
 
 def review_plan(setup)
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   output, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], chdir: setup[:folder])
   seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review-plan が失敗: #{error.strip.lines.first.to_s.strip}" unless status.success?
+  raise Failed, "review-plan failed: #{error.strip.lines.first.to_s.strip}" unless status.success?
   [seconds, JSON.parse(output)]
 rescue JSON::ParserError
-  raise Failed, "review-plan の出力が JSON でない: #{output.to_s[0, 100]}"
+  raise Failed, "review-plan output is not JSON: #{output.to_s[0, 100]}"
 end
 
 def findings_of(review_json)
@@ -167,19 +167,19 @@ def tie(rows, findings)
   return {} if findings.empty?
   prompt = "#{File.read(MATCH_PROMPT)}\n## 正解の行\n\n#{JSON.generate(rows.map { it.slice(:id, :problem) })}\n\n## 指摘\n\n#{JSON.generate(findings.map { it.slice(:id, :file, :line, :place, :text).compact })}\n"
   list = ask(prompt)["matches"]
-  raise Failed, "結び付けの答えに matches の配列が無い" unless list.is_a?(Array) && list.all?(Hash)
+  raise Failed, "no matches array in the tie answer" unless list.is_a?(Array) && list.all?(Hash)
   tied = list.to_h { [it["finding"], it["row"]] }
   findings.to_h do |finding|
-    raise Failed, "結び付けの答えに #{finding[:id]} が無い" unless tied.key?(finding[:id])
+    raise Failed, "the tie answer has no #{finding[:id]}" unless tied.key?(finding[:id])
     row = tied[finding[:id]]
-    raise Failed, "結び付けの答えの行が一覧に無い: #{row}" unless row.nil? || rows.any? { it[:id] == row }
+    raise Failed, "the tie answer names a row not in the list: #{row}" unless row.nil? || rows.any? { it[:id] == row }
     [finding[:id], row]
   end
 end
 
 def ask(prompt)
   AskAi.call(prompt, command: ENV["MEASURE_AI"], schema: MATCH_SHAPE, seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
-                     label: "結び付けの AI", excerpt: 100)
+                     label: "tie AI", excerpt: 100)
 rescue AskAi::Error => e
   raise Failed, e.message
 end
@@ -191,7 +191,7 @@ end
 
 def recounted(folder)
   files = Dir[File.join(folder, "*.match.json")].sort
-  raise Failed, "結び付けのファイルが無い: #{folder}" if files.empty?
+  raise Failed, "no tie files in: #{folder}" if files.empty?
   files.map { |file| JSON.parse(File.read(file, encoding: "UTF-8"), symbolize_names: true).then { |r| r.merge(matches: r[:matches].transform_keys(&:to_s)) } }
 end
 

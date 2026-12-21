@@ -184,10 +184,10 @@ $ scan files gone.rb
 
 ```console
 $ scan staged
-{"kind":"word","key":"word\tdoc.md\t2\t社内コード名ゼウス","text":"doc.md:2（社内の語 /社内コード名ゼウス/）"}
+{"kind":"word","key":"word\tdoc.md\t2\t社内コード名ゼウス","text":"doc.md:2 (internal word /社内コード名ゼウス/)"}
 (exit 1)
 $ scan files doc.md
-{"kind":"word","key":"word\tdoc.md\t2\t社内コード名ゼウス","text":"doc.md:2（社内の語 /社内コード名ゼウス/）"}
+{"kind":"word","key":"word\tdoc.md\t2\t社内コード名ゼウス","text":"doc.md:2 (internal word /社内コード名ゼウス/)"}
 (exit 1)
 ```
 
@@ -226,12 +226,12 @@ $ scan staged
 
 ```hook
 知らせて通る  git commit -m x
-理由    公開か分からない
+理由    cannot tell whether the repository is public
 ```
 
 ```console
 $ scan staged
-リポジトリが公開か分からないので、社外秘の語は調べなかった
+cannot tell whether the repository is public, so internal words were not checked
 ```
 
 ## 社内の語の一覧が無いと、confidential は、公開かどうかを調べない
@@ -255,12 +255,12 @@ gitleaks  無い
 
 ```hook
 知らせて通る  git commit -m x
-理由    gitleaks が入っていない
+理由    gitleaks is not installed
 ```
 
 ```console
 $ scan staged
-gitleaks が入っていないので、秘匿情報は調べなかった（mise use -g gitleaks）
+gitleaks is not installed, so secrets were not checked (mise use -g gitleaks)
 (exit 2)
 ```
 
@@ -307,7 +307,7 @@ gitleaks が失敗したので、秘匿情報は調べなかった（）
 
 ```console
 $ scan staged
-scan: git のリポジトリの外
+scan: outside a git repository
 (exit 3)
 ```
 

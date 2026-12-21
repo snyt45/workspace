@@ -16,7 +16,7 @@ Claude Code が Edit か Write でファイルを書き換えた直後に、comm
 差し戻す  編集 a.py: x = 1 → # 一時的な回避策\nx = 1
 理由    - # 一時的な回避策
 理由    （guardrails/comment の指摘で直す）
-理由    足されたコメント 1 行を差し戻した
+理由    1 added comment line(s) sent back
 差し戻す  編集 a.py: # 古い説明 → # 新しい説明
 差し戻す  書く a.py: #!/usr/bin/env python3\n# 説明\n
 ```
@@ -49,7 +49,7 @@ Claude Code が Edit か Write でファイルを書き換えた直後に、comm
 ```hook
 差し戻す  書く a.py: # 前からある\n# 足した\n ← # 前からある\n
 理由    - # 足した
-理由    足されたコメント 1 行を差し戻した
+理由    1 added comment line(s) sent back
 ```
 
 ## 「理由: 」か「例: 」で始まるコメントを足すと、comment は、1回目だけ、確かめる問いを付けて差し戻す
@@ -57,17 +57,17 @@ Claude Code が Edit か Write でファイルを書き換えた直後に、comm
 ```hook
 差し戻す  編集 a.ts: （空） → // 理由: Safari は 100vh にツールバーを含める
 理由    - // 理由: Safari は 100vh にツールバーを含める
-理由    自分のコードでは直せない物か確かめる
+理由    quirk of an outside tool that your own code cannot fix
 通る    編集 a.ts: // 理由: Safari は 100vh にツールバーを含める → （空）
 通る    編集 a.ts: （空） →   // 理由: Safari は 100vh にツールバーを含める
 差し戻す  編集 a.sh: （空） → # 例: ~/work/toypo-api
-理由    出力や値の具体的な例か確かめる
+理由    concrete example of an output or a value
 通る    編集 a.sh: # 例: ~/work/toypo-api → （空）
 通る    編集 a.sh: （空） → # 例: ~/work/toypo-api
 差し戻す  編集 b.py: （空） → # 例: 1\n# 理由: A
-理由    出力や値の具体的な例か確かめる
-理由    自分のコードでは直せない物か確かめる
-理由    足されたコメント 2 行を差し戻した
+理由    concrete example of an output or a value
+理由    quirk of an outside tool that your own code cannot fix
+理由    2 added comment line(s) sent back
 ```
 
 ## 確かめ済みの「理由: 」を、別の行・別のファイル・別の会話で足すと、comment は、もう一度差し戻す
@@ -85,7 +85,7 @@ Claude Code が Edit か Write でファイルを書き換えた直後に、comm
 差し戻す  編集 d.py: （空） → # 説明\n# 理由: A
 理由    - # 説明
 理由    - # 理由: A
-理由    足されたコメント 2 行を差し戻した
+理由    2 added comment line(s) sent back
 ```
 
 ## コメントが増えない書き換えなら、comment は、通す

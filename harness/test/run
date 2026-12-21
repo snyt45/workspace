@@ -11,12 +11,12 @@ SPEC_MD_RUNNER = File.join(__dir__, "spec_md/spec_md_spec.rb")
 def main
   return run_changed if ARGV == ["--changed"]
   parts = ARGV.empty? ? all_parts : ARGV.uniq
-  abort "run: 部品が無い" if parts.empty?
+  abort "run: no parts" if parts.empty?
   return exec(env_of(parts.first), *rspec_command(parts.first)) if parts.size == 1
 
   failed = run_parts(parts).reject(&:last).map(&:first)
-  puts "#{parts.size} 部品、落ちた部品 #{failed.size}"
-  puts "落ちた部品: #{failed.join(' ')}" unless failed.empty?
+  puts "#{parts.size} parts, #{failed.size} failed"
+  puts "failed parts: #{failed.join(' ')}" unless failed.empty?
   exit 1 unless failed.empty?
 end
 
@@ -31,12 +31,12 @@ end
 
 def run_changed
   files = ENV.fetch("GATE_FILES", "").lines.map(&:strip).reject(&:empty?)
-  abort "run: --changed は環境変数 GATE_FILES（変わったファイルを1行に1つ）が要る" if files.empty?
+  abort "run: --changed needs the environment variable GATE_FILES (changed files, one per line)" if files.empty?
   quoted = files.select { it.start_with?('"harness/') }
-  abort "run: GATE_FILES の行が引用符つきで、部品を選べない: #{quoted.first}" unless quoted.empty?
+  abort "run: a GATE_FILES line is quoted, cannot pick a part: #{quoted.first}" unless quoted.empty?
   known = all_parts
   parts = changed_parts(files, known)
-  puts "変わった部品: #{parts.empty? ? '（無し）' : parts.join(' ')}"
+  puts "changed parts: #{parts.empty? ? '(none)' : parts.join(' ')}"
   $stdout.flush
   exit if parts.empty?
   ARGV.replace(parts)

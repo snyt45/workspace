@@ -44,7 +44,7 @@ end
 def push_scan_args(root, notes)
   range = push_range(root)
   return ["range", range] if range
-  notes << "push の比べる先（上流・既定ブランチ）が見つからないので、調べずに通した"
+  notes << "no base to compare the push with (upstream or default branch), so it was passed unchecked"
   nil
 end
 
@@ -73,19 +73,19 @@ def block(findings, notes)
   secrets, words = findings.partition { it.kind == :secret }
   parts = []
   unless secrets.empty?
-    parts << "秘匿情報らしい物がある（値は出さない）:\n#{secrets.map(&:text).join("\n")}\n" \
-             "ステージから外し、値は環境変数や .gitignore 済みのファイルに移す。本物の鍵なら失効して作り直す。"
+    parts << "Possible secrets (values not shown):\n#{secrets.map(&:text).join("\n")}\n" \
+             "Unstage them and move the values to environment variables or a .gitignore'd file. If it is a real key, revoke it and issue a new one."
   end
   unless words.empty?
-    parts << "公開リポジトリに社内の語がある:\n#{words.map(&:text).join("\n")}\n一般的な言い方に直すか、コミットから外す。"
+    parts << "Internal words in a public repository:\n#{words.map(&:text).join("\n")}\nReword them in general terms or drop them from the commit."
   end
   puts JSON.generate(
-    "systemMessage" => "#{HOOK_LABEL}#{findings.size} 件を止めた",
+    "systemMessage" => "#{HOOK_LABEL}stopped #{findings.size} finding(s)",
     "hookSpecificOutput" => {
       "hookEventName" => "PreToolUse",
       "permissionDecision" => "deny",
       "permissionDecisionReason" =>
-        "#{HOOK_LABEL}#{parts.join("\n\n")}\n誤検知だと確かめたら、同じ操作をもう一度打つ（2回目は通る）。"
+        "#{HOOK_LABEL}#{parts.join("\n\n")}\nIf you have checked that it is a false positive, run the same operation again (the second time passes)."
     }
   )
 end

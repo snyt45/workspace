@@ -16,9 +16,9 @@ TEXT
 GATE_FILE = ".gate"
 PUSH_OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
 PUSH_ALL = %w[--all --mirror].freeze
-ALL_BRANCHES = "全ブランチ"
+ALL_BRANCHES = "all branches"
 DOT_GIT = ".git"
-GATE_STEPS = "このリポジトリは、gate を通してコミットする。gate start で開き、gate check で確かめ、gate ok でコミットする"
+GATE_STEPS = "This repository commits through gate: open it with gate start, verify with gate check, commit with gate ok"
 
 def ask(reason)
   puts({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "【guardrails/commit】#{reason}" } }.to_json)
@@ -61,7 +61,7 @@ def unsent_count(folder, remote, default, source)
 
   range = source == ALL_BRANCHES ? ["--branches", "--not", "--remotes=#{remote}"] : ["#{remote}/#{default}..#{source}"]
   out, _, status = Open3.capture3("git", "rev-list", "--count", *range, chdir: folder)
-  status.success? ? out.strip : "不明"
+  status.success? ? out.strip : "unknown"
 end
 
 def reaches?(destination, default) = destination == default || (destination.include?("*") && File.fnmatch(destination, default))
@@ -75,7 +75,7 @@ def ask_before_push(push)
   source, = pushes_of(push, current, default).find { |_, to| reaches?(to, default) }
   return unless source
 
-  ask "#{default} へ push する（#{source.empty? ? '削除' : source} → #{remote}/#{default}、コミット #{unsent_count(push.dir, remote, default, source)} 件）"
+  ask "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{unsent_count(push.dir, remote, default, source)} commit(s))"
 end
 
 def stop(reason)
@@ -134,7 +134,7 @@ commits.each do |commit|
   file = gate_file(commit.dir)
   if file && File.exist?(file)
     name = JSON.parse(File.read(file))["name"]
-    stop "gate「#{name}」が開いている間は git commit しない。直したら未コミットで止め、gate check の結果を報告する。コミットはユーザーの ok の後に gate ok がする"
+    stop "while gate \"#{name}\" is open, do not git commit. When done, stop uncommitted and report the gate check result. gate ok commits after the user's ok"
   end
   stop GATE_STEPS if gated?(commit.dir)
 end

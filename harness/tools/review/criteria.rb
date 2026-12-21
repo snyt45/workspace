@@ -9,6 +9,6 @@ module Criteria
   def items(text)
     YAML.safe_load(text).fetch("criteria").map { |criterion| [criterion.fetch("name"), criterion.fetch("items").map { it.fetch("text") }] }
   rescue Psych::Exception, KeyError, NoMethodError => e
-    raise Invalid, "基準のファイルを読めない: #{e.message.lines.first.to_s.strip}"
+    raise Invalid, "cannot read the criteria file: #{e.message.lines.first.to_s.strip}"
   end
 end

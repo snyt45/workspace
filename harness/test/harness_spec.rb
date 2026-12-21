@@ -65,7 +65,7 @@ RSpec.describe "harness/test/run" do
     expect(result.exit_code).to eq 1
     headings = result.stdout.lines.grep(%r{\A(skills|tools|guardrails)/}).map(&:strip)
     expect(headings).to eq %w[skills/d tools/a tools/b guardrails/c]
-    expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 部品、落ちた部品 2", "落ちた部品: d b"]
+    expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 parts, 2 failed", "failed parts: d b"]
   end
 
   it "harness 直下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
@@ -101,7 +101,7 @@ RSpec.describe "harness/test/run" do
     write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     result = doctor("--changed", env: { "GATE_FILES" => "harness/guardrails/q/other.rb\nharness/README.md\nlib/x.rb" })
     expect(result.exit_code).to eq(0), result.output
-    expect(result.stdout).to include("変わった部品: q\n").and include("別の仕様")
+    expect(result.stdout).to include("changed parts: q\n").and include("別の仕様")
     expect(result.stdout).not_to include("先の仕様")
   end
 
@@ -109,7 +109,7 @@ RSpec.describe "harness/test/run" do
     part(passing)
     none = doctor("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.yml\n.gate" })
     expect(none.exit_code).to eq 0
-    expect(none.stdout).to include("変わった部品: （無し）")
+    expect(none.stdout).to include("changed parts: (none)")
     expect(none.stdout).not_to include("先の仕様")
     all = doctor("--changed", env: { "GATE_FILES" => "harness/test/spec_helper.rb" })
     expect(all.stdout).to include("先の仕様")
@@ -119,7 +119,7 @@ RSpec.describe "harness/test/run" do
     part(passing)
     sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
     sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
-    chosen = ->(*files) { doctor("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/変わった部品: (.*)\n/, 1] }
+    chosen = ->(*files) { doctor("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/changed parts: (.*)\n/, 1] }
     expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
     expect(chosen.("harness/tools/p/samples/y", "harness/tools/p/spec.md")).to eq "p"
     expect(chosen.("harness/own_spec.rb", "harness/tools/p/other/x.rb")).to eq "own_spec.rb p/other"
@@ -136,7 +136,7 @@ RSpec.describe "harness/test/run" do
     part(passing)
     result = doctor("--changed", env: { "GATE_FILES" => "\"harness/tools/p/\\343.rb\"" })
     expect(result.exit_code).not_to eq 0
-    expect(result.output).to include("引用符つき")
+    expect(result.output).to include("quoted")
     outside = doctor("--changed", env: { "GATE_FILES" => "\"docs/\\343.md\"\nharness/tools/p/x.rb" })
     expect(outside.exit_code).to eq 0
   end
@@ -164,14 +164,14 @@ RSpec.describe "harness/test/run" do
     part("  requirement(\"空の仕様\") { }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
-    expect(result.output).to include("it が1つも無い requirement: 空の仕様 (./harness/tools/p/p_spec.rb:4)")
+    expect(result.output).to include("requirement without any it: 空の仕様 (./harness/tools/p/p_spec.rb:4)")
   end
 
   it "requirement の外に it があれば、その文を出して exit 1" do
     part("  it(\"外の it\") { expect(1).to eq 1 }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
-    expect(result.output).to include("requirement の外の it: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
+    expect(result.output).to include("it outside a requirement: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
   end
 
   def spec_md_part(text)

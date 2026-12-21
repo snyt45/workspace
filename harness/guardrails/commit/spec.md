@@ -19,7 +19,7 @@ gate  開いている
 
 ```hook
 止まる  git commit -m x
-理由    gate「step」
+理由    gate "step"
 止まる  git add . && git commit -m x
 止まる  git commit -am x
 ```
@@ -189,7 +189,7 @@ gate  開いている
 
 ```hook
 止まる  git commit -m x
-理由    gate「step」
+理由    gate "step"
 ```
 
 ## .gate があるリポジトリでも、commit は、取り込みに使う git の命令を止めない
@@ -253,14 +253,14 @@ gate  閉じている
 
 ```hook
 確認を出す  git push
-理由    main へ push する（main → origin/main、コミット 2 件）
+理由    push to main (main → origin/main, 2 commit(s))
 確認を出す  git push origin main
 確認を出す  git push origin +main
 確認を出す  git push --force-with-lease origin main
 確認を出す  git push -u origin HEAD:main
 確認を出す  git push origin HEAD
 確認を出す  git push --all
-理由    全ブランチ → origin/main、コミット 2 件
+理由    all branches → origin/main, 2 commit(s)
 確認を出す  git push --mirror
 確認を出す  cd ../repo && git push
 ```
@@ -275,11 +275,11 @@ gate  閉じている
 
 ```hook
 確認を出す  git push origin :main
-理由    削除 → origin/main、コミット 0 件
+理由    delete → origin/main, 0 commit(s)
 確認を出す  git push --delete origin main
-理由    削除 → origin/main、コミット 0 件
+理由    delete → origin/main, 0 commit(s)
 確認を出す  git push origin 'refs/heads/*:refs/heads/*'
-理由    refs/heads/* → origin/main、コミット 不明 件
+理由    refs/heads/* → origin/main, unknown commit(s)
 確認を出す  git push origin 'refs/heads/*:refs/heads/main'
 ```
 
@@ -294,7 +294,7 @@ gate  閉じている
 
 ```hook
 確認を出す  git push origin feature:main
-理由    main へ push する（feature → origin/main、コミット 3 件）
+理由    push to main (feature → origin/main, 3 commit(s))
 確認を出す  git push origin HEAD:refs/heads/main
 ```
 

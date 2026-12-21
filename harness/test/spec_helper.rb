@@ -13,8 +13,8 @@ RSpec.configure do |c|
     groups = RSpec.world.example_groups.flat_map(&:descendants)
     empty = groups.select { it.metadata[:requirement] && it.examples.empty? }
     loose = groups.select { it.metadata[:part] && !it.metadata[:requirement] }.flat_map(&:examples)
-    problems = empty.map { "it が1つも無い requirement: #{it.description} (#{it.location})" } +
-               loose.map { "requirement の外の it: #{it.full_description} (#{it.location})" }
+    problems = empty.map { "requirement without any it: #{it.description} (#{it.location})" } +
+               loose.map { "it outside a requirement: #{it.full_description} (#{it.location})" }
     raise problems.join("\n") unless problems.empty?
   end
 end

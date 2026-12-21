@@ -41,7 +41,7 @@ def main
   verdict = { "findings" => findings, "items" => judged, "decisions" => decisions }
   File.write(options[:record], JSON.generate(verdict)) if options[:record]
   problems = verdict_problems(verdict, items, checks)
-  puts(problems.empty? ? "合格" : problems)
+  puts(problems.empty? ? "pass" : problems)
   exit(problems.empty? ? 0 : 1)
 rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
   warn "review: #{e.message}"
@@ -58,9 +58,9 @@ def item_problems(criteria, answered, checks)
     names.filter_map do |name|
       item = answered.find { it["criterion"] == criterion && it["item"] == name }
       label = "#{criterion} / #{name}"
-      if item.nil? then "確認項目が判定に無い: #{label}"
-      elsif item["pass"] != true then "確認項目が不合格: #{label}"
-      elsif !evidence_found?(item["evidence"], checks) then "確認項目の根拠が確かめられない: #{label}"
+      if item.nil? then "item missing from the judgement: #{label}"
+      elsif item["pass"] != true then "item failed: #{label}"
+      elsif !evidence_found?(item["evidence"], checks) then "item evidence not verified: #{label}"
       end
     end
   end
@@ -76,10 +76,10 @@ end
 
 def finding_problems(finding, decisions)
   decision = decisions.find { it["finding"] == finding["id"] }
-  place = "#{finding['id']}（#{finding['file']}:#{finding['line']}）"
-  if decision.nil? then ["指摘に判定が無い: #{place}"]
-  elsif ![true, false].include?(decision["required"]) then ["指摘の判定の required が真偽でない: #{place}"]
-  elsif decision["required"] == true then ["必須の指摘: #{place} #{finding['text']}（#{decision['reason']}）"]
+  place = "#{finding['id']} (#{finding['file']}:#{finding['line']})"
+  if decision.nil? then ["finding has no decision: #{place}"]
+  elsif ![true, false].include?(decision["required"]) then ["decision of the finding has no boolean required: #{place}"]
+  elsif decision["required"] == true then ["required finding: #{place} #{finding['text']} (#{decision['reason']})"]
   else []
   end
 end
@@ -92,12 +92,12 @@ def parse(args)
     o.on("--base=COMMIT") { options[:base] = it }
     o.on("--record=FILE") { options[:record] = it }
   end.parse!(args)
-  raise Failed, "usage: review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>]" unless options[:plan] && options[:criteria]
+  raise Failed, "usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]" unless options[:plan] && options[:criteria]
   options
 end
 
 def read(file)
-  raise Failed, "ファイルが無い: #{file}" unless File.file?(file)
+  raise Failed, "no such file: #{file}" unless File.file?(file)
   File.read(file, encoding: "UTF-8")
 end
 
@@ -106,7 +106,7 @@ def diff_text(base)
   return "" if files&.empty?
   scope = files ? ["--", *files] : []
   tracked, error, status = Open3.capture3("git", "diff", "--no-color", base, *scope)
-  raise Failed, "git diff が失敗: #{error.strip}" unless status.success?
+  raise Failed, "git diff failed: #{error.strip}" unless status.success?
   untracked, = Open3.capture3("git", "ls-files", "--others", "--exclude-standard", *scope)
   added = untracked.lines(chomp: true).map { |file| Open3.capture3("git", "diff", "--no-color", "--no-index", "--", "/dev/null", file).first }
   [tracked, *added].join
@@ -141,8 +141,8 @@ def checked_quotes(decision, diff)
   trace = Array(decision["trace"]).grep(Hash)
   absent = trace.find { !quoted?(it, diff) }
   return decision if trace.any? && !absent
-  why = absent ? "引用した行が無い: #{absent['file']}:#{absent['line']}" : "引用が無い"
-  decision.merge("required" => false, "reason" => "#{why}。#{decision['reason']}")
+  why = absent ? "quoted line not found: #{absent['file']}:#{absent['line']}" : "no quote"
+  decision.merge("required" => false, "reason" => "#{why}. #{decision['reason']}")
 end
 
 def quoted?(place, diff)
@@ -155,7 +155,7 @@ def squeezed(text) = text.scrub.gsub(/\s+/, " ").strip
 
 def findings_of(answer)
   list = answer["findings"]
-  raise Failed, "AI の出力に findings の配列が無い: #{answer.to_json[0, 200]}" unless list.is_a?(Array) && list.all?(Hash)
+  raise Failed, "no findings array in the AI output: #{answer.to_json[0, 200]}" unless list.is_a?(Array) && list.all?(Hash)
   list
 end
 
