@@ -2,16 +2,14 @@ require_relative "../lib/yaml_file"
 
 module Criteria
   Invalid = Class.new(StandardError)
-  AI_ROLES = %w[初見レビュー 敵対的レビュー]
+  ROLES = { first: "初見レビュー", adversarial: "敵対的レビュー" }
   SHAPE = Shape.record(criteria: { type: "array", items: Shape.record(name: Shape::TEXT, items: { type: "array", items: Shape.record(role: Shape::TEXT, text: Shape::TEXT) }) })
 
   module_function
 
   def items(text, roles: nil)
-    criteria(text).filter_map do |criterion|
-      names = criterion["items"].select { roles.nil? || roles.include?(it["role"]) }.map { it["text"] }
-      [criterion["name"], names] unless names.empty?
-    end
+    all = criteria(text).map { |criterion| [criterion["name"], criterion["items"].select { roles.nil? || roles.include?(it["role"]) }.map { it["text"] }] }
+    roles ? all.reject { |_, names| names.empty? } : all
   end
 
   def owned_by(text, role) = criteria(text).flat_map { |criterion| criterion["items"].select { it["role"] == role }.map { it["text"] } }

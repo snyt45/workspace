@@ -46,17 +46,12 @@ module Shape
   end
 
   def type_ok?(value, type)
-    return true if type.nil?
-    Array(type).any? do |name|
-      case name
-      when "string" then value.is_a?(String)
-      when "integer" then value.is_a?(Integer)
-      when "boolean" then value == true || value == false
-      when "object" then value.is_a?(Hash)
-      when "array" then value.is_a?(Array)
-      when "null" then value.nil?
-      else false
-      end
+    case type
+    when "string" then value.is_a?(String)
+    when "integer" then value.is_a?(Integer)
+    when "boolean" then value == true || value == false
+    when "object" then value.is_a?(Hash)
+    when "array" then value.is_a?(Array)
     end
   end
 end
