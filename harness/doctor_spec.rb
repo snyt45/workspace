@@ -1,5 +1,5 @@
 require_relative "spec_helper"
-require_relative "../test/support/sandbox"
+require_relative "test/sandbox"
 
 RSpec.describe "harness/doctor" do
   let(:sandbox) { Sandbox.new }
@@ -125,8 +125,7 @@ RSpec.describe "harness/doctor" do
 
   it "--changed で、doctor・spec_md の仲間・Gemfile が変われば、全部の部品を走らせる" do
     part(passing)
-    sandbox.write("harness/spec_md_world.rb", "")
-    %w[doctor spec_md_world.rb Gemfile.lock].each do |file|
+    %w[doctor test/spec_md/spec_md_world.rb test/sandbox.rb Gemfile.lock].each do |file|
       expect(doctor("--changed", env: { "GATE_FILES" => "harness/#{file}" }).stdout.scan("先の仕様").size).to eq(1), file
     end
   end
@@ -175,8 +174,8 @@ RSpec.describe "harness/doctor" do
 
   def spec_md_part(text)
     part(passing)
-    %w[spec_md.rb spec_md_spec.rb spec_md_world.rb].each { sandbox.write("harness/#{it}", File.read(File.join(Sandbox::DOTFILES, "harness", it))) }
-    sandbox.write("test/support/sandbox.rb", File.read(File.join(Sandbox::DOTFILES, "test/support/sandbox.rb")))
+    %w[spec_md.rb spec_md_spec.rb spec_md_world.rb].each { sandbox.write("harness/test/spec_md/#{it}", File.read(File.join(Sandbox::DOTFILES, "harness/test/spec_md", it))) }
+    sandbox.write("harness/test/sandbox.rb", File.read(File.join(Sandbox::DOTFILES, "harness/test/sandbox.rb")))
     sandbox.write("harness/tools/s/spec.md", text)
     sandbox.write("harness/tools/s/starting_state.rb", <<~RUBY)
       class StartingState < SpecMdWorld

@@ -1,4 +1,4 @@
-require_relative "../test/support/sandbox"
+require_relative "../sandbox"
 
 class SpecMdWorld < Sandbox
   COMMAND_LINE = /\A\$ /

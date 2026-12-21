@@ -5,7 +5,7 @@ require "open3"
 KINDS = %w[skills tools guardrails]
 BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
 GEMFILE = File.join(__dir__, "Gemfile")
-SPEC_MD_RUNNER = File.join(__dir__, "spec_md_spec.rb")
+SPEC_MD_RUNNER = File.join(__dir__, "test/spec_md/spec_md_spec.rb")
 
 def main
   return run_changed if ARGV == ["--changed"]
@@ -28,9 +28,9 @@ def all_parts
   (folders + harness_tests).uniq
 end
 
-# 理由: これらが変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
+# 理由: これらと harness/test/ の下（テストの仕組み）が変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
 def everything
-  [File.basename(__FILE__), "spec_helper.rb", File.basename(GEMFILE), "#{File.basename(GEMFILE)}.lock", *Dir[File.join(__dir__, "spec_md*.rb")].map { File.basename(it) }]
+  [File.basename(__FILE__), "spec_helper.rb", File.basename(GEMFILE), "#{File.basename(GEMFILE)}.lock"]
 end
 
 def run_changed
@@ -50,7 +50,7 @@ end
 # 例: harness/tools/gate/spec.md → gate。harness/skills/lead/start-worker/spec.md → lead/start-worker。harness/README.md → 部品なし
 def changed_parts(files, known)
   inside = files.filter_map { it.delete_prefix("harness/") if it.start_with?("harness/") }
-  return known if inside.any? { everything.include?(it) }
+  return known if inside.any? { everything.include?(it) || it.start_with?("test/") }
   inside.filter_map { part_of(it, known) }.uniq
 end
 
@@ -61,7 +61,7 @@ def part_of(file, known)
   [match[2] && "#{match[1]}/#{match[2]}", match[1]].compact.find { known.include?(it) }
 end
 
-def harness_tests = Dir[File.join(__dir__, "*_spec.rb")].map { File.basename(it) }.sort - [File.basename(SPEC_MD_RUNNER)]
+def harness_tests = Dir[File.join(__dir__, "*_spec.rb")].map { File.basename(it) }.sort
 
 def folders_of(part) = KINDS.map { File.join(__dir__, it, part) }
 

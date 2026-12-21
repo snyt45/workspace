@@ -1,4 +1,4 @@
-require_relative "bin_tool_sandbox"
+require_relative "../../../test/support/bin_tool_sandbox"
 
 class AgentFilesSandbox < BinToolSandbox
   FOLDER = File.join(DOTFILES, "harness/tools/agent-files")

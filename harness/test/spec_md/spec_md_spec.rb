@@ -1,5 +1,5 @@
 require "diff/lcs"
-require_relative "spec_helper"
+require_relative "../../spec_helper"
 require_relative "spec_md"
 require_relative "spec_md_world"
 
@@ -21,14 +21,15 @@ end
 
 def mismatch(message) = raise(RSpec::Expectations::ExpectationNotMetError, message)
 
+HARNESS = File.expand_path("../..", __dir__)
 parts = ENV.fetch("PARTS", "*").split
-spec_files = parts.flat_map { Dir[File.join(__dir__, "{skills,tools,guardrails}", it, "spec.md")] }.uniq.sort
+spec_files = parts.flat_map { Dir[File.join(HARNESS, "{skills,tools,guardrails}", it, "spec.md")] }.uniq.sort
 
 spec_files.each do |spec_file|
   spec = SpecMd.new(spec_file)
   starting_state = starting_state_of(spec_file)
 
-  RSpec.describe(File.dirname(spec_file).delete_prefix("#{__dir__}/")) do
+  RSpec.describe(File.dirname(spec_file).delete_prefix("#{HARNESS}/")) do
     it("書き方") do
       mismatch("書き方が決まりに合わない（行番号: 理由: 文）\n#{spec.problems.sort_by { it.to_i }.join("\n")}") unless spec.problems.empty?
     end

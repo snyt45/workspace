@@ -1,5 +1,5 @@
 require "json"
-require_relative "sandbox"
+require_relative "../../test/sandbox"
 
 class PeekAgentSandbox < Sandbox
   PEEK_AGENT = File.join(DOTFILES, "harness/tools/peek-agent/peek-agent")

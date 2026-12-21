@@ -1,5 +1,5 @@
 require_relative "../../spec_helper"
-require_relative "../../../test/support/peek_agent_sandbox"
+require_relative "peek_agent_sandbox"
 
 RSpec.part do
   let(:sandbox) { PeekAgentSandbox.new }

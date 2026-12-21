@@ -93,6 +93,8 @@ harness 直下の `*_spec.rb`。部品でなく、ハーネスのリポジトリ
 - `doctor_spec.rb`: doctor 自身の動き
 - `all_tools_spec.rb`: どの tool も `-h`・`--help` で使い方を出し、`bin/bin` のリンク越しでも動く
 
+テストの仕組みは `harness/test/` に置く。`sandbox.rb`（一時フォルダ。HOME と XDG_* を替え、残ったプロセスを止める。dotfiles の `test/` も使う）と、`spec_md/`（spec.md を読み、打って、比べる）。部品の spec が使う準備（`starting_state.rb`、`agent_files_sandbox.rb` など）は、部品のフォルダに置く。`harness/test/` の下が変わると、`doctor --changed` は全部の部品を流す。
+
 ## 部品の地図
 
 図の部分ごとに並べる。1つの部品は1か所だけに載せる。tools と guardrails の仕様は、どれも部品のフォルダの `spec.md`。skills の仕様は、teach の `spec.md` だけ。
