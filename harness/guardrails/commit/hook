@@ -116,7 +116,7 @@ def stop_in_dot_git(given, cwd)
   return unless parts.include?(DOT_GIT)
 
   top = parts[0...parts.index(DOT_GIT)].join("/")
-  stop "#{file.delete_prefix("#{top}/")} は .git の中なので書き換えない（gate.json を手で書き換えて gate を回避しない）" if File.exist?(File.join(top, GATE_FILE))
+  stop "#{file.delete_prefix("#{top}/")} is inside .git, so it is not rewritten (do not bypass gate by editing gate.json by hand)" if File.exist?(File.join(top, GATE_FILE))
 end
 
 if ["-h", "--help"].include?(ARGV.first)

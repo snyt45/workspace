@@ -113,7 +113,7 @@ gate  開いている
 
 ```hook
 止まる  Edit repo/.git/gate.json
-理由    .git の中
+理由    inside .git
 止まる  Write repo/.git/hooks/pre-commit
 止まる  NotebookEdit repo/.git/note.ipynb
 ```
@@ -128,7 +128,7 @@ gate  開いている
 
 ```hook
 止まる  Write repo/.git/worktrees/side/gate.json
-理由    .git の中
+理由    inside .git
 ```
 
 ## リンク越しに .git の中のファイルを書き換えようとしても、commit は、リンク先の本物の場所で見て止める
@@ -144,7 +144,7 @@ gate  開いている
 
 ```hook
 止まる  Edit shortcut/gate.json
-理由    .git の中
+理由    inside .git
 止まる  Write shortcut/newdir/new.txt
 ```
 

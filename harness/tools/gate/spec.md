@@ -227,7 +227,7 @@ $ test -e .git/gate.json || echo 開いていない
 
 ```console
 $ gate start ../app.yml
-gate: 計画のレビューを実行できない: AI の呼び出しが失敗（<場所>/bin/fake-plan-ai）: broken
+gate: 計画のレビューを実行できない: AI call failed (<場所>/bin/fake-plan-ai): broken
 (exit 1)
 ```
 
