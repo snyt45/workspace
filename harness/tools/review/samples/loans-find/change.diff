@@ -1,0 +1,41 @@
+diff --git a/lib/member.rb b/lib/member.rb
+index 535557b..4c54d98 100644
+--- a/lib/member.rb
++++ b/lib/member.rb
+@@ -6,4 +6,10 @@ class Member
+     @kind = kind
+     @loans = []
+   end
++
++  def loan_of(book)
++    return nil if book.nil? || book.to_s.strip.empty?
++
++    loans.find { |loan| loan.book == book && loan.returned_on.nil? }
++  end
+ end
+diff --git a/test/member_test.rb b/test/member_test.rb
+new file mode 100644
+index 0000000..da2bfcb
+--- /dev/null
++++ b/test/member_test.rb
+@@ -0,0 +1,20 @@
++require "minitest/autorun"
++require "member"
++require "library"
++
++class MemberTest < Minitest::Test
++  def setup
++    @member = Member.new(name: "Aki")
++    @library = Library.new
++  end
++
++  def test_loan_of_returns_the_open_loan_of_the_book
++    loan = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    assert_same loan, @member.loan_of("B1")
++  end
++
++  def test_loan_of_a_book_not_borrowed_is_nil
++    @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    assert_nil @member.loan_of("B2")
++  end
++end

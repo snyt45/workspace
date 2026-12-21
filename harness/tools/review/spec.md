@@ -1062,7 +1062,7 @@ review-plan: AI output is not a JSON object: [1,2]
 
 ## 見本を空のフォルダに広げると、review は、変更前をコミット済みにし、変更を作業フォルダに置いた git のリポジトリを作る
 
-見本は `samples/<名前>/` にあり、変更前のファイル一式（`before/`）、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。広げた先に、正解の一覧は入らない場合
+見本は `samples/<名前>/` にあり、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。変更前のファイル一式は、どの見本も `samples/base/` の1つを使う。広げた先に、正解の一覧は入らない場合
 
 ```console
 $ measure --expand loans-fee ../out
@@ -1092,7 +1092,7 @@ measure: not an empty folder: app
 
 ## 計画の見本を広げると、review は、図書の貸出の見本を、変更なしのリポジトリとして計画と一緒に置く
 
-計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.md`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/loans-giveback/before` を使い、広げた先に正解の一覧は入らない場合
+計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.md`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/base/` を使い、広げた先に正解の一覧は入らない場合
 
 ```console
 $ measure --expand plans/active-list ../out
@@ -1114,7 +1114,7 @@ test
 ```console
 $ measure --out ../kept | grep '^loans-fee'
 loans-fee  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 1 (required 0, optional 0, missed 1)
-$ ls ../kept | head -2
+$ ls ../kept | grep loans-fee
 loans-fee.match.json
 loans-fee.review.json
 ```

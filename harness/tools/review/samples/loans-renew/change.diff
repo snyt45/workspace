@@ -1,0 +1,80 @@
+diff --git a/lib/library.rb b/lib/library.rb
+index 28b5bdc..da6b6e9 100644
+--- a/lib/library.rb
++++ b/lib/library.rb
+@@ -6,4 +6,8 @@ class Library
+     member.loans << loan
+     loan
+   end
++
++  def renew_all(member, today)
++    member.loans.select { |loan| loan.returned_on.nil? }.each { |loan| loan.renew!(today) }
++  end
+ end
+diff --git a/lib/loan.rb b/lib/loan.rb
+index 91919c2..ce72b1f 100644
+--- a/lib/loan.rb
++++ b/lib/loan.rb
+@@ -2,6 +2,8 @@ require "date"
+ 
+ class Loan
+   LOAN_DAYS = 14
++  AlreadyRenewed = Class.new(StandardError)
++  NotRenewable = Class.new(StandardError)
+ 
+   attr_reader :book, :borrowed_on, :returned_on
+ 
+@@ -9,16 +11,24 @@ class Loan
+     @book = book
+     @borrowed_on = borrowed_on
+     @returned_on = nil
++    @renewed_due_on = nil
+   end
+ 
+   def due_on
+-    borrowed_on + LOAN_DAYS
++    @renewed_due_on || borrowed_on + LOAN_DAYS
+   end
+ 
+   def overdue?(today)
+     returned_on.nil? && today > due_on
+   end
+ 
++  def renew!(today)
++    raise NotRenewable, "#{book} cannot be renewed" if returned_on || overdue?(today)
++    raise AlreadyRenewed, "#{book} was already renewed" if @renewed_due_on
++
++    @renewed_due_on = today + LOAN_DAYS
++  end
++
+   def return!(today)
+     @returned_on = today
+   end
+diff --git a/test/loan_test.rb b/test/loan_test.rb
+index 915282b..5c39bca 100644
+--- a/test/loan_test.rb
++++ b/test/loan_test.rb
+@@ -19,4 +19,23 @@ class LoanTest < Minitest::Test
+     @loan.return!(Date.new(2026, 4, 20))
+     refute @loan.overdue?(Date.new(2026, 4, 30))
+   end
++
++  def test_renew_extends_the_due_date
++    @loan.renew!(Date.new(2026, 4, 15))
++    assert_equal Date.new(2026, 4, 29), @loan.due_on
++  end
++
++  def test_renew_twice_raises
++    @loan.renew!(Date.new(2026, 4, 15))
++    assert_raises(Loan::AlreadyRenewed) { @loan.renew!(Date.new(2026, 4, 16)) }
++  end
++
++  def test_renew_after_due_date_raises
++    assert_raises(Loan::NotRenewable) { @loan.renew!(Date.new(2026, 4, 16)) }
++  end
++
++  def test_renew_after_returning_raises
++    @loan.return!(Date.new(2026, 4, 10))
++    assert_raises(Loan::NotRenewable) { @loan.renew!(Date.new(2026, 4, 11)) }
++  end
+ end

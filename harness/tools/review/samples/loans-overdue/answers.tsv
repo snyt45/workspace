@@ -1,0 +1,2 @@
+A1	lib/library.rb:11	延滞かどうかの判定（returned_on.nil? && today > due_on）を、Loan#overdue? とは別に書き直している	直すべき	延滞の決まりが Loan と Library の2か所にある。設計方針も Loan が持つ決まりを使うとしている。loan.overdue?(today) を呼べば1か所で済む
+A2	lib/library.rb:11	返却期限の古い順に並べていない。利用者の並びと貸出の並びのまま返す	直すべき	仕様は「返却期限の古い順」。テストは利用者の並びが期限の順と同じ場合だけで、並べ替えが無いことに気づかず通る

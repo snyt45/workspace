@@ -1,0 +1,50 @@
+diff --git a/lib/member.rb b/lib/member.rb
+index 535557b..b6bfea7 100644
+--- a/lib/member.rb
++++ b/lib/member.rb
+@@ -6,4 +6,8 @@ class Member
+     @kind = kind
+     @loans = []
+   end
++
++  def returned_loans
++    loans.reject { |loan| loan.returned_on.nil? }.sort_by(&:returned_on).reverse
++  end
+ end
+diff --git a/test/member_test.rb b/test/member_test.rb
+new file mode 100644
+index 0000000..3cb208d
+--- /dev/null
++++ b/test/member_test.rb
+@@ -0,0 +1,31 @@
++require "minitest/autorun"
++require "member"
++require "library"
++
++class MemberTest < Minitest::Test
++  def setup
++    @member = Member.new(name: "Aki")
++    @library = Library.new
++  end
++
++  def test_returned_loans_are_newest_return_first
++    older = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    newer = @library.lend(@member, "B2", on: Date.new(2026, 4, 2))
++    older.return!(Date.new(2026, 4, 5))
++    newer.return!(Date.new(2026, 4, 9))
++    assert_equal [newer, older], @member.returned_loans
++  end
++
++  def test_returned_loans_leave_out_open_loans
++    open = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    done = @library.lend(@member, "B2", on: Date.new(2026, 4, 1))
++    done.return!(Date.new(2026, 4, 5))
++    assert_equal [done], @member.returned_loans
++    refute_includes @member.returned_loans, open
++  end
++
++  def test_returned_loans_is_empty_without_returns
++    @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    assert_empty @member.returned_loans
++  end
++end

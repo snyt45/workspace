@@ -1,0 +1,40 @@
+diff --git a/lib/library.rb b/lib/library.rb
+index 28b5bdc..5a57301 100644
+--- a/lib/library.rb
++++ b/lib/library.rb
+@@ -6,4 +6,8 @@ class Library
+     member.loans << loan
+     loan
+   end
++
++  def overdue_loans(members, today)
++    members.flat_map(&:loans).select { |loan| loan.returned_on.nil? && today > loan.due_on }
++  end
+ end
+diff --git a/test/library_test.rb b/test/library_test.rb
+index ceaa0ab..a6d225f 100644
+--- a/test/library_test.rb
++++ b/test/library_test.rb
+@@ -9,4 +9,22 @@ class LibraryTest < Minitest::Test
+     assert_equal [loan], member.loans
+     assert_equal "B1", loan.book
+   end
++
++  def test_overdue_loans_collects_from_all_members
++    library = Library.new
++    aki = Member.new(name: "Aki")
++    ren = Member.new(name: "Ren")
++    first = library.lend(aki, "B1", on: Date.new(2026, 4, 1))
++    second = library.lend(ren, "B2", on: Date.new(2026, 4, 3))
++    assert_equal [first, second], library.overdue_loans([aki, ren], Date.new(2026, 4, 25))
++  end
++
++  def test_overdue_loans_excludes_returned_and_on_time
++    library = Library.new
++    aki = Member.new(name: "Aki")
++    returned = library.lend(aki, "B1", on: Date.new(2026, 4, 1))
++    returned.return!(Date.new(2026, 4, 10))
++    library.lend(aki, "B2", on: Date.new(2026, 4, 20))
++    assert_empty library.overdue_loans([aki], Date.new(2026, 4, 25))
++  end
+ end
