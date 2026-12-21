@@ -18,17 +18,17 @@ module Review
     end
 
     def confirm(findings)
-      "#{base(:confirm)}\n## 確認項目\n\n#{@items.flat_map(&:last).map { "- #{it}" }.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
+      "#{role_prompt_without_owned_items(:confirm)}\n## 確認項目\n\n#{@items.flat_map(&:last).map { "- #{it}" }.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
     end
 
     def judge(findings)
       passed = @checks.empty? ? "" : "\n## 成功した検査\n\n#{@checks.map { "- #{it}" }.join("\n")}\n"
       listed = @items.flat_map { |criterion, names| names.map { "- #{JSON.generate('criterion' => criterion, 'item' => it)}" } }
-      "#{base(:judge)}#{passed}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
+      "#{role_prompt_without_owned_items(:judge)}#{passed}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
     end
 
     private
 
-    def base(name) = role(name, [])
+    def role_prompt_without_owned_items(name) = role(name, [])
   end
 end
