@@ -376,7 +376,7 @@ review-plan: AI の出力が JSON の物でない: [1,2]
 見本は `samples/<名前>/` にあり、変更前のファイル一式（`before/`）、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。広げた先に、正解の一覧は入らない場合
 
 ```console
-$ expand loans-fee ../out
+$ measure --expand loans-fee ../out
 $ git -C ../out status --short
  M lib/loan.rb
  M test/loan_test.rb
@@ -393,11 +393,11 @@ test
 ## 見本の名前が無いか、広げる先が空のフォルダでないと、review は、理由を標準エラー出力に出して失敗で終わる
 
 ```console
-$ expand none ../out
-expand: 見本が無い: none
+$ measure --expand none ../out
+measure: 見本が無い: none
 (exit 1)
-$ expand loans-fee app
-expand: 空のフォルダでない: app
+$ measure --expand loans-fee app
+measure: 空のフォルダでない: app
 (exit 1)
 ```
 
@@ -406,7 +406,7 @@ expand: 空のフォルダでない: app
 計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.md`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/loans-giveback/before` を使い、広げた先に正解の一覧は入らない場合
 
 ```console
-$ expand plans/active-list ../out
+$ measure --expand plans/active-list ../out
 $ git -C ../out status --short
 $ git -C ../out log --format=%s
 initial
@@ -537,8 +537,6 @@ $ grep -c '^diff --git' ../ai/first.prompt
 ```console
 $ check-comments --help | head -1
 check-comments - list the comments added since HEAD in this folder's git changes
-$ expand --help | head -1
-expand - spread one review sample into an empty folder as a git repository
 $ measure --help | head -1
 measure - run review on the samples, tie each finding to a row of the answers, and count hits and misses
 $ review --help | head -1

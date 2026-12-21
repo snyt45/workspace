@@ -2,7 +2,6 @@ class StartingState < SpecMdWorld
   CHECK_COMMENTS = File.join(DOTFILES, "harness/tools/review/check-comments")
   REVIEW = File.join(DOTFILES, "harness/tools/review/review")
   REVIEW_PLAN = File.join(DOTFILES, "harness/tools/review/review-plan")
-  EXPAND = File.join(DOTFILES, "harness/tools/review/samples/expand")
   MEASURE = File.join(DOTFILES, "harness/tools/review/samples/measure")
   ROLES = { "初見" => "first", "敵対的" => "adversarial", "判定" => "judge", "確かめ" => "confirm", "結び付け" => "match", "計画" => "plan" }
   CRITERIA = "# 受け入れ基準\n\n## 価値がある\n\n- 目的を満たしている\n\n## 変更しやすい\n\n- 責務が分かれている\n\n## 合格の決め方\n\n- 説明の箇条書き\n"
@@ -35,7 +34,6 @@ class StartingState < SpecMdWorld
     FileUtils.ln_s(CHECK_COMMENTS, path("bin/check-comments"))
     FileUtils.ln_s(REVIEW, path("bin/review"))
     FileUtils.ln_s(REVIEW_PLAN, path("bin/review-plan"))
-    FileUtils.ln_s(EXPAND, path("bin/expand"))
     FileUtils.ln_s(MEASURE, path("bin/measure"))
     write("criteria.md", CRITERIA)
     write("plan.md", PLAN)
