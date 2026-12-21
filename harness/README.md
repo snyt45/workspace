@@ -6,9 +6,9 @@
 
 ## 成果物が基準に届くまで
 
-1. 計画を渡して開く: `gate start <計画.yml>`。計画は YAML（title・purpose・scope・spec・design）で、書き方は [write-plan](skills/write-plan) にある。`.gate` に `@review` の行があれば、計画を [review-plan](tools/review) に読ませ、必須の指摘があれば開かない
+1. 計画を渡して開く: `gate start <計画.yml>`。計画は YAML（title・purpose・scope・spec・design）で、書き方は [write-plan](skills/write-plan) にある。計画は、いつも [review-plan](tools/review) に読ませ、必須の指摘があれば開かない
 2. 作る: lead が計画のファイル1つを worker に渡す。ユーザーとやり取りするのは lead だけ
-3. 確かめる: `gate check`。範囲の外を触っていないか、`.gate` の検査（テスト・コメント・秘密情報など）が通るかを見て、`.gate` に `@review` の行がある時だけ、通ったあとに [review](tools/review) が初見レビューと敵対的レビューで基準に照らす。この時は、不合格が3回になると check を断り、計画から見直す。`@review` の行が無ければ（この dotfiles の `.gate` には今は無い）、check は自動チェックだけで終わり、review は main に入れる前に lead がまとめて掛ける
+3. 確かめる: `gate check`。範囲の外を触っていないか、検査の表（どのリポジトリにも当てる秘密情報とコメントの検査と、リポジトリの `.gate` の検査）が通るかを見て、通ったあとに、いつも [review](tools/review) が初見レビューと敵対的レビューで基準に照らす。review は終了コードで返し、0 は合格、1 は不合格、2 は実行できない（数えない）。不合格が3回になると check を断り、計画から見直す。`.gate` に `@review` の行は無い
 4. 承認する: ユーザーが差分を見て承認すると、`gate ok` が、見せた差分と同じ物だけをコミットする
 
 途中の操作は [guardrails](guardrails) が自動で止める。コミットは gate を通す、本番を指すコマンドや秘密情報は通さない、根拠のない完了報告は差し戻す。作業の記録は `.git/gate/log.jsonl` に残り、`gate log` で読める。

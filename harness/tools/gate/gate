@@ -16,7 +16,7 @@ USAGE = <<~TEXT
     gate abort
     gate log [<commit>]
   start   read the plan (YAML: title, purpose, scope, spec, design), remember HEAD, record scope as the files you may touch. Changes inside scope are the target; changes outside are "carried in" and left alone. Reviews the plan first (tools/review/review-plan) and refuses to open on a required finding. The commit message is the title, then the purpose.
-  check   run five stages and print them: plan, files, checks, spec, review. Stages after the first one with a ✗ are skipped. A passing check saves a fingerprint of the target, the plan and the check tables.
+  check   run four stages and print them: plan, files, checks, review (no spec stage). Stages after the first one with a ✗ are skipped. A passing check saves a fingerprint of the target, the plan and the check tables.
           plan    title, purpose and spec must match what start saw (scope and design are re-read from the plan file)
           files   changes in scope; fails on changes outside scope, new commits, touched carried-in files, an empty target
           checks  harness/tools/gate/checks (secrets, comments) and the repository's .gate, for the files that match; the target files go in GATE_FILES, one per line

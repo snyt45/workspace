@@ -3,6 +3,7 @@ class StartingState < SpecMdWorld
   HOOK = File.join(DOTFILES, "harness/guardrails/commit/hook")
   HOOK_LABEL = "【guardrails/commit】"
   GATE_OPEN = "開いている"
+  FAKE_PLAN_AI = "#!/bin/sh\ncat > /dev/null\necho '{\"findings\":[]}'\n"
   INSIDE_REPO = "repo"
   WORKTREE = "worktree"
   GATE_FILE = ".gate"
@@ -74,7 +75,8 @@ class StartingState < SpecMdWorld
 
   def open_gate
     write("plan.yml", "title: step\npurpose: x\nscope:\n  - \"**\"\nspec:\n  - x\ndesign:\n  - x\n")
-    result = run([GATE, "start", path("plan.yml")], chdir: path("repo"))
+    write("bin/fake-plan-ai", FAKE_PLAN_AI, executable: true)
+    result = run([GATE, "start", path("plan.yml")], chdir: path("repo"), env: { "REVIEW_AI" => path("bin/fake-plan-ai") })
     raise "gate start failed: #{result.stderr}" unless result.success?
   end
 end
