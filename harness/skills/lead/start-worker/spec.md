@@ -250,15 +250,15 @@ $ launched t9 | grep ^claude
 claude --permission-mode auto --model opus
 ```
 
-## CLAUDE_GO=1 のとき、start-worker は、使用量を読まずに、作業者を claude-go で起動する
+## CLAUDE_GO=1 のとき、start-worker は、使用量を読まずに、作業者を cxgo で起動する
 
 ```console
 $ printf '作業A' | CLAUDE_GO=1 HC_TERMINAL_ID=t1 start-worker repo | tail -1
-agent claude-go (CLAUDE_GO=1)
-$ launched t9 | grep ^claude
-claude-go --permission-mode auto --model sonnet
+agent cxgo (CLAUDE_GO=1)
+$ launched t9 | grep ^cxgo
+cxgo --permission-mode auto --model sonnet
 $ calls | tail -1
-hc label t9 agent=claude-go
+hc label t9 agent=cxgo
 ```
 
 ## CLAUDE_GO が 1 でないとき、start-worker は、作業者を claude で起動する
@@ -281,7 +281,7 @@ $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail
 agent claude (usage 49%)
 ```
 
-## 使用量が50%（5h と 7d の高いほう）で作業者が自分だけのとき、start-worker は、1人目を claude-go で起動する
+## 使用量が50%（5h と 7d の高いほう）で作業者が自分だけのとき、start-worker は、1人目を cxgo で起動する
 
 ```状態
 端末  t1  p1  場所=app / lead  札=mina
@@ -290,18 +290,18 @@ agent claude (usage 49%)
 
 ```console
 $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
-agent claude-go (usage 50%)
-$ launched t9 | grep ^claude
-claude-go --permission-mode auto --model sonnet
+agent cxgo (usage 50%)
+$ launched t9 | grep ^cxgo
+cxgo --permission-mode auto --model sonnet
 $ calls | tail -1
-hc label t9 agent=claude-go
+hc label t9 agent=cxgo
 ```
 
-## 使用量が70%で3人目を立てるとき、start-worker は、Go が1人なら claude-go で起動して、3人のうち2人を Go にする
+## 使用量が70%で3人目を立てるとき、start-worker は、Go が1人なら cxgo で起動して、3人のうち2人を Go にする
 
 ```状態
 端末  t1  p1  場所=app / lead  札=mina
-端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=cxgo
 端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude
 名前  worker  fizz  kai  moss
 使用量  5h 12% 7d 70%
@@ -309,15 +309,15 @@ hc label t9 agent=claude-go
 
 ```console
 $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
-agent claude-go (usage 70%)
+agent cxgo (usage 70%)
 ```
 
 ## 使用量が70%でも Go が目標に届いているとき、start-worker は、claude で起動する
 
 ```状態
 端末  t1  p1  場所=app / lead  札=mina
-端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
-端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude-go
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=cxgo
+端末  t3  p3  場所=app / workers app  札=kai  エージェント=cxgo
 名前  worker  fizz  kai  moss
 使用量  5h 12% 7d 70%
 ```
@@ -327,19 +327,19 @@ $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail
 agent claude (usage 70%)
 ```
 
-## 使用量が90%のとき、start-worker は、同じ space の作業者が全員 Go でも、3人目を claude-go で起動する
+## 使用量が90%のとき、start-worker は、同じ space の作業者が全員 Go でも、3人目を cxgo で起動する
 
 ```状態
 端末  t1  p1  場所=app / lead  札=mina
-端末  t2  p2  場所=app / workers app  札=fizz  エージェント=claude-go
-端末  t3  p3  場所=app / workers app  札=kai  エージェント=claude-go
+端末  t2  p2  場所=app / workers app  札=fizz  エージェント=cxgo
+端末  t3  p3  場所=app / workers app  札=kai  エージェント=cxgo
 名前  worker  fizz  kai  moss
 使用量  5h 90% 7d 12%
 ```
 
 ```console
 $ printf '作業A' | env -u CLAUDE_GO HC_TERMINAL_ID=t1 start-worker repo | tail -1
-agent claude-go (usage 90%)
+agent cxgo (usage 90%)
 ```
 
 ## agent の札を付ける命令が失敗したとき、start-worker は、端末を残して失敗する

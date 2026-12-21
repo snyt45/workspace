@@ -1,12 +1,12 @@
 require "minitest/autorun"
 require_relative "../support/bin_tool_sandbox"
 
-describe "claude-go" do
+describe "cxgo" do
   let(:sandbox) { BinToolSandbox.new }
   after { sandbox.cleanup }
 
-  def run_claude_go(*args, env: {})
-    sandbox.run([File.join(BinToolSandbox::BIN, "claude-go"), *args], env: { "OPENCODE_GO_KEY" => nil }.merge(env), chdir: sandbox.work_dir)
+  def run_cxgo(*args, env: {})
+    sandbox.run([File.join(BinToolSandbox::BIN, "cxgo"), *args], env: { "OPENCODE_GO_KEY" => nil }.merge(env), chdir: sandbox.work_dir)
   end
 
   def show_env_on_claude
@@ -22,7 +22,7 @@ describe "claude-go" do
 
   it "$OPENCODE_GO_KEY を ANTHROPIC_AUTH_TOKEN にして、Go の環境変数と既定の --model sonnet で claude を起動する" do
     show_env_on_claude
-    result = run_claude_go("--permission-mode", "auto", "作業A", env: { "OPENCODE_GO_KEY" => "env-key" })
+    result = run_cxgo("--permission-mode", "auto", "作業A", env: { "OPENCODE_GO_KEY" => "env-key" })
 
     assert_equal 0, result.exit_code, result.output
     assert_equal "https://opencode.ai/inference/go|env-key|glm-5.3|deepseek-v4.1-flash|hy4-flash|1\n", result.stdout
@@ -33,7 +33,7 @@ describe "claude-go" do
   it "環境変数が無ければ、Keychain の OPENCODE_GO_KEY を読んで ANTHROPIC_AUTH_TOKEN にする" do
     show_env_on_claude
     fake_keychain("keychain-key\n")
-    result = run_claude_go
+    result = run_cxgo
 
     assert_equal 0, result.exit_code, result.output
     assert_includes result.stdout, "|keychain-key|"
@@ -42,8 +42,8 @@ describe "claude-go" do
 
   it "--model か --model= を渡すと既定の --model sonnet を付けず、ほかの引数（--help も）もそのまま claude に渡す" do
     show_env_on_claude
-    run_claude_go("--permission-mode", "auto", "--model", "opus", "作業A", env: { "OPENCODE_GO_KEY" => "env-key" })
-    run_claude_go("--model=opus", "--help", env: { "OPENCODE_GO_KEY" => "env-key" })
+    run_cxgo("--permission-mode", "auto", "--model", "opus", "作業A", env: { "OPENCODE_GO_KEY" => "env-key" })
+    run_cxgo("--model=opus", "--help", env: { "OPENCODE_GO_KEY" => "env-key" })
 
     assert_equal [["--permission-mode", "auto", "--model", "opus", "作業A"], ["--model=opus", "--help"]], sandbox.calls("claude")
   end
@@ -51,7 +51,7 @@ describe "claude-go" do
   it "$OPENCODE_GO_KEY が空文字なら、Keychain に切り替える" do
     show_env_on_claude
     fake_keychain("keychain-key\n")
-    result = run_claude_go(env: { "OPENCODE_GO_KEY" => "" })
+    result = run_cxgo(env: { "OPENCODE_GO_KEY" => "" })
 
     assert_equal 0, result.exit_code, result.output
     assert_includes result.stdout, "|keychain-key|"
@@ -62,10 +62,10 @@ describe "claude-go" do
     [-> { fake_keychain("", exit_code: 44); {} },
      -> { fake_keychain("\n"); {} },
      -> { { "PATH" => sandbox.folder("no-commands") } }].each do |setup|
-      result = run_claude_go(env: setup.call)
+      result = run_cxgo(env: setup.call)
 
       assert_equal 1, result.exit_code
-      assert_match(/\Aclaude-go: no key: /, result.stderr)
+      assert_match(/\Acxgo: no key: /, result.stderr)
     end
     assert_empty sandbox.calls("claude")
   end

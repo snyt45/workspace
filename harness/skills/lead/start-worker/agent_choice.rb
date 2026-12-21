@@ -14,10 +14,10 @@ module StartWorker
     end
 
     def call(workers)
-      return Choice.new("claude-go", "CLAUDE_GO=1") if ENV["CLAUDE_GO"] == "1"
+      return Choice.new("cxgo", "CLAUDE_GO=1") if ENV["CLAUDE_GO"] == "1"
       usage = read_usage
       return Choice.new("claude", "usage unreadable") unless usage
-      Choice.new(go_target(workers.size + 1, usage) > workers.count { it[:agent] == "claude-go" } ? "claude-go" : "claude", "usage #{usage}%")
+      Choice.new(go_target(workers.size + 1, usage) > workers.count { it[:agent] == "cxgo" } ? "cxgo" : "claude", "usage #{usage}%")
     end
 
     private

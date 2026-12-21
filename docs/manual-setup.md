@@ -131,9 +131,9 @@ SlimBlade Pro トラックボール用アプリ
 
 自分の mod・テーマ・背景は、herdr-mods のリポジトリの `install.sh` が入れる。dotfiles はそのリポジトリと版（コミット）を `herdr-mods.txt` に1行で持つ。`mise run herdr-mods` を打つ（`mise run setup` にも入っている）。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない。レイアウト・キー・設定は dotfiles に残り、リンクで入る。
 
-### claude-go（OpenCode Go）
+### cxgo（OpenCode Go）
 
-`claude-go` は Claude Code を OpenCode Go 経由で起動する。鍵は環境変数 `OPENCODE_GO_KEY` か macOS の Keychain から読む。作業者や herdr が立てるリードは環境変数を受け取らないので、次の1回だけ Keychain に入れる（値は対話で聞かれ、画面や履歴に残らない）:
+`cxgo` は Claude Code を OpenCode Go 経由で起動する。鍵は環境変数 `OPENCODE_GO_KEY` か macOS の Keychain から読む。作業者や herdr が立てるリードは環境変数を受け取らないので、次の1回だけ Keychain に入れる（値は対話で聞かれ、画面や履歴に残らない）:
 
 ```sh
 security add-generic-password -a "$USER" -s OPENCODE_GO_KEY -w

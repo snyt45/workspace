@@ -7,9 +7,9 @@ def key
   out, status = Open3.capture2("security", "find-generic-password", "-a", ENV.fetch("USER"), "-s", "OPENCODE_GO_KEY", "-w", err: File::NULL)
   return [out.strip, nil] if status.success? && !out.strip.empty?
 
-  [nil, "claude-go: no key: set $OPENCODE_GO_KEY, or add it to the macOS Keychain (see the claude-go section of docs/manual-setup.md)"]
+  [nil, "cxgo: no key: set $OPENCODE_GO_KEY, or add it to the macOS Keychain (see the cxgo section of docs/manual-setup.md)"]
 rescue SystemCallError => e
-  [nil, "claude-go: no key: #{e.message}"]
+  [nil, "cxgo: no key: #{e.message}"]
 end
 
 auth, problem = key

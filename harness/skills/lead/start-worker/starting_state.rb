@@ -128,7 +128,7 @@ class StartingState < SpecMdWorld
     write("bin/calls", CALLS, executable: true)
     write("bin/launched", LAUNCHED, executable: true)
     write("bin/launch/claude", FAKE_CLAUDE, executable: true)
-    write("bin/launch/claude-go", FAKE_CLAUDE, executable: true)
+    write("bin/launch/cxgo", FAKE_CLAUDE, executable: true)
     write(".claude/statusline.rb", FAKE_STATUSLINE, executable: true)
     write("bin/usage.txt", state.grep(/\A使用量/).map { it.split(/\s{2,}/, 2).last }.first || "5h 0% 7d 0%")
     write("bin/world.json", { terminals: terminals_of(state), launched: launched_of(state), next: 9, broken: state.grep(/\A故障/).map { it.split(/\s{2,}/, 2).last } }.to_json)
