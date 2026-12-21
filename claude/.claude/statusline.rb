@@ -9,6 +9,8 @@ USAGE = <<~TEXT
          statusline.rb usage [<terminal>]   print "5h 47% 7d 56%" read from the status line on the hc screen
                                             (default $HC_TERMINAL_ID; a 5h or 7d field Claude Code did not show reads as 0%;
                                             one cut off at the edge of the screen is an error: exit 1, "7d ?" on stderr)
+         statusline.rb tokens [<transcript>] print "tokens 1234567 cache 92%" from a transcript
+                                            (default: the transcript kept by the last status line of this session)
 TEXT
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
@@ -29,11 +31,20 @@ RESET = "\e[0m"
 DIM = "\e[2m"
 CTX_PLACE = %w[context_window]
 USAGE_LABELS = %w[5h 7d]
-SHOWN_AFTER = { "5h" => %w[7d cpu mem disk], "7d" => %w[cpu mem disk] }
+MAIN_LABELS = %w[ctx 5h 7d].freeze
+SYSTEM_LABELS = %w[cpu mem disk].freeze
+TAIL_LABELS = %w[tok].freeze
+DISPLAY_ORDER = MAIN_LABELS + SYSTEM_LABELS + TAIL_LABELS
+SHOWN_AFTER = USAGE_LABELS.to_h { |label| [label, DISPLAY_ORDER.drop(DISPLAY_ORDER.index(label) + 1)] }
 UNREADABLE = "?"
 DISK = "/System/Volumes/Data"
 SYSTEM_CACHE = File.join(Dir.tmpdir, "statusline-system.json")
 SYSTEM_TTL = 5
+TOKEN_FIELDS = %w[input_tokens cache_creation_input_tokens cache_read_input_tokens output_tokens].freeze
+CACHE_INPUT_FIELDS = TOKEN_FIELDS - ["output_tokens"]
+CACHE_READ = "cache_read_input_tokens"
+
+TranscriptError = Class.new(StandardError)
 
 module ClaudeSubscription
   PLACES = { "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
@@ -103,26 +114,34 @@ def main(argv)
     puts USAGE
   elsif argv.first == "usage" && argv.size <= 2
     cmd_usage(argv[1] || ENV["HC_TERMINAL_ID"] || abort("statusline: $HC_TERMINAL_ID is not set (run inside a hc terminal)"))
+  elsif argv.first == "tokens" && argv.size <= 2
+    cmd_tokens(argv[1])
   else
-    abort "statusline: usage: statusline.rb [usage [<terminal>]]"
+    abort "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>]]"
   end
 end
 
 def cmd_line(status)
+  transcript = status["transcript_path"]
+  remember_transcript(status["session_id"], transcript)
   model = status.fetch("model", {}).fetch("display_name", "Claude")
   terminal = herdr_terminal
   label_agent(terminal, status.dig("model", "display_name"), status.dig("effort", "level"))
   ctx = status.dig(*CTX_PLACE, "used_percentage")
-  main = (ctx ? [["ctx", ctx]] : []) + usage_source.limits(status).to_a
-  system = system_percents.to_a
+  fields = ctx ? { "ctx" => ctx } : {}
+  fields.merge!(usage_source.limits(status))
+  fields.merge!(system_percents)
+  tok = token_label(transcript)
+  fields["tok"] = tok if tok
   cols = terminal&.fetch("cols", nil)
-  rows = LAYOUTS.map { render(it, model, main, system) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
-  print((rows || render(LAYOUTS.last, model, main, system)).join("\n"))
+  rows = LAYOUTS.map { render(it, model, fields) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
+  print((rows || render(LAYOUTS.last, model, fields)).join("\n"))
 end
 
-def render(layout, model, main, system)
-  first = [model] + main.map { |label, percent| field(label, percent, layout[:main]) }
-  second = system.map { |label, percent| field(label, percent, layout[:system]) }
+def render(layout, model, fields)
+  first = [model] + MAIN_LABELS.filter_map { |label| field(label, fields[label], layout[:main]) if fields.key?(label) }
+  second = SYSTEM_LABELS.filter_map { |label| field(label, fields[label], layout[:system]) if fields.key?(label) }
+  second += TAIL_LABELS.filter_map { fields[it] if fields.key?(it) }
   layout[:rows] == 1 ? [row(first + second)] : [row(first), row(second)].reject { it.empty? }
 end
 
@@ -163,6 +182,96 @@ def cmd_usage(terminal)
   shown = percents.map { |label, percent| percent == UNREADABLE ? "#{label} ?" : "#{label} #{percent}%" }.join(" ")
   abort "statusline: the status line is cut off on the screen: #{shown}" if percents.value?(UNREADABLE)
   puts shown
+end
+
+def cmd_tokens(transcript)
+  usage = read_transcript_usage(transcript || recorded_transcript)
+  puts "tokens #{token_total(usage)} cache #{cache_percent(usage)}%"
+rescue TranscriptError => e
+  abort "statusline: #{e.message}"
+end
+
+def transcript_file(session_id) = File.join(Dir.tmpdir, "statusline-transcript-#{session_id}")
+
+def remember_transcript(session_id, transcript)
+  return unless session_id.is_a?(String) && transcript.is_a?(String)
+  return if session_id.empty? || transcript.empty?
+
+  File.write(transcript_file(session_id), transcript)
+rescue SystemCallError, ArgumentError
+  nil
+end
+
+def recorded_transcript
+  session_id = ENV["CLAUDE_CODE_SESSION_ID"].to_s
+  raise TranscriptError, "CLAUDE_CODE_SESSION_ID is not set (pass <transcript>)" if session_id.empty?
+
+  file = transcript_file(session_id)
+  raise TranscriptError, "no recorded transcript for this session: #{file}" unless File.file?(file)
+
+  transcript = File.read(file, encoding: "UTF-8").strip
+  raise TranscriptError, "no transcript path recorded for this session: #{file}" if transcript.empty?
+
+  transcript
+rescue SystemCallError, ArgumentError => e
+  raise TranscriptError, "cannot read recorded transcript: #{file} (#{e.message})"
+end
+
+def read_transcript_usage(path)
+  raise TranscriptError, "no transcript file: #{path}" unless path.is_a?(String) && !path.empty? && File.file?(path)
+
+  usage = Hash.new(0)
+  seen = {}
+  count = 0
+  File.foreach(path, encoding: "UTF-8") do |line|
+    next if line.strip.empty?
+
+    entry = JSON.parse(line)
+    next unless entry.is_a?(Hash) && entry["type"] == "assistant"
+
+    message = entry["message"]
+    next unless message.is_a?(Hash)
+
+    fields = message["usage"]
+    next unless fields.is_a?(Hash)
+
+    present = TOKEN_FIELDS.select { fields[it].is_a?(Numeric) }
+    next if present.empty?
+
+    id = message["id"]
+    next if id && seen[id]
+
+    seen[id] = true if id
+    present.each { |field| usage[field] += fields[field].to_i }
+    count += 1
+  end
+  raise TranscriptError, "no usage in transcript: #{path}" if count.zero?
+
+  usage
+rescue JSON::ParserError, ArgumentError, SystemCallError, RangeError => e
+  raise TranscriptError, "cannot read transcript #{path}: #{e.message}"
+end
+
+def token_total(usage) = TOKEN_FIELDS.sum { usage[it] }
+
+def cache_percent(usage)
+  input = CACHE_INPUT_FIELDS.sum { usage[it] }
+  input.zero? ? 0 : (usage[CACHE_READ] * 200 + input) / (2 * input)
+end
+
+def token_label(transcript)
+  usage = read_transcript_usage(transcript)
+  "tok #{compact_tokens(token_total(usage))} #{cache_percent(usage)}%"
+rescue TranscriptError
+  nil
+end
+
+def compact_tokens(count)
+  return count.to_s if count < 1_000
+
+  unit, suffix = count >= 1_000_000 ? [1_000_000, "M"] : [1_000, "k"]
+  tenths = (count * 10 + unit / 2) / unit
+  "#{tenths / 10}.#{tenths % 10}#{suffix}"
 end
 
 # cpu / mem / disk は数秒ごとにだけ取り直し、間は一時フォルダのキャッシュを使う。取れなかった欄は出さない

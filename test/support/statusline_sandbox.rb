@@ -1,4 +1,5 @@
 require "json"
+require "shellwords"
 require_relative "sandbox"
 
 class StatuslineSandbox < Sandbox
@@ -36,11 +37,28 @@ class StatuslineSandbox < Sandbox
 
   def curl_stdin = File.exist?(path("bin/curl.stdin")) ? read("bin/curl.stdin") : ""
 
-  def line(model: "Opus 5.5", cols: nil, effort: nil, labels: {}, on_label: "", contract: :subscription, **percents)
+  def line(model: "Opus 5.5", cols: nil, effort: nil, labels: {}, on_label: "", contract: :subscription, transcript: nil, session_id: nil, **percents)
     fake_system_commands
     fake_command("hc", replies: { "get #{TERMINAL}" => { "cols" => cols, "labels" => labels }.to_json }, then_ruby: on_label) if cols
     env = contract_env(contract).merge("TMPDIR" => folder("tmp"), "HC_TERMINAL_ID" => cols && TERMINAL)
-    run_ruby(STATUSLINE, input: status_json(model, effort, percents).to_json, env:).stdout
+    run_ruby(STATUSLINE, input: status_json(model, effort, percents, transcript, session_id).to_json, env:).stdout
+  end
+
+  def write_transcript(entries, name: "transcript.jsonl")
+    lines = entries.map { it.is_a?(String) ? it : JSON.generate(it) }
+    write(name, lines.empty? ? "" : "#{lines.join("\n")}\n")
+  end
+
+  def tokens_env(env = {})
+    contract_env(:subscription).merge("TMPDIR" => folder("tmp"), "CLAUDE_CODE_SESSION_ID" => nil).merge(env)
+  end
+
+  def tokens(*args, env: {})
+    run_ruby(STATUSLINE, "tokens", *args, env: tokens_env(env))
+  end
+
+  def tokens_via_shell(env: {})
+    run(["sh", "-c", "#{Shellwords.escape(RbConfig.ruby)} #{Shellwords.escape(STATUSLINE)} tokens"], env: tokens_env(env))
   end
 
   # 裏で付けるので、hc label が呼ばれるのを少し待つ（呼ばれないことを確かめるときは、同じだけ待って空を確かめる）
@@ -73,13 +91,15 @@ class StatuslineSandbox < Sandbox
 
   private
 
-  def status_json(model, effort, percents)
+  def status_json(model, effort, percents, transcript = nil, session_id = nil)
     status = { "model" => { "display_name" => model } }
     status["effort"] = { "level" => effort } if effort
     status["context_window"] = { "used_percentage" => percents[:ctx] } if percents.key?(:ctx)
     status["rate_limits"] = {}
     status["rate_limits"]["five_hour"] = { "used_percentage" => percents[:five_hour] } if percents.key?(:five_hour)
     status["rate_limits"]["seven_day"] = { "used_percentage" => percents[:seven_day] } if percents.key?(:seven_day)
+    status["transcript_path"] = transcript if transcript
+    status["session_id"] = session_id if session_id
     status
   end
 end
