@@ -101,6 +101,50 @@ gate  開いている
 通る    git -C other commit -m x
 ```
 
+## .git の中のファイルを書き換えようとすると、commit は、.gate があるリポジトリで、gate が開いていても止める
+
+Edit・Write・NotebookEdit が書き換える先で決める。行は `道具 ファイル` の形で、ファイルは作業場（リポジトリの外のフォルダ）からの場所場合
+
+```状態
+.gate  ある
+gate  開いている
+作業場所  repo の外
+```
+
+```hook
+止まる  Edit repo/.git/gate.json
+理由    .git の中
+止まる  Write repo/.git/hooks/pre-commit
+止まる  NotebookEdit repo/.git/note.ipynb
+```
+
+## worktree の git フォルダの中のファイルを書き換えようとしても、commit は、.gate のあるリポジトリで止める
+
+```状態
+.gate  ある
+gate  開いている
+作業場所  worktree
+```
+
+```hook
+止まる  Write repo/.git/worktrees/side/gate.json
+理由    .git の中
+```
+
+## .git の外のファイルと、.gate が無いリポジトリの .git の中のファイルを書き換えようとしても、commit は、止めない
+
+```状態
+.gate  ある
+gate  開いている
+作業場所  repo の外
+```
+
+```hook
+通る    Edit repo/a.txt
+通る    Write repo/doc/new.txt
+通る    Write other/.git/config
+```
+
 ## .gate があるリポジトリでは、commit は、gate が開いていなくても git commit を止め、gate での進め方を返す
 
 ```状態

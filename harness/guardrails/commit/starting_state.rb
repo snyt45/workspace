@@ -7,6 +7,8 @@ class StartingState < SpecMdWorld
   WORKTREE = "worktree"
   GATE_FILE = ".gate"
   PRESENT = "ある"
+  EDIT_TOOLS = %w[Edit Write NotebookEdit]
+  PATH_KEY = { "NotebookEdit" => "notebook_path" }
 
   def initialize(state)
     super()
@@ -21,10 +23,19 @@ class StartingState < SpecMdWorld
   end
 
   def judge(command)
+    tool, file = command.split(" ", 2)
+    return judge_written(tool, file) if EDIT_TOOLS.include?(tool)
+
     result = run_ruby(HOOK, input: { tool_input: { command: }, cwd: @working_folder }.to_json)
     ask = result.json&.dig("hookSpecificOutput", "permissionDecisionReason")
     return ["確認を出す", ask] if ask&.start_with?(HOOK_LABEL) && result.success?
 
+    [verdict_of(result, HOOK_LABEL), result.stderr]
+  end
+
+  def judge_written(tool, file)
+    input = { tool_name: tool, tool_input: { PATH_KEY.fetch(tool, "file_path") => path(file) }, cwd: @working_folder }
+    result = run_ruby(HOOK, input: input.to_json)
     [verdict_of(result, HOOK_LABEL), result.stderr]
   end
 

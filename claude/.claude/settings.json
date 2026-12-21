@@ -140,7 +140,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/edit/hook",
+            "command": "~/.dotfiles/harness/guardrails/commit/hook",
             "timeout": 10
           }
         ]
