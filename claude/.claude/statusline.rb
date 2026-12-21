@@ -27,13 +27,74 @@ BAR_CHARS = BLOCKS + EMPTY
 SEP = "│"
 RESET = "\e[0m"
 DIM = "\e[2m"
-FIELDS = { "ctx" => %w[context_window], "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
+CTX_PLACE = %w[context_window]
 USAGE_LABELS = %w[5h 7d]
 SHOWN_AFTER = { "5h" => %w[7d cpu mem disk], "7d" => %w[cpu mem disk] }
 UNREADABLE = "?"
 DISK = "/System/Volumes/Data"
 SYSTEM_CACHE = File.join(Dir.tmpdir, "statusline-system.json")
 SYSTEM_TTL = 5
+
+module ClaudeSubscription
+  PLACES = { "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
+
+  def self.limits(status) = PLACES.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }.to_h
+  def self.no_limits_reason = nil
+end
+
+module AnthropicApi
+  def self.limits(_status) = {}
+  def self.no_limits_reason = "an Anthropic API key has no 5h or 7d limit (usage is billed per token)"
+end
+
+module OpenCodeGo
+  URL = "https://opencode.ai/inference/go/v1/usage"
+  CACHE = File.join(Dir.tmpdir, "statusline-go-usage.json")
+  CURL_ARGS = ["-sS", "-f", "--max-time", "3", "-K", "-", URL].freeze
+  TTL = 5
+
+  def self.limits(_status)
+    cached = fresh_cache
+    return cached if cached
+
+    fetched = fetch
+    File.write(CACHE, JSON.generate(fetched)) if fetched.any? rescue nil
+    fetched
+  end
+
+  def self.no_limits_reason = ("could not read the OpenCode Go usage (is $ANTHROPIC_AUTH_TOKEN set and the API reachable?)" if limits({}).empty?)
+
+  def self.fresh_cache
+    return unless File.exist?(CACHE) && Time.now - File.mtime(CACHE) < TTL
+
+    JSON.parse(File.read(CACHE))
+  rescue JSON::ParserError
+    nil
+  end
+
+  # 理由: トークンを curl の引数に出すと ps に見えるので、設定として標準入力で渡す
+  def self.fetch
+    token = ENV["ANTHROPIC_AUTH_TOKEN"].to_s
+    return {} if token.empty? || token.match?(/["\\\s]/)
+
+    out, _, status = Open3.capture3("curl", *CURL_ARGS, stdin_data: %(header = "Authorization: Bearer #{token}"\n))
+    return {} unless status.success?
+
+    body = JSON.parse(out)
+    return {} unless body.is_a?(Hash)
+
+    { "5h" => body.dig("rolling", "percent"), "7d" => body.dig("weekly", "percent") }.select { |_, percent| percent.is_a?(Numeric) }.transform_values(&:to_f)
+  rescue SystemCallError, JSON::ParserError, TypeError
+    {}
+  end
+end
+
+def usage_source(env = ENV)
+  if env["ANTHROPIC_BASE_URL"].to_s.include?("opencode.ai") then OpenCodeGo
+  elsif !env["ANTHROPIC_API_KEY"].to_s.empty? then AnthropicApi
+  else ClaudeSubscription
+  end
+end
 
 def main(argv)
   if argv.empty?
@@ -51,7 +112,8 @@ def cmd_line(status)
   model = status.fetch("model", {}).fetch("display_name", "Claude")
   terminal = herdr_terminal
   label_agent(terminal, status.dig("model", "display_name"), status.dig("effort", "level"))
-  main = FIELDS.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }
+  ctx = status.dig(*CTX_PLACE, "used_percentage")
+  main = (ctx ? [["ctx", ctx]] : []) + usage_source.limits(status).to_a
   system = system_percents.to_a
   cols = terminal&.fetch("cols", nil)
   rows = LAYOUTS.map { render(it, model, main, system) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
@@ -92,6 +154,8 @@ rescue SystemCallError
 end
 
 def cmd_usage(terminal)
+  reason = usage_source.no_limits_reason
+  abort "statusline: #{reason}" if reason
   screen, error, status = Open3.capture3("hc", "read", "--lines", "0", terminal)
   abort "statusline: hc read #{terminal} failed: #{error.strip}" unless status.success?
   percents = usage_on(screen.force_encoding("UTF-8").lines)

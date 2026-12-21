@@ -158,6 +158,100 @@ describe "statusline" do
     assert_match(/\Astatusline: hc read T1 failed/, hc_failed.stderr)
   end
 
+  describe "契約ごとの使用量" do
+    GO_BODY = { "rolling" => { "percent" => 31 }, "weekly" => { "percent" => 64 } }.to_json
+
+    def go_line(**) = sandbox.line(contract: :go, **).gsub(/\e\[[0-9;]*m/, "")
+
+    it "OpenCode Go では、rate_limits が渡らなくても API の rolling を 5h、weekly を 7d として同じ形で出す" do
+      sandbox.fake_go_usage(GO_BODY)
+
+      assert_includes go_line(ctx: 12.5), "│ 5h ███░░░░░░░ 31% │ 7d ██████▍░░░ 64% │ cpu"
+      assert_includes go_line(ctx: 12.5), "ctx █▎░░░░░░░░ 12% │ 5h"
+    end
+
+    it "Go のトークンは curl の引数に出さず標準入力で渡し、使用量は数秒キャッシュして古くなれば取り直す" do
+      sandbox.fake_go_usage(GO_BODY)
+      2.times { go_line }
+
+      assert_equal 1, sandbox.calls("curl").size
+      assert_equal [], sandbox.calls("curl").flatten.grep(/go-fake-token/)
+      assert_includes sandbox.curl_stdin, "Authorization: Bearer go-fake-token"
+
+      File.utime(Time.now - 60, Time.now - 60, sandbox.path("tmp/statusline-go-usage.json"))
+      go_line
+      assert_equal 2, sandbox.calls("curl").size
+    end
+
+    it "Go の使用量が取れない時（API の失敗・読めない答え）は 5h と 7d を出さず、ほかの欄は出す" do
+      sandbox.fake_go_usage("", exit_code: 22)
+      failed = go_line(ctx: 12.5)
+      garbled = ["not json", "null", "42", { "rolling" => 5 }.to_json, { "rolling" => { "percent" => {} } }.to_json, { "rolling" => { "percent" => "abc" } }.to_json].map do |body|
+        sandbox.fake_go_usage(body)
+        File.delete(sandbox.path("tmp/statusline-go-usage.json")) if File.exist?(sandbox.path("tmp/statusline-go-usage.json"))
+        go_line(ctx: 12.5)
+      end
+
+      [failed, *garbled].each do |out|
+        assert_includes out, "ctx"
+        assert_includes out, "cpu"
+        refute_match(/5h|7d/, out)
+      end
+    end
+
+    it "失敗した取得はキャッシュせず、次の呼び出しで取り直す" do
+      sandbox.fake_go_usage("", exit_code: 22)
+      2.times { go_line }
+
+      assert_equal 2, sandbox.calls("curl").size
+    end
+
+    it "Go のトークンが無い（空の）ときは API を呼ばず、5h と 7d を出さない" do
+      sandbox.fake_go_usage(GO_BODY)
+      sandbox.fake_system_commands
+      env = sandbox.contract_env(:go).merge("ANTHROPIC_AUTH_TOKEN" => "", "TMPDIR" => sandbox.folder("tmp"))
+      out = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}", env:).stdout
+
+      assert_empty sandbox.calls("curl")
+      refute_match(/5h|7d/, out)
+
+      env["ANTHROPIC_AUTH_TOKEN"] = %(bad"token\nheader = "X: y)
+      sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}", env:)
+      assert_empty sandbox.calls("curl")
+    end
+
+    it "Anthropic API キーの環境では 5h と 7d を出さず、usage は上限が無い理由を出して 1 で終わる" do
+      out = sandbox.line(contract: :api, ctx: 12.5, five_hour: 62.5).gsub(/\e\[[0-9;]*m/, "")
+      result = sandbox.usage(sandbox.screen_line(ctx: 20), contract: :api)
+
+      refute_match(/5h|7d/, out)
+      assert_equal [1, ""], [result.exit_code, result.stdout]
+      assert_match(/\Astatusline: an Anthropic API key has no 5h or 7d limit/, result.stderr)
+    end
+
+    it "ANTHROPIC_BASE_URL が OpenCode Go なら、API キーがあっても Go を使う" do
+      sandbox.fake_go_usage(GO_BODY)
+      env = sandbox.contract_env(:go).merge("ANTHROPIC_API_KEY" => "sk-fake", "TMPDIR" => sandbox.folder("tmp"))
+      sandbox.fake_system_commands
+      out = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}", env:).stdout
+
+      assert_includes out, "31%"
+    end
+
+    it "usage は、Go の使用量が読めない時（応答の形が違う・トークンが空）は理由を出して 1 で終わる" do
+      sandbox.fake_go_usage("null")
+      result = sandbox.usage(sandbox.screen_line(five_hour: 31, seven_day: 64), contract: :go)
+
+      assert_equal [1, ""], [result.exit_code, result.stdout]
+      assert_match(/\Astatusline: could not read the OpenCode Go usage/, result.stderr)
+    end
+
+    it "usage は Go でも画面の 5h と 7d を同じ形で読む" do
+      sandbox.fake_go_usage(GO_BODY)
+      assert_equal "5h 31% 7d 64%\n", sandbox.usage(sandbox.screen_line(five_hour: 31, seven_day: 64), contract: :go).stdout
+    end
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     help = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "--help")
     wrong = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "nope")

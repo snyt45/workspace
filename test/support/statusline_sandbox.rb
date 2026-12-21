@@ -18,10 +18,28 @@ class StatuslineSandbox < Sandbox
 
   # cols: hc get が返す端末の幅。nil は herdr の外（$HC_TERMINAL_ID なし）
   # labels: hc get が返す、今の端末のラベル。effort: JSON に渡る努力の水準（nil は渡らない）。on_label: hc label が実行する ruby
-  def line(model: "Opus 5.5", cols: nil, effort: nil, labels: {}, on_label: "", **percents)
+  CONTRACTS = {
+    subscription: {},
+    api: { "ANTHROPIC_API_KEY" => "sk-fake" },
+    go: { "ANTHROPIC_BASE_URL" => "https://opencode.ai/inference/go", "ANTHROPIC_AUTH_TOKEN" => "go-fake-token" }
+  }.freeze
+  # 理由: 本物の環境の ANTHROPIC_* が混ざると契約の選び方が変わるので、毎回 nil で消してから足す
+  NO_CONTRACT = { "ANTHROPIC_API_KEY" => nil, "ANTHROPIC_BASE_URL" => nil, "ANTHROPIC_AUTH_TOKEN" => nil }.freeze
+
+  def contract_env(contract) = NO_CONTRACT.merge(CONTRACTS.fetch(contract))
+
+  # 理由: curl（Go の使用量 API）の偽物: body を返し、標準入力に渡された設定を curl.stdin に残す
+  def fake_go_usage(body, exit_code: 0)
+    fake_command("curl", replies: { "" => body }, exit_code:,
+                         then_ruby: %(File.write(File.join(BIN, "curl.stdin"), STDIN.read)))
+  end
+
+  def curl_stdin = File.exist?(path("bin/curl.stdin")) ? read("bin/curl.stdin") : ""
+
+  def line(model: "Opus 5.5", cols: nil, effort: nil, labels: {}, on_label: "", contract: :subscription, **percents)
     fake_system_commands
     fake_command("hc", replies: { "get #{TERMINAL}" => { "cols" => cols, "labels" => labels }.to_json }, then_ruby: on_label) if cols
-    env = { "TMPDIR" => folder("tmp"), "HC_TERMINAL_ID" => cols && TERMINAL }
+    env = contract_env(contract).merge("TMPDIR" => folder("tmp"), "HC_TERMINAL_ID" => cols && TERMINAL)
     run_ruby(STATUSLINE, input: status_json(model, effort, percents).to_json, env:).stdout
   end
 
@@ -43,14 +61,14 @@ class StatuslineSandbox < Sandbox
   def make_cache_stale = File.utime(Time.now - 60, Time.now - 60, path("tmp/statusline-system.json"))
   def screen_line(**percents) = line(**percents).gsub(/\e\[[0-9;]*m/, "")
 
-  def usage(*screen_lines)
+  def usage(*screen_lines, contract: :subscription)
     fake_command("hc", replies: { "read --lines 0 #{TERMINAL}" => screen_lines.map { "#{it}\n" }.join })
-    run_ruby(STATUSLINE, "usage", env: { "HC_TERMINAL_ID" => TERMINAL })
+    run_ruby(STATUSLINE, "usage", env: contract_env(contract).merge("HC_TERMINAL_ID" => TERMINAL, "TMPDIR" => folder("tmp")))
   end
 
   def usage_when_hc_fails
     fake_command("hc", exit_code: 1)
-    run_ruby(STATUSLINE, "usage", env: { "HC_TERMINAL_ID" => TERMINAL })
+    run_ruby(STATUSLINE, "usage", env: contract_env(:subscription).merge("HC_TERMINAL_ID" => TERMINAL))
   end
 
   private
