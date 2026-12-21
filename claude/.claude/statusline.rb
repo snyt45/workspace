@@ -94,7 +94,7 @@ module OpenCodeGo
     body = JSON.parse(out)
     return {} unless body.is_a?(Hash)
 
-    { "5h" => body.dig("rolling", "percent"), "7d" => body.dig("weekly", "percent") }.select { |_, percent| percent.is_a?(Numeric) }.transform_values(&:to_f)
+    { "5h" => body.dig("usage", "rolling", "percent"), "7d" => body.dig("usage", "weekly", "percent") }.select { |_, percent| percent.is_a?(Numeric) }.transform_values(&:to_f)
   rescue SystemCallError, JSON::ParserError, TypeError
     {}
   end

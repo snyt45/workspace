@@ -172,7 +172,13 @@ describe "statusline" do
   end
 
   describe "契約ごとの使用量" do
-    GO_BODY = { "rolling" => { "percent" => 31 }, "weekly" => { "percent" => 64 } }.to_json
+    GO_BODY = {
+      "usage" => {
+        "rolling" => { "status" => "ok", "percent" => 31, "resetsAt" => "2026-12-22T03:10:11.000Z" },
+        "weekly" => { "status" => "ok", "percent" => 64, "resetsAt" => "2026-12-28T00:00:00.000Z" },
+        "monthly" => { "status" => "ok", "percent" => 12, "resetsAt" => "2027-01-21T07:49:18.000Z" }
+      }
+    }.to_json
 
     def go_line(**) = sandbox.line(contract: :go, **).gsub(/\e\[[0-9;]*m/, "")
 
@@ -199,7 +205,7 @@ describe "statusline" do
     it "Go の使用量が取れない時（API の失敗・読めない答え）は 5h と 7d を出さず、ほかの欄は出す" do
       sandbox.fake_go_usage("", exit_code: 22)
       failed = go_line(ctx: 12.5)
-      garbled = ["not json", "null", "42", { "rolling" => 5 }.to_json, { "rolling" => { "percent" => {} } }.to_json, { "rolling" => { "percent" => "abc" } }.to_json].map do |body|
+      garbled = ["not json", "null", "42", { "usage" => 5 }.to_json, { "usage" => { "rolling" => 5 } }.to_json, { "usage" => { "rolling" => { "percent" => {} } } }.to_json, { "usage" => { "rolling" => { "percent" => "abc" } } }.to_json].map do |body|
         sandbox.fake_go_usage(body)
         File.delete(sandbox.path("tmp/statusline-go-usage.json")) if File.exist?(sandbox.path("tmp/statusline-go-usage.json"))
         go_line(ctx: 12.5)
@@ -281,7 +287,7 @@ describe "statusline" do
     refute_match(/[█▏▎▍▌▋▊▉░]/, tok)
     assert_match(/\e\[2m│\e\[0m tok 1\.2M 92% \z/, out)
 
-    sandbox.fake_go_usage({ "rolling" => { "percent" => 31 }, "weekly" => { "percent" => 64 } }.to_json)
+    sandbox.fake_go_usage({ "usage" => { "rolling" => { "percent" => 31 }, "weekly" => { "percent" => 64 } } }.to_json)
     [:subscription, :api, :go].each do |contract|
       assert_includes plain(sandbox.line(contract:, ctx: 12.5, transcript: path)), "│ tok 1.2M 92% ", contract.to_s
     end
