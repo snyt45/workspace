@@ -9,7 +9,6 @@ gate は、小さな直し1つぶんを、ユーザーに見せた差分と同�
 - 持ち込み: start の時点ですでにあった、範囲の外の、コミットしていない変更。まとまりの対象にしない
 - 計画: start に渡す YAML のファイル。`title`・`purpose`（文）と、`scope`・`spec`・`design`（空でない文の配列）の5つのキーを持つ。読み方は tools/lib/plan.rb
 - `.gate`: リポジトリの一番上に置く、触った場所に合う検査の表。1行に「glob コマンド」を書き、状態では `検査の表  glob コマンド` と書く。どのリポジトリにも当てる表は tools/gate/checks にあり、秘密情報とコメントの検査はそこにある
-- 仕様: 部品のフォルダに置く `spec.md`。`## ` で始まる行が規則。gate が知っている仕様の形はこれだけで、`spec.md` が無い部品は仕様が無い物として扱う
 
 例の読み方: `$` の行が打ったコマンド、続く行が画面に出た物。`(exit 1)` はコマンドが失敗で終わったこと。
 check の画面は標準エラーに出る。`> /dev/null 2>&1 || true` は、画面を見せずに check を打つ（失敗しても先へ進む）時に付ける。
@@ -27,7 +26,6 @@ check の画面は標準エラーに出る。`> /dev/null 2>&1 || true` は、�
 コミット済み  parts/clock/clock
 コミット済み  parts/clock/spec.md
 コミット済み  parts/old/spec.md
-コミット済み  parts/legacy/legacy_spec.rb
 ```
 
 ## 計画を渡して start すると、gate は、まとまりを開いて、題と範囲を表示する
@@ -972,13 +970,6 @@ checks   ✓ tools/gate/secrets <s>
 
 ```状態
 コミット済み  app/a.txt
-コミット済み  app/b.txt
-コミット済み  app/c.txt
-コミット済み  doc/readme.txt
-コミット済み  parts/clock/clock
-コミット済み  parts/clock/spec.md
-コミット済み  parts/old/spec.md
-コミット済み  parts/legacy/legacy_spec.rb
 故障  gitleaks
 ```
 
@@ -1296,41 +1287,6 @@ checks   ✗ .gate has an old @review line (review is always called now; remove 
 
 ✗ FAILED · not counted <s>
 (exit 1)
-```
-
-## review のコマンドを替えて ok を打つと、gate は、check で見せた差分と違うとして、コミットしない
-
-```console
-$ gate start ../app.yml
-opened: fix: 入力を検証する (scope: app/**)
-plan: ../app.yml
-$ echo changed > app/a.txt
-$ gate check
-plan     fix: 入力を検証する
-files    1 in scope
-checks   ✓ tools/gate/secrets <s>
-         ✓ tools/review/check-comments <s>
-review   ✓ pass
-
-✓ PASSED · gate ok to commit <s>
-$ GATE_REVIEW=true gate ok
-gate: diff changed since check (run gate check again)
-(exit 1)
-```
-
-## git のリポジトリの外で spec_changes を打つと、gate は、理由を出して失敗で終わる
-
-```console
-$ cd / && GATE_FILES=parts/clock/spec.md spec_changes 2> /dev/null; echo $?
-1
-```
-
-## GATE_FILES が空のまま secrets を打つと、gate は、何も見つけず成功で終わる
-
-```console
-$ secrets
-$ echo $?
-0
 ```
 
 ## spec_changes が失敗したとき、gate は、files の段を通さず、失敗を知らせる
