@@ -15,7 +15,7 @@ RSpec.part do
       - 検証はモデルに置く
   YAML
 
-  requirement "title・purpose・scope・spec・design がそろった計画を読むと、題、目的、範囲の glob の一覧、仕様の一覧、設計方針の一覧を返す" do
+  requirement "title・purpose・scope・spec・design がそろった計画を、plan は、題、目的、範囲の glob、仕様、設計方針に分けて返す" do
     it "返す" do
       plan = Plan.read(full)
       expect(plan.title).to eq("名前が空の時に、登録を断る")
@@ -27,28 +27,28 @@ RSpec.part do
     end
   end
 
-  requirement "キーが無いか、中身が空の計画を読むと、足りないキーの名前を全部返す" do
+  requirement "キーが無いか、中身が空の計画から、plan は、足りないキーの名前を全部返す" do
     it "全部返す" do
       expect(Plan.read("title: 題だけ\npurpose: ''\nscope: [a.rb]\n").missing).to eq(%w[purpose spec design])
       expect(Plan.read("{}").missing).to eq(%w[title purpose scope spec design])
     end
   end
 
-  requirement "scope・spec・design が配列でないか空の配列の計画を読むと、そのキーを形の違うキーとして返す" do
+  requirement "scope・spec・design が配列でないか空の配列の計画を、plan は、形の違うキーとして返す" do
     it "返す" do
       text = full.sub(/scope:\n(  - .*\n)+/, "scope: app/models/user.rb\n").sub(/spec:\n(  - .*\n)+/, "spec: []\n")
       expect(Plan.read(text).missing).to eq(%w[scope spec])
     end
   end
 
-  requirement "配列の中に文字列でない物か空の文字列がある計画を読むと、そのキーを形の違うキーとして返す" do
+  requirement "配列の中に文字列でない物か空の文字列がある計画を、plan は、形の違うキーとして返す" do
     it "返す" do
       expect(Plan.read(full.sub("  - 検証はモデルに置く", "  - 3")).missing).to eq(%w[design])
       expect(Plan.read(full.sub("  - app/models/user.rb", "  - ''")).missing).to eq(%w[scope])
     end
   end
 
-  requirement "YAML として読めない計画か、キーの集まりでない計画を読むと、yaml を足りないキーとして返す" do
+  requirement "YAML として読めない計画か、キーの集まりでない計画を、plan は、yaml を足りないキーとして返す" do
     it "返す" do
       expect(Plan.read("title: [").missing).to eq(%w[yaml])
       expect(Plan.read("- a\n- b\n").missing).to eq(%w[yaml])
@@ -56,7 +56,7 @@ RSpec.part do
     end
   end
 
-  requirement "安全でない YAML（任意の Ruby の物の指定）を読むと、読まずに、yaml を足りないキーとして返す" do
+  requirement "安全でない YAML（任意の Ruby の物の指定）を、plan は、読まずに、yaml を足りないキーとして返す" do
     it "返す" do
       expect(Plan.read("title: !ruby/object:Object {}\n").missing).to eq(%w[yaml])
     end

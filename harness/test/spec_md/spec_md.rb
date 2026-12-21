@@ -1,10 +1,10 @@
+require_relative "../requirement_sentence"
+
 class SpecMd
   Example = Data.define(:kind, :text, :state, :line)
   Rule = Data.define(:sentence, :examples, :line)
   Fence = Struct.new(:kind, :lines, :opened_at)
 
-  POINTING_WORDS = /その|それ|そこ|そう|この|これ|ここ|あの|あれ/
-  MAX_SENTENCE_SIZE = 80
   CONDITION_ENDING = "場合"
   FIRST_LINE_OF = { "console" => /\A\$ /, "hook" => /\A(止まる|通る|知らせて通る|確認を出す|差し戻す) / }
   FIRST_LINE_MEANING = { "console" => "「$ 」", "hook" => "「止まる」「通る」「知らせて通る」「確認を出す」「差し戻す」のどれか" }
@@ -55,11 +55,8 @@ class SpecMd
   end
 
   def check(rule)
-    found = []
-    found << "例が無い" if rule.examples.empty?
-    found << "主語「#{part} は」が無い" unless rule.sentence.include?("#{part} は")
-    found << "指す言葉「#{rule.sentence[POINTING_WORDS]}」" if rule.sentence.match?(POINTING_WORDS)
-    found << "#{rule.sentence.size}字（#{MAX_SENTENCE_SIZE}字まで）" if rule.sentence.size > MAX_SENTENCE_SIZE
+    found = RequirementSentence.new(rule.sentence, part).problems
+    found.unshift("例が無い") if rule.examples.empty?
     found.each { problems << "#{rule.line}: #{it}: #{rule.sentence}" }
   end
 end

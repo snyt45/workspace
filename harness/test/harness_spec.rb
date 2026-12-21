@@ -8,7 +8,7 @@ RSpec.describe "harness/test/run" do
   after { sandbox.cleanup }
 
   def part(body, name: "p")
-    %w[run spec_helper.rb Gemfile Gemfile.lock].each do |file|
+    %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
       sandbox.write("harness/test/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness/test", file)), executable: file == "run")
     end
     write_part("tools", name, body)
@@ -22,12 +22,12 @@ RSpec.describe "harness/test/run" do
 
   let(:passing) do
     <<~RUBY
-      requirement "先の仕様" do
+      requirement "p は、先の仕様" do
         it("first") { expect(1).to eq 1 }
         it("second") { expect(2).to eq 2 }
       end
 
-      requirement "人が見る仕様" do
+      requirement "p は、人が見る仕様" do
         it("画面を見て決める", skip: "人が見るしかない") { }
       end
     RUBY
@@ -37,12 +37,12 @@ RSpec.describe "harness/test/run" do
     part(passing)
     result = doctor
     expect(result.exit_code).to eq(0), result.output
-    expect(result.stdout).to include("tools/p\n  先の仕様\n    first\n    second\n  人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
+    expect(result.stdout).to include("tools/p\n  p は、先の仕様\n    first\n    second\n  p は、人が見る仕様\n    画面を見て決める (PENDING: 人が見るしかない)\n")
     expect(result.stdout).to include("3 examples, 0 failures, 1 pending")
   end
 
   it "落ちる it があれば exit 1" do
-    part(passing + "\nrequirement \"後の仕様\" do\n  it(\"落ちるほう\") { expect(1).to eq 2 }\nend\n")
+    part(passing + "\nrequirement \"p は、後の仕様\" do\n  it(\"落ちるほう\") { expect(1).to eq 2 }\nend\n")
     result = doctor
     expect(result.exit_code).to eq 1
     expect(result.stdout).to include("落ちるほう (FAILED - 1)")
@@ -50,17 +50,17 @@ RSpec.describe "harness/test/run" do
 
   it "skills・tools・guardrails のどのフォルダの部品も、見出しにフォルダごと出して走らせる" do
     part(passing)
-    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout).to include("tools/p\n").and include("guardrails/q\n")
   end
 
   it "部品を並べて走らせても、出力は部品の順に混ざらず、落ちた部品の名前を最後に並べて exit 1" do
-    part(passing, name: "a")
-    write_part("tools", "b", "  requirement(\"落ちる仕様\") { it(\"b の it\") { expect(1).to eq 2 } }\n")
-    write_part("guardrails", "c", "  requirement(\"通る仕様\") { it(\"c の it\") { expect(1).to eq 1 } }\n")
-    write_part("skills", "d", "  requirement(\"落ちる仕様\") { it(\"d の it\") { expect(1).to eq 2 } }\n")
+    part(passing.gsub("p は", "a は"), name: "a")
+    write_part("tools", "b", "  requirement(\"b は、落ちる仕様\") { it(\"b の it\") { expect(1).to eq 2 } }\n")
+    write_part("guardrails", "c", "  requirement(\"c は、通る仕様\") { it(\"c の it\") { expect(1).to eq 1 } }\n")
+    write_part("skills", "d", "  requirement(\"d は、落ちる仕様\") { it(\"d の it\") { expect(1).to eq 2 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
     headings = result.stdout.lines.grep(%r{\A(skills|tools|guardrails)/}).map(&:strip)
@@ -70,7 +70,7 @@ RSpec.describe "harness/test/run" do
 
   it "harness 直下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
     part(passing)
-    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"own は、自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     result = doctor
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout.lines.grep(/\A(tools\/|own)/).map(&:strip)).to eq %w[tools/p own]
@@ -80,7 +80,7 @@ RSpec.describe "harness/test/run" do
     spec_md_part("# sub\n\n## sub は、あいさつする\n\n```console\n$ echo hello\nhello\n```\n")
     sandbox.write("harness/tools/p/sub/spec.md", File.read(sandbox.path("harness/tools/s/spec.md")))
     sandbox.write("harness/tools/p/sub/starting_state.rb", File.read(sandbox.path("harness/tools/s/starting_state.rb")))
-    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"other は、道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
     result = doctor
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout.lines.grep(%r{\Atools/}).map(&:strip)).to eq %w[tools/p tools/p/other tools/p/sub tools/s]
@@ -91,14 +91,14 @@ RSpec.describe "harness/test/run" do
 
   it "部品の名前をつけると、その部品だけ走らせる" do
     part(passing)
-    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     expect(doctor("q").stdout).not_to include("先の仕様")
     expect(doctor("q").stdout).to include("別の仕様")
   end
 
   it "--changed を付けると、GATE_FILES の変わったファイルが入る部品だけ走らせ、部品に入らないファイルは無視する" do
     part(passing)
-    write_part("guardrails", "q", "  requirement(\"別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     result = doctor("--changed", env: { "GATE_FILES" => "harness/guardrails/q/other.rb\nharness/README.md\nlib/x.rb" })
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout).to include("changed parts: q\n").and include("別の仕様")
@@ -117,8 +117,8 @@ RSpec.describe "harness/test/run" do
 
   it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を、harness 直下の *_spec.rb はそのファイルを選ぶ" do
     part(passing)
-    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
-    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"other は、道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
+    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"own は、自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     chosen = ->(*files) { doctor("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/changed parts: (.*)\n/, 1] }
     expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
     expect(chosen.("harness/tools/p/samples/y", "harness/tools/p/spec.md")).to eq "p"
@@ -161,14 +161,14 @@ RSpec.describe "harness/test/run" do
   end
 
   it "it が1つも無い requirement があれば、その文を出して exit 1" do
-    part("  requirement(\"空の仕様\") { }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
+    part("  requirement(\"p は、空の仕様\") { }\n  requirement(\"p は、仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
-    expect(result.output).to include("requirement without any it: 空の仕様 (./harness/tools/p/p_spec.rb:4)")
+    expect(result.output).to include("requirement without any it: p は、空の仕様 (./harness/tools/p/p_spec.rb:4)")
   end
 
   it "requirement の外に it があれば、その文を出して exit 1" do
-    part("  it(\"外の it\") { expect(1).to eq 1 }\n  requirement(\"仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
+    part("  it(\"外の it\") { expect(1).to eq 1 }\n  requirement(\"p は、仕様\") { it(\"中\") { expect(1).to eq 1 } }\n")
     result = doctor
     expect(result.exit_code).to eq 1
     expect(result.output).to include("it outside a requirement: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
@@ -224,7 +224,7 @@ RSpec.describe "harness/test/run" do
   end
 
   it "it が1つも無ければ、exit 1" do
-    part("  requirement(\"空の仕様\") { }\n")
+    part("  requirement(\"p は、空の仕様\") { }\n")
     expect(doctor.exit_code).to eq 1
   end
 end
@@ -236,7 +236,7 @@ RSpec.part do
   unlinked = %w[tools/review]
   tools = Dir[File.join(HARNESS, "{tools,skills}", "{*,*/*}")].select { File.executable?(File.join(it, File.basename(it))) }.map { it.delete_prefix("#{HARNESS}/") }
 
-  requirement "どの tool も、-h と --help で使い方を出して成功で終わり、bin/bin のリンク越しでも同じに動く" do
+  requirement "どの tool も、harness は、-h と --help で使い方を出して成功で終わり、bin/bin のリンク越しでも同じに動く" do
     tools.sort.each do |tool|
       name = File.basename(tool)
       it tool do

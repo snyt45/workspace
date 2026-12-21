@@ -16,7 +16,7 @@ RSpec.part do
 
   def history = File.readlines(File.join(state, "reads.tsv"), chomp: true).map { it.split("\t") }
 
-  requirement "履歴が200行を超えたら、agent-files は、古い行と、その写しを消す" do
+  requirement "履歴が200行を超えたら、agent-files は、古い行と、古い行の写しを消す" do
     it "201行目を足すと、いちばん古い行と、その写しが消える" do
       plan = sandbox.write("work/plan-b.txt", "# 案B\n")
       first_copy = sandbox.write("state/reads/old.md", "# 古い\n")
