@@ -1,7 +1,7 @@
 require "json"
 
 module Review
-  class Verdict
+  class ReviewResult
     def initialize(findings:, items:, decisions:, criteria_items:, checks:)
       @findings = findings
       @items = items

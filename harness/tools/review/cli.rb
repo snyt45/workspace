@@ -8,8 +8,8 @@ module Review
   class Cli
     USAGE = <<~TEXT
       review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
-      usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]
-        calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "pass", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --record, writes the whole answer as one JSON to that file:
+      usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--save-result <file>]
+        calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "pass", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --save-result, writes the whole answer as one JSON to that file:
           {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence}], "decisions": [{finding, required, reason, scene, trace}]}
         reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
         decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
@@ -18,7 +18,7 @@ module Review
       REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
     TEXT
 
-    ONE_LINE_USAGE = "usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--record <file>]"
+    ONE_LINE_USAGE = "usage: review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--save-result <file>]"
 
     def initialize(args)
       @args = args
@@ -26,9 +26,9 @@ module Review
 
     def call
       return show_usage if usage_asked?
-      verdict = review_changes
-      save_record(verdict)
-      report(verdict)
+      result = review_changes
+      save_result(result)
+      report(result)
     rescue Failed, Criteria::Invalid, OptionParser::ParseError => e
       warn "review: #{e.message}"
       2
@@ -53,18 +53,18 @@ module Review
           o.on("--plan=FILE") { found[:plan] = it }
           o.on("--criteria=FILE") { found[:criteria] = it }
           o.on("--base=COMMIT") { found[:base] = it }
-          o.on("--record=FILE") { found[:record] = it }
+          o.on("--save-result=FILE") { found[:save_result] = it }
         end.parse!(@args)
         raise Failed, ONE_LINE_USAGE unless found[:plan] && found[:criteria]
       end
     end
 
-    def save_record(verdict)
-      File.write(options[:record], verdict.to_json) if options[:record]
+    def save_result(result)
+      File.write(options[:save_result], result.to_json) if options[:save_result]
     end
 
-    def report(verdict)
-      problems = verdict.problems
+    def report(result)
+      problems = result.problems
       puts(problems.empty? ? "pass" : problems)
       problems.empty? ? 0 : 1
     end

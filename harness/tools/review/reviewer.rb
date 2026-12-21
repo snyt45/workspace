@@ -5,7 +5,7 @@ require_relative "diff"
 require_relative "failed"
 require_relative "prompts"
 require_relative "quote_check"
-require_relative "verdict"
+require_relative "review_result"
 
 module Review
   class Reviewer
@@ -24,7 +24,7 @@ module Review
       findings = both_reviewers_read
       decisions = required_or_optional(findings)
       items = judged_items(findings, decisions)
-      Verdict.new(findings:, items:, decisions:, criteria_items: @items, checks: @checks)
+      ReviewResult.new(findings:, items:, decisions:, criteria_items: @items, checks: @checks)
     end
 
     private

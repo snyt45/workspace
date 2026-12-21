@@ -137,7 +137,7 @@ end
 def review(setup, criteria)
   env = { "GATE_FILES" => setup[:files] && File.read(setup[:files], encoding: "UTF-8") }
   record = File.join(Dir.mktmpdir("measure-record"), "review.json")
-  command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria, "--record", record]
+  command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria, "--save-result", record]
   command += ["--base", setup[:base]] if setup[:base]
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   _, error, status = Open3.capture3(env, *command, chdir: setup[:folder])
