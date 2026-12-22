@@ -28,7 +28,7 @@ guardrails（一覧は「部品」）は、操作の直前や返事の直前に�
 
 ## 受け入れ基準
 
-4つの基準を確認項目に分けた物が受け入れ基準で、review はこれで合否を決める。必須の指摘が1つでもあるか、必須か任意かが決まっていない指摘がある時は不合格。確認項目は [acceptance-criteria.yml](acceptance-criteria.yml) に、合格の決め方は [review](tools/review) にある。コードや文章の細かい基準は、design-principles・writing-rules・terminal-output・nihongo のスキルが持つ。
+4つの基準を確認項目に分けた物が受け入れ基準で、review はこれで合否を決める。必須の指摘が1つでもあるか、必須か任意かが決まっていない指摘がある時は不合格。確認項目は [acceptance-criteria.yml](acceptance-criteria.yml) に、合格の決め方は [review](tools/review) にある。コードや文章の細かい基準は、design-principles・writing-rules・nihongo のスキルが持つ。
 
 ## レビュー
 
@@ -55,7 +55,6 @@ skills:
 - [teach](skills/teach): 理解して定着するように教える
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準
-- [terminal-output](skills/terminal-output): 端末に出す文の決まり
 - [nihongo](skills/nihongo): 日本語の文の書き方（外から取り込んだ物）
 
 tools:

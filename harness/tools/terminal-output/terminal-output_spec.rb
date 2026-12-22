@@ -7,6 +7,7 @@ RSpec.part do
 
   TOOL = File.expand_path("check-terminal-output", __dir__)
   JA = "日本語"
+  HINT = "Write terminal output in short English. Japanese stays for AI instructions, human documents, and app UI text."
 
   def check
     sandbox.run([TOOL], chdir: sandbox.root, env: { "GATE_FILES" => nil })
@@ -43,7 +44,7 @@ RSpec.part do
       expected << ["app/indent.rb", 1, "  puts #{JA.inspect}"]
       expected << ["bin/tool", 2, "puts #{JA.inspect}"]
       expected << ["bin/tool.", 2, "puts #{JA.inspect}"]
-      expect(result.stderr.lines(chomp: true)).to eq expected.sort.map { |path, number, line| "#{path}:#{number}: #{line}" }
+      expect(result.stderr.lines(chomp: true)).to eq expected.sort.map { |path, number, line| "#{path}:#{number}: #{line}" } + [HINT]
     end
 
     it "消したファイルと同じ文を新しいファイルに足しても、新しい行として止める" do
@@ -52,7 +53,18 @@ RSpec.part do
       sandbox.write("app/b.rb", "puts #{JA.inspect}\n")
       result = check
       expect(result.exit_code).to eq 1
-      expect(result.stderr).to eq "app/b.rb:1: puts #{JA.inspect}\n"
+      expect(result.stderr).to eq "app/b.rb:1: puts #{JA.inspect}\n#{HINT}\n"
+    end
+  end
+
+  requirement "terminal-output は、日本語の出力の足した行を見つけたら、直し方を英語で伝える" do
+    it "見つけた行の後に、短い英語と日本語のままでよい物を1行で伝える" do
+      commit("app/base.rb" => "x = 1\n")
+      sandbox.write("app/a.rb", "puts #{JA.inspect}\n")
+      result = check
+      expect(result.exit_code).to eq 1
+      expect(result.stderr.lines(chomp: true)).to eq ["app/a.rb:1: puts #{JA.inspect}", HINT]
+      expect(HINT).to include("short English", "AI instructions", "human documents", "app UI text")
     end
   end
 
@@ -77,7 +89,7 @@ RSpec.part do
       sandbox.git(sandbox.root, "mv", "app/a.rb", "app/b.rb")
       result = check
       expect(result.exit_code).to eq 1
-      expect(result.stderr).to eq "app/b.rb:2: puts #{JA.inspect}\n"
+      expect(result.stderr).to eq "app/b.rb:2: puts #{JA.inspect}\n#{HINT}\n"
     end
   end
 
@@ -106,7 +118,7 @@ RSpec.part do
       sandbox.write("app/both.rb", "x = 1; puts #{JA.inspect}\n")
       result = check
       expect(result.exit_code).to eq 1
-      expect(result.stderr).to eq "app/both.rb:1: x = 1; puts #{JA.inspect}\n"
+      expect(result.stderr).to eq "app/both.rb:1: x = 1; puts #{JA.inspect}\n#{HINT}\n"
     end
   end
 
@@ -143,6 +155,7 @@ RSpec.part do
       expect(result.exit_code).not_to eq 0
       expect(result.stderr).to include("✗ harness/tools/terminal-output/check-terminal-output")
       expect(result.stderr).to include("    harness/bad.rb:1: puts #{JA.inspect}")
+      expect(result.stderr).to include("    #{HINT}")
     end
   end
 
