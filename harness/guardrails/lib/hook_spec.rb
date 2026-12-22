@@ -46,8 +46,8 @@ RSpec.part do
     end
   end
 
-  requirement "hook は、壊れた入力や部品の処理の失敗を、部品ごとに今と同じ終わり方で終える" do
-    it "終える" do
+  requirement "hook は、壊れた入力や部品の処理の失敗で、操作の前に見る部品なら操作を止め、ほかは止めずに終わる" do
+    it "終わる" do
       part_errors = {
         "command" => '{"tool_input":1}',
         "commit" => '{"tool_input":1}',
@@ -58,7 +58,7 @@ RSpec.part do
       %w[command commit comment confidential reply].each do |part|
         ["JSON ではない", part_errors.fetch(part)].each do |input|
           result = hook(part, input:)
-          expect(result.exit_code).to eq 1
+          expect(result.exit_code).to eq(%w[command commit confidential].include?(part) ? 2 : 1)
           expect(result.stderr).to match(/\A#{Regexp.escape(part)}\/hook: [^\n]+\n\z/)
           expect(result.stderr).not_to include("from ", "(TypeError)", "(JSON::ParserError)")
           expect(result.stdout).to eq ""
