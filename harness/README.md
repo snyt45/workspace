@@ -73,6 +73,7 @@ guardrails:
 - [commit](guardrails/commit): gate を通らないコミットを止める
 - [confidential](guardrails/confidential): 秘密情報と社内の言葉を止める
 - [reply](guardrails/reply): 報告に根拠があるかを見る
+- [read-before-write](guardrails/read-before-write): 書く前に品質のスキルを読ませる
 
 ## ハーネス自身を守る
 

@@ -42,9 +42,9 @@ RSpec.part do
     it "出す" do
       expect(hook("-h").stdout).to eq hook("--help").stdout
       expect(hook("--help").stdout).to include("usage: hook <部品>")
-      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply]
+      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply read-before-write]
       expect(hook("--help").stdout).to include("部品: #{Guardrails::HookCli::PARTS.keys.join(' ')}")
-      %w[command commit comment confidential reply].each do |part|
+      %w[command commit comment confidential reply read-before-write].each do |part|
         result = hook(part, "--help")
         expect(result.exit_code).to eq 0
         expect(result.stdout).to start_with("hook - guardrails/#{part} ")
@@ -62,9 +62,10 @@ RSpec.part do
         "commit" => '{"tool_input":1}',
         "comment" => '{"tool_name":"Other","tool_input":{"foo":"bar"}}',
         "confidential" => '{"tool_input":1}',
-        "reply" => "{}"
+        "reply" => "{}",
+        "read-before-write" => '{"tool_name":"Edit","tool_input":1}'
       }
-      %w[command commit comment confidential reply].each do |part|
+      %w[command commit comment confidential reply read-before-write].each do |part|
         ["JSON ではない", part_errors.fetch(part)].each do |input|
           result = hook(part, input:)
           expect(result.exit_code).to eq(%w[command commit confidential].include?(part) ? 2 : 1)
@@ -113,7 +114,7 @@ RSpec.part do
 
   requirement "hook は、部品ごとの hook のファイルを持たない" do
     it "持たない" do
-      %w[command commit comment confidential reply].each do |part|
+      %w[command commit comment confidential reply read-before-write].each do |part|
         expect(File.exist?(File.join(Sandbox::DOTFILES, "harness/guardrails", part, "hook"))).to be false
       end
     end
@@ -127,9 +128,10 @@ RSpec.part do
         expect(hook_commands("PreToolUse", "Bash").count("#{prefix} #{part}")).to eq 1
       end
       expect(hook_commands("PostToolUse", "Edit|Write").count("#{prefix} comment")).to eq 1
+      expect(hook_commands("PreToolUse", "Edit|Write").count("#{prefix} read-before-write")).to eq 1
       all = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks")
                  .values.flatten.flat_map { it.fetch("hooks") }.map { it["command"] }
-      %w[command commit comment confidential reply].each do |part|
+      %w[command commit comment confidential reply read-before-write].each do |part|
         expect(all).not_to include("~/.dotfiles/harness/guardrails/#{part}/hook")
       end
     end
