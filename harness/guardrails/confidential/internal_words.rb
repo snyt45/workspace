@@ -4,6 +4,7 @@ require_relative "repository_visibility"
 
 module Confidential
   class InternalWords
+    ALLOW_MARK = "confidential:allow".freeze
     WORDS_FILE = ENV.fetch("CONFIDENTIAL_WORDS") { File.join(__dir__, "internal-words") }
 
     def initialize(mode, targets, root, report)
@@ -20,7 +21,7 @@ module Confidential
       return @report.note("cannot tell whether the repository is public, so internal words were not checked") if visibility.nil?
       return unless visibility == "PUBLIC"
 
-      lines = AddedLines.new(@mode, @targets, @root).call
+      lines = AddedLines.new(@mode, @targets, @root).call.reject { it.text.include?(ALLOW_MARK) }
       patterns.each { |pattern| lines.each { @report.found(finding_of(pattern, it)) if pattern.match?(it.text) } }
     end
 

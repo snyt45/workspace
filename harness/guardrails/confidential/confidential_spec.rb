@@ -103,11 +103,11 @@ RSpec.part do
     end
   end
 
-  requirement "同じ指摘を続けて受けたとき、confidential は、2回目から止めない" do
-    it "止めない" do
+  requirement "同じ指摘を続けて受けても、confidential は、2回目も止める" do
+    it "止める" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
       expect(verdict(hook("git commit -m x", session: "s"))).to eq :deny
-      expect(verdict(hook("git commit -m x", session: "s"))).to eq :pass
+      expect(verdict(hook("git commit -m x", session: "s"))).to eq :deny
     end
   end
 
@@ -197,6 +197,18 @@ RSpec.part do
       result = hook("git commit -m x")
       expect(verdict(result)).to eq :deny
       expect(reason(result)).to include("doc.md:2", WORD, Confidential::HookCli::WORD_ADVICE)
+      expect(reason(result)).to include("Retrying will not pass", ".gitleaksignore", "gitleaks:allow", "confidential:allow")
+      expect(reason(result)).not_to include("run the same operation again")
+    end
+
+    it "行に許可の書き方があれば、その行だけ通す" do
+      visibility("PUBLIC")
+      words
+      stage("doc.md", "#{WORD}の設計 confidential:allow\n#{WORD}の別の行\n")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("doc.md:2")
+      expect(reason(result)).not_to include("doc.md:1")
     end
   end
 

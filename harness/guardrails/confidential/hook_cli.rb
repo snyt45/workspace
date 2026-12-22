@@ -1,7 +1,7 @@
 require_relative "../lib/git_command"
-require_relative "../lib/questioned"
 require_relative "../lib/result"
 require_relative "action_scan"
+require_relative "internal_words"
 
 module Confidential
   class HookCli
@@ -11,13 +11,13 @@ module Confidential
       git push    送るコミット（上流との差。上流が無ければ origin の既定ブランチとの差）
 
         調べ方（gitleaks・社内の語・公開かどうか）は scan が持つ。この hook は、Claude の形に直すだけ
-        見つけたら止める。同じセッションの同じ指摘は、1回目だけ止めて2回目は通す
+        見つけたら、同じ操作を何回打っても止める。誤検知は、gitleaks の .gitleaksignore か行の gitleaks:allow、社外秘の語は行の #{InternalWords::ALLOW_MARK} で通す
         scan が調べなかった理由（gitleaks が無い・公開か分からない）は、止めずに通して、その旨を出す
     TEXT
 
     SECRET_ADVICE = "Unstage them and move the values to environment variables or a .gitignore'd file. If it is a real key, revoke it and issue a new one."
     WORD_ADVICE = "Reword them in general terms or drop them from the commit."
-    FALSE_POSITIVE = "If you have checked that it is a false positive, run the same operation again (the second time passes)."
+    FALSE_POSITIVE = "Retrying will not pass. For a false positive: secrets, add the finding to .gitleaksignore or put gitleaks:allow on the line; internal words, put #{InternalWords::ALLOW_MARK} on the line."
 
     def initialize(hook)
       @hook = hook
@@ -26,7 +26,7 @@ module Confidential
 
     def call
       findings = actions.flat_map { ActionScan.new(it, @notes).call }
-      return notes_result if fresh(findings).empty?
+      return notes_result if findings.empty?
 
       block_result(findings)
     end
@@ -34,8 +34,6 @@ module Confidential
     private
 
     def actions = GitCommand.new(@hook.dig(:tool_input, :command).to_s, @hook[:cwd] || Dir.pwd).actions
-
-    def fresh(findings) = Questioned.new("confidential", @hook[:session_id]).first_time(findings.map(&:key))
 
     def notes_result
       return Guardrails::Result.none if @notes.empty?
