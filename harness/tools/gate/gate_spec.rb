@@ -1,7 +1,6 @@
 require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
-require_relative "../../test/spec_md/spec_md_world"
 require_relative "state"
 require_relative "merge"
 class GateWorld < Sandbox

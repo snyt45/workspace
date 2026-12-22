@@ -12,7 +12,7 @@ class Parts
 
   def all = @all ||= (folders + test_files).uniq
 
-  # 例: harness/tools/gate/spec.md → gate。harness/skills/lead/start-worker/spec.md → lead/start-worker。harness/README.md → 部品なし
+  # 例: harness/tools/gate/check.rb → gate。harness/skills/lead/start-worker/x.rb → lead/start-worker。harness/README.md → 部品なし
   def changed(files)
     inside = files.filter_map { it.delete_prefix("harness/") if it.start_with?("harness/") }
     # 理由: harness/test/ の下（テストの仕組み）が変わると、どの部品の動きも変わりうるので、変わったファイルから部品を絞らず全部流す
@@ -37,11 +37,7 @@ class Parts
 
   def test_files = Dir[File.join(@test_folder, "*_spec.rb")].map { File.basename(it) }.sort
 
-  def specs_in(folder)
-    specs = Dir[File.join(folder, "*_spec.rb")].sort
-    specs << File.join(@test_folder, "spec_md/spec_md_spec.rb") if File.exist?(File.join(folder, "spec.md"))
-    specs
-  end
+  def specs_in(folder) = Dir[File.join(folder, "*_spec.rb")].sort
 
   def part_of(file)
     return (all.include?(file) ? file : nil) unless file.include?("/")

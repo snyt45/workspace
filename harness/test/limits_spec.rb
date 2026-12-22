@@ -5,6 +5,8 @@ RSpec.part do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
+  SPEC = "RSpec.part do\n  requirement \"a は、x\" do\n    it(\"x\") { expect(1).to eq 1 }\n  end\n  requirement \"a は、y\" do\n    it(\"y\") { expect(1).to eq 1 }\n  end\nend\n"
+
   let(:parts_yml) do
     <<~YAML
       gate:
@@ -12,7 +14,7 @@ RSpec.part do
         limits:
           rules: 2
           spec_lines: 10
-          code_lines: 3
+          code_lines: 4
           fakes: 1
     YAML
   end
@@ -20,8 +22,10 @@ RSpec.part do
   def build_repo(parts: parts_yml, commit_parts: true)
     sandbox.write("harness/test/limits", File.read(File.join(Sandbox::DOTFILES, "harness/test/limits")), executable: true)
     sandbox.write("harness/tools/gate/gate", "a\nb\nc\n")
+    sandbox.write("harness/tools/gate/gate_spec.rb", SPEC)
+    sandbox.write("harness/tools/gate/helper.rb", "FAKE_ONE = 1\n")
     sandbox.write("harness/tools/gate/spec.md", "# gate\n\n## 1つ目\n\n## 2つ目\n")
-    sandbox.write("harness/tools/gate/starting_state.rb", "FAKE_ONE = 1\n")
+    sandbox.write("harness/tools/gate/starting_state.rb", "FAKE_ONE = 1\nfake_command(\"git\")\n")
     sandbox.write("harness/parts.yml", parts) if commit_parts
     sandbox.run(["git", "init", "-q"], chdir: sandbox.root)
     sandbox.run(["git", "add", "."], chdir: sandbox.root)
@@ -43,15 +47,15 @@ RSpec.part do
 
   requirement "上限を超える項目ごとに、limits は、部品・項目・今の値・上限を出して失敗で終わる" do
     it "規則・仕様の行・コードの行・偽物の数を数える" do
-      build_repo(parts: parts_yml.sub("rules: 2", "rules: 1").sub("spec_lines: 10", "spec_lines: 4").sub("code_lines: 3", "code_lines: 2").sub("fakes: 1", "fakes: 0"))
+      build_repo(parts: parts_yml.sub("rules: 2", "rules: 1").sub("spec_lines: 10", "spec_lines: 4").sub("code_lines: 4", "code_lines: 3").sub("fakes: 1", "fakes: 0"))
       result = limits
       expect(result.exit_code).to eq 1
-      expect(result.stderr.lines(chomp: true)).to eq ["gate rules: 2 (limit 1)", "gate spec_lines: 5 (limit 4)", "gate code_lines: 3 (limit 2)", "gate fakes: 1 (limit 0)"]
+      expect(result.stderr.lines(chomp: true)).to eq ["gate rules: 2 (limit 1)", "gate spec_lines: 8 (limit 4)", "gate code_lines: 4 (limit 3)", "gate fakes: 1 (limit 0)"]
     end
 
     it "*_spec.rb の requirement も規則と仕様の行に数える" do
-      build_repo
-      sandbox.write("harness/tools/gate/gate_spec.rb", "RSpec.part do\n  requirement \"x\" do\n  end\nend\n")
+      build_repo(parts: parts_yml.sub("spec_lines: 10", "spec_lines: 100"))
+      sandbox.write("harness/tools/gate/more_spec.rb", "RSpec.part do\n  requirement \"a は、z\" do\n    it(\"z\") { expect(1).to eq 1 }\n  end\nend\n")
       result = limits
       expect(result.stderr.lines(chomp: true)).to eq ["gate rules: 3 (limit 2)"]
     end
@@ -62,11 +66,11 @@ RSpec.part do
       build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 1\n    spec_over_code: 0"))
       result = limits
       expect(result.exit_code).to eq 1
-      expect(result.stderr.lines(chomp: true)).to eq ["gate spec_over_code: 2 (limit 0)"]
+      expect(result.stderr.lines(chomp: true)).to eq ["gate spec_over_code: 4 (limit 0)"]
     end
 
     it "上限の中でなら何も出さず成功で終わる" do
-      build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 1\n    spec_over_code: 2"))
+      build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 1\n    spec_over_code: 4"))
       result = limits
       expect(result.exit_code).to eq 0
       expect(result.output).to eq ""
@@ -105,12 +109,14 @@ RSpec.part do
     end
   end
 
-  requirement "limits は、偽物を FAKE_ の定数の定義と fake_command の呼び出しで数え、コードの行には starting_state.rb を数えない" do
+  requirement "limits は、spec.md と starting_state.rb を数えず、残りのファイルの偽物だけを数える" do
     it "数える" do
-      build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 0").sub("rules: 2", "rules: 9"))
-      sandbox.write("harness/tools/gate/sub/starting_state.rb", "x\ny\nfake_command(\"git\")\n")
+      build_repo
+      expect(limits.output).to eq ""
+      sandbox.write("harness/tools/gate/extra.rb", "FAKE_ONE = 1\n")
       result = limits
-      expect(result.stderr.lines(chomp: true)).to eq ["gate fakes: 2 (limit 0)"]
+      expect(result.exit_code).to eq 1
+      expect(result.stderr.lines(chomp: true)).to eq ["gate code_lines: 5 (limit 4)", "gate fakes: 2 (limit 1)"]
     end
   end
 

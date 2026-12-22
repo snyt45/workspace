@@ -16,11 +16,11 @@ class Part
     @folder = KINDS.map { File.join(harness, it, name) }.find { File.directory?(it) } || abort("limits: no folder for part #{name}")
   end
 
-  def rules = lines_matching(spec_files, /\A## /) + lines_matching(Dir[File.join(@folder, "*_spec.rb")], /\A\s*requirement\s/)
+  def rules = lines_matching(Dir[File.join(@folder, "*_spec.rb")], /\A\s*requirement\s/)
 
   def spec_lines = spec_files.sum { File.readlines(it).size }
 
-  def code_lines = (files - spec_files - Dir[File.join(@folder, "**/starting_state.rb")]).sum { File.readlines(it).size }
+  def code_lines = (files - spec_files).sum { File.readlines(it).size }
 
   def spec_over_code = spec_lines - code_lines
 
@@ -28,9 +28,11 @@ class Part
 
   private
 
-  def files = Dir[File.join(@folder, "**/*")].select { File.file?(it) }
+  IGNORED = %w[spec.md starting_state.rb].freeze
 
-  def spec_files = files.select { File.basename(it) == "spec.md" || it.end_with?("_spec.rb") }
+  def files = Dir[File.join(@folder, "**/*")].select { File.file?(it) }.reject { IGNORED.include?(File.basename(it)) }
+
+  def spec_files = files.select { it.end_with?("_spec.rb") }
 
   def ruby_files = files.select { it.end_with?(".rb") }
 
