@@ -33,6 +33,7 @@ module StartWorker
       @naming.name_worker(worker_name, terminal, pane)
       @naming.label_agent(choice.agent, terminal, pane)
       @naming.label_worktree(File.basename(folder), terminal, pane)
+      @naming.label_task(@options.task, terminal, pane) if @options.task
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end

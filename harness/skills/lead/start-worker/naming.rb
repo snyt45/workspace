@@ -28,15 +28,17 @@ module StartWorker
       raise Failure, "#{report(name, failed)}. #{terminal} (#{pane}) is left running" unless failed.empty?
     end
 
-    def label_agent(agent, terminal, pane)
-      raise Failure, "could not label #{terminal} (#{pane}) agent=#{agent}. It is left running" unless system("hc", "label", terminal, "agent=#{agent}", out: File::NULL)
-    end
+    def label_agent(agent, terminal, pane) = label("agent", agent, terminal, pane)
 
-    def label_worktree(worktree, terminal, pane)
-      raise Failure, "could not label #{terminal} (#{pane}) worktree=#{worktree}. It is left running" unless system("hc", "label", terminal, "worktree=#{worktree}", out: File::NULL)
-    end
+    def label_worktree(worktree, terminal, pane) = label("worktree", worktree, terminal, pane)
+
+    def label_task(task, terminal, pane) = label("task", task, terminal, pane)
 
     private
+
+    def label(key, value, terminal, pane)
+      raise Failure, "could not label #{terminal} (#{pane}) #{key}=#{value}. It is left running" unless system("hc", "label", terminal, "#{key}=#{value}", out: File::NULL)
+    end
 
     def name_terminal(name, terminal, pane)
       failed = []

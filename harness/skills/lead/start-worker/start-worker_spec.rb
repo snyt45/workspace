@@ -247,8 +247,8 @@ RSpec.part do
 
   requirement "start-worker は、引数が足りないか知らないとき、使い方の1行を出して失敗する" do
     it "引数なし・知らない選択肢・多すぎる引数・--frame と --separate だけのとき、同じ使い方の1行を出す" do
-      usage = "start-worker: usage: start-worker [--separate] [--model <alias>] <folder> (start-worker --help)\n"
-      results = [start_worker, start_worker("--x", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate")]
+      usage = "start-worker: usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder> (start-worker --help)\n"
+      results = [start_worker, start_worker("--x", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate"), start_worker("--task")]
       expect(results.map { |result| [result.exit_code, result.stderr] }).to all(eq [1, usage])
       expect(calls).to eq []
     end
@@ -259,7 +259,7 @@ RSpec.part do
       result = start_worker("--help", env: { "HC_TERMINAL_ID" => nil })
       expect(result.exit_code).to eq 0
       expect(result.stdout).to start_with("start-worker - start one worker claude")
-      expect(result.stdout).to include("usage: start-worker [--separate] [--model <alias>] <folder>", "Nothing is started when:",
+      expect(result.stdout).to include("usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder>", "Nothing is started when:",
                                        "the terminal is left running, nothing is answered or sent again")
       expect(calls).to eq []
     end
@@ -423,6 +423,16 @@ RSpec.part do
       expect(hc_calls.last).to eq ["hc", "label", "t9", "worktree=repo"]
       sandbox.run(["sh", "-c", hook["command"]])
       expect(calls.last).to eq ["hc", "send", "t1", "moss stopped"]
+    end
+
+    it "--task を渡した時だけ task の札も付け、渡さない時は付けない" do
+      with_task = start_worker("--task", "6-2", "repo")
+      expect(with_task.exit_code).to eq(0), with_task.output
+      expect(hc_calls.last(2).map { |call| call.drop(1) }).to eq [["label", "t9", "worktree=repo"], ["label", "t9", "task=6-2"]]
+      set_world
+      without_task = start_worker("repo")
+      expect(without_task.exit_code).to eq(0), without_task.output
+      expect(hc_calls.map { |call| call.last }).to eq %w[name=moss agent=claude worktree=repo]
     end
   end
 
