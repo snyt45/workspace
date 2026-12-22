@@ -1,77 +1,173 @@
+require "json"
 require_relative "../../test/spec_helper"
-require_relative "../../test/spec_md/spec_md_world"
+require_relative "../../test/sandbox"
+require_relative "push"
+require_relative "../../tools/gate/state"
+
+class CommitWorld < Sandbox
+  attr_reader :repo, :worktree
+
+  def initialize(gated: false, open: false, worktree: false, branch: "main", unsent: 0, parts: nil)
+    super()
+    @repo = repository("repo", gated)
+    repository("other", false)
+    if parts
+      write("repo/harness/parts.yml", "key0: 0\n")
+      git(@repo, "add", "harness/parts.yml")
+      git(@repo, "commit", "-q", "-m", "parts base")
+    end
+    git(root, "init", "-q", "--bare", "-b", "main", @origin = path("origin.git"))
+    git(@repo, "remote", "add", "origin", @origin)
+    git(@repo, "push", "-q", "origin", "main")
+    git(@repo, "remote", "set-head", "origin", "main")
+    git(@repo, "checkout", "-q", "-b", branch) unless branch == "main"
+    unsent.times { |n| git(@repo, "commit", "-q", "--allow-empty", "-m", "未送信#{n}") }
+    write_parts(parts) if parts
+    @worktree = path("worktree").tap { git(@repo, "worktree", "add", "-q", it, "-b", "side") } if worktree
+    open_gate if open
+  end
+
+  def judge(command, cwd: @repo) = hook_result({ tool_input: { command: }, cwd: })
+
+  def judge_write(tool, file, cwd = root)
+    key = tool == "NotebookEdit" ? :notebook_path : :file_path
+    hook_result({ tool_name: tool, tool_input: { key => path(file) }, cwd: })
+  end
+
+  def link_to_dot_git = FileUtils.ln_s(path("repo/.git"), path("shortcut"))
+
+  private
+
+  def hook_result(payload)
+    result = run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "commit", input: payload.to_json)
+    answer = result.json&.dig("hookSpecificOutput")
+    return [:ask, answer["permissionDecisionReason"].to_s] if result.success? && answer&.dig("permissionDecision") == "ask"
+    return [:stop, result.stderr] if result.exit_code == 2
+    return [:pass, ""] if result.success? && result.stderr.empty?
+
+    [:broken, result.output]
+  end
+
+  def repository(name, gated)
+    dir = git_repository(name)
+    write("#{name}/a.txt", "a")
+    write("#{name}/.gate", "harness/** harness/doctor\n") if gated
+    git(dir, "add", ".")
+    git(dir, "commit", "-q", "-m", "first")
+    dir
+  end
+
+  def write_parts(count)
+    write("repo/harness/parts.yml", (1..count).map { "key#{it}: #{it}\n" }.join)
+    git(@repo, "add", "harness/parts.yml")
+    git(@repo, "commit", "-q", "-m", "parts.yml")
+  end
+
+  def open_gate
+    Gate::State.new(path("repo/.git/gate.json")).create(plan: { "text" => "title: step\n" }, base: "", carried: [])
+  end
+end
 
 RSpec.part do
-  let(:world) { starting_state(["gate  閉じている", "作業場所  repo", "未送信  2"]) }
+  let(:world) { CommitWorld.new(**world_options) }
   after { world.cleanup }
 
-  def starting_state(state)
-    file = File.join(__dir__, "starting_state.rb")
-    Module.new.tap { it.module_eval(File.read(file), file) }::StartingState.new(state)
-  end
+  def world_options = {}
 
-  requirement "送る範囲に harness/parts.yml の変更が無ければ、commit は、確認の文に何も足さない" do
-    it "足さない" do
-      _, reason = world.judge("git push")
-      expect(reason).to eq "【guardrails/commit】push to main (main → origin/main, 2 commit(s))"
+  requirement "commit は、gate が開いているか .gate があるリポジトリで、書き方が違っても git commit を止める" do
+    let(:world_options) { { open: true } }
+    it "止める" do
+      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
+      closed = CommitWorld.new(gated: true)
+      open_commands = [["git add . && git commit -m x", world.repo], ["git -C repo commit -m x", world.root]]
+      variants = [
+        "git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x", "git -c user.name=x commit -m x", "git add . ; git commit -m x",
+        "(git commit -m x)", "command git commit -m x", "/usr/bin/git commit -m x", "ls # don't\ngit commit -m x",
+        "echo $((1 << 2))\ngit commit -m x", "cat <<EOF > memo.md\nnotes\nEOF\ngit commit -m x", "git commit -m 'it",
+      ]
+      expect(open_commands.map { |command, folder| world.judge(command, cwd: folder).first }).to eq [:stop] * 2
+      expect(variants.map { closed.judge(it).first }).to eq [:stop] * variants.size
+    ensure
+      closed&.cleanup
     end
   end
 
-  requirement "parts.yml の変わった行が20行を超えると、commit は、先頭の20行と残りの数だけを確認の文に足す" do
-    it "出さない" do
-      long = starting_state(["gate  閉じている", "作業場所  repo", "parts.yml  25"])
-      _, reason = long.judge("git push")
-      expect(reason).to include("+key20: 20").and include("... and 5 more line(s)")
-      expect(reason).not_to include("key21")
-      long.cleanup
+  requirement "commit は、引用符や heredoc 本文と、commit・push でない命令と、.gate も gate も無い所の git commit を止めない" do
+    let(:world_options) { { gated: true, open: true } }
+    it "止めない" do
+      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
+      closed = CommitWorld.new
+      commands = [
+        %q(echo "run git commit after ok"),
+        "cat <<'EOF' > memo.md\nnext: git commit -m x\ngit commit -m y\nEOF",
+        "git merge main",
+      ]
+      outside = ["cd other && git commit -m x"]
+      expect(commands.map { world.judge(it).first }).to eq [:pass] * commands.size
+      expect(outside.map { world.judge(it, cwd: world.root).first }).to eq [:pass]
+      expect(closed.judge("git commit -m x").first).to eq :pass
+    ensure
+      closed&.cleanup
     end
   end
 
-  requirement "parts.yml の変わった行がちょうど20行なら、commit は、残りの数を確認の文に足さない" do
-    it "足さない" do
-      exact = starting_state(["gate  閉じている", "作業場所  repo", "parts.yml  20"])
-      _, reason = exact.judge("git push")
-      expect(reason).to include("+key20: 20")
-      expect(reason).not_to include("more line")
-      exact.cleanup
+  requirement "commit は、.gate があるリポジトリの .git への書き込みを Edit・Write・NotebookEdit・worktree・リンク先でも止める" do
+    let(:world_options) { { gated: true, open: true, worktree: true } }
+    it "止める" do
+      world.link_to_dot_git
+      writes = [
+        ["Edit", "repo/.git/gate.json", world.root], ["Write", "repo/.git/hooks/pre-commit", world.root],
+        ["NotebookEdit", "repo/.git/note.ipynb", world.root], ["Write", "repo/.git/worktrees/worktree/gate.json", world.worktree],
+        ["Write", "shortcut/newdir/new.txt", world.root],
+      ]
+      expect(writes.map { world.judge_write(*it).first }).to eq [:stop] * writes.size
     end
   end
 
-  requirement "origin が手元より先に進んで parts.yml が変わっていても、commit は、送る変更でない行を確認の文に出さない" do
-    it "出さない" do
-      world_with_unsent = starting_state(["gate  閉じている", "作業場所  repo", "未送信  1"])
-      other = world_with_unsent.path("clone")
-      world_with_unsent.git(world_with_unsent.root, "clone", "-q", world_with_unsent.path("origin.git"), other)
-      world_with_unsent.write("clone/harness/parts.yml", "ahead: 1\n")
-      world_with_unsent.git(other, "add", ".")
-      world_with_unsent.git(other, "commit", "-q", "-m", "ahead")
-      world_with_unsent.git(other, "push", "-q", "origin", "main")
-      world_with_unsent.git(world_with_unsent.path("repo"), "fetch", "-q")
-      _, reason = world_with_unsent.judge("git push")
-      expect(reason).not_to include("parts.yml")
-      world_with_unsent.cleanup
+  requirement "commit は、.git の外と .gate が無いリポジトリの .git への書き込みを止めない" do
+    let(:world_options) { { gated: true } }
+    it "止めない" do
+      writes = [["Edit", "repo/a.txt"], ["Write", "other/.git/config"]]
+      expect(writes.map { world.judge_write(*it).first }).to eq [:pass] * writes.size
     end
   end
 
-  requirement "main を消す push には、parts.yml が変わっていても、commit は、変わった行を確認の文に足さない" do
-    it "足さない" do
-      deleting = starting_state(["gate  閉じている", "作業場所  repo", "parts.yml  2"])
-      _, reason = deleting.judge("git push origin :main")
-      expect(reason).to start_with("【guardrails/commit】push to main (delete")
-      expect(reason).not_to include("parts.yml")
-      deleting.cleanup
-    end
-  end
-
-  requirement "parts.yml が行の差として読めない変更（バイナリ扱いなど）でも、commit は、変更があると確認の文に出す" do
-    it "出す" do
-      binary = starting_state(["gate  閉じている", "作業場所  repo", "parts.yml  2"])
-      binary.write("repo/.gitattributes", "harness/parts.yml -diff\n")
-      binary.git(binary.path("repo"), "add", ".gitattributes")
-      binary.git(binary.path("repo"), "commit", "-q", "-m", "attributes")
-      _, reason = binary.judge("git push")
-      expect(reason).to include("harness/parts.yml changes: could not read the diff (changed, but the diff has no text lines")
-      binary.cleanup
+  requirement "commit は、main へ届く push だけに、送る先と件数と harness/parts.yml の変わる行を添えて確認を出す" do
+    let(:world_options) { { gated: true, unsent: 1, parts: 2 } }
+    it "確認を出す" do
+      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
+      feature = CommitWorld.new(branch: "feature", unsent: 3)
+      remote = world.git(world.repo, "remote")
+      branch = world.git(world.repo, "branch", "--show-current")
+      parts = [Commit::Push::PARTS_FILE, "-key0: 0", "+key1: 1", "+key2: 2"]
+      main_checks = {
+        "git push" => [:ask, [remote, branch], 2], "git push origin main" => [:ask, [remote, branch], 2],
+        "git push --all" => [:ask, [Commit::Push::ALL_BRANCHES, remote, branch], 2],
+        "git push --tags" => [:pass, [], nil],
+      }
+      main_checks.each do |command, (verdict, pieces, count)|
+        actual, reason = world.judge(command)
+        head = reason.lines.first.to_s
+        ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/)) &&
+             (verdict == :pass || parts.all? { reason.include?(it) })
+        expect([command, actual, ok]).to eq [command, verdict, true]
+      end
+      feature_checks = {
+        "git push --delete origin main" => [:ask, ["delete", remote, branch], 0],
+        "git push origin refs/heads/*:refs/heads/*" => [:ask, ["refs/heads/*", remote, branch], nil],
+        "git push origin refs/heads/*:refs/heads/main" => [:ask, ["refs/heads/*", remote, branch], nil],
+        "git push origin feature:main" => [:ask, ["feature", remote, branch], 3],
+        "git push -u origin feature" => [:pass, [], nil],
+      }
+      feature_checks.each do |command, (verdict, pieces, count)|
+        actual, reason = feature.judge(command)
+        head = reason.lines.first.to_s
+        ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/))
+        expect([command, actual, ok]).to eq [command, verdict, true]
+      end
+      expect(feature.judge("git push origin feature:main").last).not_to include(Commit::Push::PARTS_FILE)
+    ensure
+      feature&.cleanup
     end
   end
 end
