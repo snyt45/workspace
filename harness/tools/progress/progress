@@ -1,0 +1,273 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require "json"
+require "open3"
+require "time"
+require_relative "../lib/plan"
+require_relative "../gate/state"
+
+class ProgressSource
+  STAGES = ["Building", "Ready", "Approved", "Merged"].freeze
+  BUILDING, READY, APPROVED, MERGED = 1, 2, 3, 4
+  LIST_PATH = "docs/plans/harness-design/architecture/reorg/replan-2026-12-22.md"
+  PLANS_PATH = "docs/plans/harness-design/architecture/reorg/2026-12-22"
+
+  def initialize(repo, out: $stdout)
+    @repo = File.expand_path(repo)
+    @out = out
+    @plans_dir = File.join(@repo, PLANS_PATH)
+    @plan_titles = nil
+  end
+
+  def call
+    @out.puts JSON.generate(build)
+    0
+  rescue StandardError => e
+    warn "progress: #{e.message}"
+    1
+  end
+
+  private
+
+  def build
+    groups = read_groups
+    works = read_works
+    by_id = {}
+    groups.each { |g| g["items"].each { |it| by_id[it["id"]] ||= it } }
+    matched = {}
+    works.each do |w|
+      next unless w["plan_number"]
+      item = by_id[w["plan_number"]]
+      next unless item
+      matched[item["id"]] ||= w
+    end
+    used = {}
+    out_groups = groups.map do |g|
+      items = g["items"].map do |it|
+        w = matched[it["id"]]
+        used[w.object_id] = true if w
+        state = if it["done"]
+          "done"
+        elsif w && w["active"]
+          "doing"
+        else
+          "todo"
+        end
+        out = { "id" => it["id"], "title" => it["title"], "state" => state }
+        if w
+          out["worktree"] = w["folder"]
+          out["stage"] = w["stage"]
+          out["purpose"] = w["purpose"] unless w["purpose"].empty?
+          out["at"] = w["at"] if w["at"]
+        end
+        out
+      end
+      { "id" => g["id"], "title" => g["title"], "why" => g["why"], "items" => items }
+    end
+    others = works.select { |w| w["active"] && !used[w.object_id] }.map do |w|
+      out = {
+        "title" => w["title"].empty? ? w["folder"] : w["title"],
+        "state" => "doing",
+        "worktree" => w["folder"],
+        "stage" => w["stage"],
+      }
+      out["id"] = w["plan_number"] if w["plan_number"]
+      out["purpose"] = w["purpose"] unless w["purpose"].empty?
+      out["at"] = w["at"] if w["at"]
+      out
+    end
+    { "version" => 1, "stages" => STAGES, "attention" => 2, "groups" => out_groups, "others" => others }
+  end
+
+  def read_groups
+    text = File.read(File.join(@repo, LIST_PATH), encoding: "UTF-8")
+    lines = text.split("\n")
+    start = lines.index { |l| l.strip.match?(/\A##\s+順番\s*\z/) }
+    raise "no 順番 section in #{LIST_PATH}" unless start
+    groups = []
+    cur = nil
+    lines[(start + 1)..].each do |raw|
+      break if raw.match?(/\A##\s+\S/)
+      line = raw.strip
+      if (m = line.match(/\A###\s+(\S+?)\.\s+(.+)\z/))
+        cur = { "id" => m[1], "title" => m[2].strip, "why" => "", "items" => [] }
+        groups << cur
+      elsif cur && cur["why"].empty? && (m = line.match(/\Aなぜ[:：]\s*(.*)\z/))
+        cur["why"] = m[1].strip
+      elsif cur && (m = line.match(/\A- \[([ xX])\]\s+(\S+)\s+(.*)\z/))
+        cur["items"] << { "id" => m[2], "done" => m[1] != " ", "title" => m[3].split(" — ", 2).first.to_s.strip }
+      end
+    end
+    raise "no groups in #{LIST_PATH}" if groups.empty?
+    groups
+  end
+
+  def read_works
+    out = git(@repo, "worktree", "list", "--porcelain")
+    raise "git worktree list failed in #{@repo}" unless out
+    entries = parse_porcelain(out)
+    main = entries.first.fetch("path")
+    raise "no main branch in #{main}" unless git(main, "rev-parse", "main")
+    entries.drop(1).filter_map do |e|
+      begin
+        read_work(e["path"], main)
+      rescue StandardError
+        nil
+      end
+    end
+  end
+
+  def parse_porcelain(text)
+    entries = []
+    cur = nil
+    text.split("\n").each do |raw|
+      line = raw.rstrip
+      if line.empty?
+        entries << cur if cur
+        cur = nil
+        next
+      end
+      if line.start_with?("worktree ")
+        cur = { "path" => line.delete_prefix("worktree "), "head" => nil, "branch" => nil }
+        next
+      end
+      next unless cur
+      if line.start_with?("HEAD ")
+        cur["head"] = line.delete_prefix("HEAD ")
+      elsif line.start_with?("branch ")
+        cur["branch"] = line.delete_prefix("branch ").delete_prefix("refs/heads/")
+      end
+    end
+    entries << cur if cur
+    entries
+  end
+
+  def read_work(path, main_repo)
+    folder = File.basename(path)
+    git_dir = git(path, "rev-parse", "--absolute-git-dir")&.strip
+    return nil if git_dir.nil? || git_dir.empty?
+    gate = read_gate(File.join(git_dir, "gate.json"))
+    return nil if gate == :bad
+    log = read_log(File.join(git_dir, "gate", "log.jsonl"))
+    head = git(path, "rev-parse", "HEAD")&.strip
+    ahead = head ? git(main_repo, "rev-list", "--count", "main..#{head}").to_i : 0
+    stage = if gate
+      gate["passed"].nil? ? BUILDING : READY
+    elsif approved?(git_dir, log, ahead)
+      APPROVED
+    elsif log
+      MERGED
+    else
+      0
+    end
+    meta = read_plan_meta(gate, log)
+    {
+      "folder" => folder,
+      "stage" => stage,
+      "plan_number" => meta[:number],
+      "title" => meta[:title],
+      "purpose" => meta[:purpose],
+      "at" => last_time(log, path, head),
+      "active" => stage.between?(BUILDING, APPROVED),
+    }
+  end
+
+  def read_gate(path)
+    state = Gate::State.new(path)
+    state.open? ? { "plan" => state.plan, "passed" => state.passed } : nil
+  rescue StandardError
+    :bad
+  end
+
+  def approved?(git_dir, log, ahead)
+    log && (ahead > 0 || File.exist?(File.join(git_dir, "rebase-merge")))
+  end
+
+  def read_log(path)
+    return nil unless File.file?(path)
+    lines = File.readlines(path, chomp: true, encoding: "UTF-8").reject(&:empty?)
+    lines.reverse_each do |line|
+      begin
+        rec = JSON.parse(line)
+        return rec if rec.is_a?(Hash) && rec["outcome"] == "ok"
+      rescue StandardError
+        next
+      end
+    end
+    nil
+  rescue StandardError
+    nil
+  end
+
+  def read_plan_meta(gate, log)
+    plan = gate && gate["plan"].is_a?(Hash) ? gate["plan"] : {}
+    file = plan["file"]
+    text = plan["text"]
+    text = log["plan"] if (text.nil? || text.to_s.empty?) && log
+    title = ""
+    purpose = ""
+    if text.is_a?(String) && !text.empty?
+      begin
+        parsed = Plan.read(text)
+        title = parsed.title.to_s.strip
+        purpose = parsed.purpose.to_s.strip
+      rescue StandardError
+        title = ""
+        purpose = ""
+      end
+    end
+    number = file.is_a?(String) ? plan_number(file) : nil
+    if number.nil? && !title.empty?
+      found = plan_titles[title]
+      number = plan_number(found) if found
+    end
+    { number: number, title: title, purpose: purpose }
+  end
+
+  def plan_titles
+    @plan_titles ||= begin
+      map = {}
+      Dir.glob(File.join(@plans_dir, "*.{yml,yaml}")).sort.each do |file|
+        begin
+          plan = Plan.read(File.read(file, encoding: "UTF-8"))
+          title = plan.title.to_s.strip
+          map[title] ||= File.basename(file) unless title.empty?
+        rescue StandardError
+          next
+        end
+      end
+      map
+    end
+  end
+
+  def plan_number(file)
+    name = File.basename(file.to_s).sub(/\.ya?ml\z/i, "")
+    m = name.match(/\A([A-Za-z0-9]+-[A-Za-z0-9]+)/)
+    m && m[1]
+  end
+
+  def last_time(log, path, head)
+    times = []
+    if log && log["time"].is_a?(String)
+      begin
+        times << Time.iso8601(log["time"]).to_f
+      rescue StandardError
+      end
+    end
+    if head
+      ct = git(path, "log", "-1", "--format=%ct", head)&.strip
+      times << ct.to_i if ct && ct.match?(/\A\d+\z/)
+    end
+    t = times.max
+    t ? Time.at(t).iso8601 : nil
+  end
+
+  def git(dir, *args)
+    out, _err, status = Open3.capture3("git", "-C", dir, *args)
+    status.success? ? out : nil
+  rescue StandardError
+    nil
+  end
+end
+
+repo = ARGV[0].to_s.empty? ? Dir.pwd : ARGV[0]
+exit ProgressSource.new(repo).call

@@ -1,0 +1,194 @@
+require "json"
+require "open3"
+require "tmpdir"
+require "time"
+require "fileutils"
+require_relative "../../test/spec_helper"
+
+RSpec.part do
+  BIN = File.join(__dir__, "progress")
+  LIST = "docs/plans/harness-design/architecture/reorg/replan-2026-12-22.md"
+  PLANS = "docs/plans/harness-design/architecture/reorg/2026-12-22"
+  IDENTITY = {
+    "GIT_AUTHOR_NAME" => "t", "GIT_AUTHOR_EMAIL" => "t@example.com",
+    "GIT_COMMITTER_NAME" => "t", "GIT_COMMITTER_EMAIL" => "t@example.com",
+  }
+
+  def git(dir, *args)
+    out, err, status = Open3.capture3(IDENTITY, "git", *args, chdir: dir)
+    raise "git #{args.join(' ')}: #{err}" unless status.success?
+    out
+  end
+
+  def make_repo(root)
+    repo = File.join(root, "repo")
+    FileUtils.mkdir_p(repo)
+    git(repo, "init", "-q", "-b", "main")
+    File.write(File.join(repo, "base.txt"), "base\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "first")
+    repo
+  end
+
+  def write_list(repo, text)
+    file = File.join(repo, LIST)
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, text)
+  end
+
+  def write_plan(repo, name, text)
+    file = File.join(repo, PLANS, name)
+    FileUtils.mkdir_p(File.dirname(file))
+    File.write(file, text)
+    file
+  end
+
+  def add_worktree(repo, folder, gate)
+    path = File.join(File.dirname(repo), folder)
+    git(repo, "worktree", "add", "-q", "-b", folder, path)
+    git_dir = git(path, "rev-parse", "--absolute-git-dir").strip
+    File.write(File.join(git_dir, "gate.json"), JSON.generate(gate))
+    path
+  end
+
+  def run_progress(repo)
+    out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+    raise "progress failed: #{err}" unless status.success?
+    JSON.parse(out)
+  end
+
+  LIST_TEXT = [
+    "# 見本の計画", "", "## 順番", "", "### 3. 見本のまとまり", "", "なぜ: 見本の理由", "",
+    "- [x] 3-1 済みの作業 — 済みの説明", "- [ ] 3-2 進んでいる作業 — 進んでいる説明", "- [ ] 3-3 まだの作業 — まだの説明", "", "## 次", ""
+  ].join("\n")
+
+  PLAN_TEXT = <<~YAML
+    title: 見本の計画の題
+    purpose: 困っていること。終わるとこうなる。
+    scope:
+      - app/**
+    spec:
+      - 見本の仕様
+    design:
+      - 見本の設計
+  YAML
+
+  requirement "progress は、計画のまとまりと gate の段を、決めた形の JSON に直す" do
+    it "直す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, LIST_TEXT)
+        plan_file = write_plan(repo, "3-2-sample.yml", PLAN_TEXT)
+        add_worktree(repo, "wt-3-2", { "plan" => { "file" => plan_file, "text" => PLAN_TEXT }, "passed" => "abc" })
+        data = run_progress(repo)
+        expect(data["version"]).to eq 1
+        expect(data["stages"]).to eq %w[Building Ready Approved Merged]
+        expect(data["attention"]).to eq 2
+        group = data["groups"].first
+        expect([group["id"], group["title"], group["why"]]).to eq ["3", "見本のまとまり", "見本の理由"]
+        by_id = group["items"].to_h { |it| [it["id"], it] }
+        expect(by_id["3-1"]["state"]).to eq "done"
+        expect(by_id["3-2"].slice("title", "state", "worktree", "stage", "purpose")).to eq(
+          "title" => "進んでいる作業", "state" => "doing", "worktree" => "wt-3-2", "stage" => 2,
+          "purpose" => "困っていること。終わるとこうなる。"
+        )
+        expect(Time.iso8601(by_id["3-2"]["at"])).to be_a(Time)
+        expect(by_id["3-3"]["state"]).to eq "todo"
+        expect(data["others"]).to eq []
+      end
+    end
+  end
+
+  requirement "progress は、読めない計画が1つ混ざっても、残りの計画とまとまりを出す" do
+    it "出す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, ["## 順番", "", "### 4. もう一つのまとまり", "", "なぜ: 別の理由", "", "- [ ] 4-1 壊れた側 — 説明", "- [ ] 4-2 読める側 — 説明", ""].join("\n"))
+        write_plan(repo, "4-1-broken.yml", "title: [\n")
+        write_plan(repo, "4-2-good.yml", PLAN_TEXT)
+        add_worktree(repo, "wt-bad", { "plan" => { "text" => "title: [\n" }, "passed" => "x" })
+        add_worktree(repo, "wt-good", { "plan" => { "text" => PLAN_TEXT }, "passed" => "x" })
+        broken = add_worktree(repo, "wt-broken-gate", {})
+        File.write(File.join(git(broken, "rev-parse", "--absolute-git-dir").strip, "gate.json"), "{")
+        data = run_progress(repo)
+        items = data["groups"].first["items"].to_h { |it| [it["id"], it] }
+        expect(items["4-1"]["state"]).to eq "todo"
+        expect(items["4-2"].slice("state", "worktree", "stage", "purpose")).to eq(
+          "state" => "doing", "worktree" => "wt-good", "stage" => 2, "purpose" => "困っていること。終わるとこうなる。"
+        )
+        expect(data["others"].map { |it| [it["title"], it["state"], it["worktree"], it["stage"]] }).to eq(
+          [["wt-bad", "doing", "wt-bad", 2]]
+        )
+      end
+    end
+  end
+
+  requirement "progress は、計画の一覧が読めない時か、まとまりが1つも取れない時に、理由を標準エラーに出して 0 以外で終わる" do
+    it "終わる" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        expect([status.success?, err]).to eq [false, "progress: No such file or directory @ rb_sysopen - #{File.join(repo, LIST)}\n"]
+        write_list(repo, "## 順番\n\n本文だけ\n")
+        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        expect([status.success?, err]).to eq [false, "progress: no groups in #{LIST}\n"]
+      end
+    end
+  end
+
+  requirement "progress は、枝の段を Building・Ready・Approved・Merged に分け、rebase の途中も Approved にする" do
+    it "決める" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, ["## 順番", "", "### 5. 段のまとまり", "", "- [ ] 5-1 作る", "- [ ] 5-2 承認済み", "- [ ] 5-3 rebase 中", "- [ ] 5-4 取り込み済み", ""].join("\n"))
+        write_plan(repo, "5-1-a.yml", PLAN_TEXT)
+        %w[5-2 5-3 5-4].each { |n| write_plan(repo, "#{n}-a.yml", PLAN_TEXT.sub("見本の計画の題", n)) }
+        building = add_worktree(repo, "wt-5-1", { "plan" => { "file" => "5-1-a.yml", "text" => PLAN_TEXT }, "passed" => nil })
+        approved = add_worktree(repo, "wt-5-2", {})
+        rebasing = add_worktree(repo, "wt-5-3", {})
+        merged = add_worktree(repo, "wt-5-4", {})
+        File.write(File.join(approved, "x"), "x")
+        git(approved, "add", ".")
+        git(approved, "commit", "-q", "-m", "x")
+        [[approved, "5-2"], [rebasing, "5-3"], [merged, "5-4"]].each do |path, number|
+          dir = git(path, "rev-parse", "--absolute-git-dir").strip
+          File.delete(File.join(dir, "gate.json"))
+          FileUtils.mkdir_p(File.join(dir, "gate"))
+          File.write(File.join(dir, "gate", "log.jsonl"), [JSON.generate("outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", number)), "{"].join("\n") + "\n")
+        end
+        FileUtils.mkdir_p(File.join(git(rebasing, "rev-parse", "--absolute-git-dir").strip, "rebase-merge"))
+        stages = run_progress(repo)["groups"].first["items"].to_h { |it| [it["id"], it["stage"]] }
+        expect(stages).to include("5-1" => 1, "5-2" => 3, "5-3" => 3)
+        expect(stages["5-4"]).to eq 4
+      end
+    end
+  end
+
+  requirement "progress は、記録の無い先の枝を段にせず、git が読めない時は 0 以外で終わり、何も書き換えない" do
+    it "守る" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, ["## 順番", "", "### 6. あ", "", "- [ ] 6-1 い", ""].join("\n"))
+        write_plan(repo, "6-1-a.yml", PLAN_TEXT)
+        ahead = add_worktree(repo, "wt-6-1", {})
+        File.delete(File.join(git(ahead, "rev-parse", "--absolute-git-dir").strip, "gate.json"))
+        File.write(File.join(ahead, "x"), "x")
+        git(ahead, "add", ".")
+        git(ahead, "commit", "-q", "-m", "x")
+        before_ok = Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] }
+        expect(run_progress(repo)["groups"].first["items"].first["state"]).to eq "todo"
+        expect(Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] } - before_ok).to be_empty
+        plain = File.join(root, "plain")
+        FileUtils.mkdir_p(File.join(plain, File.dirname(LIST)))
+        FileUtils.cp(File.join(repo, LIST), File.join(plain, LIST))
+        before = Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] }
+        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, plain)
+        expect([status.success?, err]).to eq [false, "progress: git worktree list failed in #{plain}\n"]
+        expect(Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] } - before).to be_empty
+        git(repo, "branch", "-m", "main", "trunk")
+        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        expect([status.success?, err]).to eq [false, "progress: no main branch in #{File.realpath(repo)}\n"]
+      end
+    end
+  end
+end
