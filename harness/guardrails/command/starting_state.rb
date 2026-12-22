@@ -5,7 +5,7 @@ class StartingState < SpecMdWorld
 
   def initialize(state)
     super()
-    %w[hook cli.rb].each { FileUtils.cp(File.join(FOLDER, it), path(it)) }
+    %w[hook cli.rb wide_rm.rb].each { FileUtils.cp(File.join(FOLDER, it), path(it)) }
     words = state.first.split(/\s+/, 2).last
     write("production-words", "#{words}\n") unless words == NO_FILE
   end

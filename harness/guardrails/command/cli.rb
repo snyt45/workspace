@@ -1,9 +1,10 @@
 require "json"
+require_relative "wide_rm"
 
 module Command
   class Cli
     USAGE = <<~TEXT
-      hook - guardrails/command の Claude Code PreToolUse hook（Bash）。本番と「反映」の操作を止め、理由を stderr に出して exit 2。
+      hook - guardrails/command の Claude Code PreToolUse hook（Bash）。本番と「反映」の操作と、広すぎる対象の削除を止め、理由を stderr に出して exit 2。
       本番の語は同じフォルダの production-words（書き方は production-words.sample）。無い・空なら全部の Bash を止める。
     TEXT
 
@@ -46,7 +47,7 @@ module Command
     end
 
     def stop_reason
-      words_missing_reason || production_word_reason || run_by_user_reason
+      words_missing_reason || production_word_reason || run_by_user_reason || wide_rm_reason
     end
 
     def words_missing_reason
@@ -64,6 +65,11 @@ module Command
     def run_by_user_reason
       name, _pattern, by = RUN_BY_USER.find { |_name, pattern, _by| command.match?(pattern) }
       "#{name} #{by}" if name
+    end
+
+    def wide_rm_reason
+      finding = WideRm.new(command).finding
+      "this delete is too broad: #{finding}. Name the specific files or folders to delete" if finding
     end
 
     def stop(reason)
