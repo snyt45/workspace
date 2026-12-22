@@ -296,6 +296,16 @@ RSpec.part do
     end
   end
 
+  requirement "start-worker は、コードを変えない調べ物に計画の yml と gate を要さない決まりを出し、lead の文にも書く" do
+    it "決まりにも lead の文にも、計画の yml と gate が無くてもよいと書く" do
+      frame = start_worker("--frame", env: { "HC_TERMINAL_ID" => nil })
+      expect(frame.exit_code).to eq 0
+      expect(frame.stdout).to include("コードを変えない調べ物は、計画の yml と gate が無くても始めてよい")
+      lead = File.read(File.join(Sandbox::DOTFILES, "harness/skills/lead/SKILL.md"))
+      expect(lead).to include("コードを変えない調べ物は、計画の yml と gate が無くても渡してよい")
+    end
+  end
+
   requirement "start-worker は、--frame で、何も立てずに、名前と連絡先を空欄にした決まりの文を出す" do
     it "名前と連絡先を空欄にし、共有の行を出して、何も呼ばない" do
       frame = start_worker("--frame", env: { "HC_TERMINAL_ID" => nil })

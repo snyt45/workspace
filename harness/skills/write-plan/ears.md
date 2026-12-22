@@ -46,8 +46,8 @@ Claude は、システムや人が守ることを、読む人が1通りに読め
 - 説明文、報告、会話、理由を伝える文は、ふつうの文で書く
 - 要件に理由が要る時は、要件の文に混ぜず、次の行に書く
 
-## 部品の仕様（`*_spec.rb`・`spec.md`）を書くとき
+## 部品の仕様（`*_spec.rb`）を書くとき
 
-細かい決まりは `~/.dotfiles/harness/README.md` にあり、`harness/test/run` が検査する。ここより、そちらに従う。
+文の形は `harness/test/requirement_sentence.rb` が検査する。ここより、そちらに従う。
 
 もとの考え方: [EARS: Easy Approach to Requirements Syntax](https://alistairmavin.com/ears/)（Alistair Mavin）
