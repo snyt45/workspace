@@ -12,7 +12,7 @@ module StartWorker
              start-worker --frame [--separate] [<folder>]
         <folder>     where the worker works
         --separate   <folder> is the worker's own place, not a checkout shared with other workers
-        --claude     start claude, not cxgo (for figures and reviews)
+        --claude     always start claude (for figures and reviews); without it, claude or cxgo is chosen by the usage pace
         --model      model alias (default: sonnet)
         --task       the work's plan number; labels the worker's terminal task=<number>, so the work joins the plan
         --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing

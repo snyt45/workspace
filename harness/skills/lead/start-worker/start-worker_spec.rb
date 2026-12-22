@@ -92,6 +92,13 @@ FAKE_AGENT = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   end
 RUBY
 
+FAKE_STATUSLINE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+  require "json"
+  abort unless ARGV == ["pace"]
+  file = File.join(__dir__, "pace.json")
+  File.exist?(file) ? puts(File.read(file)) : abort
+RUBY
+
 RSpec.part do
   BIN = File.join(Sandbox::DOTFILES, "harness/skills/lead/start-worker/start-worker")
 
@@ -103,6 +110,7 @@ RSpec.part do
     sandbox.write("bin/hc", FAKE_HC, executable: true)
     sandbox.write("bin/claude", FAKE_AGENT, executable: true)
     sandbox.write("bin/cxgo", FAKE_AGENT, executable: true)
+    sandbox.write(".sandbox-home/.claude/statusline.rb", FAKE_STATUSLINE, executable: true)
     File.symlink(BIN, sandbox.path("bin/start-worker"))
     sandbox.folder("repo")
     sandbox.folder("worktrees", "repo-b")
@@ -156,7 +164,7 @@ RSpec.part do
       set_world(launched: { "status" => "done" })
       result = start_worker("repo")
       expect(result.exit_code).to eq(0), result.output
-      expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent cxgo\n"
+      expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent cxgo (claude の使用量か戻る時刻が読めない: statusline.rb pace が失敗 (cxgo の枠も不明): exit 1)\n"
       expect(options_of(do_call("tab.new")).slice("space", "name", "focus")).to eq("space" => "sp-app", "name" => "workers app", "focus" => "false")
       expect(options_of(do_call("pane.rename"))).to eq("pane" => "p9", "name" => "moss")
       expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"]]
@@ -316,15 +324,70 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、--claude を付けた時だけ claude で、付けなければ cxgo で起動する" do
-    it "CLAUDE_GO=1 でも、立てる物・札・agent の行は --claude だけで決まる" do
-      [[["repo"], "cxgo"], [["--claude", "repo"], "claude"]].each do |args, agent|
-        set_world
-        result = start_worker(*args, env: { "CLAUDE_GO" => "1" })
-        expect([result.exit_code, result.stdout.lines.last]).to eq [0, "agent #{agent}\n"]
-        expect(launch!["agent"]).to eq agent
-        expect(hc_calls.map(&:last)).to include("agent=#{agent}")
+  def pace(five:, seven: [0, 50], cxgo: {})
+    window = ->(pair) { pair && { "used" => pair[0], "elapsed" => pair[1] } }
+    set_world
+    sandbox.write(".sandbox-home/.claude/pace.json", { "claude" => { "5h" => window.(five), "7d" => window.(seven) }, "cxgo" => cxgo }.to_json)
+  end
+
+  def expect_agent(agent, *args)
+    result = start_worker(*args, "repo")
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout.lines.last).to start_with("agent #{agent} (")
+    expect(launch!["agent"]).to eq agent
+    expect(hc_calls.map(&:last)).to include("agent=#{agent}")
+    result.stdout.lines.last.chomp
+  end
+
+  requirement "start-worker は、`--claude` を付けたとき、使用量に関わらず claude で立てる" do
+    it "枠を超えていても claude にする" do
+      pace(five: [100, 0], seven: [100, 0])
+      expect(expect_agent("claude", "--claude")).to eq "agent claude (--claude)"
+    end
+  end
+
+  requirement "5時間と7日の枠の両方で、使用量の割合が、経過した時間の割合に10を足した値以下のとき、start-worker は、claude で立てる" do
+    it "ちょうど経過+10 までは claude にする" do
+      pace(five: [50, 40], seven: [10, 0])
+      expect_agent("claude")
+    end
+  end
+
+  requirement "どちらかの枠で、使用量の割合が、経過した時間の割合に10を足した値を超えたとき、start-worker は、cxgo で立てる" do
+    it "5h か 7d の片方が超えれば cxgo にする" do
+      [{ five: [51, 40] }, { five: [0, 40], seven: [61, 50] }].each do |windows|
+        pace(**windows)
+        expect_agent("cxgo")
       end
+    end
+  end
+
+  requirement "start-worker は、1時間以内の cxgo の使用量が 98% 以上なら、claude の枠に関わらず claude で立てる" do
+    it "claude が超えていても読めなくても claude にする" do
+      [{ five: [90, 0], cxgo: { "5h" => 98 } }, { five: nil, cxgo: { "5h" => 0, "7d" => 99 } }].each do |windows|
+        pace(**windows)
+        expect_agent("claude")
+      end
+    end
+  end
+
+  requirement "claude の使用量か枠の戻る時刻が読めず、cxgo の枠も残っているとき、start-worker は、cxgo で立て、読めなかった理由を1行で出す" do
+    it "読めない枠の名前を理由に出す" do
+      pace(five: nil, cxgo: { "5h" => 97 })
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の使用量か戻る時刻が読めない: 5h)"
+    end
+
+    it "statusline.rb が失敗したら、失敗の中身を理由に出す" do
+      set_world
+      sandbox.write(".sandbox-home/.claude/statusline.rb", "#!/bin/sh\necho boom >&2\nexit 1\n", executable: true)
+      expect(expect_agent("cxgo")).to include("statusline.rb pace が失敗 (cxgo の枠も不明): boom")
+    end
+  end
+
+  requirement "start-worker は、選んだ方と、選んだ理由の数字を agent の行に出す" do
+    it "使用と経過の割合を出す" do
+      pace(five: [21, 40], seven: [34, 29])
+      expect(expect_agent("claude")).to eq "agent claude (claude の使用量が経過+10以内: 5h 使用21%/経過40%, 7d 使用34%/経過29%)"
     end
   end
 

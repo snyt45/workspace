@@ -112,6 +112,51 @@ describe "statusline" do
     assert_equal [true, false], [out.include?("mem"), out.include?("disk")]
   end
 
+  describe "pace（start-worker が読む使用量）" do
+    let(:tmp) { sandbox.folder("tmp") }
+
+    def run_statusline(*args, input: nil, env: {})
+      env = sandbox.contract_env(:subscription).merge("TMPDIR" => tmp, "HC_TERMINAL_ID" => nil).merge(env)
+      sandbox.run_ruby(StatuslineSandbox::STATUSLINE, *args, input:, env:).stdout
+    end
+
+    def render(five, resets_at, env: {})
+      window = { "used_percentage" => five, "resets_at" => resets_at }.compact
+      run_statusline(input: JSON.generate("rate_limits" => { "five_hour" => window }), env:)
+    end
+
+    def pace = JSON.parse(run_statusline("pace"))
+
+    it "claude の会話で描いた最後の値と経過の割合を出し、cxgo の会話や古い値では上書きしない" do
+      resets_at = Time.now.to_i + 9000
+      render(30, resets_at)
+      render(10, resets_at)
+      render(80, resets_at, env: { "ANTHROPIC_BASE_URL" => "https://opencode.ai/zen/go" })
+
+      assert_equal 30, pace.dig("claude", "5h", "used")
+      assert_in_delta 50, pace.dig("claude", "5h", "elapsed"), 1
+      assert_nil pace.dig("claude", "7d")
+    end
+
+    it "戻る時刻を過ぎた値は使用量0、戻る時刻が無い値は読めない" do
+      render(90, Time.now.to_i - 1)
+      assert_equal 0, pace.dig("claude", "5h", "used")
+
+      File.delete(File.join(tmp, "statusline-claude-limits.json"))
+      render(90, nil)
+      assert_nil pace.dig("claude", "5h")
+    end
+
+    it "cxgo の使用量は、1時間以内に残った値だけを出す" do
+      file = File.join(tmp, "statusline-go-usage.json")
+      File.write(file, '{"5h":2.0}')
+      assert_equal({ "5h" => 2.0 }, pace["cxgo"])
+
+      File.utime(Time.now - 3601, Time.now - 3601, file)
+      assert_equal({}, pace["cxgo"])
+    end
+  end
+
   it "usage は画面のステータス行から 5h と 7d を読む" do
     result = sandbox.usage(sandbox.screen_line(ctx: 20, five_hour: 47, seven_day: 56))
 
@@ -511,7 +556,7 @@ describe "statusline" do
     too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "tokens", "a", "b")
 
     assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("tokens [<transcript>]")]
-    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
-    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
   end
 end

@@ -16,6 +16,8 @@ USAGE = <<~TEXT
                                             (default: the transcript kept by the last status line of this session)
          statusline.rb context [<transcript>] print "context <tokens> <over|within> <limit>": the input tokens of the last reply;
                                             over #{CONTEXT_LIMIT} tokens, the status line shows "#{CONTEXT_MARK}" after the model
+       statusline.rb pace                 print JSON for start-worker: claude {used, elapsed} percents per window (null when unreadable)
+                                          and the cxgo percents saved within the last hour
 TEXT
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
@@ -55,9 +57,39 @@ TranscriptError = Class.new(StandardError)
 
 module ClaudeSubscription
   PLACES = { "5h" => %w[rate_limits five_hour], "7d" => %w[rate_limits seven_day] }
+  CACHE = File.join(Dir.tmpdir, "statusline-claude-limits.json")
+  WINDOW_SECONDS = { "5h" => 5 * 3600, "7d" => 7 * 86_400 }
 
   def self.limits(status) = PLACES.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }.to_h
   def self.no_limits_reason = nil
+
+  # 理由: 止まっていた会話の古い値で戻さないよう、戻る時刻が後の方、同じなら使用量の多い方を残す。渡されない枠は前の値が残る
+  def self.remember(status)
+    windows = status["rate_limits"] or return
+    newest = remembered.merge(windows) { |_, *both| both.max_by { [it["resets_at"].to_i, it["used_percentage"].to_f] } }
+    temporary = "#{CACHE}.#{Process.pid}"
+    File.write(temporary, JSON.generate(newest))
+    File.rename(temporary, CACHE)
+  rescue SystemCallError
+    nil
+  end
+
+  def self.remembered
+    JSON.parse(File.read(CACHE))
+  rescue SystemCallError, JSON::ParserError
+    {}
+  end
+
+  def self.pace(now)
+    saved = remembered
+    PLACES.to_h do |label, (_, window)|
+      used, resets_at = saved[window]&.values_at("used_percentage", "resets_at")
+      next [label, nil] unless used && resets_at
+
+      elapsed = (100 - (resets_at - now) * 100.0 / WINDOW_SECONDS[label]).clamp(0, 100)
+      [label, { "used" => now < resets_at ? used : 0, "elapsed" => elapsed }]
+    end
+  end
 end
 
 module AnthropicApi
@@ -82,8 +114,8 @@ module OpenCodeGo
 
   def self.no_limits_reason = ("could not read the OpenCode Go usage (is $ANTHROPIC_AUTH_TOKEN set and the API reachable?)" if limits({}).empty?)
 
-  def self.fresh_cache
-    return unless File.exist?(CACHE) && Time.now - File.mtime(CACHE) < TTL
+  def self.fresh_cache(ttl = TTL)
+    return unless File.exist?(CACHE) && Time.now - File.mtime(CACHE) < ttl
 
     JSON.parse(File.read(CACHE))
   rescue JSON::ParserError
@@ -119,6 +151,8 @@ def main(argv)
     cmd_line(JSON.parse(STDIN.read))
   elsif argv == ["-h"] || argv == ["--help"]
     puts USAGE
+  elsif argv == ["pace"]
+    puts JSON.generate("claude" => ClaudeSubscription.pace(Time.now.to_i), "cxgo" => OpenCodeGo.fresh_cache(3600) || {})
   elsif argv.first == "usage" && argv.size <= 2
     cmd_usage(argv[1] || ENV["HC_TERMINAL_ID"] || abort("statusline: $HC_TERMINAL_ID is not set (run inside a hc terminal)"))
   elsif argv.first == "tokens" && argv.size <= 2
@@ -126,7 +160,7 @@ def main(argv)
   elsif argv.first == "context" && argv.size <= 2
     cmd_context(argv[1])
   else
-    abort "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
+    abort "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
   end
 end
 
@@ -139,6 +173,7 @@ def cmd_line(status)
   ctx = status.dig(*CTX_PLACE, "used_percentage")
   fields = ctx ? { "ctx" => ctx } : {}
   fields.merge!(usage_source.limits(status))
+  ClaudeSubscription.remember(status) if usage_source == ClaudeSubscription
   fields.merge!(system_percents)
   fields.merge!(transcript_fields(transcript))
   cols = terminal&.fetch("cols", nil)
