@@ -5,7 +5,6 @@ require_relative "failed"
 require_relative "plan_files"
 require_relative "plan_review_result"
 require_relative "plan_round"
-require_relative "thinking_off_proxy"
 
 module Review
   class PlanCli
@@ -36,7 +35,7 @@ module Review
       return show_usage if usage_asked?
       raise Failed, "no such file: #{plan_file}" unless File.file?(plan_file)
       return finish(PlanReviewResult.new([], round:)) if round&.nothing_to_ask?
-      ThinkingOffProxy.with_ai_env(ENV) { finish(read_plan(it)) }
+      finish(read_plan)
     rescue Failed, OptionParser::ParseError, SystemCallError, ArgumentError => e
       warn "review-plan: #{e.message}"
       2
@@ -51,8 +50,8 @@ module Review
       0
     end
 
-    def read_plan(ai_env)
-      answer = ask(ai_env)
+    def read_plan
+      answer = ask
       PlanReviewResult.new(answer.fetch("findings", nil), round:, previous: answer["previous"])
     end
 
@@ -80,9 +79,9 @@ module Review
       @args.first
     end
 
-    def ask(ai_env)
+    def ask
       schema = round ? AiAnswers::PLAN_ROUND : AiAnswers::PLAN_FINDINGS
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], env: ai_env, tools: TOOLS, schema:, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+      AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS, schema:, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
     rescue AskAi::Error => e
       raise Failed, e.message
     end

@@ -12,12 +12,11 @@ module Review
     CHUNK_BYTES = 20_000
     CONFIRM_BATCH = 4
 
-    def initialize(plan_file:, criteria_file:, base:, gate_files:, ai_env: {})
+    def initialize(plan_file:, criteria_file:, base:, gate_files:)
       @plan_file = plan_file
       @criteria_file = criteria_file
       @base = base
       @gate_files = gate_files
-      @ai_env = ai_env
       @count = 0
     end
 
@@ -96,7 +95,7 @@ module Review
     end
 
     def ask(prompt, role)
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], env: @ai_env, schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+      AskAi.call(prompt, command: ENV["REVIEW_AI"], schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
     rescue AskAi::Error => e
       raise Failed, e.message
     end

@@ -9,7 +9,7 @@ review は、成果物が基準に合うかを調べる道具。道具は3つ。
 AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。差分が大きい（20,000 バイトを超える）ときは、1回の呼び出しが読む量を抑えるため、差分をファイル単位で分け、初見と敵対的の読みを、分けた部分ごとに同時に呼ぶ。指摘の確かめも、指摘4件ごとに分けて同時に呼ぶ。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。例では、時間切れを確かめる例（状態に `遅い` がある例）だけ打ち切りを1秒にし、ほかの例では負荷で偽物の起動が遅れても届かない60秒にする。
 AI の失敗・時間切れ・JSON でない出力・findings や decisions がオブジェクトの配列でないとき、`review` は、理由を標準エラー出力に出して、終了コード2で終わる。
 
-CLAUDE_GO=1 の端末で `REVIEW_AI`（measure では `MEASURE_AI`）を渡していないとき、review・review-plan・measure は、同じプロセス内のスレッドで、127.0.0.1 の空きポートに thinking を切る局所プロキシ（tools/review/thinking_off_proxy.rb）を立て、claude -p の子プロセスの `ANTHROPIC_BASE_URL` だけをそこに向ける。上流は元の `ANTHROPIC_BASE_URL` で、上流が https でも通す。プロキシは /v1/messages への POST の本文に `thinking:{type:disabled}` を足す。本文が JSON と読めない呼び出し、messages への POST でない呼び出し、messages 以外のパスは本文を変えずに通す。ヘッダ（認証・x-opencode-session）はそのまま転送し、応答は読み替えず、受けた順に流す。鍵と本文はログにもファイルにも残さない。上流につながらないときは 502 を返す。URL が読めないか http(s) でないときと、`ANTHROPIC_BASE_URL` が空のときは、プロキシを起動しない。review と review-plan と measure は、終わる（成功・失敗・時間切れのどれでも）とプロキシを止める。これらは確かめの節の例で確かめる。
+review・review-plan・measure は、AI を呼ぶとき、Go に向ける環境変数（`ANTHROPIC_BASE_URL`・`ANTHROPIC_AUTH_TOKEN`・`ANTHROPIC_DEFAULT_*_MODEL`・`CLAUDE_GO`）を、AI のコマンドに渡さない。`REVIEW_AI`（measure では `MEASURE_AI`）を渡しているときも同じで、そのコマンドに渡す環境からも外す。これらは確かめの節の例で確かめる。
 
 
 どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。1つ上のフォルダに、計画 `plan.yml` と、確認項目が2つの `criteria.yml` がある。
@@ -229,8 +229,8 @@ $ grep -o '"id":"F[0-9]","by":"[a-z]*"' ../result.json
 "id":"F1","by":"first"
 "id":"F2","by":"first"
 $ grep '^first' ../ai/calls.log | sort
-first findings=0 diffs=1 small=no via=none
-first findings=0 diffs=2 small=yes via=none
+first findings=0 diffs=1 small=no go=none
+first findings=0 diffs=2 small=yes go=none
 ```
 
 ## 指摘が4件を超えると、review は、確かめを4件ごとに分けて呼ぶ
@@ -247,81 +247,82 @@ $ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.j
 $ grep -o '"finding":"F5"' ../result.json
 "finding":"F5"
 $ grep '^confirm' ../ai/calls.log | sort
-confirm findings=1 diffs=1 small=no via=none
-confirm findings=4 diffs=1 small=no via=none
+confirm findings=1 diffs=1 small=no go=none
+confirm findings=4 diffs=1 small=no go=none
 ```
 
-## CLAUDE_GO=1 の端末で review-plan を動かすと、review は、messages に thinking を足す
+## Go に向ける環境変数がある端末でも、review は、review-plan で AI のコマンドに Go に向ける環境変数を渡さない
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-上流
 環境  CLAUDE_GO=1
+環境  ANTHROPIC_BASE_URL=https://opencode.ai/inference/go
+環境  ANTHROPIC_AUTH_TOKEN=test-token
+環境  ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4.1-flash
+環境  ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4.1-flash
+環境  ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4.1-flash
 環境  REVIEW_AI=なし
 ```
 
 ```console
 $ review-plan ../plan.yml
 pass
-$ cat $HOME/via
-proxy
-$ cat $HOME/upstream.log
-POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
+$ cat $HOME/claude.env
+none
 ```
+
+## Go に向ける環境変数がある端末でも、review は、差分のレビューで AI のコマンドに Go に向ける環境変数を渡さない
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-上流  TLS
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":false}]}
 環境  CLAUDE_GO=1
+環境  ANTHROPIC_BASE_URL=https://opencode.ai/inference/go
+環境  ANTHROPIC_AUTH_TOKEN=test-token
+環境  ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4.1-flash
 環境  REVIEW_AI=なし
 ```
 
 ```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
-```
-
-## CLAUDE_GO=1 の端末で review を動かすと、review は、すべての AI の呼び出しに thinking を足す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-```
-
-```console
+$ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml
 pass
-$ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
-2
+$ cat $HOME/claude.env
+none
 ```
 
-## messages 以外のパスを呼ばれると、review は、本文を変えずに上流へ通す
+## REVIEW_AI を渡すと、review は、review-plan とあわせて REVIEW_AI のコマンドだけを Go に向けない環境で使う
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-上流
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":false}]}
 環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-素通し
+環境  ANTHROPIC_BASE_URL=https://opencode.ai/inference/go
+環境  ANTHROPIC_AUTH_TOKEN=test-token
+環境  REVIEW_AI=あり
 ```
 
 ```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml
+pass
 $ review-plan ../plan.yml
 pass
-$ cat $HOME/upstream.log
-POST /v1/other body={"messages":[{"role":"user","content":"素通し"}]} authorization=yes x-opencode-session=yes
+$ test -e $HOME/claude.env || echo no-claude
+no-claude
+$ grep -c 'go=none' ../ai/calls.log
+4
 ```
 
-## measure で review と結び付けを呼ぶと、review は、どちらの claude -p にも thinking を足す
+## measure は、review と結び付けを呼ぶとき、review は Go に向ける環境変数を持たない環境で AI を呼ぶ
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-上流
 環境  CLAUDE_GO=1
+環境  ANTHROPIC_BASE_URL=https://opencode.ai/inference/go
+環境  ANTHROPIC_AUTH_TOKEN=test-token
 環境  REVIEW_AI=なし
 環境  MEASURE_AI=なし
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
@@ -335,16 +336,16 @@ $ echo 'x = 2' > app/a.rb
 $ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
 total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
-$ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
-4
+$ cat $HOME/claude.env
+none
 ```
 
-## MEASURE_AI と REVIEW_AI を渡すと、review は、プロキシを起動せず渡されたコマンドだけを使う
+## REVIEW_AI と MEASURE_AI を渡すと、review は、渡されたコマンドだけを、Go に向ける環境変数を除いた環境で使う
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-上流
 環境  CLAUDE_GO=1
+環境  ANTHROPIC_BASE_URL=https://opencode.ai/inference/go
 環境  REVIEW_AI=あり
 環境  MEASURE_AI=あり
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
@@ -358,158 +359,12 @@ $ echo 'x = 2' > app/a.rb
 $ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
 total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
-$ test -s $HOME/upstream.log || echo no-requests
-no-requests
+$ test -e $HOME/claude.env || echo no-claude
+no-claude
 $ grep '^match' ../ai/calls.log
-match findings=1 diffs=0 small=no via=direct
-$ grep -c 'via=direct' ../ai/calls.log
+match findings=1 diffs=0 small=no go=none
+$ grep -c 'go=none' ../ai/calls.log
 4
-```
-
-## CLAUDE_GO が無い端末では、review は、プロキシを起動せず claude -p を上流へ直接つなぐ
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  REVIEW_AI=なし
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/via
-direct
-$ cat $HOME/upstream.log
-POST /v1/messages thinking=none authorization=yes x-opencode-session=yes
-```
-
-## REVIEW_AI を渡すと、review は、プロキシを起動せず渡されたコマンドだけを使う
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=あり
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ test -s $HOME/upstream.log || echo no-requests
-no-requests
-```
-
-## messages の本文に thinking を足せないと、review は、本文を変えずに上流へ通す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  FAKE_CLAUDE_BODY={broken
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-POST /v1/messages body={broken authorization=yes x-opencode-session=yes
-```
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  FAKE_CLAUDE_BODY=[1,2]
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-POST /v1/messages body=[1,2] authorization=yes x-opencode-session=yes
-```
-
-## messages への POST ではない呼び出しを、review は、本文を変えずに上流へ通す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  FAKE_CLAUDE_METHOD=PUT
-環境  FAKE_CLAUDE_BODY={"messages":[]}
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-PUT /v1/messages thinking=none authorization=yes x-opencode-session=yes
-```
-
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  FAKE_CLAUDE_METHOD=GET
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-GET /v1/messages body= authorization=yes x-opencode-session=yes
-```
-## messages へ chunked で POST されても、review は、thinking を足して上流へ通す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  FAKE_CLAUDE_CHUNKED=1
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ cat $HOME/upstream.log
-POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
-```
-
-## 上流につながらないと、review は、502 を返して失敗にする
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流なし
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-```
-
-```console
-$ review-plan ../plan.yml 2>/dev/null; echo $?
-2
-$ cat $HOME/upstream.code
-502
-```
-
-## ANTHROPIC_BASE_URL が空なら、review は、プロキシを起動しない
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ test -e $HOME/proxy.port || echo no-proxy
-no-proxy
 ```
 
 ## 確かめが別の部分の指摘を返すと、review は、渡した部分の指摘だけを残す
@@ -527,116 +382,9 @@ $ grep -o '"finding":"F[0-9]"' ../result.json | sort
 "finding":"F2"
 "finding":"F5"
 $ grep '^confirm' ../ai/calls.log | sort
-confirm findings=1 diffs=1 small=no via=none
-confirm findings=3 diffs=1 small=no via=none
-confirm findings=4 diffs=1 small=no via=none
-```
-
-## 上流の URL が読めないか http(s) でないと、review は終了コード 2、measure は終了コード 1 で理由を出して終わる
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  ANTHROPIC_BASE_URL=http://[bad
-```
-
-```console
-$ review-plan ../plan.yml 2>&1; echo $?
-review-plan: ANTHROPIC_BASE_URL is not a valid URL
-2
-$ test -e $HOME/proxy.port || echo no-proxy
-no-proxy
-```
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  ANTHROPIC_BASE_URL=ftp://127.0.0.1:1
-```
-
-```console
-$ review-plan ../plan.yml 2>&1; echo $?
-review-plan: ANTHROPIC_BASE_URL must be an http or https URL
-2
-$ test -e $HOME/proxy.port || echo no-proxy
-no-proxy
-```
-
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-環境  MEASURE_AI=なし
-環境  ANTHROPIC_BASE_URL=ftp://127.0.0.1:1
-```
-
-```console
-$ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
-$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
-measure: ANTHROPIC_BASE_URL must be an http or https URL
-(exit 1)
-```
-## review と review-plan が終わると、review は、起動したプロキシのポートを閉じる
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-```
-
-```console
-$ review --plan ../plan.yml --criteria ../criteria.yml
-pass
-$ port-state $HOME/proxy.port
-closed
-```
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-```
-
-```console
-$ review-plan ../plan.yml
-pass
-$ port-state $HOME/proxy.port
-closed
-```
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-遅い  計画
-```
-
-```console
-$ review-plan ../plan.yml 2>/dev/null; echo $?
-2
-$ port-state $HOME/proxy.port
-closed
-```
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-上流
-環境  CLAUDE_GO=1
-環境  REVIEW_AI=なし
-失敗  計画
-```
-
-```console
-$ review-plan ../plan.yml 2>/dev/null; echo $?
-2
-$ port-state $HOME/proxy.port
-closed
+confirm findings=1 diffs=1 small=no go=none
+confirm findings=3 diffs=1 small=no go=none
+confirm findings=4 diffs=1 small=no go=none
 ```
 
 ## 確かめの答えに無い指摘があると、review は、答えに無い指摘だけを1回だけ聞き直す

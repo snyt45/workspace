@@ -8,6 +8,8 @@ module AskAi
   DEFAULT_TOOLS = "Read"
   DEFAULT_SECONDS = 300
   Error = Class.new(StandardError)
+  GO_ENV_KEYS = %w[ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN CLAUDE_GO].freeze
+  GO_ENV_MODEL_KEY = /\AANTHROPIC_DEFAULT_\w+_MODEL\z/
 
   def command_with(tools, schema = nil)
     shaped = schema ? " --output-format json --json-schema #{Shellwords.escape(JSON.generate(schema))}" : ""
@@ -24,7 +26,7 @@ module AskAi
   end
 
   def run(command, input, seconds, label, env: {})
-    Open3.popen3(env, command) do |stdin, stdout, stderr, waiter|
+    Open3.popen3(without_go_env(env), command) do |stdin, stdout, stderr, waiter|
       writer = Thread.new { stdin.write(input) rescue nil; stdin.close rescue nil }
       out = Thread.new { stdout.read rescue "" }
       err = Thread.new { stderr.read rescue "" }
@@ -35,6 +37,11 @@ module AskAi
       writer.join
       [out.value, err.value, waiter.value]
     end
+  end
+
+  def without_go_env(env = {})
+    keys = GO_ENV_KEYS + ENV.keys.grep(GO_ENV_MODEL_KEY)
+    keys.to_h { [it, nil] }.merge(env)
   end
 
   def parse(text, label, excerpt)

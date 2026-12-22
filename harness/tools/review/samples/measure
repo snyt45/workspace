@@ -6,7 +6,6 @@ require "optparse"
 require "tmpdir"
 require_relative "../../lib/ask_ai"
 require_relative "../../lib/ai_answers"
-require_relative "../thinking_off_proxy"
 
 BASE = File.join(__dir__, "base")
 
@@ -42,7 +41,7 @@ def main
   return puts(USAGE) if ["-h", "--help"].include?(ARGV.first)
   return expand(*ARGV.drop(1)) if ARGV.first == "--expand"
   options = parse(ARGV)
-  results = options[:recount] ? recounted(options[:recount]) : measured_with_proxy(options)
+  results = options[:recount] ? recounted(options[:recount]) : measured(options)
   report(results)
   exit 1 if results.any? { it[:error] }
 rescue Failed, ArgumentError => e
@@ -62,17 +61,6 @@ def parse(args)
   %i[folder plan answers files criteria out recount].each { |key| options[key] &&= File.expand_path(options[key]) }
   options
 end
-
-def measured_with_proxy(options)
-  Review::ThinkingOffProxy.with_ai_env(ENV, command: ENV["MEASURE_AI"]) do |ai_env|
-    @ai_env = ai_env
-    measured(options)
-  end
-ensure
-  @ai_env = {}
-end
-
-def ai_env = @ai_env || {}
 
 def measured(options)
   jobs = options[:folder] ? [external_job(options)] : sample_names(options[:plans]).map { |name| ->(folder) { expanded_job(name, folder, options[:plans]) } }
@@ -146,13 +134,8 @@ def read_rows(file)
   end
 end
 
-def child_env
-  return {} if ai_env.empty?
-  { "ANTHROPIC_BASE_URL" => ai_env["ANTHROPIC_BASE_URL"], "CLAUDE_GO" => nil }
-end
-
 def review(setup, criteria)
-  env = { "GATE_FILES" => setup[:files] && File.read(setup[:files], encoding: "UTF-8") }.merge(child_env)
+  env = { "GATE_FILES" => setup[:files] && File.read(setup[:files], encoding: "UTF-8") }
   record = File.join(Dir.mktmpdir("measure-record"), "review.json")
   command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria, "--save-result", record]
   command += ["--base", setup[:base]] if setup[:base]
@@ -168,7 +151,7 @@ end
 def review_plan(setup)
   record = File.join(Dir.mktmpdir("measure-record"), "review-plan.json")
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  _, error, status = Open3.capture3(child_env, REVIEW_PLAN, setup[:plan], "--save-result", record, chdir: setup[:folder])
+  _, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], "--save-result", record, chdir: setup[:folder])
   seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
   raise Failed, "review-plan failed: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
   [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
@@ -196,7 +179,7 @@ def tie(rows, findings)
 end
 
 def ask(prompt)
-  AskAi.call(prompt, command: ENV["MEASURE_AI"], env: ai_env, schema: AiAnswers::MATCHES, seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
+  AskAi.call(prompt, command: ENV["MEASURE_AI"], schema: AiAnswers::MATCHES, seconds: Float(ENV.fetch("MEASURE_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)),
                      label: "tie AI", excerpt: 100)
 rescue AskAi::Error => e
   raise Failed, e.message
