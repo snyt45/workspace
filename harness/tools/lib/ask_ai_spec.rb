@@ -1,3 +1,5 @@
+require "json"
+require "shellwords"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "ask_ai"
@@ -34,6 +36,28 @@ RSpec.part do
     it "渡さない" do
       answer = AskAi.call("x", seconds: 10, command: fake_ai)
       expect(answer).to eq("present" => [], "kept" => "yes")
+    end
+  end
+
+  def envelope(**fields) = JSON.generate({ type: "result", subtype: "success", is_error: false, result: "" }.merge(fields))
+
+  def ask(stdout:, stderr: "", exit_code: 0)
+    script = "#!/bin/sh\ncat > /dev/null\nprintf '%s' #{Shellwords.escape(stdout)}\nprintf '%s' #{Shellwords.escape(stderr)} >&2\nexit #{exit_code}\n"
+    AskAi.call("問い", seconds: 10, command: sandbox.write("bin/ai", script, executable: true))
+  end
+
+  requirement "ask_ai は、claude が失敗して標準エラーが空なら、標準出力の result の1行目を理由にする" do
+    it "理由にする" do
+      limit = envelope(is_error: true, result: "usage limit reached\nresets 3pm")
+      expect { ask(stdout: limit, exit_code: 1) }.to raise_error(AskAi::Error, /: usage limit reached\z/)
+      expect { ask(stdout: limit, stderr: "boom\n", exit_code: 1) }.to raise_error(AskAi::Error, /: boom\z/)
+    end
+  end
+
+  requirement "ask_ai は、包みに structured_output が無い答えを、理由を出してエラーにする" do
+    it "エラーにする" do
+      expect { ask(stdout: envelope(result: "declined")) }.to raise_error(AskAi::Error, "AI gave no structured answer: declined")
+      expect(ask(stdout: envelope(structured_output: { answer: "ok" }))).to eq("answer" => "ok")
     end
   end
 end

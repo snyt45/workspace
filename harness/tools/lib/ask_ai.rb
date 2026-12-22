@@ -21,7 +21,7 @@ module AskAi
   def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {})
     command ||= command_with(tools, schema)
     output, error, status = run(command, prompt, seconds, label, env:)
-    raise Error, "#{label} call failed (#{command}): #{error.strip.lines.first.to_s.strip}" unless status.success?
+    raise Error, "#{label} call failed (#{command}): #{reason_of(output, error, excerpt)}" unless status.success?
     parse(output, label, excerpt)
   end
 
@@ -47,8 +47,25 @@ module AskAi
   def parse(text, label, excerpt)
     whole = JSON.parse(text)
     raise Error, "#{label} output is not a JSON object: #{text[0, excerpt]}" unless whole.is_a?(Hash)
-    whole.fetch("structured_output", whole)
+    return whole.fetch("structured_output", whole) unless whole["type"] == "result"
+    raise Error, "#{label} gave no structured answer: #{first_line(whole["result"])[0, excerpt]}" if whole["structured_output"].nil?
+    whole["structured_output"]
   rescue JSON::ParserError
     raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, excerpt]}"
   end
+
+  # 理由: claude -p --output-format json は、使用量の上限やログイン切れなどの失敗を、標準エラーでなく標準出力の result に書く
+  def reason_of(output, error, excerpt)
+    written = first_line(error)
+    written.empty? ? first_line(envelope_in(output).fetch("result", output))[0, excerpt] : written
+  end
+
+  def envelope_in(output)
+    whole = JSON.parse(output)
+    whole.is_a?(Hash) && whole["type"] == "result" ? whole : {}
+  rescue JSON::ParserError
+    {}
+  end
+
+  def first_line(text) = text.to_s.strip.lines.first.to_s.strip
 end
