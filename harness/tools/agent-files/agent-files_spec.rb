@@ -275,6 +275,29 @@ RSpec.part do
     end
   end
 
+  requirement "描いた Markdown を選ぶと、agent-files は、写しの HTML を open で開く" do
+    it "herdr-app の中でも、写しのパスで open を呼ぶ" do
+      agent_files("add", "note.md", "ノート")
+      copy = history.first[3]
+      agent_files(pick: "ノート", env: { "HC_TERMINAL_ID" => "T-own" })
+      expect(sandbox.calls("open")).to eq [[copy]]
+      expect(sandbox.calls("nvim")).to be_empty
+    end
+  end
+
+  requirement ".mdx を選ぶと、agent-files は、herdr-app の中でプレビューを出させ、外では nvim で開く" do
+    it "herdr-app の中では画面の無い nvim を、外では nvim -R を .mdx のパスで呼ぶ" do
+      mdx = sandbox.write("work/note.mdx", "# MDX\n")
+      agent_files("add", "note.mdx", "MDX")
+      agent_files(pick: "MDX", env: { "HC_TERMINAL_ID" => "T-own" })
+      agent_files(pick: "MDX")
+      expect(sandbox.calls("nvim")).to eq [
+        ["--headless", "-R", "-c", "lua require('features.preview').toggle()", "-c", "qa!", mdx],
+        ["-R", mdx],
+      ]
+    end
+  end
+
   requirement "HTML と PDF を選ぶと、agent-files は、herdr-app の中でも外でも open で開く" do
     it "herdr-app の中で HTML を、外で PDF を選ぶと、open をそのパスで呼ぶ" do
       page = sandbox.path("work/page.html")
@@ -339,8 +362,8 @@ RSpec.part do
     end
   end
 
-  requirement "履歴にあるファイルが返事にあると、agent-files は、写しが古い時だけ題と名前を保って足し直す" do
-    it "写しが新しければ何もせず、写しより元が新しければ題と名前を保って写しを置き換え、写しの無いファイルは足し直さない" do
+  requirement "履歴にあるファイルが返事にあると、agent-files は、写しが古いか消えた時だけ題と名前を保って足し直す" do
+    it "写しが新しければ何もせず、写しより元が新しければ題と名前を保って写しを置き換え、写しが消えていれば作り直し、写しの無いファイルは足し直さない" do
       note = sandbox.path("work/note.md")
       plan_a = sandbox.path("work/plan-a.txt")
       agent_files("add", "--from", "wren", "note.md", "手で付けた題")
@@ -358,6 +381,11 @@ RSpec.part do
       ]
       expect(new_copy).not_to eq old_copy
       expect(Dir.children(reads)).to eq [File.basename(new_copy)]
+      File.delete(new_copy)
+      reply(note)
+      replaced = history[1][3]
+      expect(File.file?(replaced)).to be true
+      expect(history[1][1..4]).to eq ["wren", "手で付けた題", replaced, note]
     end
   end
 
