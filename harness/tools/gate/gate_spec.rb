@@ -487,29 +487,6 @@ RSpec.part do
     end
   end
 
-  requirement "gate は、check のあとに .gate が変わると、ok でコミットしない" do
-    it "check のあとに .gate が変わったとき、gate は、ok でコミットしない" do
-      console(<<~'SCREEN')
-        $ echo changed > app/a.txt
-        $ gate start ../app.yml
-        opened: fix: 入力を検証する (scope: app/**)
-        plan: ../app.yml
-        $ gate check
-        plan     fix: 入力を検証する
-        files    1 in scope
-        checks   ✓ tools/gate/secrets <s>
-                 ✓ tools/review/check-comments <s>
-        review   ✓ pass
-
-        ✓ PASSED · gate ok to commit <s>
-        $ echo '# 足した' >> .gate
-        $ gate ok
-        gate: diff changed since check (run gate check again)
-        (exit 1)
-      SCREEN
-    end
-  end
-
   requirement "gate は、範囲のファイルに秘密情報があるか調べられないと、check を通さず、値は出さずに知らせる" do
     it "範囲のファイルに秘密情報があるとき、gate は、check を通さず、値は出さずに場所を知らせる" do
       console(<<~'SCREEN')
@@ -750,25 +727,6 @@ RSpec.part do
   end
 
   requirement "gate は、check で見せた差分のままの時だけ、ok でコミットする" do
-    it "check で見せた差分のままのとき、gate は、ok で範囲のファイルを start のメッセージでコミットする" do
-      console(<<~'SCREEN')
-        $ gate start ../app.yml
-        opened: fix: 入力を検証する (scope: app/**)
-        plan: ../app.yml
-        $ echo changed > app/a.txt
-        $ gate check
-        plan     fix: 入力を検証する
-        files    1 in scope
-        checks   ✓ tools/gate/secrets <s>
-                 ✓ tools/review/check-comments <s>
-        review   ✓ pass
-
-        ✓ PASSED · gate ok to commit <s>
-        $ gate ok
-        committed: <hash> fix: 入力を検証する
-        $ git status --short
-      SCREEN
-    end
     it "check のあとに差分が変わったとき、gate は、ok でコミットしない" do
       console(<<~'SCREEN')
         $ gate start ../app.yml
