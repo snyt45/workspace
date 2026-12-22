@@ -11,6 +11,7 @@ module Review
   class Reviewer
     CHUNK_BYTES = 20_000
     CONFIRM_BATCH = 4
+    TOOLS = Hash.new(AskAi::DEFAULT_TOOLS).merge(confirm: AskAi::SEARCH_TOOLS).freeze
 
     def initialize(plan_file:, criteria_file:, base:, gate_files:)
       @plan_file = plan_file
@@ -96,7 +97,7 @@ module Review
     end
 
     def ask(prompt, role)
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)), on_spending: ->(spending) { keep_spending(role, spending) })
+      AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS[role], schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)), on_spending: ->(spending) { keep_spending(role, spending) })
     rescue AskAi::Error => e
       raise Failed, e.message
     end

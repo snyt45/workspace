@@ -17,7 +17,7 @@ module Review
         reads only the files listed in the environment variable GATE_FILES (one per line) if it is set.
         decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
         exits 2 and says why on stderr if an AI call fails, times out, answers with something that is not JSON, findings or decisions is not an array of objects, or a file is missing.
-      REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape each role needs)
+      REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape each role needs. the confirmer can also use Grep and Glob)
       REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
     TEXT
 

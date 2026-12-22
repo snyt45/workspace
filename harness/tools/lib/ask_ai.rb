@@ -6,6 +6,7 @@ module AskAi
   module_function
 
   DEFAULT_TOOLS = "Read"
+  SEARCH_TOOLS = "Read,Grep,Glob"
   DEFAULT_SECONDS = 300
   SPENDING_KEYS = %w[modelUsage total_cost_usd duration_ms]
   Error = Class.new(StandardError)

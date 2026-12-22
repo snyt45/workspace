@@ -24,7 +24,7 @@ module Review
 
     ONE_LINE_USAGE = "usage: review-plan <plan file> [--save-result <file>] [--previous <file>]"
     PROMPT = File.join(__dir__, "prompts", "plan.md")
-    TOOLS = "Read,Grep,Glob"
+    TOOLS = AskAi::SEARCH_TOOLS
     AGAIN = "<!-- 2回目から -->\n"
 
     def initialize(args)
