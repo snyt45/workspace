@@ -12,7 +12,8 @@ module Review
       review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, confirm the findings, and decide pass or fail from the required findings
       usage: #{SYNOPSIS}
         calls the two reviews at the same time, then the confirmer (which tells, for each finding, whether it is required). decides pass or fail itself and prints the answer as short lines on stdout: "pass" when no finding is required and every finding has a true or false answer, or one line for each problem (a required finding, a finding with no decision, a finding whose required is not a boolean). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --save-result, writes the whole answer as one JSON to that file:
-          {"findings": [{id, by, file, line, text}], "decisions": [{finding, required, reason, scene, trace}]}
+          {"findings": [{id, by, file, line, text}], "decisions": [{finding, required, reason, scene, trace}], "spendings": [{role, modelUsage, total_cost_usd, duration_ms}]}
+        spendings has one entry for each call of claude -p, with the tokens each model used. it is left out when the command in REVIEW_AI does not tell them.
         reads only the files listed in the environment variable GATE_FILES (one per line) if it is set.
         decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
         exits 2 and says why on stderr if an AI call fails, times out, answers with something that is not JSON, findings or decisions is not an array of objects, or a file is missing.

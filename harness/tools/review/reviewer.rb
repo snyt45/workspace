@@ -18,13 +18,14 @@ module Review
       @base = base
       @gate_files = gate_files
       @count = 0
+      @spendings = []
     end
 
     def call
       read_plan_criteria_and_diff
       findings = both_reviewers_read
       decisions = required_or_optional(findings)
-      ReviewResult.new(findings:, decisions:)
+      ReviewResult.new(findings:, decisions:, spendings: @spendings)
     end
 
     private
@@ -95,9 +96,13 @@ module Review
     end
 
     def ask(prompt, role)
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
+      AskAi.call(prompt, command: ENV["REVIEW_AI"], schema: AiAnswers::BY_ROLE.fetch(role), seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)), on_spending: ->(spending) { keep_spending(role, spending) })
     rescue AskAi::Error => e
       raise Failed, e.message
+    end
+
+    def keep_spending(role, spending)
+      @spendings << { "role" => role, **spending } unless spending.empty?
     end
   end
 end

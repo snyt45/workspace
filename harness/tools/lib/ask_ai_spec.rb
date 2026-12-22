@@ -41,9 +41,9 @@ RSpec.part do
 
   def envelope(**fields) = JSON.generate({ type: "result", subtype: "success", is_error: false, result: "" }.merge(fields))
 
-  def ask(stdout:, stderr: "", exit_code: 0)
+  def ask(stdout:, stderr: "", exit_code: 0, on_spending: nil)
     script = "#!/bin/sh\ncat > /dev/null\nprintf '%s' #{Shellwords.escape(stdout)}\nprintf '%s' #{Shellwords.escape(stderr)} >&2\nexit #{exit_code}\n"
-    AskAi.call("問い", seconds: 10, command: sandbox.write("bin/ai", script, executable: true))
+    AskAi.call("問い", seconds: 10, command: sandbox.write("bin/ai", script, executable: true), on_spending:)
   end
 
   requirement "ask_ai は、claude が失敗して標準エラーが空なら、標準出力の result の1行目を理由にする" do
@@ -58,6 +58,16 @@ RSpec.part do
     it "エラーにする" do
       expect { ask(stdout: envelope(result: "declined")) }.to raise_error(AskAi::Error, "AI gave no structured answer: declined")
       expect(ask(stdout: envelope(structured_output: { answer: "ok" }))).to eq("answer" => "ok")
+    end
+  end
+
+  requirement "ask_ai は、claude が包みに書いた使用量を、呼び出しが失敗しても on_spending に渡す" do
+    it "渡す" do
+      spent = { "modelUsage" => { "claude-sonnet-5-5" => { "outputTokens" => 12 } }, "total_cost_usd" => 0.01, "duration_ms" => 900 }
+      given = []
+      ask(stdout: envelope(structured_output: { answer: "ok" }, **spent.transform_keys(&:to_sym)), on_spending: ->(spending) { given << spending })
+      expect { ask(stdout: envelope(**spent.transform_keys(&:to_sym)), exit_code: 1, on_spending: ->(spending) { given << spending }) }.to raise_error(AskAi::Error)
+      expect(given).to eq [spent, spent]
     end
   end
 end

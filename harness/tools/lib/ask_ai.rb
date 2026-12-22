@@ -7,6 +7,7 @@ module AskAi
 
   DEFAULT_TOOLS = "Read"
   DEFAULT_SECONDS = 300
+  SPENDING_KEYS = %w[modelUsage total_cost_usd duration_ms]
   Error = Class.new(StandardError)
   GO_ENV_KEYS = %w[ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN CLAUDE_GO].freeze
   GO_ENV_MODEL_KEY = /\AANTHROPIC_DEFAULT_\w+_MODEL\z/
@@ -18,9 +19,10 @@ module AskAi
 
   DEFAULT_COMMAND = command_with(DEFAULT_TOOLS)
 
-  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {})
+  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {}, on_spending: nil)
     command ||= command_with(tools, schema)
     output, error, status = run(command, prompt, seconds, label, env:)
+    on_spending&.call(envelope_in(output).slice(*SPENDING_KEYS))
     raise Error, "#{label} call failed (#{command}): #{reason_of(output, error, excerpt)}" unless status.success?
     parse(output, label, excerpt)
   end

@@ -2,12 +2,16 @@ require "json"
 
 module Review
   class ReviewResult
-    def initialize(findings:, decisions:)
+    def initialize(findings:, decisions:, spendings:)
       @findings = findings
       @decisions = decisions
+      @spendings = spendings
     end
 
-    def to_json(*) = JSON.generate("findings" => @findings, "decisions" => @decisions)
+    def to_json(*)
+      answer = { "findings" => @findings, "decisions" => @decisions }
+      JSON.generate(@spendings.empty? ? answer : answer.merge("spendings" => @spendings))
+    end
 
     def problems = @findings.flat_map { finding_problems(it) }
 
