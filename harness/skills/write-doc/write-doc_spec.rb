@@ -301,6 +301,15 @@ RSpec.part do
     end
   end
 
+  requirement "write-doc は、ページの書き役に、見出しを節の主張で書かせる" do
+    it "見出しを節で読み手が知ることの1文で書くよう求め、依頼文の項目名をそのまま見出しにしないよう求める" do
+      draft = File.read(File.join(PROMPTS, "draft-page.md"))
+      expect(draft).to include "見出しは、その節で読み手が知ることを1文で書く"
+      expect(draft).to include "依頼文の「出す物」の項目名をそのまま見出しにしない"
+      expect(draft.lines.size).to be <= 16
+    end
+  end
+
   requirement "write-doc は、workflow と指示の md が読ませる md を、全部置いておく" do
     it "workflow が名指す prompts と、prompts が指す prompts が、全部ある" do
       sources = Dir[File.join(WORKFLOWS, "*.js")].map { File.read(it) }
