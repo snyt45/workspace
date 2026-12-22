@@ -1,11 +1,7 @@
 require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
-require_relative "state"
 require_relative "records"
-require_relative "repo"
-require_relative "context"
-require_relative "merge"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
@@ -282,6 +278,15 @@ RSpec.part do
       expect(changed.output).to include("app/new.rb:1", "# 別の文")
       expect(log.stdout).to include("app/new.rb:1", "# 足した")
     end
+    it "段で落ちた回は承認しない" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/new.rb", "# 足した\nx = 1\n")
+      world.write("repo/doc/out.rb", "# 外\nx = 1\n")
+      result = world.gate("check", "--approve-comments")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("outside scope: doc/out.rb")
+      expect(JSON.parse(File.read(state_path))["approved_comments"]).to eq []
+    end
   end
   requirement "gate は、検査が全部通ると、計画と差分を review に渡して呼ぶ" do
     it "渡して呼ぶ" do
@@ -308,7 +313,6 @@ RSpec.part do
       expect(File.exist?(File.join(repo, ".git/worktrees/side/gate.json"))).to be true
       expect(Dir[File.join(repo, ".git/gate/plan-reviews/*.json")]).not_to be_empty
       expect(Dir[File.join(repo, ".git/worktrees/side/gate/plan-reviews/*.json")]).to be_empty
-      expect(Gate::Context.new(side).index).to eq File.join(repo, ".git/worktrees/side/gate-index")
       world.write("side/app/a.txt", "side changed\n")
       expect(world.gate("check", at: File.join(side, "app")).exit_code).to eq 0
       expect(world.gate("ok", at: File.join(side, "app")).exit_code).to eq 0
@@ -366,13 +370,18 @@ RSpec.part do
       expect(world.gate("check").exit_code).to eq 0
       world.write("repo/parts/clock/clock", "other\n")
       world.git(repo, "commit", "-q", "-m", "intrude", "parts/clock/clock")
-      expect([world.gate("check").exit_code, world.gate("ok").exit_code]).to eq [1, 1]
+      moved = world.gate("check")
+      expect([moved.exit_code, world.gate("ok").exit_code]).to eq [1, 1]
+      expect(moved.output).to include("✗ HEAD moved")
+      expect(attempts.last["screen"]).to include("HEAD moved")
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "intrude"
       world.gate("abort")
       world.gate("start", "../app.yml")
       expect(world.gate("check").exit_code).to eq 0
       world.write("repo/doc/readme.txt", "more\n")
-      expect([world.gate("ok").exit_code, world.gate("check").exit_code]).to eq [1, 1]
+      touched = world.gate("check")
+      expect([world.gate("ok").exit_code, touched.exit_code]).to eq [1, 1]
+      expect(touched.output).to include("✗ touched carried-in files: doc/readme.txt")
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "intrude"
     end
   end
@@ -413,16 +422,17 @@ RSpec.part do
     it "使い方を出す" do
       %w[-h --help].each do |flag|
         result = world.gate("merge", flag)
-        expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{Gate::Merge::USAGE}\n", ""]
+        expect([result.exit_code, result.stderr]).to eq [0, ""]
+        expect(result.stdout).to include("usage: gate start <plan.yml>")
       end
       none = world.gate("merge")
       two = world.gate("merge", "a", "b")
       expect([none.exit_code, two.exit_code]).to eq [1, 1]
-      expect(none.stderr).to include(Gate::Merge::USAGE)
-      expect(two.stderr).to include(Gate::Merge::USAGE)
+      expect(none.stderr).to include("usage: gate merge <branch>")
+      expect(two.stderr).to include("usage: gate merge <branch>")
     end
   end
-  requirement "gate は、merge で、gate ok の済んだ枝を @cleanup まで順に通し、main の作業場所の今の枝に取り込む" do
+  requirement "gate は、merge で、gate ok の済んだブランチを @cleanup まで順に通し、main の作業場所の今のブランチに取り込む" do
     it "取り込む" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
@@ -442,7 +452,7 @@ RSpec.part do
       expect(world.git(repo, "rev-parse", "--abbrev-ref", "HEAD")).to eq "trunk"
       expect(world.git(repo, "log", "-1", "--format=%s", "trunk")).to eq GateWorld::TITLE
     end
-    it "枝の .gate に @merge の行が無くても、取り込む先の .gate の行を流す" do
+    it "ブランチの .gate に @merge の行が無くても、取り込む先の .gate の行を流す" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
       side = world.path("side")
@@ -507,6 +517,195 @@ RSpec.part do
       expect(fourth.exit_code).to eq 1
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
       expect(Dir.exist?(side)).to be true
+    end
+  end
+  requirement "gate は、merge の @merge と @cleanup の行を、取り込みを始めた時点の main の .gate から最後まで使う" do
+    it "最後まで使う" do
+      world.git(repo, "checkout", "-q", "-b", "trunk")
+      prepare_merge
+      side = world.path("side")
+      world.git(repo, "worktree", "add", "-q", side, "-b", "side")
+      world.gate("start", "../app.yml", at: side)
+      world.write("side/app/a.txt", "changed\n")
+      expect(world.gate("check", at: side).exit_code).to eq 0
+      expect(world.gate("ok", at: side).exit_code).to eq 0
+      world.write("repo/.gate", "@merge sh -c 'printf \"@cleanup wt changed\\n\" > ../repo/.gate'\n@merge harness/test/run\n@merge scripts/run_tests.rb\n@cleanup wt rm\n")
+      result = world.gate("merge", "side")
+      expect(result.exit_code).to eq 0
+      expect(world.read("ran")).to eq "harness\nscripts\n"
+      expect(world.read("wt.ran")).to eq "rm side\n"
+    end
+  end
+  requirement "gate は、check に知らない引数を渡すと、検査を始めずに使い方の1行を出して失敗する" do
+    it "使い方の1行を出して失敗する" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      result = world.gate("check", "--unknown")
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("usage: gate check [--approve-comments]")
+      help = world.gate("check", "--help")
+      expect(help.exit_code).to eq 1
+      expect(help.stderr).to include("usage: gate check [--approve-comments]")
+      expect(attempts).to eq []
+      expect(File.exist?(world.path("ai/first.prompt"))).to be false
+    end
+  end
+  requirement "gate は、計画の範囲か設計が変わると、check で知らせて通す" do
+    it "知らせて通す" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.plan("app.yml", scope: %w[app/** b/**], design: "設計2")
+      world.write("repo/b/y", "new\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      expect(result.output).to include("· scope changed", "· design changed", "2 in scope")
+    end
+  end
+  requirement "gate は、計画の題か目的か仕様が変わったか計画が読めないと、check で止める" do
+    it "止める" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      results = [["title", "別の題"], ["purpose", "別の目的"], ["spec", "別の仕様"]].map do |field, value|
+        world.plan("app.yml", field.to_sym => value)
+        world.gate("check")
+      end
+      world.plan("app.yml")
+      File.delete(world.path("app.yml"))
+      results << world.gate("check")
+      world.write("app.yml", "title: [\n")
+      results << world.gate("check")
+      expect(results.map(&:exit_code)).to eq [1] * 5
+      expect(results.first(3).map(&:output)).to all(include("plan", "✗"))
+      expect(results[3].output).to include("plan file is gone", world.path("app.yml"))
+      expect(results[4].output).to include("malformed")
+    end
+  end
+  requirement "gate は、レビューが実行できない時は、不合格の回数に数えない" do
+    it "数えない" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.write("ai/first.fail", "broken\n")
+      results = 4.times.map { world.gate("check") }
+      expect(results.map(&:exit_code)).to eq [1, 1, 1, 1]
+      expect(results.last.output).to include("review could not run", "broken")
+      expect(results.last.stderr).not_to include("look at the plan again")
+      expect(attempts.map { it.values_at("reviewed", "failed") }).to eq [[true, false]] * 4
+      expect(world.gate("abort").exit_code).to eq 0
+      expect(world.gate("log").stdout).to include(GateWorld::TITLE)
+    end
+  end
+  requirement "gate は、abort して同じ計画で開き直しても、前の回の指摘をレビューに渡す" do
+    it "前の回の指摘を渡す" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.review_fails!
+      expect(world.gate("check").exit_code).to eq 1
+      expect(world.gate("abort").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml").exit_code).to eq 0
+      world.write("ai/first.json", { findings: [] }.to_json)
+      world.write("ai/confirm.json", { decisions: [], previous: [{ finding: "F1", fixed: true, reason: "直した" }] }.to_json)
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      expect(world.read("ai/confirm.prompt")).to include("前の回の必須の指摘", "読めない")
+      expect(result.output).to include("previous finding F1", "fixed", "直した")
+    end
+  end
+  requirement "gate は、前の回の指摘が直ったかを、1件1行で出す" do
+    it "1件1行で出す" do
+      world.write("ai/first.json", { findings: [
+        { file: "app/a.txt", line: 1, text: "甲" },
+        { file: "app/b.txt", line: 1, text: "乙" },
+      ] }.to_json)
+      world.write("ai/confirm.json", { decisions: [
+        { finding: "F1", scene: "見る", trace: [{ file: "app/a.txt", line: 1, quote: "changed" }], reason: "r1", required: true },
+        { finding: "F2", scene: "見る", trace: [{ file: "app/b.txt", line: 1, quote: "changed" }], reason: "r2", required: true },
+      ] }.to_json)
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.write("repo/app/b.txt", "changed\n")
+      expect(world.gate("check").exit_code).to eq 1
+      world.write("ai/first.json", { findings: [] }.to_json)
+      world.write("ai/confirm.json", { decisions: [], previous: [
+        { finding: "F1", fixed: true, reason: "直した" },
+        { finding: "F2", fixed: false, reason: "残る" },
+      ] }.to_json)
+      world.write("repo/app/a.txt", "changed again\n")
+      world.write("repo/app/b.txt", "changed again\n")
+      result = world.gate("check")
+      lines = result.output.lines(chomp: true).select { it.include?("previous finding") }
+      expect(lines.size).to eq 2
+      expect(lines.find { it.include?("甲") }).to include("fixed", "直した")
+      expect(lines.find { it.include?("甲") }).not_to include("not fixed")
+      expect(lines.find { it.include?("乙") }).to include("not fixed", "残る")
+    end
+  end
+  requirement "gate は、社内の語の一覧が壊れていると、check を通さず、理由を1行で出す" do
+    it "理由を1行で出す" do
+      world.gate("start", "../app.yml")
+      world.write("no-words", "(\n")
+      world.write("repo/app/a.txt", "changed\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("✗ secrets", "could not check")
+      expect(result.output.lines.grep(/could not check/).size).to eq 1
+      expect(result.output).not_to include(".rb:")
+      expect(world.gate("ok").exit_code).to eq 1
+    end
+  end
+  requirement "gate は、範囲の外の変更か .gate の検査の失敗があると、review を呼ばずに止める" do
+    it "review を呼ばずに止める" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.write("repo/doc/readme.txt", "outside\n")
+      outside = world.gate("check")
+      expect(outside.exit_code).to eq 1
+      expect(outside.output).to include("outside scope: doc/readme.txt")
+      expect(File.exist?(world.path("ai/first.prompt"))).to be false
+      File.delete(world.path("repo/doc/readme.txt"))
+      world.gate("abort")
+      world.write("repo/.gate", "app/** false\n")
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      failed = world.gate("check")
+      expect(failed.exit_code).to eq 1
+      expect(failed.output).to include("✗ false")
+      expect(File.exist?(world.path("ai/first.prompt"))).to be false
+    end
+  end
+  requirement "gate は、古い形の gate.json でも abort できる" do
+    it "閉じる" do
+      plan_text = File.read(world.path("app.yml"))
+      old = { "plan" => { "file" => world.path("app.yml"), "text" => plan_text },
+              "base" => world.git(repo, "rev-parse", "HEAD"),
+              "carried" => { "doc/readme.txt" => "hash" },
+              "attempts" => [{ "screen" => "old\n", "approved_comments" => [], "reviewed" => true, "failed" => false }],
+              "passed" => nil, "approved_comments" => [] }
+      File.write(state_path, JSON.generate(old))
+      result = world.gate("abort")
+      expect(result.exit_code).to eq 0
+      expect(result.stdout).to include("closed")
+      expect(File.exist?(state_path)).to be false
+    end
+  end
+  requirement "gate は、同時に記録を書いても行を混ぜず、書けない時は理由を出して続ける" do
+    it "行が混ざらない" do
+      folder = Dir.mktmpdir
+      records = Gate::Records.new(folder)
+      pids = 4.times.map do
+        fork do
+          10.times { records.add(outcome: "abort", commit: nil, plan: "title: 題\n", files: [], attempts: [{ "failed" => false, "screen" => "x" * 2000 }]) }
+          exit!(0)
+        end
+      end
+      pids.each { Process.wait(it) }
+      lines = File.readlines(File.join(folder, "log.jsonl"), chomp: true)
+      expect(lines.size).to eq 40
+      expect(lines.map { JSON.parse(it)["attempts"].size }).to all(eq 1)
+    end
+    it "書けない時は理由を出して続ける" do
+      file = world.write("log.jsonl", "")
+      records = Gate::Records.new(file)
+      expect { records.add(outcome: "ok", commit: "c", plan: "title: 題\n", files: [], attempts: []) }.to output(/could not write the record/).to_stderr
     end
   end
 end

@@ -1,6 +1,6 @@
 require_relative "../lib/git_command"
 require_relative "../lib/result"
-require_relative "git_folder"
+require_relative "../../tools/gate/work"
 require_relative "push"
 
 module Commit
@@ -25,10 +25,10 @@ module Commit
 
     def commit_reason
       actions.select { it.kind == :commit }.each do |commit|
-        folder = GitFolder.new(commit.dir)
-        name = folder.open_gate_name
-        return "while gate \"#{name}\" is open, do not git commit. When done, stop uncommitted and report the gate check result. gate ok commits after the user's ok" if name
-        return GATE_STEPS if folder.gated?
+        repo = Repo.at(commit.dir) or next
+        work = Gate::Work.new(repo.dir)
+        return "while gate \"#{work.plan.title}\" is open, do not git commit. When done, stop uncommitted and report the gate check result. gate ok commits after the user's ok" if work.open?
+        return GATE_STEPS if Gate::Dotgate.in?(repo.dir)
       end
       nil
     end

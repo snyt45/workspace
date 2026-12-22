@@ -21,6 +21,8 @@ module Confidential
       @unchecked = true
     end
 
+    def problems = findings.map(&:text) + (@unchecked ? notes : [])
+
     def exit_code
       return 1 unless @findings.empty?
       @unchecked ? 2 : 0

@@ -1,5 +1,7 @@
-class Gate::Log
-  def initialize(context) = @records = context.records
+require_relative "work"
 
-  def call(commit = nil) = commit ? print(@records.screens(commit)) : puts(@records.rows)
+class Gate::Log
+  def initialize(work) = @records = work.records
+
+  def call(commit = nil) = puts(commit ? @records.screens(commit) : @records.rows)
 end

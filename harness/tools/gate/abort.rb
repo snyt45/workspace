@@ -1,9 +1,11 @@
+require_relative "work"
+
 class Gate::Abort
-  def initialize(context) = (@context, @state = context, context.state)
+  def initialize(work) = @work = work
 
   def call
-    @context.keep_record("abort", @context.repo.own_paths(@state.carried), nil) if @state.open? && @state.attempts.any? { it["reviewed"] }
-    @state.delete if @state.open?
+    return puts("closed") unless @work.open?
+    @work.attempts.any? { it["reviewed"] } ? @work.close("abort", @work.own_change) : @work.discard
     puts "closed"
   end
 end

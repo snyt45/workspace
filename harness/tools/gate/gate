@@ -1,21 +1,20 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
-%w[digest fileutils json open3 shellwords time].each { require it }
-%w[../lib/plan state records repo screen check_table check context commit start check_command ok abort log merge].each { require_relative it }
+%w[start check ok abort log merge].each { require_relative it }
 
 USAGE = <<~TEXT
   gate - commit only the diff the user has seen, one small piece of work at a time
   usage: gate start <plan.yml> | check [--approve-comments] | ok | abort | log [<commit>] | merge <branch>
-  start opens a plan (reviewed first; carried-in changes outside scope are left alone). check prints four stages (plan, files, checks, review) and stops at the first ✗; three failed reviews stop check until the plan's title, purpose or spec changes. check --approve-comments passes the comments added now, records them as approved, and stops again when comments change or new ones are added. ok commits only the diff check showed. abort drops the state. log lists finished work (gate/log.jsonl under the git common folder, git rev-parse --git-common-dir), or prints one work's screens. merge, run in the main checkout, takes a branch's worktree whose gate is closed with gate ok, which is clean and has commits ahead of the main checkout's branch, through rebase on that branch, the .gate @merge commands (run in the worktree), ff-only merge and the .gate @cleanup commands (run in the main checkout with the branch name added), and stops at the first failure, keeping that step's output in gate/merge.log under the git common folder. If the worktree's gate is still open, it stops and says to run gate ok first.
-  .gate at the repository top, and tools/gate/checks for every repository: one "glob command" per line, plus "@merge command" and "@cleanup command" lines that only gate merge reads. State is .git/gate.json; while it is open the hook (guardrails/commit) stops a claude git commit.
+  start reviews a plan and opens it; changes outside its scope at that time are left alone. check prints the rows plan, files, checks and review, and stops at the first row with ✗; after three failed reviews, abort and start again. check --approve-comments passes the comments added now, until they change. ok commits the tree that check passed. abort closes the plan. log lists finished plans, or prints the checks of one commit. merge, run in the main checkout, rebases a branch whose gate is closed, runs the @merge commands in its worktree, merges it with ff-only, and runs the @cleanup commands with the branch name added.
+  .gate at the repository top: "glob command" lines for check, "@merge command" and "@cleanup command" lines for merge.
 TEXT
 
-COMMANDS = { "start" => Gate::Start, "check" => Gate::CheckCommand, "ok" => Gate::Ok, "abort" => Gate::Abort, "log" => Gate::Log, "merge" => Gate::Merge }
+COMMANDS = { "start" => Gate::Start, "check" => Gate::Check, "ok" => Gate::Ok, "abort" => Gate::Abort, "log" => Gate::Log, "merge" => Gate::Merge }
 begin
   command, *args = ARGV
-  if command.nil? || %w[-h --help].include?(command) then puts USAGE
-  elsif COMMANDS.key?(command) then COMMANDS[command].new(Gate::Context.new).call(*args)
+  if command.nil? || %w[-h --help].include?(command) || (command == "merge" && %w[-h --help].include?(args.first)) then puts USAGE
+  elsif COMMANDS.key?(command) then COMMANDS[command].new(Gate::Work.new).call(*args)
   else abort "gate: usage: gate start|check|ok|abort|log|merge (gate --help)"
   end
 rescue Gate::Failed => e
-  e.message.to_s.empty? ? exit(1) : abort("gate: #{e.message}")
+  e.message.empty? ? exit(1) : abort("gate: #{e.message}")
 end

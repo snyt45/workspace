@@ -3,7 +3,7 @@ require "json"
 require "open3"
 require "time"
 require_relative "../lib/plan"
-require_relative "../gate/state"
+require_relative "../gate/work"
 
 Encoding.default_external = Encoding::UTF_8
 
@@ -154,7 +154,7 @@ class ProgressSource
       skip(path, "not a git worktree")
       return nil
     end
-    gate = read_gate(File.join(git_dir, "gate.json"))
+    gate = read_gate(path, File.join(git_dir, "gate.json"))
     return nil if gate == :bad
     records = read_records(File.join(git_dir, "gate", "log.jsonl")) + shared.select { |rec| owned_by?(rec, branch, path) }
     log = records.reverse_each.find { |rec| rec["outcome"] == "ok" }
@@ -182,11 +182,12 @@ class ProgressSource
     }
   end
 
-  def read_gate(path)
-    state = Gate::State.new(path)
-    state.open? ? { "plan" => state.plan, "passed" => state.passed } : nil
+  def read_gate(folder, file)
+    work = Gate::Work.new(folder)
+    return nil unless work.open?
+    { "plan" => { "file" => work.plan_file, "text" => work.plan.text }, "passed" => (true if work.passed?) }
   rescue StandardError => e
-    skip(path, e.message)
+    skip(file, e.message)
     :bad
   end
 

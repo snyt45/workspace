@@ -1,28 +1,48 @@
-class Gate
-  class Screen
-    LABEL_WIDTH = 9
-    TIME_COLUMN = 56
+class Gate::Screen
+  LABEL_WIDTH = 9
+  TIME_COLUMN = 56
 
-    attr_reader :text
+  attr_reader :text
 
-    def initialize(io = $stderr)
-      @io = io
-      @text = +""
-    end
+  def initialize(io = $stderr)
+    @io = io
+    @text = +""
+    @started = clock
+    @label = nil
+  end
 
-    def line(text)
-      @text << "#{text}\n"
-      @io.puts(text)
-    end
+  def rows(label, *texts, passed: true)
+    texts.each { row(label, it) }
+    passed
+  end
 
-    def row(label, text, seconds = nil)
-      body = seconds ? "#{text.ljust(TIME_COLUMN - 1)} #{format('%.1fs', seconds)}" : text
-      line("#{label.to_s.ljust(LABEL_WIDTH)}#{body}".rstrip)
-    end
+  def failed(label, problem, *rest) = rows(label, "✗ #{problem}", *rest, passed: false)
 
-    def finish(summary, seconds)
-      line("")
-      line("#{summary.ljust(TIME_COLUMN + LABEL_WIDTH)} #{format('%.1fs', seconds)}")
-    end
+  def check(name)
+    started = clock
+    problems = yield
+    row("checks", with_time("#{problems.empty? ? '✓' : '✗'} #{name}", TIME_COLUMN - 1, started))
+    rows("checks", *problems.map { "    #{it}" }, passed: problems.empty?)
+  end
+
+  def finish(summary)
+    line("")
+    line(with_time(summary, TIME_COLUMN + LABEL_WIDTH, @started))
+  end
+
+  private
+
+  def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+  def with_time(text, width, started) = "#{text.ljust(width)} #{format('%.1fs', clock - started)}"
+
+  def row(label, text)
+    line("#{(label unless label == @label).to_s.ljust(LABEL_WIDTH)}#{text}".rstrip)
+    @label = label
+  end
+
+  def line(text)
+    @text << "#{text}\n"
+    @io.puts(text)
   end
 end

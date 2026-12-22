@@ -2,7 +2,7 @@ require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "push"
-require_relative "../../tools/gate/state"
+require_relative "../../tools/gate/work"
 
 class CommitWorld < Sandbox
   attr_reader :repo, :worktree
@@ -47,7 +47,7 @@ class CommitWorld < Sandbox
   end
 
   def open_gate
-    Gate::State.new(path("repo/.git/gate.json")).create(plan: { "text" => "title: step\n" }, base: "", carried: [])
+    Gate::Work.new(path("repo")).open("plan.yml", Plan.read("title: step\nscope:\n  - a\n"))
   end
 end
 

@@ -1,4 +1,0 @@
-# どのリポジトリにも当てる検査の表。1行に「glob コマンド」。gate check が、対象に当たる行を、リポジトリの .gate の行より先に走らせる
-# コマンドには、対象のファイルが環境変数 GATE_FILES（1行に1つ）で渡る。コマンドは harness からの相対パスで書く
-** tools/gate/secrets
-** tools/review/check-comments

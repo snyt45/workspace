@@ -1,5 +1,4 @@
 require_relative "../lib/push"
-require_relative "git_folder"
 
 module Commit
   class Push
@@ -8,7 +7,7 @@ module Commit
     def initialize(action)
       @dir = action.dir
       @push = ::Push.new(action)
-      @folder = GitFolder.new(@dir)
+      @folder = GitRepo.new(@dir)
     end
 
     def question

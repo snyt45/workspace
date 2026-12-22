@@ -1,5 +1,6 @@
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
+require_relative "../gate/work"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
@@ -144,10 +145,7 @@ RSpec.part do
       sandbox.write("plan.yml", plan)
       sandbox.git(sandbox.root, "add", ".")
       sandbox.git(sandbox.root, "commit", "-q", "-m", "gate")
-      state = { "plan" => { "file" => sandbox.path("plan.yml"), "text" => plan },
-                "base" => sandbox.git(sandbox.root, "rev-parse", "HEAD"),
-                "carried" => {}, "attempts" => [], "passed" => nil, "approved_comments" => [] }
-      File.write(sandbox.path(".git/gate.json"), JSON.generate(state))
+      Gate::Work.new(sandbox.root).open(sandbox.path("plan.yml"), Plan.read(plan))
       sandbox.write("harness/bad.rb", "puts #{JA.inspect}\n")
 
       result = sandbox.run([File.join(Sandbox::DOTFILES, "harness/tools/gate/gate"), "check"], chdir: sandbox.root, env: { "GATE_FILES" => nil })

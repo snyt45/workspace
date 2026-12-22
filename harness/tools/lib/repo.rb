@@ -30,7 +30,10 @@ class Repo
     nil
   end
 
+  def head = git("rev-parse", "HEAD").strip
+  def branch = git("branch", "--show-current").strip
   def git_dir = @git_dir ||= git("rev-parse", "--absolute-git-dir").strip
+  def common_dir = git("rev-parse", "--path-format=absolute", "--git-common-dir").strip
   def text(tree, path) = try("cat-file", "-e", "#{tree}:#{path}") ? git("show", "#{tree}:#{path}") : ""
 
   def tree_now
@@ -40,6 +43,24 @@ class Repo
       git("add", "-A", env:)
       git("write-tree", env:).strip
     end
+  end
+
+  def tree_without(paths, tree)
+    return tree if paths.empty?
+    with_index do |env|
+      git("read-tree", tree, env:)
+      git("--literal-pathspecs", "reset", "-q", "HEAD", "--", *paths, env:)
+      git("write-tree", env:).strip
+    end
+  end
+
+  def commit(change, message)
+    paths = change.paths
+    with_index do |env|
+      git("read-tree", change.tree, env:)
+      git("commit", "-q", "-m", message, env:)
+    end
+    git("--literal-pathspecs", "reset", "-q", "HEAD", "--", *paths)
   end
 
   private

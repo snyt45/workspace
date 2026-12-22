@@ -1,80 +1,65 @@
-class Gate::Merge
-  USAGE = "usage: gate merge <branch>"
-  STAGES = [
-    ["start", :find_checkouts],
-    ["check", :check_ready],
-    ["rebase", :rebase_on_main],
-  ]
+require "shellwords"
+require_relative "work"
 
-  def initialize(context) = (@repo, @log = context.repo, context.merge_log)
+class Gate::Merge
+  def initialize(work) = (@main, @dotgate, @log = work, work.dotgate, work.records.merge_log)
 
   def call(*args)
-    return puts(USAGE) if args.size == 1 && %w[-h --help].include?(args.first)
-    raise Gate::Failed, USAGE unless args.size == 1
+    raise Gate::Failed, "usage: gate merge <branch>" unless args.size == 1
     @branch = args.first
-    STAGES.each { |stage, step| run_stage(stage) { send(step) } }
-    table.merge_steps.each { |command| run_stage(command) { run(@worktree, *Shellwords.split(command)) } }
-    run_stage("merge") { fast_forward_main }
-    table.cleanup_steps.each { |command| run_stage(command) { run(@repo.dir, *Shellwords.split(command), @branch) } }
+    stage("start") { find_checkouts }
+    stage("check") { check_ready }
+    stage("rebase") { rebase_on_target }
+    @dotgate.merge_steps.each { |command| stage(command) { run(@side.repo.dir, *Shellwords.split(command)) } }
+    stage("merge") { fast_forward }
+    @dotgate.cleanup_steps.each { |command| stage(command) { run(@main.repo.dir, *Shellwords.split(command), @branch) } }
     puts "merged: #{@merged}"
   end
 
   private
 
-  def run_stage(stage)
+  def stage(name)
     yield
   rescue Gate::Failed, SystemCallError => e
-    note = @merged ? " (#{@target} already has #{@merged}, worktree remains)" : ""
-    raise Gate::Failed, "merge stopped at #{stage}, output: #{save_output(e.message)}#{note}"
-  end
-
-  def save_output(output)
     FileUtils.mkdir_p(File.dirname(@log))
-    File.write(@log, output)
-    @log
-  end
-
-  def table
-    @table ||= begin
-      file = File.join(@repo.dir, Gate::Context::DOTGATE)
-      Gate::CheckTable.new(dotgate: File.file?(file) ? File.read(file, encoding: "UTF-8") : nil)
-    end
+    File.write(@log, e.message)
+    note = " (#{@target} already has #{@merged}, worktree remains)" if @merged
+    raise Gate::Failed, "merge stopped at #{name}, output: #{@log}#{note}"
   end
 
   def run(folder, *command)
     out, status = Open3.capture2e(*command, chdir: folder)
     raise Gate::Failed, out unless status.success?
-    out
   end
 
   def find_checkouts
-    main, *others = @repo.git("worktree", "list", "--porcelain").split("\n\n").map { it.lines(chomp: true).to_h { |line| line.partition(" ").values_at(0, 2) } }
-    raise Gate::Failed, "run it in the main checkout, on its branch" unless main["worktree"] == @repo.dir && main["branch"]
+    main, *others = @main.repo.git("worktree", "list", "--porcelain").split("\n\n").map { it.lines(chomp: true).to_h { |line| line.partition(" ").values_at(0, 2) } }
+    raise Gate::Failed, "run it in the main checkout, on its branch" unless main["worktree"] == @main.repo.dir && main["branch"]
+    raise Gate::Failed, "no @merge line in .gate, nothing to run" if @dotgate.merge_steps.empty?
+    side = others.find { it["branch"] == "refs/heads/#{@branch}" }
+    raise Gate::Failed, "no worktree for branch #{@branch}" unless side
     @target = main["branch"].delete_prefix("refs/heads/")
-    worktree = others.find { it["branch"] == "refs/heads/#{@branch}" }
-    raise Gate::Failed, "no worktree for branch #{@branch}" unless worktree
-    @worktree = worktree["worktree"]
-    raise Gate::Failed, "no @merge line in .gate, nothing to run" if table.merge_steps.empty?
+    @side = Gate::Work.new(side["worktree"])
   end
 
   def check_ready
-    raise Gate::Failed, "gate is open, run gate ok first" if Gate::Context.new(@worktree).state.open?
-    changed = run(@worktree, "git", "status", "--porcelain", "--untracked-files=normal").lines(chomp: true)
-    raise Gate::Failed, "uncommitted changes: #{changed.map { it[3..] }.join(', ')}" unless changed.empty?
-    raise Gate::Failed, "no commits ahead of #{@target}" if run(@worktree, "git", "rev-list", "--count", "#{@target}..HEAD").strip == "0"
+    raise Gate::Failed, "gate is open, run gate ok first" if @side.open?
+    changed = Change.new(@side.repo, from: "HEAD", tree: @side.repo.tree_now).paths
+    raise Gate::Failed, "uncommitted changes: #{changed.join(', ')}" unless changed.empty?
+    raise Gate::Failed, "no commits ahead of #{@target}" if @side.repo.git("rev-list", "--count", "#{@target}..HEAD").strip == "0"
   end
 
-  def rebase_on_main
-    run(@worktree, "git", "rebase", @target)
-    @tested = run(@worktree, "git", "rev-parse", "HEAD").strip
+  def rebase_on_target
+    run(@side.repo.dir, "git", "rebase", @target)
+    @tested = @side.repo.head
   rescue Gate::Failed
-    Open3.capture2e("git", "rebase", "--abort", chdir: @worktree)
+    @side.repo.try("rebase", "--abort")
     raise
   end
 
-  def fast_forward_main
+  def fast_forward
     find_checkouts
-    run(@repo.dir, "git", "merge", "--ff-only", "-q", @tested)
-    @merged = @repo.git("log", "-1", "--format=%h %s").strip
+    run(@main.repo.dir, "git", "merge", "--ff-only", "-q", @tested)
+    @merged = @main.repo.git("log", "-1", "--format=%h %s").strip
   end
 end

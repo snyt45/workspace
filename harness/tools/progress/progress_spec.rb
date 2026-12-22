@@ -216,6 +216,7 @@ RSpec.part do
         add_worktree(repo, "wt-good", { "plan" => { "text" => PLAN_TEXT }, "passed" => "x" })
         broken = add_worktree(repo, "wt-broken-gate", {})
         File.write(File.join(git(broken, "rev-parse", "--absolute-git-dir").strip, "gate.json"), "{")
+        add_worktree(repo, "wt-empty-gate", {})
         out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect(status.success?).to eq true
         skipped = err.lines.map(&:chomp)
@@ -224,6 +225,8 @@ RSpec.part do
         expect(skipped.grep(/4-1-broken\.yml/).size).to eq 1
         expect(skipped.grep(/wt-broken-gate/).size).to eq 1
         expect(skipped.grep(/wt-broken-gate/).first).to match(/\Aprogress: skipped .+gate\.json: \S/)
+        expect(skipped.grep(/wt-empty-gate/).size).to eq 1
+        expect(skipped.grep(/wt-empty-gate/).first).to match(/\Aprogress: skipped .+gate\.json: \S/)
         data = JSON.parse(out)
         items = data["groups"].first["items"].to_h { |it| [it["id"], it] }
         expect(items["4-1"]["state"]).to eq "todo"
@@ -257,7 +260,7 @@ RSpec.part do
     end
   end
 
-  requirement "progress は、枝の段を Building・Ready・Approved・Merged に分け、rebase の途中も Approved にする" do
+  requirement "progress は、ブランチの段を Building・Ready・Approved・Merged に分け、rebase の途中も Approved にする" do
     it "決める" do
       Dir.mktmpdir do |root|
         repo = make_repo(root)
@@ -289,10 +292,10 @@ RSpec.part do
       end
     end
 
-    it "共通の記録を枝か worktree で見分ける" do
+    it "共通の記録をブランチか worktree で見分ける" do
       Dir.mktmpdir do |root|
         repo = make_repo(root)
-        write_list(repo, ["## 順番", "", "### 7. 記録の見分け", "", "- [ ] 7-1 枝で見る", "- [ ] 7-2 worktree で見る", "- [ ] 7-3 古い記録", "- [ ] 7-4 別の枝の記録", ""].join("\n"))
+        write_list(repo, ["## 順番", "", "### 7. 記録の見分け", "", "- [ ] 7-1 ブランチで見る", "- [ ] 7-2 worktree で見る", "- [ ] 7-3 古い記録", "- [ ] 7-4 別のブランチの記録", ""].join("\n"))
         %w[7-1 7-2 7-3 7-4].each { |n| write_plan(repo, "#{n}-a.yml", PLAN_TEXT.sub("見本の計画の題", n)) }
         by_branch = add_worktree(repo, "wt-7-1", {})
         by_worktree = add_worktree(repo, "wt-7-2", {})
@@ -356,7 +359,7 @@ RSpec.part do
     end
   end
 
-  requirement "progress は、記録の無い先の枝を段にせず、git が読めない時は 0 以外で終わり、何も書き換えない" do
+  requirement "progress は、記録の無い先のブランチを段にせず、git が読めない時は 0 以外で終わり、何も書き換えない" do
     it "守る" do
       Dir.mktmpdir do |root|
         repo = make_repo(root)
