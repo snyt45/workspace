@@ -5,3 +5,8 @@ Obsidian vault（my-vault）の起動用ファイル。そこから AIOS の3フ
 @~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/my-vault/CLAUDE.md
 
 @~/.claude/skills/nihongo/ALWAYS.md
+
+## 人が見る物は、渡した後に critic が見る
+- 画面・図・資料・PR の説明・人に送る文が出来たら、Agent（subagent_type `critic`）を1回だけ呼び、終わりを待たずに物を渡す。渡すのは、物（パス・URL・本文）と、誰が何のために見るかだけ。画像は撮らなくてよく、経緯や自分の見立ては書かない
+- 指摘が届いたら、事実と依頼に合う指摘だけを直し（依頼に無い項目は足さない）、直した所を3行までで伝える。直す所が無ければ何も伝えず、見られなかったと返ったら、そう一言伝える
+- 会話の返事、コードだけの変更、write-doc で作ったページでは呼ばない
