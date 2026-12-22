@@ -53,7 +53,7 @@ class Sandbox
   end
 RUBY
 
-  # 理由: 偽物の答えの包みが本物とずれると、AskAi の読み方が偽物にだけ合って通ってしまう。本物と同じ包みで返し、ずれは tools/lib/ask_ai_contract が確かめる
+  # 理由: 偽物の答えの包みが本物とずれると、AskAi の読み方が偽物にだけ合って通ってしまう。本物と同じ包みで返す
   FAKE_CLAUDE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     require "json"
     prompt = STDIN.read

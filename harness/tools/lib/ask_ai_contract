@@ -1,4 +1,0 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "ask_ai_contract_check"
-
-exit AskAiContract::Cli.new(ARGV).call
