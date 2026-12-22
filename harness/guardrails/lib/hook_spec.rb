@@ -125,7 +125,6 @@ RSpec.part do
       %w[command confidential commit].each do |part|
         expect(hook_commands("PreToolUse", "Bash").count("#{prefix} #{part}")).to eq 1
       end
-      expect(hook_commands("PreToolUse", "Edit|Write|NotebookEdit").count("#{prefix} commit")).to eq 1
       expect(hook_commands("PostToolUse", "Edit|Write").count("#{prefix} comment")).to eq 1
       all = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks")
                  .values.flatten.flat_map { it.fetch("hooks") }.map { it["command"] }

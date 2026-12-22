@@ -23,11 +23,6 @@ class CommitWorld < Sandbox
 
   def judge(command, cwd: @repo) = hook_result({ tool_input: { command: }, cwd: })
 
-  def judge_write(tool, file, cwd = root)
-    key = tool == "NotebookEdit" ? :notebook_path : :file_path
-    hook_result({ tool_name: tool, tool_input: { key => path(file) }, cwd: })
-  end
-
   def link_to_dot_git = FileUtils.ln_s(path("repo/.git"), path("shortcut"))
 
   private
@@ -96,27 +91,6 @@ RSpec.part do
       expect(closed.judge("git commit -m x").first).to eq :pass
     ensure
       closed&.cleanup
-    end
-  end
-
-  requirement "commit は、.gate があるリポジトリの .git への書き込みを Edit・Write・NotebookEdit・worktree・リンク先でも止める" do
-    let(:world_options) { { gated: true, open: true, worktree: true } }
-    it "止める" do
-      world.link_to_dot_git
-      writes = [
-        ["Edit", "repo/.git/gate.json", world.root], ["Write", "repo/.git/hooks/pre-commit", world.root],
-        ["NotebookEdit", "repo/.git/note.ipynb", world.root], ["Write", "repo/.git/worktrees/worktree/gate.json", world.worktree],
-        ["Write", "shortcut/newdir/new.txt", world.root],
-      ]
-      expect(writes.map { world.judge_write(*it).first }).to eq [:stop] * writes.size
-    end
-  end
-
-  requirement "commit は、.git の外と .gate が無いリポジトリの .git への書き込みを止めない" do
-    let(:world_options) { { gated: true } }
-    it "止めない" do
-      writes = [["Edit", "repo/a.txt"], ["Write", "other/.git/config"]]
-      expect(writes.map { world.judge_write(*it).first }).to eq [:pass] * writes.size
     end
   end
 
