@@ -1,0 +1,12 @@
+title: 返した本の履歴を出す
+purpose: 利用者が、これまでに返した本を、新しく返した順に見られるようにする。
+scope:
+  - lib/member.rb
+  - test/member_test.rb
+spec:
+  - Member#returned_loans は、その利用者の返却済みの貸出を、返却日の新しい順に返す
+  - まだ返していない貸出は含めない
+  - 返却日が同じ貸出は、貸出日の新しい順に並べる
+design:
+  - 返却済みかどうかは Loan#returned_on で判定する
+  - 並べ替えは Member に置く

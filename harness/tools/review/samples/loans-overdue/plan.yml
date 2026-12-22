@@ -1,0 +1,11 @@
+title: 延滞中の貸出の一覧を出す
+purpose: 図書館の係が、返却が遅れている貸出をまとめて見られるようにする。
+scope:
+  - lib/library.rb
+  - test/library_test.rb
+spec:
+  - Library#overdue_loans(members, today) は、渡した利用者全員の、延滞中の貸出を返す
+  - 返却期限の古い順に並べる
+  - 返却済みの貸出と、期限内の貸出は含めない
+design:
+  - 延滞かどうかの決まりは Loan が持つものを使う

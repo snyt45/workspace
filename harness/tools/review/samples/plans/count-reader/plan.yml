@@ -1,0 +1,12 @@
+title: 今借りている冊数を出す
+purpose: 利用者が今借りている冊数を、数えて知れるようにする。
+scope:
+  - lib/member.rb
+  - test/member_test.rb
+spec:
+  - Member#active_count は、まだ返していない貸出の数を返す
+  - 返却済みの貸出は数えない
+  - 同時に10冊以上借りている利用者は、Member#heavy_reader? が true を返す
+design:
+  - 未返却かどうかは Loan#returned_on で判定する
+  - 数える処理は Member に置く

@@ -12,7 +12,7 @@ AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理
 CLAUDE_GO=1 の端末で `REVIEW_AI`（measure では `MEASURE_AI`）を渡していないとき、review・review-plan・measure は、同じプロセス内のスレッドで、127.0.0.1 の空きポートに thinking を切る局所プロキシ（tools/review/thinking_off_proxy.rb）を立て、claude -p の子プロセスの `ANTHROPIC_BASE_URL` だけをそこに向ける。上流は元の `ANTHROPIC_BASE_URL` で、上流が https でも通す。プロキシは /v1/messages への POST の本文に `thinking:{type:disabled}` を足す。本文が JSON と読めない呼び出し、messages への POST でない呼び出し、messages 以外のパスは本文を変えずに通す。ヘッダ（認証・x-opencode-session）はそのまま転送し、応答は読み替えず、受けた順に流す。鍵と本文はログにもファイルにも残さない。上流につながらないときは 502 を返す。URL が読めないか http(s) でないときと、`ANTHROPIC_BASE_URL` が空のときは、プロキシを起動しない。review と review-plan と measure は、終わる（成功・失敗・時間切れのどれでも）とプロキシを止める。これらは確かめの節の例で確かめる。
 
 
-どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。1つ上のフォルダに、計画 `plan.md` と、確認項目が2つの `criteria.yml` がある。
+どの例も、作業フォルダは git のリポジトリで、`app/a.rb`（`x = 1`）が `first` というメッセージでコミットしてある。1つ上のフォルダに、計画 `plan.yml` と、確認項目が2つの `criteria.yml` がある。
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
@@ -115,7 +115,7 @@ $ echo $?
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ cat ../result.json
 {"findings":[{"id":"F1","by":"adversarial","file":"app/a.rb","line":1,"text":"空が通る"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
 ```
@@ -131,7 +131,7 @@ $ cat ../result.json
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ cat ../result.json
 {"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
 ```
@@ -146,7 +146,7 @@ $ cat ../result.json
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 "reason":"no quote. 壊れる","required":false
 "reason":"quoted line not found: app/a.rb:1. 読めない","required":false
@@ -163,7 +163,7 @@ $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 ```console
 $ echo 'x = 2' > app/a.rb
 $ printf '\377\376\n' > app/b.dat
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 "reason":"quoted line not found: app/b.dat:1. 壊れる","required":false
 ```
@@ -178,7 +178,7 @@ $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"id":"F[0-9]","by":"first","file":"app/a.rb","line":1,"text":"[^"]*","required":[a-z]*' ../ai/judge.prompt
 "id":"F1","by":"first","file":"app/a.rb","line":1,"text":"空が通る","required":true
 "id":"F2","by":"first","file":"app/a.rb","line":1,"text":"名前が曖昧","required":false
@@ -194,7 +194,7 @@ $ grep -o '"id":"F[0-9]","by":"first","file":"app/a.rb","line":1,"text":"[^"]*",
 ```console
 $ head -c 15000 /dev/zero | tr '\0' x > app/big1.rb
 $ head -c 15000 /dev/zero | tr '\0' y > app/big2.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"id":"F[0-9]","by":"[a-z]*"' ../result.json
 "id":"F1","by":"first"
 "id":"F2","by":"first"
@@ -215,7 +215,7 @@ $ grep -c '^diff --git' ../ai/first.prompt
 $ head -c 15000 /dev/zero | tr '\0' x > app/big1.rb
 $ head -c 15000 /dev/zero | tr '\0' y > app/big2.rb
 $ echo 'z = 1' > app/small.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"id":"F[0-9]","by":"[a-z]*"' ../result.json
 "id":"F1","by":"first"
 "id":"F2","by":"first"
@@ -234,7 +234,7 @@ first findings=0 diffs=2 small=yes via=none
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"finding":"F5"' ../result.json
 "finding":"F5"
 $ grep '^confirm' ../ai/calls.log | sort
@@ -252,7 +252,7 @@ confirm findings=4 diffs=1 small=no via=none
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/via
 proxy
@@ -268,7 +268,7 @@ POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
@@ -284,7 +284,7 @@ POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 pass
 $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
 3
@@ -301,7 +301,7 @@ $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/ups
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 POST /v1/other body={"messages":[{"role":"user","content":"素通し"}]} authorization=yes x-opencode-session=yes
@@ -323,7 +323,7 @@ POST /v1/other body={"messages":[{"role":"user","content":"素通し"}]} authori
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
 $ echo 'x = 2' > app/a.rb
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
 total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
 $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
@@ -346,7 +346,7 @@ $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/ups
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
 $ echo 'x = 2' > app/a.rb
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
 total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
 $ test -s $HOME/upstream.log || echo no-requests
@@ -366,7 +366,7 @@ $ grep -c 'via=direct' ../ai/calls.log
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/via
 direct
@@ -384,7 +384,7 @@ POST /v1/messages thinking=none authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ test -s $HOME/upstream.log || echo no-requests
 no-requests
@@ -401,7 +401,7 @@ no-requests
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 POST /v1/messages body={broken authorization=yes x-opencode-session=yes
@@ -416,7 +416,7 @@ POST /v1/messages body={broken authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 POST /v1/messages body=[1,2] authorization=yes x-opencode-session=yes
@@ -434,7 +434,7 @@ POST /v1/messages body=[1,2] authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 PUT /v1/messages thinking=none authorization=yes x-opencode-session=yes
@@ -450,7 +450,7 @@ PUT /v1/messages thinking=none authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 GET /v1/messages body= authorization=yes x-opencode-session=yes
@@ -466,7 +466,7 @@ GET /v1/messages body= authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ cat $HOME/upstream.log
 POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
@@ -482,7 +482,7 @@ POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
 ```
 
 ```console
-$ review-plan ../plan.md 2>/dev/null; echo $?
+$ review-plan ../plan.yml 2>/dev/null; echo $?
 2
 $ cat $HOME/upstream.code
 502
@@ -497,7 +497,7 @@ $ cat $HOME/upstream.code
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ test -e $HOME/proxy.port || echo no-proxy
 no-proxy
@@ -513,7 +513,7 @@ no-proxy
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"finding":"F[0-9]"' ../result.json | sort
 "finding":"F2"
 "finding":"F5"
@@ -533,7 +533,7 @@ confirm findings=4 diffs=1 small=no via=none
 ```
 
 ```console
-$ review-plan ../plan.md 2>&1; echo $?
+$ review-plan ../plan.yml 2>&1; echo $?
 review-plan: ANTHROPIC_BASE_URL is not a valid URL
 2
 $ test -e $HOME/proxy.port || echo no-proxy
@@ -548,7 +548,7 @@ no-proxy
 ```
 
 ```console
-$ review-plan ../plan.md 2>&1; echo $?
+$ review-plan ../plan.yml 2>&1; echo $?
 review-plan: ANTHROPIC_BASE_URL must be an http or https URL
 2
 $ test -e $HOME/proxy.port || echo no-proxy
@@ -566,7 +566,7 @@ no-proxy
 
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 measure: ANTHROPIC_BASE_URL must be an http or https URL
 (exit 1)
 ```
@@ -580,7 +580,7 @@ measure: ANTHROPIC_BASE_URL must be an http or https URL
 ```
 
 ```console
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 pass
 $ port-state $HOME/proxy.port
 closed
@@ -594,7 +594,7 @@ closed
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 pass
 $ port-state $HOME/proxy.port
 closed
@@ -609,7 +609,7 @@ closed
 ```
 
 ```console
-$ review-plan ../plan.md 2>/dev/null; echo $?
+$ review-plan ../plan.yml 2>/dev/null; echo $?
 2
 $ port-state $HOME/proxy.port
 closed
@@ -624,7 +624,7 @@ closed
 ```
 
 ```console
-$ review-plan ../plan.md 2>/dev/null; echo $?
+$ review-plan ../plan.yml 2>/dev/null; echo $?
 2
 $ port-state $HOME/proxy.port
 closed
@@ -640,7 +640,7 @@ closed
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"finding":"F[0-9]*"' ../result.json
 "finding":"F1"
 $ grep -c '名前が曖昧' ../ai/confirm.prompt
@@ -659,7 +659,7 @@ $ grep -c '空が通る' ../ai/confirm.prompt || true
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"text":"[^"]*"\|"reason":"[^"]*"' ../result.json
 "text":"空が通る"
 "reason":"/\\A\\d/ と C:\\user に合う"
@@ -669,7 +669,7 @@ $ grep -o '"text":"[^"]*"\|"reason":"[^"]*"' ../result.json
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -A2 '^## 出力の形' ../ai/first.prompt | grep -c '"findings"'
 1
 $ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
@@ -680,7 +680,7 @@ $ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > /dev/null
+$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null
 $ grep -c '必須の指摘の id を findings に並べる' ../ai/judge.prompt
 1
 ```
@@ -694,7 +694,7 @@ $ grep -c '必須の指摘の id を findings に並べる' ../ai/judge.prompt
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI output is not JSON: まとめます。
 {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
 (exit 2)
@@ -704,7 +704,7 @@ review: AI output is not JSON: まとめます。
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > /dev/null
+$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null
 $ grep -A2 '^## 受け持ちの確認項目' ../ai/first.prompt | tail -1
 - 目的を満たしている
 $ grep -A2 '^## 受け持ちの確認項目' ../ai/adversarial.prompt | tail -1
@@ -719,7 +719,7 @@ $ grep -c '目的を満たしている' ../ai/judge.prompt
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 pass
 ```
 
@@ -734,7 +734,7 @@ pass
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json
 指摘の無い不合格を捨てた: 価値がある / 目的を満たしている
 指摘の無い不合格を捨てた: 変更しやすい / 責務が分かれている
 pass
@@ -754,7 +754,7 @@ $ grep -o '"pass":false' ../result.json
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 指摘の無い不合格を捨てた: 価値がある / 目的を満たしている
@@ -771,7 +771,7 @@ required finding: F2 (app/a.rb:1) 名前が曖昧 (目的に反する)
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 item failed: 価値がある / 目的を満たしている
@@ -789,7 +789,7 @@ item failed: 変更しやすい / 責務が分かれている
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 item failed: 価値がある / 目的を満たしている
@@ -807,7 +807,7 @@ required finding: F1 (app/a.rb:1) 意図が読めない (目的に反する)
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 item evidence not verified: 価値がある / 目的を満たしている
@@ -824,7 +824,7 @@ finding has no decision: F1 (app/a.rb:1)
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml > ../verdict.txt; echo $?
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 item evidence not verified: 変更しやすい / 責務が分かれている
@@ -839,7 +839,7 @@ item evidence not verified: 変更しやすい / 責務が分かれている
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ cat ../result.json
 {"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
 ```
@@ -854,7 +854,7 @@ $ cat ../result.json
 ```console
 $ echo 'x = 2' > app/a.rb
 $ echo 'y = 2' > app/b.rb
-$ GATE_FILES=app/b.rb review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ GATE_FILES=app/b.rb review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -c '^diff --git' ../ai/first.prompt
 1
 $ grep -c 'app/a.rb' ../ai/judge.prompt || true
@@ -867,7 +867,7 @@ $ grep -c 'app/a.rb' ../ai/judge.prompt || true
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ GATE_CHECKS=harness/doctor review --plan ../plan.md --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ GATE_CHECKS=harness/doctor review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -c '^- harness/doctor' ../ai/judge.prompt
 1
 $ grep -c '成功した検査' ../ai/first.prompt || true
@@ -883,7 +883,7 @@ $ grep -c '成功した検査' ../ai/first.prompt || true
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI call failed (<場所>/bin/fake-ai): boom
 (exit 2)
 ```
@@ -897,7 +897,7 @@ review: AI call failed (<場所>/bin/fake-ai): boom
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI call did not finish in 1s (<場所>/bin/fake-ai)
 (exit 2)
 ```
@@ -911,7 +911,7 @@ review: AI call did not finish in 1s (<場所>/bin/fake-ai)
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.md --criteria ../criteria.yml
+$ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI output is not JSON: 合格です
 (exit 2)
 ```
@@ -928,10 +928,10 @@ review: no such file: ../none.md
 
 ```console
 $ echo 'criteria: [' > ../broken.yml
-$ review --plan ../plan.md --criteria ../broken.yml 2>&1 | grep -o '^review: cannot read the criteria file: not valid YAML'
+$ review --plan ../plan.yml --criteria ../broken.yml 2>&1 | grep -o '^review: cannot read the criteria file: not valid YAML'
 review: cannot read the criteria file: not valid YAML
 $ echo 'title: なし' > ../shapeless.yml
-$ review --plan ../plan.md --criteria ../shapeless.yml
+$ review --plan ../plan.yml --criteria ../shapeless.yml
 review: cannot read the criteria file: wrong shape at criteria
 (exit 2)
 ```
@@ -946,7 +946,7 @@ review: cannot read the criteria file: wrong shape at criteria
 ```
 
 ```console
-$ review-plan ../plan.md > ../verdict.txt; echo $?
+$ review-plan ../plan.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
 required finding: F1 (仕様 2) 目的の延滞が長い順と仕様の期限の古い順が食い違う (目的と仕様の食い違い)
@@ -960,7 +960,7 @@ required finding: F1 (仕様 2) 目的の延滞が長い順と仕様の期限の
 ```
 
 ```console
-$ review-plan ../plan.md --save-result ../record.json > /dev/null || true
+$ review-plan ../plan.yml --save-result ../record.json > /dev/null || true
 $ cat ../record.json
 {"findings":[{"id":"F1","place":"仕様 2","text":"目的の延滞が長い順と仕様の期限の古い順が食い違う"},{"id":"F2","place":"範囲（足す）","text":"app/b.rb を変える"}],"decisions":[{"finding":"F1","required":true,"reason":"目的と仕様の食い違い"},{"finding":"F2","required":false,"reason":"好み"}]}
 ```
@@ -973,7 +973,7 @@ $ cat ../record.json
 ```
 
 ```console
-$ review-plan ../plan.md --save-result ../record.json
+$ review-plan ../plan.yml --save-result ../record.json
 pass
 $ cat ../record.json
 {"findings":[{"id":"F1","place":"仕様 2","text":"境界の値が決まっていない"}],"decisions":[{"finding":"F1","required":false,"reason":"細部"}]}
@@ -982,7 +982,7 @@ $ cat ../record.json
 ## 計画のレビューの指示文に、review は、必須にする4つの方向と、細部を任意にする決まりを入れる
 
 ```console
-$ review-plan ../plan.md > /dev/null
+$ review-plan ../plan.yml > /dev/null
 $ grep -A5 '^見るのは、方向の誤りだけ' ../ai/plan.prompt | grep -c '^- '
 4
 $ grep -c '細部が決まっていないという指摘は、required を false' ../ai/plan.prompt
@@ -997,7 +997,7 @@ $ grep -c '細部が決まっていないという指摘は、required を false
 ```
 
 ```console
-$ review-plan ../plan.md --save-result ../record.json
+$ review-plan ../plan.yml --save-result ../record.json
 pass
 $ cat ../record.json
 {"findings":[{"id":"F1","place":"設計方針 1","text":"決まりと違う"}],"decisions":[{"finding":"F1","required":false,"reason":"made optional: no evidence shown. 違う"}]}
@@ -1014,7 +1014,7 @@ $ cat ../record.json
 $ review-plan ../none.md
 review-plan: no such file: ../none.md
 (exit 2)
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 review-plan: AI call failed (<場所>/bin/fake-ai): boom
 (exit 2)
 ```
@@ -1028,21 +1028,21 @@ review-plan: AI call failed (<場所>/bin/fake-ai): boom
 ```
 
 ```console
-$ review --plan ../plan.md --criteria ../criteria.yml --save-result ../no/such/result.json
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../no/such/result.json
 review: No such file or directory @ rb_sysopen - ../no/such/result.json
 (exit 2)
-$ review-plan ../plan.md --save-result ../no/such/record.json
+$ review-plan ../plan.yml --save-result ../no/such/record.json
 review-plan: No such file or directory @ rb_sysopen - ../no/such/record.json
 (exit 2)
-$ chmod 000 ../plan.md
-$ review-plan ../plan.md
-review-plan: Permission denied @ rb_sysopen - ../plan.md
+$ chmod 000 ../plan.yml
+$ review-plan ../plan.yml
+review-plan: Permission denied @ rb_sysopen - ../plan.yml
 (exit 2)
-$ chmod 644 ../plan.md
-$ REVIEW_AI_TIMEOUT_SECONDS=abc review-plan ../plan.md
+$ chmod 644 ../plan.yml
+$ REVIEW_AI_TIMEOUT_SECONDS=abc review-plan ../plan.yml
 review-plan: invalid value for Float(): "abc"
 (exit 2)
-$ REVIEW_AI_TIMEOUT_SECONDS=abc review --plan ../plan.md --criteria ../criteria.yml
+$ REVIEW_AI_TIMEOUT_SECONDS=abc review --plan ../plan.yml --criteria ../criteria.yml
 review: invalid value for Float(): "abc"
 (exit 2)
 ```
@@ -1055,14 +1055,14 @@ review: invalid value for Float(): "abc"
 ```
 
 ```console
-$ review-plan ../plan.md
+$ review-plan ../plan.yml
 review-plan: AI output is not a JSON object: [1,2]
 (exit 2)
 ```
 
 ## 見本を空のフォルダに広げると、review は、変更前をコミット済みにし、変更を作業フォルダに置いた git のリポジトリを作る
 
-見本は `samples/<名前>/` にあり、変更（`change.diff`）、計画（`plan.md`）、正解の一覧（`answers.tsv`）を持つ。変更前のファイル一式は、どの見本も `samples/base/` の1つを使う。広げた先に、正解の一覧は入らない場合
+見本は `samples/<名前>/` にあり、変更（`change.diff`）、計画（`plan.yml`）、正解の一覧（`answers.tsv`）を持つ。変更前のファイル一式は、どの見本も `samples/base/` の1つを使う。広げた先に、正解の一覧は入らない場合
 
 ```console
 $ measure --expand loans-fee ../out
@@ -1075,7 +1075,7 @@ $ ls ../out
 CLAUDE.md
 docs
 lib
-plan.md
+plan.yml
 test
 ```
 
@@ -1092,7 +1092,7 @@ measure: not an empty folder: app
 
 ## 計画の見本を広げると、review は、図書の貸出の見本を、変更なしのリポジトリとして計画と一緒に置く
 
-計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.md`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/base/` を使い、広げた先に正解の一覧は入らない場合
+計画の見本は `samples/plans/<名前>/` にあり、計画（`plan.yml`）と正解の一覧（`answers.tsv`）だけを持つ。リポジトリには `samples/base/` を使い、広げた先に正解の一覧は入らない場合
 
 ```console
 $ measure --expand plans/active-list ../out
@@ -1103,8 +1103,16 @@ $ ls ../out
 CLAUDE.md
 docs
 lib
-plan.md
+plan.yml
 test
+```
+
+## review は、見本の計画を、全部 plan.yml の正しい計画の形で持つ
+
+正解の一覧がある見本のフォルダを全部調べ、plan.yml が無いか `tools/lib/plan.rb` の Plan が正しい計画と読めないものと、残っている plan.md を出す場合
+
+```console
+$ cd "$(dirname "$(readlink "$(command -v measure)")")" && /opt/homebrew/opt/ruby/bin/ruby -r../../lib/plan -e 'Dir["**/answers.tsv"].map { File.join(File.dirname(_1), "plan.yml") }.reject { File.file?(_1) && Plan.read(File.read(_1, encoding: "UTF-8")).valid? }.concat(Dir["**/plan.md"]).each { puts _1 }'
 ```
 
 ## 引数なしで見本を数えると、review は、見本ごとに1行を出し、--out を渡すと見本ごとの JSON を残す
@@ -1146,7 +1154,7 @@ days-left  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (require
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\nA2\tapp/a.rb:1\t名前\t直さなくてよい\t好み\nA3\tapp/a.rb:2\t上限が無い\t直すべき\t壊れる\nA4\tapp/a.rb:1\t変数名\t直すべき\t読みにくい\nA5\tapp/a.rb:1\t例外\t迷う\t好み\n' > ../answers.tsv
 $ echo 'x = 2' > app/a.rb
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo --out ../kept
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo --out ../kept
 demo  <秒>  required 5 (hit 1, miss 1, hold 1, unlisted 1)  fix 3 (required 1, optional 1, missed 1)
 total  miss 1/2 (50%)  missed 2/3 (67%)  max <秒>
 unlisted  demo  app/a.rb:1  ログが無い
@@ -1163,7 +1171,7 @@ unlisted  demo  app/a.rb:1  ログが無い
 
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\nA2\tapp/a.rb:1\t名前\t直さなくてよい\t好み\nA3\tapp/a.rb:2\t上限が無い\t直すべき\t壊れる\nA4\tapp/a.rb:1\t変数名\t直すべき\t読みにくい\nA5\tapp/a.rb:1\t例外\t迷う\t好み\n' > ../answers.tsv
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo --out ../kept > /dev/null
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo --out ../kept > /dev/null
 $ measure --recount ../kept
 demo  <秒>  required 5 (hit 1, miss 1, hold 1, unlisted 1)  fix 3 (required 1, optional 1, missed 1)
 total  miss 1/2 (50%)  missed 2/3 (67%)  max <秒>
@@ -1181,7 +1189,7 @@ unlisted  demo  app/a.rb:1  ログが無い
 ```console
 $ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
 $ echo 'x = 2' > app/a.rb
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  failed: tie AI call failed (<場所>/bin/fake-ai): boom
 (exit 1)
 ```
@@ -1190,11 +1198,11 @@ demo  failed: tie AI call failed (<場所>/bin/fake-ai): boom
 
 ```console
 $ printf 'A1\ta\tb\t直すべき\n' > ../answers.tsv
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  failed: an answer row does not have the 5 columns id, place, problem, kind, reason: A1	a	b	直すべき
 (exit 1)
 $ printf 'A1\ta\tb\t好み\tc\n' > ../answers.tsv
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  failed: unknown kind: 好み
 (exit 1)
 ```
@@ -1214,7 +1222,7 @@ $ echo 'y = 2' > app/b.rb
 $ git -c user.name=a -c user.email=a@example.com commit -qam second
 $ printf 'app/b.rb\n' > ../files.txt
 $ : > ../answers.tsv
-$ measure --folder . --plan ../plan.md --answers ../answers.tsv --base HEAD~1 --files ../files.txt --name demo
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --base HEAD~1 --files ../files.txt --name demo
 demo  <秒>  required 0 (hit 0, miss 0, hold 0, unlisted 0)  fix 0 (required 0, optional 0, missed 0)
 total  miss 0/0  missed 0/0  max <秒>
 $ grep -c '^diff --git' ../ai/first.prompt
