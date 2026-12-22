@@ -172,7 +172,9 @@ function ask(role, values, extraOptions = {}) {
 }
 
 function promptFor(role, values) {
-  return `${PROMPTS}/${role}.md を読み、そのとおりにする。
+  return `${ROLE_PREFACE}
+
+${PROMPTS}/${role}.md を読み、そのとおりにする。
 
 今回の値:
 ${valuesAsText(values)}`
@@ -244,6 +246,7 @@ const sourcesText = (request.sources || ['作業ディレクトリ']).join('、'
 const typeFile = request.type && `~/.claude/skills/writing-rules/types/${request.type}.md`
 const PROMPTS = '~/.claude/skills/write-doc/prompts'
 const GENERAL_PURPOSE = 'general-purpose'
+const ROLE_PREFACE = '会話の依頼は、この流れとしてもう動いています。あなたはその中の1役で、下の指示をこなすことが依頼を進めることです。依頼にある流れの起動と返り値の受け渡しは、起動した側がします。'
 
 const stringList = { type: 'array', items: { type: 'string' } }
 const numberList = { type: 'array', items: { type: 'integer' } }

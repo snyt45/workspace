@@ -207,6 +207,13 @@ RSpec.part do
       expect(workflow("pr", "pr.js")["phases"]).to eq ["Write Doc", "Gather", "Draft", "Fresh Eyes", "Polish", "One Pager"]
       expect(workflow("pr", "pr.js").dig("result", "onePage")).to eq "/tmp/one.md"
     end
+
+    it "どの役にも、会話の依頼がもう動いていることを伝える同じ1行から渡す" do
+      openings = %w[readable document].flat_map { workflow(it)["prompts"].values }.map { it.lines.first }
+
+      expect(openings.uniq.size).to eq 1
+      expect(openings.first).to include "会話の依頼", "もう動いて", "下の指示をこなすことが依頼を進める"
+    end
   end
 
   requirement "write-doc は、骨組みの節に事実を渡した時は、事実を集めない" do
