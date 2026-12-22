@@ -17,16 +17,6 @@ class GitRepo
     status.success? ? out.strip : "unknown"
   end
 
-  def diff_lines(range, file)
-    out, err, status = Open3.capture3("git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", range, "--", ":(top)#{file}", chdir: @dir)
-    return [nil, err.strip.lines.first.to_s.strip] unless status.success?
-
-    changed = out.lines(chomp: true).drop_while { !it.start_with?("@@") }.grep(/\A[+-]/)
-    return [nil, "changed, but the diff has no text lines (binary or mode change)"] if changed.empty? && !out.strip.empty?
-
-    [changed, nil]
-  end
-
   def config(key)
     out, _, status = Open3.capture3("git", "config", "--get", key, chdir: @dir)
     out.strip if status.success?

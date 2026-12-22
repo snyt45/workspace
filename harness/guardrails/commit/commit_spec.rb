@@ -7,22 +7,16 @@ require_relative "../../tools/gate/state"
 class CommitWorld < Sandbox
   attr_reader :repo, :worktree
 
-  def initialize(gated: false, open: false, worktree: false, branch: "main", unsent: 0, parts: nil)
+  def initialize(gated: false, open: false, worktree: false, branch: "main", unsent: 0)
     super()
     @repo = repository("repo", gated)
     repository("other", false)
-    if parts
-      write("repo/harness/parts.yml", "key0: 0\n")
-      git(@repo, "add", "harness/parts.yml")
-      git(@repo, "commit", "-q", "-m", "parts base")
-    end
     git(root, "init", "-q", "--bare", "-b", "main", @origin = path("origin.git"))
     git(@repo, "remote", "add", "origin", @origin)
     git(@repo, "push", "-q", "origin", "main")
     git(@repo, "remote", "set-head", "origin", "main")
     git(@repo, "checkout", "-q", "-b", branch) unless branch == "main"
     unsent.times { |n| git(@repo, "commit", "-q", "--allow-empty", "-m", "未送信#{n}") }
-    write_parts(parts) if parts
     @worktree = path("worktree").tap { git(@repo, "worktree", "add", "-q", it, "-b", "side") } if worktree
     open_gate if open
   end
@@ -55,12 +49,6 @@ class CommitWorld < Sandbox
     git(dir, "add", ".")
     git(dir, "commit", "-q", "-m", "first")
     dir
-  end
-
-  def write_parts(count)
-    write("repo/harness/parts.yml", (1..count).map { "key#{it}: #{it}\n" }.join)
-    git(@repo, "add", "harness/parts.yml")
-    git(@repo, "commit", "-q", "-m", "parts.yml")
   end
 
   def open_gate
@@ -132,14 +120,13 @@ RSpec.part do
     end
   end
 
-  requirement "commit は、main へ届く push だけに、送る先と件数と harness/parts.yml の変わる行を添えて確認を出す" do
-    let(:world_options) { { gated: true, unsent: 1, parts: 2 } }
+  requirement "commit は、main へ届く push だけに、送る先と件数を添えて確認を出す" do
+    let(:world_options) { { gated: true, unsent: 2 } }
     it "確認を出す" do
       world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
       feature = CommitWorld.new(branch: "feature", unsent: 3)
       remote = world.git(world.repo, "remote")
       branch = world.git(world.repo, "branch", "--show-current")
-      parts = [Commit::Push::PARTS_FILE, "-key0: 0", "+key1: 1", "+key2: 2"]
       main_checks = {
         "git push" => [:ask, [remote, branch], 2], "git push origin main" => [:ask, [remote, branch], 2],
         "git push --all" => [:ask, [Commit::Push::ALL_BRANCHES, remote, branch], 2],
@@ -149,7 +136,7 @@ RSpec.part do
         actual, reason = world.judge(command)
         head = reason.lines.first.to_s
         ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/)) &&
-             (verdict == :pass || parts.all? { reason.include?(it) })
+             true
         expect([command, actual, ok]).to eq [command, verdict, true]
       end
       feature_checks = {
@@ -165,7 +152,6 @@ RSpec.part do
         ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/))
         expect([command, actual, ok]).to eq [command, verdict, true]
       end
-      expect(feature.judge("git push origin feature:main").last).not_to include(Commit::Push::PARTS_FILE)
     ensure
       feature&.cleanup
     end

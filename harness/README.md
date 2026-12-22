@@ -86,4 +86,3 @@ guardrails:
 
 - 部品ごとの仕様は、部品のフォルダの `*_spec.rb`（RSpec）。`requirement` に規則の文を、`it` に例を書く。文の形は `harness/test/requirement_sentence.rb` が検査する
 - `harness/test/run` が全部品の仕様を流す。部品を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check は `.gate` からこれを呼ぶ
-- 部品ごとの使命と量の上限は `parts.yml`。gate check も gate merge も上限は調べない。手で `harness/test/limits` を打つと調べられる
