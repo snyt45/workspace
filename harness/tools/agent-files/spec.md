@@ -13,11 +13,11 @@ herdr-app は、AI が動く端末の画面を並べる別のアプリ。その�
 一覧は fzf で出る。1行目が見出し、`/ ` に続く字が人が打った絞り込み（`/ (Esc)` は何も選ばずに閉じたこと）、`>` が選んでいる行、`── 題 ──` の下が選んでいる行のプレビュー、最後が操作の案内。
 例の `nvim` と `open` は本物ではなく、受け取った引数を画面に出すだけ。
 `/home` は `$XDG_STATE_HOME` の親にあたる、例の中だけの作業フォルダで、`/home/work` から打ち始める。`/tmp/work` は、例の中だけの `/tmp` の下のフォルダ。
-題は、Markdown は最初の `# ` の見出し、HTML は title、無ければファイル名。hook は、先頭の `- ` と前後のバッククォートを外した行を見る。
-`agent-files-hook` は、同じ道具の `hook` で、Stop hook が受け取る JSON を標準入力から受け取る。`\n` は返事の改行。
+題は、Markdown は最初の `# ` の見出し、HTML は title、無ければファイル名。`from-reply` は、先頭の `- ` と前後のバッククォートを外した行を見る。
+`agent-files from-reply` は、Stop hook が受け取る JSON を標準入力から受け取る。`\n` は返事の改行。
 `HC_TERMINAL_ID=T-own` で打つと、hc は名前 `wren` を返す。`T-unnamed` は名前の無い端末、ほかの値は hc が失敗する端末。
 例の中の node は外へ通信できず、通信しようとした先が `/home/requests` に1行ずつ残る。
-時計は 2026-12-18 12:00:00 から始まり、add か ensure を1回動かすごとに1秒進む。
+時計は 2026-12-18 12:00:00 から始まり、add か from-reply を1回動かすごとに1秒進む。
 
 状態の `履歴` の行は、日時・名前・題・ファイルを並べ、履歴に1行足す。`旧履歴` の行は、元のパスの列が無い古い形の1行。
 `/home/work` には、`plan-a.txt`・`plan-b.txt`・`shot.png`・`run.log`・`paper.pdf`・`note.md`・`page.html` がある。
@@ -481,10 +481,13 @@ usage:
                                                  HTML that links agent-files.css gets the shared look: it is copied
                                                  (wherever it is) with the CSS put inside as <style>
     --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
-  agent-files ensure <file>                      for the Stop hook: add the file if the history has no line for it (title: the first
-                                                 "# " heading of Markdown, the <title> of HTML, else the file name). If it has one, add
-                                                 it again with the same title only when its copy is older than the file.
-                                                 Prints nothing. A missing file, a folder, and the copies here are skipped
+  agent-files from-reply                         for the Stop hook: read its JSON on stdin and add the files on their own lines
+                                                 (a leading "- " and backquotes around them removed; inside code blocks not read).
+                                                 Add a file if the history has no line for it (title: the first "# " heading of
+                                                 Markdown, the <title> of HTML, else the file name). If it has one, add it
+                                                 again with the same title only when its copy is older than the file.
+                                                 Prints nothing. A missing file, a folder, and the copies here are skipped.
+                                                 One failure does not stop the rest; it is one line on stderr
 The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
 Adding takes a lock (reads.lock beside it) so that agents adding at the same time lose no line and no copy.
 It keeps the newest 200 lines.
@@ -511,118 +514,107 @@ $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|案B|/home/work/plan-b.txt|/home/work/plan-b.txt
 ```
 
-## 履歴に無いファイルを ensure すると、agent-files は、題を決めて足し、何も表示しない
+## 履歴に無いファイルのパスだけの行が返事にあると、agent-files は、from-reply で、題を決めて足し、何も表示しない
 
 ```console
-$ agent-files ensure plan-a.txt
-$ agent-files ensure note.md
-$ agent-files ensure page.html
+$ printf '%s' '{"last_assistant_message":"/home/work/plan-a.txt\n/home/work/note.md\n/home/work/page.html"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|plan-a.txt|/home/work/plan-a.txt|/home/work/plan-a.txt
-2026-12-18 12:00|-|本文|/home/state/reads/20261218-120001-000-note.html|/home/work/note.md
+2026-12-18 12:00|-|本文|/home/state/reads/20261218-120000-000-note.html|/home/work/note.md
 2026-12-18 12:00|-|page.html|/home/work/page.html|/home/work/page.html
 ```
 
-## 履歴に無い HTML に title があると、agent-files は、ensure で、title を題にする
+## 履歴に無い HTML に title があると、agent-files は、from-reply で、title を題にする
 
 ```console
 $ echo '<title> 設計の  案 </title><p>本文</p>' > titled.html
-$ agent-files ensure titled.html
+$ printf '%s' '{"last_assistant_message":"/home/work/titled.html"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|設計の 案|/home/work/titled.html|/home/work/titled.html
 ```
 
-## HC_TERMINAL_ID があるとき、agent-files は、ensure で足した人の名前に端末の名前を使う
+## HC_TERMINAL_ID があるとき、agent-files は、from-reply で足した人の名前に端末の名前を使う
 
 ```console
-$ HC_TERMINAL_ID=T-own agent-files ensure plan-a.txt
+$ printf '%s' '{"last_assistant_message":"/home/work/plan-a.txt"}' | HC_TERMINAL_ID=T-own agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|wren|plan-a.txt|/home/work/plan-a.txt|/home/work/plan-a.txt
 ```
 
-## 履歴にあって写しが古くなっていないファイルを ensure すると、agent-files は、何もしない
+## 履歴にあって写しが古くなっていないファイルが返事にあると、agent-files は、from-reply で、何もしない
 
 ```console
 $ agent-files add --from wren note.md 手で付けた題
 /home/state/reads/20261218-120000-000-note.html
-$ agent-files ensure note.md
+$ printf '%s' '{"last_assistant_message":"/home/work/note.md"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|wren|手で付けた題|/home/state/reads/20261218-120000-000-note.html|/home/work/note.md
 ```
 
-## 履歴にあるファイルが写しより新しいとき、agent-files は、ensure で、題と名前を保って足し直す
+## 履歴にあるファイルが写しより新しいとき、agent-files は、from-reply で、題と名前を保って足し直す
 
 ```console
 $ agent-files add --from wren note.md 手で付けた題
 /home/state/reads/20261218-120000-000-note.html
 $ touch -t 203012010000 note.md
-$ agent-files ensure note.md
+$ printf '%s' '{"last_assistant_message":"/home/work/note.md"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|wren|手で付けた題|/home/state/reads/20261218-120001-000-note.html|/home/work/note.md
 $ ls $XDG_STATE_HOME/reads
 20261218-120001-000-note.html
 ```
 
-## 履歴にあるファイルが写しを持たないとき、agent-files は、ensure で、題を変えず足し直さない
+## 履歴にあるファイルが写しを持たないとき、agent-files は、from-reply で、題を変えず足し直さない
 
 ```console
 $ agent-files add --from wren plan-a.txt 手で付けた題
 /home/work/plan-a.txt
 $ touch -t 203012010000 plan-a.txt
-$ agent-files ensure plan-a.txt
+$ printf '%s' '{"last_assistant_message":"/home/work/plan-a.txt"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|wren|手で付けた題|/home/work/plan-a.txt|/home/work/plan-a.txt
 ```
 
-## 無いファイル、フォルダ、写しを ensure すると、agent-files は、何も足さず何も表示しない
+## 無いファイル、フォルダ、写しが返事にあると、agent-files は、from-reply で、何も足さず何も表示しない
 
 ```console
-$ agent-files ensure nothing.md
-$ agent-files ensure /home/work
+$ printf '%s' '{"last_assistant_message":"/home/work/nothing.md\n/home/work"}' | agent-files from-reply
 $ agent-files add note.md 題
-/home/state/reads/20261218-120002-000-note.html
-$ agent-files ensure /home/state/reads/20261218-120002-000-note.html
+/home/state/reads/20261218-120001-000-note.html
+$ printf '%s' '{"last_assistant_message":"/home/state/reads/20261218-120001-000-note.html"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
-2026-12-18 12:00|-|題|/home/state/reads/20261218-120002-000-note.html|/home/work/note.md
+2026-12-18 12:00|-|題|/home/state/reads/20261218-120001-000-note.html|/home/work/note.md
 ```
 
-## ensure の引数が足りないとき、agent-files は、使い方の1行を表示して失敗する
+## 返事に完全な絶対パスだけの行があると、agent-files は、from-reply で、ファイルを履歴に足す
 
 ```console
-$ agent-files ensure
-agent-files: usage: agent-files ensure <file>
-(exit 1)
-```
-
-## 返事に完全な絶対パスだけの行があると、agent-files は、hook で、ファイルを履歴に足す
-
-```console
-$ printf '%s' '{"last_assistant_message":"結果です。\n/home/work/plan-a.txt\n- /home/work/note.md\n`/home/work/page.html`"}' | agent-files-hook
+$ printf '%s' '{"last_assistant_message":"結果です。\n/home/work/plan-a.txt\n- /home/work/note.md\n`/home/work/page.html`"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|plan-a.txt|/home/work/plan-a.txt|/home/work/plan-a.txt
-2026-12-18 12:00|-|本文|/home/state/reads/20261218-120001-000-note.html|/home/work/note.md
+2026-12-18 12:00|-|本文|/home/state/reads/20261218-120000-000-note.html|/home/work/note.md
 2026-12-18 12:00|-|page.html|/home/work/page.html|/home/work/page.html
 ```
 
-## 返事の中のコードブロック、文の途中のパス、相対パス、無いファイルを、agent-files は、hook で足さない
+## 返事の中のコードブロック、文の途中のパス、相対パス、無いファイルを、agent-files は、from-reply で足さない
 
 ```console
-$ printf '%s' '{"last_assistant_message":"```\n/home/work/plan-a.txt\n```\n見たのは /home/work/plan-b.txt です\nwork/plan-b.txt\n/home/work/nothing.md\n/home/work"}' | agent-files-hook
+$ printf '%s' '{"last_assistant_message":"```\n/home/work/plan-a.txt\n```\n見たのは /home/work/plan-b.txt です\nwork/plan-b.txt\n/home/work/nothing.md\n/home/work"}' | agent-files from-reply
 $ cat $XDG_STATE_HOME/reads.tsv
 ```
 
-## 同じパスが返事に2回あっても、agent-files は、hook で、1回だけ足す
+## 同じパスが返事に2回あっても、agent-files は、from-reply で、1回だけ足す
 
 ```console
-$ printf '%s' '{"last_assistant_message":"/home/work/plan-a.txt\n/home/work/plan-a.txt"}' | agent-files-hook
+$ printf '%s' '{"last_assistant_message":"/home/work/plan-a.txt\n/home/work/plan-a.txt"}' | agent-files from-reply
 $ tr '\t' '|' < $XDG_STATE_HOME/reads.tsv
 2026-12-18 12:00|-|plan-a.txt|/home/work/plan-a.txt|/home/work/plan-a.txt
 ```
 
-## 返事にパスが無いか、返事が空のとき、agent-files は、hook で、何も足さず何も表示しない
+## 返事にパスが無いか、返事が空のとき、agent-files は、from-reply で、何も足さず何も表示しない
 
 ```console
-$ printf '%s' '{"last_assistant_message":"完了しました。"}' | agent-files-hook
-$ printf '%s' '{}' | agent-files-hook
+$ printf '%s' '{"last_assistant_message":"完了しました。"}' | agent-files from-reply
+$ printf '%s' '{}' | agent-files from-reply
 $ cat $XDG_STATE_HOME/reads.tsv
 ```

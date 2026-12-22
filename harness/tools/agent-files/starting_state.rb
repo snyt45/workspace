@@ -2,7 +2,6 @@ require "tmpdir"
 
 class StartingState < SpecMdWorld
   AGENT_FILES = File.join(DOTFILES, "harness/tools/agent-files/agent-files")
-  HOOK = File.join(DOTFILES, "harness/tools/agent-files/hook")
   FAKE_NETWORK = File.join(DOTFILES, "harness/tools/agent-files/fake_network.mjs")
   FIRST_SECOND = "Time.new(2026, 12, 18, 12, 0, 0)"
   WORK_FILES = {
@@ -14,7 +13,7 @@ class StartingState < SpecMdWorld
   CLOCK_THAT_ADVANCES_A_SECOND_PER_ADD = <<~RUBY
     count_file = File.join(__dir__, "clock")
     count = File.exist?(count_file) ? File.read(count_file).to_i : 0
-    File.write(count_file, count + 1) if %w[add ensure].include?(ARGV.first)
+    File.write(count_file, count + 1) if %w[add from-reply].include?(ARGV.first)
     NOW = #{FIRST_SECOND} + count
     class Time
       class << self
@@ -65,7 +64,6 @@ class StartingState < SpecMdWorld
     write("bin/nvim", FAKE_OPENER.("nvim"), executable: true)
     write("bin/open", FAKE_OPENER.("open"), executable: true)
     write("bin/hc", FAKE_HC.sub("puts(", "require 'json'; puts("), executable: true)
-    write("bin/agent-files-hook", File.read(HOOK), executable: true)
     write("requests", "")
     write("state/reads.tsv", state.filter_map { history_line(it) }.join)
   end

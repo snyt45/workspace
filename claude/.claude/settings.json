@@ -120,7 +120,7 @@
           },
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/tools/agent-files/hook",
+            "command": "~/.dotfiles/harness/tools/agent-files/agent-files from-reply",
             "timeout": 15
           }
         ]

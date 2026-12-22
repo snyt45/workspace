@@ -4,6 +4,7 @@ require_relative "failed"
 require_relative "file_kind"
 require_relative "history"
 require_relative "picker"
+require_relative "reply"
 
 module AgentFiles
   class Cli
@@ -24,10 +25,13 @@ module AgentFiles
                                                        HTML that links agent-files.css gets the shared look: it is copied
                                                        (wherever it is) with the CSS put inside as <style>
           --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
-        agent-files ensure <file>                      for the Stop hook: add the file if the history has no line for it (title: the first
-                                                       "# " heading of Markdown, the <title> of HTML, else the file name). If it has one, add
-                                                       it again with the same title only when its copy is older than the file.
-                                                       Prints nothing. A missing file, a folder, and the copies here are skipped
+        agent-files from-reply                         for the Stop hook: read its JSON on stdin and add the files on their own lines
+                                                       (a leading "- " and backquotes around them removed; inside code blocks not read).
+                                                       Add a file if the history has no line for it (title: the first "# " heading of
+                                                       Markdown, the <title> of HTML, else the file name). If it has one, add it
+                                                       again with the same title only when its copy is older than the file.
+                                                       Prints nothing. A missing file, a folder, and the copies here are skipped.
+                                                       One failure does not stop the rest; it is one line on stderr
       The history is $XDG_STATE_HOME/reads.tsv (default ~/.local/state), its copies are in reads/ beside it.
       Adding takes a lock (reads.lock beside it) so that agents adding at the same time lose no line and no copy.
       It keeps the newest #{History::KEEP_LINES} lines.
@@ -64,7 +68,7 @@ module AgentFiles
       case @args.first
       when nil then Picker.new(@history.entries).call
       when "add" then add_to_history
-      when "ensure" then ensure_listed
+      when "from-reply" then from_reply
       else raise Failed, USAGE_LINE
       end
     end
@@ -76,11 +80,17 @@ module AgentFiles
       puts @history.add(args[0], args[1], from)
     end
 
-    def ensure_listed
-      args = @args.drop(1)
-      raise Failed, "usage: agent-files ensure <file>" unless args.size == 1 && !args[0].start_with?("--")
-      return unless File.file?(args[0])
-      source = File.realpath(args[0])
+    def from_reply
+      Reply.new(STDIN.read).paths.each do |path|
+        add_if_needed(path)
+      rescue StandardError => e
+        warn "agent-files: #{path}: #{e.message.lines.first.to_s.strip}"
+      end
+    end
+
+    def add_if_needed(path)
+      return unless File.file?(path)
+      source = File.realpath(path)
       return if @history.copy?(source) || @history.listed_and_fresh?(source)
       @history.refresh(source, FileKind.title_of(source), own_name || "-")
     end

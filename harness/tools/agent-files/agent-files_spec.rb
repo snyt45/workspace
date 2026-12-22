@@ -38,7 +38,13 @@ RSpec.part do
       files = (1..CONCURRENT_FILES).map { sandbox.write("work/n#{it}.#{it.odd? ? 'md' : 'txt'}", "# 題#{it}\n本文\n") }
       env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => nil }
       runs = files.each_with_index.map do |file, index|
-        Thread.new { sandbox.run([AgentFilesSandbox::AGENT_FILES, *(verb == "add" ? ["add", file, "題#{index + 1}"] : ["ensure", file])], env:, chdir: sandbox.work_dir) }
+        Thread.new do
+          if verb == "add"
+            sandbox.run([AgentFilesSandbox::AGENT_FILES, "add", file, "題#{index + 1}"], env:, chdir: sandbox.work_dir)
+          else
+            sandbox.run([AgentFilesSandbox::AGENT_FILES, "from-reply"], env:, chdir: sandbox.work_dir, input: JSON.generate("last_assistant_message" => file))
+          end
+        end
       end.map(&:value)
       [files, runs]
     end
@@ -55,8 +61,23 @@ RSpec.part do
       expect_nothing_lost(*add_at_once("add"))
     end
 
-    it "10個を ensure で同時に足すと、10行と、Markdown の5つの写しが全部残る" do
-      expect_nothing_lost(*add_at_once("ensure"))
+    it "10個を from-reply で同時に足すと、10行と、Markdown の5つの写しが全部残る" do
+      expect_nothing_lost(*add_at_once("from-reply"))
+    end
+  end
+
+  requirement "返事のファイルを足すのに失敗しても、agent-files は、from-reply で、残りを足し、失敗を標準エラーに1行出す" do
+    it "読めないファイルの後ろのファイルは足され、標準エラーは1行になる" do
+      bad = sandbox.write("work/bad.md", "# 題\n")
+      File.chmod(0o000, bad)
+      good = sandbox.write("work/plan-b.txt", "# 案B\n")
+      env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => nil }
+      result = sandbox.run([AgentFilesSandbox::AGENT_FILES, "from-reply"], env:, chdir: sandbox.work_dir, input: JSON.generate("last_assistant_message" => "#{bad}\n#{good}"))
+
+      expect(result.exit_code).to eq 0
+      expect(result.stdout).to eq ""
+      expect(result.stderr.lines.size).to eq 1
+      expect(history.map { it[4] }).to eq [good]
     end
   end
 
