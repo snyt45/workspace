@@ -1,5 +1,4 @@
 require "json"
-require_relative "agent_choice"
 require_relative "failure"
 require_relative "herdr"
 require_relative "naming"
@@ -27,15 +26,15 @@ module StartWorker
       workers = workers_with_room(space)
       worker_name = @naming.free_name("worker")
       lead = lead_name_or_new(own_pane)
-      choice = AgentChoice.new(@own_terminal).call(workers)
+      agent = @options.claude ? "claude" : "cxgo"
       prompt = "#{@rules.text(lead:)}\n#{task}"
-      terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
+      terminal, pane = @herdr.start(space, workers, command_for(agent, folder, prompt, worker_name))
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_agent(choice.agent, terminal, pane)
+      @naming.label_agent(agent, terminal, pane)
       @naming.label_worktree(File.basename(folder), terminal, pane)
       @naming.label_task(@options.task, terminal, pane) if @options.task
       Waiter.new(terminal, pane).call
-      puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
+      puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", "agent #{agent}"
     end
 
     private

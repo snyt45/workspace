@@ -85,13 +85,6 @@ FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   end
 RUBY
 
-FAKE_STATUSLINE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
-  require "json"
-  world = JSON.parse(File.read(__WORLD__))
-  abort "statusline: no status line with a 5h or 7d field on the screen" if world["usage"] == "読めない"
-  puts world["usage"]
-RUBY
-
 FAKE_AGENT = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   require "json"
   File.open(File.join(__dir__, "launched.jsonl"), "a") do |file|
@@ -110,7 +103,6 @@ RSpec.part do
     sandbox.write("bin/hc", FAKE_HC, executable: true)
     sandbox.write("bin/claude", FAKE_AGENT, executable: true)
     sandbox.write("bin/cxgo", FAKE_AGENT, executable: true)
-    sandbox.write(".sandbox-home/.claude/statusline.rb", FAKE_STATUSLINE.sub("__WORLD__", sandbox.path("bin/world.json").inspect), executable: true)
     File.symlink(BIN, sandbox.path("bin/start-worker"))
     sandbox.folder("repo")
     sandbox.folder("worktrees", "repo-b")
@@ -126,8 +118,8 @@ RSpec.part do
       "state" => state, "created_ms" => created, "screen" => screen }.compact
   end
 
-  def set_world(terminals: [lead], characters: { "worker" => ["moss"], "lead" => ["ace"] }, usage: "5h 0% 7d 0%", broken: [], launched: {})
-    sandbox.write("bin/world.json", { "terminals" => terminals, "next" => 9, "usage" => usage, "broken" => broken,
+  def set_world(terminals: [lead], characters: { "worker" => ["moss"], "lead" => ["ace"] }, broken: [], launched: {})
+    sandbox.write("bin/world.json", { "terminals" => terminals, "next" => 9, "broken" => broken,
                                       "launched" => { "status" => "working", "state" => "live", "screen" => "" }.merge(launched) }.to_json)
     sandbox.write(".sandbox-home/.config/herdr-app/mods/agent-cards/characters.json",
                   { "characters" => characters.flat_map { |role, names| names.map { |name| { "name" => name, "role" => role } } } }.to_json)
@@ -164,10 +156,10 @@ RSpec.part do
       set_world(launched: { "status" => "done" })
       result = start_worker("repo")
       expect(result.exit_code).to eq(0), result.output
-      expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent claude (usage 0%)\n"
+      expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent cxgo\n"
       expect(options_of(do_call("tab.new")).slice("space", "name", "focus")).to eq("space" => "sp-app", "name" => "workers app", "focus" => "false")
       expect(options_of(do_call("pane.rename"))).to eq("pane" => "p9", "name" => "moss")
-      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "agent=claude"], ["label", "t9", "worktree=repo"]]
+      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"]]
       expect(launch!["cwd"]).to eq sandbox.path("repo")
     end
   end
@@ -247,7 +239,7 @@ RSpec.part do
 
   requirement "start-worker は、引数が足りないか知らないとき、使い方の1行を出して失敗する" do
     it "引数なし・知らない選択肢・多すぎる引数・--frame と --separate だけのとき、同じ使い方の1行を出す" do
-      usage = "start-worker: usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder> (start-worker --help)\n"
+      usage = "start-worker: usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder> (start-worker --help)\n"
       results = [start_worker, start_worker("--x", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate"), start_worker("--task")]
       expect(results.map { |result| [result.exit_code, result.stderr] }).to all(eq [1, usage])
       expect(calls).to eq []
@@ -259,7 +251,7 @@ RSpec.part do
       result = start_worker("--help", env: { "HC_TERMINAL_ID" => nil })
       expect(result.exit_code).to eq 0
       expect(result.stdout).to start_with("start-worker - start one worker claude")
-      expect(result.stdout).to include("usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder>", "Nothing is started when:",
+      expect(result.stdout).to include("usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder>", "Nothing is started when:",
                                        "the terminal is left running, nothing is answered or sent again")
       expect(calls).to eq []
     end
@@ -313,39 +305,15 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、使用量が 50%・70%・90% の段階で、cxgo の人数が目標に届くまで cxgo で起動する" do
-    it "使用量の段階と、同じ space の cxgo の人数で claude と cxgo を選ぶ" do
-      cases = [
-        ["5h 49% 7d 12%", [], "claude", "usage 49%"],
-        ["5h 50% 7d 12%", [], "cxgo", "usage 50%"],
-        ["5h 12% 7d 70%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "claude", created: 3)], "cxgo", "usage 70%"],
-        ["5h 12% 7d 70%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "cxgo", created: 3)], "claude", "usage 70%"],
-        ["5h 90% 7d 12%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "cxgo", created: 3)], "cxgo", "usage 90%"],
-      ]
-      cases.each do |usage, existing, agent, reason|
-        set_world(terminals: [lead, *existing], usage:)
-        result = start_worker("repo")
-        expect(result.exit_code).to eq(0), result.output
-        expect(result.stdout.lines.last).to eq "agent #{agent} (#{reason})\n"
+  requirement "start-worker は、--claude を付けた時だけ claude で、付けなければ cxgo で起動する" do
+    it "CLAUDE_GO=1 でも、立てる物・札・agent の行は --claude だけで決まる" do
+      [[["repo"], "cxgo"], [["--claude", "repo"], "claude"]].each do |args, agent|
+        set_world
+        result = start_worker(*args, env: { "CLAUDE_GO" => "1" })
+        expect([result.exit_code, result.stdout.lines.last]).to eq [0, "agent #{agent}\n"]
         expect(launch!["agent"]).to eq agent
-        expect(hc_calls.last(2).map { |call| call.drop(1) }).to eq [["label", "t9", "agent=#{agent}"], ["label", "t9", "worktree=repo"]]
+        expect(hc_calls.map(&:last)).to include("agent=#{agent}")
       end
-    end
-  end
-
-  requirement "start-worker は、CLAUDE_GO=1 なら cxgo、使用量が読めないなら理由を出して claude で起動する" do
-    it "CLAUDE_GO=1 では使用量を読まず cxgo にし、読めなければ理由を1行出して claude にする" do
-      set_world(usage: "読めない")
-      forced = start_worker("repo", env: { "CLAUDE_GO" => "1" })
-      expect([forced.exit_code, forced.stderr]).to eq [0, ""]
-      expect(forced.stdout.lines.last).to eq "agent cxgo (CLAUDE_GO=1)\n"
-      expect(launch!["agent"]).to eq "cxgo"
-      set_world(usage: "読めない")
-      unreadable = start_worker("repo")
-      expect(unreadable.exit_code).to eq 0
-      expect(unreadable.stderr).to eq "start-worker: could not read the usage, starting claude: statusline: no status line with a 5h or 7d field on the screen\n"
-      expect(unreadable.stdout.lines.last).to eq "agent claude (usage unreadable)\n"
-      expect(launch!["agent"]).to eq "claude"
     end
   end
 
@@ -387,9 +355,9 @@ RSpec.part do
     it "名前は付いたまま端末を残し、失敗した札を出して終わる" do
       set_world(broken: ["hc label agent"])
       result = start_worker("repo")
-      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: could not label t9 (p9) agent=claude. It is left running\n"]
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: could not label t9 (p9) agent=cxgo. It is left running\n"]
       expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
-      expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "agent=claude"]]
+      expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "agent=cxgo"]]
     end
   end
 
@@ -432,7 +400,7 @@ RSpec.part do
       set_world
       without_task = start_worker("repo")
       expect(without_task.exit_code).to eq(0), without_task.output
-      expect(hc_calls.map { |call| call.last }).to eq %w[name=moss agent=claude worktree=repo]
+      expect(hc_calls.map { |call| call.last }).to eq %w[name=moss agent=cxgo worktree=repo]
     end
   end
 

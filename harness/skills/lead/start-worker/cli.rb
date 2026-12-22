@@ -7,10 +7,11 @@ module StartWorker
   class Cli
     USAGE = <<~TEXT
       start-worker - start one worker claude in this herdr space, with a name and the worker rules
-      usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder>   (the task text on stdin)
+      usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder>   (the task text on stdin)
              start-worker --frame [--separate] [<folder>]
         <folder>     where the worker works
         --separate   <folder> is the worker's own place, not a checkout shared with other workers
+        --claude     start claude, not cxgo (for figures and reviews)
         --model      model alias (default: sonnet)
         --task       the work's plan number; labels the worker's terminal task=<number>, so the work joins the plan
         --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing
@@ -20,7 +21,7 @@ module StartWorker
       When it started but stalled (confirmation, no start in time, ended), it exits 1 with the terminal and the end of its screen; the terminal is left running, nothing is answered or sent again.
     TEXT
 
-    USAGE_LINE = "usage: start-worker [--separate] [--model <alias>] [--task <number>] <folder> (start-worker --help)"
+    USAGE_LINE = "usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder> (start-worker --help)"
 
     def initialize(args, own_terminal: ENV["HC_TERMINAL_ID"].to_s)
       @args = args.dup
@@ -47,6 +48,7 @@ module StartWorker
     def parse_options
       frame = @args.delete("--frame")
       separate = @args.delete("--separate")
+      claude = @args.delete("--claude")
       model = "sonnet"
       task = nil
       if (index = @args.index("--model"))
@@ -59,7 +61,7 @@ module StartWorker
       end
       raise Failure, USAGE_LINE if @args.any? { it.start_with?("-") } || @args.size > 1
       raise Failure, USAGE_LINE if @args.empty? && (!frame || separate)
-      Options.new(frame: !frame.nil?, separate: !separate.nil?, model:, task:, folder: @args.first)
+      Options.new(frame: !frame.nil?, separate: !separate.nil?, claude: !claude.nil?, model:, task:, folder: @args.first)
     end
 
     def print_frame(options)
