@@ -19,10 +19,12 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
 2. 作る（worker）: 計画に沿って作る
 3. 確かめる（worker）: `gate check`。落ちたら直して打ち直し、通ったら lead に報告する
    - title・purpose・spec を開いた時から変えると落ちる。直す時は lead が `gate abort` してから `gate start` で開き直す
-   - 差分のレビューの不合格が合計3回になると、次の check は断られる。lead が計画を見直して開き直すと、0から数え直しになる
+   - 差分のレビューの不合格が合計3回になると、次の check は断られる。worker は lead に知らせて止まり、lead が計画を見直して開き直す（`gate abort` → `gate start`）。開き直すと0から数え直しになる
    - 足したコメントがあると落ちる。ユーザーが残してよいと言ったコメントは、lead が `gate check --approve-comments` で通す
    - worker のブランチに main を merge か rebase してコミットが増えた時は、開き直さずに check を打ち直す
 4. コミットする（lead）: 差分をユーザーに見せ、承認をもらってから、その worktree で `gate ok` を打つ。check が通した差分だけがコミットされ、gate が閉じる
+   - 承認されなければ、lead が直す所を worker に伝える。gate は開いたままで、worker が直して check から繰り返す
+   - `gate ok` が断られたら、worker が check を打ち直す。差分が変わった時は、承認からやり直す
 5. main に入れる（lead）: リポジトリで分かれる
    - main の作業場所の `.gate` に `@merge` の行があるリポジトリ（今は dotfiles）: main の作業場所で `gate merge <ブランチ>` を打つ。成功すると、後片付けで worktree が消える
      - main に入る前に落ちた: その worktree で直す計画を `gate start` し、`gate ok` まで進めてから、`gate merge` を打ち直す
