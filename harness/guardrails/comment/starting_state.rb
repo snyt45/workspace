@@ -1,5 +1,5 @@
 class StartingState < SpecMdWorld
-  HOOK = File.join(DOTFILES, "harness/guardrails/comment/hook")
+  HOOK = File.join(DOTFILES, "harness/guardrails/hook")
   HOOK_LABEL = "【guardrails/comment】"
   EMPTY = "（空）"
   OTHER_SESSION = "（別の会話）"
@@ -18,7 +18,7 @@ class StartingState < SpecMdWorld
 
   def judge(command)
     edit = EDIT_LINE.match(command) or raise "読めない例: #{command}"
-    result = run_ruby(HOOK, input: input_of(edit).to_json, env: { "TMPDIR" => root })
+    result = run_ruby(HOOK, "comment", input: input_of(edit).to_json, env: { "TMPDIR" => root })
     return ["壊れた", result.output] unless result.success? && result.stderr.empty?
 
     result.json ? verdict_of_block(result.json) : ["通る", ""]

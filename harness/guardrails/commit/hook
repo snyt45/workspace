@@ -1,4 +1,0 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "cli"
-
-exit Commit::Cli.new(ARGV, input: $stdin).call

@@ -1,5 +1,5 @@
-require "json"
 require_relative "../lib/git_command"
+require_relative "../lib/result"
 require_relative "dot_git"
 require_relative "git_folder"
 require_relative "push"
@@ -17,39 +17,28 @@ module Commit
       gate が開いている印は、そのリポジトリの .git/gate.json（worktree ならその worktree の git フォルダ）。コミットは gate ok だけがする。
     TEXT
 
-    HOOK_LABEL = "【guardrails/commit】"
-    STOPPED = 2
     GATE_STEPS = "This repository commits through gate: open it with gate start, verify with gate check, commit with gate ok"
 
-    def initialize(args, input:)
-      @args = args
-      @input = input
+    def initialize(hook)
+      @hook = hook
     end
 
     def call
-      return show_usage if usage_asked?
       reason = stop_reason
-      return stop(reason) if reason
+      return Guardrails::Result.stop(reason) if reason
 
-      ask_before_push
-      0
+      question = push_question
+      question ? Guardrails::Result.ask(question) : Guardrails::Result.none
     end
 
     private
-
-    def usage_asked? = ["-h", "--help"].include?(@args.first)
-
-    def show_usage
-      puts(USAGE)
-      0
-    end
 
     def stop_reason
       dot_git_reason || commit_reason
     end
 
     def dot_git_reason
-      written = tool_input["file_path"] || tool_input["notebook_path"]
+      written = tool_input[:file_path] || tool_input[:notebook_path]
       DotGit.new(written, cwd).stop_reason if written
     end
 
@@ -63,26 +52,14 @@ module Commit
       nil
     end
 
-    def ask_before_push
-      question = actions.select { it.kind == :push }.filter_map { Push.new(it).question }.first
-      puts(ask_json(question)) if question
+    def push_question
+      actions.select { it.kind == :push }.filter_map { Push.new(it).question }.first
     end
 
-    def ask_json(question)
-      { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "#{HOOK_LABEL}#{question}" } }.to_json
-    end
+    def actions = @actions ||= GitCommand.new(tool_input[:command].to_s, cwd).actions
 
-    def stop(reason)
-      warn "#{HOOK_LABEL}#{reason}"
-      STOPPED
-    end
+    def cwd = @hook[:cwd] || Dir.pwd
 
-    def actions = @actions ||= GitCommand.new(tool_input["command"].to_s, cwd).actions
-
-    def cwd = hook["cwd"] || Dir.pwd
-
-    def tool_input = hook["tool_input"] || {}
-
-    def hook = @hook ||= JSON.parse(@input.read)
+    def tool_input = @hook[:tool_input] || {}
   end
 end

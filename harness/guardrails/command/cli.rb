@@ -1,16 +1,14 @@
-require "json"
+require_relative "../lib/result"
 require_relative "wide_rm"
 
 module Command
   class Cli
     USAGE = <<~TEXT
       hook - guardrails/command の Claude Code PreToolUse hook（Bash）。本番と「反映」の操作と、広すぎる対象の削除を止め、理由を stderr に出して exit 2。
-      本番の語は同じフォルダの production-words（書き方は production-words.sample）。無い・空なら全部の Bash を止める。
+      本番の語は command/production-words（書き方は command/production-words.sample）。無い・空なら全部の Bash を止める。
     TEXT
 
-    HOOK_LABEL = "【guardrails/command】"
     WORDS_FILE = File.join(__dir__, "production-words")
-    STOPPED = 2
 
     BY_USER = "is run by the user. Up to a dry run or a sandbox read"
     BULK_BY_USER = "is run by the user (the app and the tools go up together)"
@@ -26,25 +24,16 @@ module Command
       ["mise run setup / packages / tools", /#{COMMAND_START}mise[[:space:]]+(?:run|r)[[:space:]]+(?:setup|packages|tools)#{WORD_END}/, BULK_BY_USER]
     ].freeze
 
-    def initialize(args, input:)
-      @args = args
-      @input = input
+    def initialize(hook)
+      @hook = hook
     end
 
     def call
-      return show_usage if usage_asked?
       reason = stop_reason
-      reason ? stop(reason) : 0
+      reason ? Guardrails::Result.stop(reason) : Guardrails::Result.none
     end
 
     private
-
-    def usage_asked? = ["-h", "--help"].include?(@args.first)
-
-    def show_usage
-      puts(USAGE)
-      0
-    end
 
     def stop_reason
       words_missing_reason || production_word_reason || run_by_user_reason || wide_rm_reason
@@ -72,13 +61,8 @@ module Command
       "this delete is too broad: #{finding}. Name the specific files or folders to delete" if finding
     end
 
-    def stop(reason)
-      warn "#{HOOK_LABEL}#{reason}"
-      STOPPED
-    end
-
     def command
-      @command ||= JSON.parse(@input.read).dig("tool_input", "command").to_s
+      @command ||= @hook.dig(:tool_input, :command).to_s
     end
 
     def production_words

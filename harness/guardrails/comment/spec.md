@@ -131,6 +131,6 @@ Claude Code が Edit か Write でファイルを書き換えた直後に、comm
 ```
 
 ```console
-$ hook --help | head -1
+$ hook comment --help | head -1
 hook - guardrails/comment の Claude Code PostToolUse hook（Edit|Write）。編集で足された行のコメントを差し戻す。
 ```

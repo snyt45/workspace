@@ -1,4 +1,0 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "hook_cli"
-
-exit Confidential::HookCli.new(ARGV, input: $stdin).call

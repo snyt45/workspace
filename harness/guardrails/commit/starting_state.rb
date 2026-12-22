@@ -1,6 +1,6 @@
 class StartingState < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  HOOK = File.join(DOTFILES, "harness/guardrails/commit/hook")
+  HOOK = File.join(DOTFILES, "harness/guardrails/hook")
   HOOK_LABEL = "【guardrails/commit】"
   GATE_OPEN = "開いている"
   FAKE_PLAN_AI = "#!/bin/sh\ncat > /dev/null\necho '{\"findings\":[]}'\n"
@@ -29,7 +29,7 @@ class StartingState < SpecMdWorld
     tool, file = command.split(" ", 2)
     return judge_written(tool, file) if EDIT_TOOLS.include?(tool)
 
-    result = run_ruby(HOOK, input: { tool_input: { command: }, cwd: @working_folder }.to_json)
+    result = run_ruby(HOOK, "commit", input: { tool_input: { command: }, cwd: @working_folder }.to_json)
     ask = result.json&.dig("hookSpecificOutput", "permissionDecisionReason")
     return ["確認を出す", ask] if ask&.start_with?(HOOK_LABEL) && result.success?
 
@@ -38,7 +38,7 @@ class StartingState < SpecMdWorld
 
   def judge_written(tool, file)
     input = { tool_name: tool, tool_input: { PATH_KEY.fetch(tool, "file_path") => path(file) }, cwd: @working_folder }
-    result = run_ruby(HOOK, input: input.to_json)
+    result = run_ruby(HOOK, "commit", input: input.to_json)
     [verdict_of(result, HOOK_LABEL), result.stderr]
   end
 

@@ -1,5 +1,5 @@
 class StartingState < SpecMdWorld
-  HOOK = File.join(DOTFILES, "harness/guardrails/reply/hook")
+  HOOK = File.join(DOTFILES, "harness/guardrails/hook")
   HOOK_LABEL = "【guardrails/reply】"
   DEFAULTS = ["ユーザー  wt のテストを回して", "実行  mise run test  [test] ok wt 5/5"]
   SECOND_TIME = "（続けて2回目）"
@@ -17,7 +17,7 @@ class StartingState < SpecMdWorld
 
   def judge(command)
     second_time = command.delete_prefix!(SECOND_TIME)
-    result = run_ruby(HOOK, input: input_of(command, second_time).to_json)
+    result = run_ruby(HOOK, "reply", input: input_of(command, second_time).to_json)
     json = result.json
     return ["壊れた", result.output] unless result.success? && result.stderr.empty? && one_line_without_escapes?(result.stdout)
 

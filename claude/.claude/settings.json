@@ -115,7 +115,7 @@
           },
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/reply/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook reply",
             "timeout": 10
           },
           {
@@ -132,17 +132,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/command/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook command",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/confidential/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook confidential",
             "timeout": 60
           },
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/commit/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook commit",
             "timeout": 10
           }
         ]
@@ -152,7 +152,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/commit/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook commit",
             "timeout": 10
           }
         ]
@@ -174,7 +174,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/comment/hook",
+            "command": "~/.dotfiles/harness/guardrails/hook comment",
             "timeout": 10
           }
         ]

@@ -1,5 +1,6 @@
 class StartingState < SpecMdWorld
   FOLDER = File.join(DOTFILES, "harness/guardrails/confidential")
+  HOOK = File.join(DOTFILES, "harness/guardrails/hook")
   HOOK_LABEL = "【guardrails/confidential】"
   KEY_PLACEHOLDER = "（鍵）"
   NO_WORDS = "（無い）"
@@ -13,7 +14,7 @@ class StartingState < SpecMdWorld
   def initialize(state)
     super()
     FileUtils.ln_s(File.join(FOLDER, "scan"), path("bin/scan"))
-    FileUtils.ln_s(File.join(FOLDER, "hook"), path("bin/hook"))
+    FileUtils.ln_s(HOOK, path("bin/hook"))
     @repo = git_repository("repo")
     @without_gitleaks = false
     (DEFAULTS + state).each { apply(*it.split(/\s{2,}/, 3)) }
@@ -31,7 +32,7 @@ class StartingState < SpecMdWorld
   def failed?(result) = result.exit_code > FOUND
 
   def judge(command)
-    result = run_ruby(File.join(FOLDER, "hook"), input: { session_id: command, cwd: @working_folder, tool_input: { command: } }.to_json, env: command_env)
+    result = run_ruby(HOOK, "confidential", input: { session_id: command, cwd: @working_folder, tool_input: { command: } }.to_json, env: command_env)
     return ["壊れた", result.output] unless result.success? && result.stderr.empty? && !result.output.include?(FAKE_TOKEN)
 
     verdict_of_output(result.json)

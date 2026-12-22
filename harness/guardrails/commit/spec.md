@@ -369,6 +369,10 @@ parts.yml  2
 理由    all branches → origin/main, 1 commit(s)
 理由    harness/parts.yml changes:
 理由    +key2: 2
+確認を出す  git push --mirror
+理由    all branches → origin/main, 1 commit(s)
+理由    harness/parts.yml changes:
+理由    +key2: 2
 ```
 
 ## parts.yml の差を読めないと、commit は、読めなかったと確認の文に出す

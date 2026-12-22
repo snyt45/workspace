@@ -1,6 +1,7 @@
+require_relative "../lib/result"
+
 module Reply
   class Answer
-    HOOK_LABEL = "【guardrails/reply】"
     EVIDENCE_REQUEST = "実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。"
     NIHONGO_REQUEST = "nihongo スキルを呼んでから、決まりから外れた行を直して書き直す。"
     REWRITE_NOTE = "直した返事は、最初に「（guardrails/reply の指摘で直す）」と1行書いてから。"
@@ -25,20 +26,19 @@ module Reply
     def failed = @failed ||= @verdicts.reject(&:ok?)
 
     def passed
-      return nil if @verdicts.empty?
+      return Guardrails::Result.none if @verdicts.empty?
 
-      { "systemMessage" => format("%scheck %d/%d (%.0fms) ✓", HOOK_LABEL, @verdicts.size, @verdicts.size, @elapsed_ms) }
+      Guardrails::Result.notify(format("check %d/%d (%.0fms) ✓", @verdicts.size, @verdicts.size, @elapsed_ms))
     end
 
     def rejected
       problems = [evidence_problem, nihongo_problem].compact
-      summary = "#{HOOK_LABEL}#{problems.map(&:summary).join('、')}"
+      summary = problems.map(&:summary).join("、")
       details = [problems.first.details, *problems.drop(1).flat_map { [it.headline, it.details] }].join("\n")
       request = [*problems.map(&:request), REWRITE_NOTE].join("\n")
-      return { "systemMessage" => "#{summary}\n#{details}" } if @stop_hook_active
+      return Guardrails::Result.notify("#{summary}\n#{details}") if @stop_hook_active
 
-      # 理由: Claude Code は block の reason を画面にも出すので、systemMessage は1行だけにする
-      { "systemMessage" => summary, "decision" => "block", "reason" => "#{HOOK_LABEL}#{problems.first.headline}\n#{details}\n#{request}" }
+      Guardrails::Result.block(summary, "#{problems.first.headline}\n#{details}\n#{request}")
     end
 
     def evidence_problem

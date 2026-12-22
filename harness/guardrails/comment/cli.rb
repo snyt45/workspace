@@ -1,4 +1,4 @@
-require "json"
+require_relative "../lib/result"
 require_relative "change"
 require_relative "findings"
 
@@ -13,42 +13,19 @@ module Comment
         shebang と道具への指示            通す（eslint、rubocop:、noqa など）
     TEXT
 
-    HOOK_LABEL = "【guardrails/comment】"
     FIX_FIRST = "Before fixing, write one line: \"（guardrails/comment の指摘で直す）\"."
 
-    def initialize(args, input:)
-      @args = args
-      @input = input
+    def initialize(hook)
+      @hook = hook
     end
 
     def call
-      return show_usage if usage_asked?
-      findings = Findings.new(change).call
-      send_back(findings) unless findings.empty?
-      0
-    rescue => e
-      warn "comment/hook: #{e.message}"
-      1
-    end
+      findings = Findings.new(Change.from_hook(@hook)).call
+      return Guardrails::Result.none if findings.empty?
 
-    private
-
-    def usage_asked? = ["-h", "--help"].include?(@args.first)
-
-    def show_usage
-      puts(USAGE)
-      0
-    end
-
-    def change
-      Change.from_hook(JSON.parse(@input.read.force_encoding(Encoding::UTF_8), symbolize_names: true))
-    end
-
-    def send_back(findings)
-      puts JSON.generate(
-        "systemMessage" => "#{HOOK_LABEL}#{findings.sum { it.lines.size }} added comment line(s) sent back",
-        "decision" => "block",
-        "reason" => HOOK_LABEL + findings.map(&:message).join("\n\n") + "\n" + FIX_FIRST
+      Guardrails::Result.block(
+        "#{findings.sum { it.lines.size }} added comment line(s) sent back",
+        findings.map(&:message).join("\n\n") + "\n" + FIX_FIRST
       )
     end
   end

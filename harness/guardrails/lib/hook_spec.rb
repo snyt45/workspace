@@ -1,0 +1,94 @@
+require_relative "../../test/spec_helper"
+require_relative "../../test/sandbox"
+require_relative "hook_cli"
+
+RSpec.part do
+  let(:sandbox) { Sandbox.new }
+  after { sandbox.cleanup }
+
+  def hook(*args, input: "{}")
+    sandbox.run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), *args, input:)
+  end
+
+  def hook_commands(event, matcher = nil)
+    groups = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks").fetch(event)
+    groups = groups.select { it["matcher"] == matcher } if matcher
+    groups.flat_map { it.fetch("hooks") }.map { it["command"] }
+  end
+
+  requirement "hook は、名前の無い呼び出しや知らない部品の名前で、理由を標準エラーに出して失敗で終わる" do
+    it "終わる" do
+      missing = hook
+      expect(missing.exit_code).not_to eq 0
+      expect(missing.stderr).to include("usage: hook <part>")
+      expect(missing.stdout).to eq ""
+
+      unknown = hook("bogus")
+      expect(unknown.exit_code).not_to eq 0
+      expect(unknown.stderr).to include("unknown part: bogus")
+      expect(unknown.stdout).to eq ""
+    end
+  end
+
+  requirement "hook は、部品の名前を付けた --help で、部品ごとの使い方を出す" do
+    it "出す" do
+      expect(hook("-h").stdout).to eq hook("--help").stdout
+      expect(hook("--help").stdout).to include("usage: hook <部品>")
+      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply]
+      expect(hook("--help").stdout).to include("部品: #{Guardrails::HookCli::PARTS.keys.join(' ')}")
+      %w[command commit comment confidential reply].each do |part|
+        result = hook(part, "--help")
+        expect(result.exit_code).to eq 0
+        expect(result.stdout).to start_with("hook - guardrails/#{part} ")
+        expect(result.stderr).to eq ""
+        expect(hook(part, "-h").stdout).to eq result.stdout
+      end
+    end
+  end
+
+  requirement "hook は、壊れた入力や部品の処理の失敗を、部品ごとに今と同じ終わり方で終える" do
+    it "終える" do
+      part_errors = {
+        "command" => '{"tool_input":1}',
+        "commit" => '{"tool_input":1}',
+        "comment" => '{"tool_name":"Other","tool_input":{"foo":"bar"}}',
+        "confidential" => '{"tool_input":1}',
+        "reply" => "{}"
+      }
+      %w[command commit comment confidential reply].each do |part|
+        ["JSON ではない", part_errors.fetch(part)].each do |input|
+          result = hook(part, input:)
+          expect(result.exit_code).to eq 1
+          expect(result.stderr).to match(/\A#{Regexp.escape(part)}\/hook: [^\n]+\n\z/)
+          expect(result.stderr).not_to include("from ", "(TypeError)", "(JSON::ParserError)")
+          expect(result.stdout).to eq ""
+        end
+      end
+    end
+  end
+
+  requirement "hook は、部品ごとの hook のファイルを持たない" do
+    it "持たない" do
+      %w[command commit comment confidential reply].each do |part|
+        expect(File.exist?(File.join(Sandbox::DOTFILES, "harness/guardrails", part, "hook"))).to be false
+      end
+    end
+  end
+
+  requirement "hook は、settings.json に、今と同じ出来事と matcher で部品ごとに1行ずつ登録される" do
+    it "登録される" do
+      prefix = "~/.dotfiles/harness/guardrails/hook"
+      expect(hook_commands("Stop").count("#{prefix} reply")).to eq 1
+      %w[command confidential commit].each do |part|
+        expect(hook_commands("PreToolUse", "Bash").count("#{prefix} #{part}")).to eq 1
+      end
+      expect(hook_commands("PreToolUse", "Edit|Write|NotebookEdit").count("#{prefix} commit")).to eq 1
+      expect(hook_commands("PostToolUse", "Edit|Write").count("#{prefix} comment")).to eq 1
+      all = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks")
+                 .values.flatten.flat_map { it.fetch("hooks") }.map { it["command"] }
+      %w[command commit comment confidential reply].each do |part|
+        expect(all).not_to include("~/.dotfiles/harness/guardrails/#{part}/hook")
+      end
+    end
+  end
+end

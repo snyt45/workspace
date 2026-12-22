@@ -252,7 +252,7 @@ reply は判断をしない。記録と合うかと、機械で言える書き�
 ## 入力が壊れていると、reply は、理由を標準エラー出力に1行出して、止めずに終わる
 
 ```console
-$ echo 'JSON ではない' | hook
+$ echo 'JSON ではない' | hook reply
 reply/hook: unexpected character: 'JSON' at line 1 column 1
 (exit 1)
 ```
@@ -260,6 +260,6 @@ reply/hook: unexpected character: 'JSON' at line 1 column 1
 ## 使い方を聞かれると、reply は、何をする hook かを1行目に出す
 
 ```console
-$ hook --help | head -1
+$ hook reply --help | head -1
 hook - guardrails/reply の Claude Code Stop hook。返答の中の「確かめた」に付いた根拠を、この会話の記録と照合する。判断はしない。
 ```

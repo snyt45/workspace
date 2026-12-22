@@ -330,6 +330,6 @@ scan: usage: scan staged|tracked|range <範囲>|files [<ファイル>...] (scan 
 ```console
 $ scan --help | head -1
 scan - guardrails/confidential の判定。git の差分やファイルに、秘匿情報と社外秘が入っていないか調べる（git のリポジトリの中で打つ）
-$ hook --help | head -1
-hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push の前に、同じフォルダの scan で秘匿情報と社外秘を調べて止める。
+$ hook confidential --help | head -1
+hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push の前に、confidential/scan で秘匿情報と社外秘を調べて止める。
 ```

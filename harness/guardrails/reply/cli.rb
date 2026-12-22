@@ -1,4 +1,3 @@
-require "json"
 require_relative "answer"
 require_relative "evidence"
 require_relative "nihongo_rules"
@@ -27,37 +26,20 @@ module Reply
 
     JAPANESE = /\p{Hiragana}/
 
-    def initialize(args, input:)
-      @args = args
-      @input = input
+    def initialize(hook)
+      @hook = hook
     end
 
     def call
-      return show_usage if usage_asked?
-
-      verdicts, elapsed_ms = timed { Evidence.new(reply, hook.fetch(:transcript_path)).call }
-      answer = Answer.new(verdicts:, flags:, elapsed_ms:, stop_hook_active: hook[:stop_hook_active]).call
-      puts JSON.generate(answer) if answer
-      0
-    rescue => e
-      warn "reply/hook: #{e.message}"
-      1
+      verdicts, elapsed_ms = timed { Evidence.new(reply, @hook.fetch(:transcript_path)).call }
+      Answer.new(verdicts:, flags:, elapsed_ms:, stop_hook_active: @hook[:stop_hook_active]).call
     end
 
     private
 
-    def usage_asked? = ["-h", "--help"].include?(@args.first)
-
-    def show_usage
-      puts(USAGE)
-      0
-    end
-
     def flags = reply.match?(JAPANESE) ? NihongoRules.new(reply).flags : []
 
-    def reply = hook[:last_assistant_message] || ""
-
-    def hook = @hook ||= JSON.parse(@input.read, symbolize_names: true)
+    def reply = @hook[:last_assistant_message] || ""
 
     def timed
       started = now_ms
