@@ -5,7 +5,7 @@ require_relative "../../test/sandbox"
 
 RSpec.part do
   ROUND_ROOT = File.join(Sandbox::DOTFILES, "harness/tools/review")
-  ROUND_REVIEW = File.join(ROUND_ROOT, "review")
+  ROUND_REVIEW = File.join(ROUND_ROOT, "run_for_tests.rb")
   ROUND_PROMPTS = File.join(ROUND_ROOT, "prompts")
   ROUND_ROLES = %w[first adversarial confirm].to_h { |role| [File.readlines(File.join(ROUND_PROMPTS, "#{role}.md"), chomp: true).first, role] }
   ROUND_PLAN = "title: 題\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 古い\n  - 二\n  - 三\n  - 四\ndesign:\n  - 設計\n"
@@ -189,11 +189,8 @@ RSpec.part do
     end
   end
 
-  requirement "review は、--previous を使用法に出し、読めない前の回の記録では終了コード2で終わる" do
+  requirement "review は、読めない前の回の記録では終了コード2で終わる" do
     it "出して終わる" do
-      help = world.run([ROUND_REVIEW, "--help"])
-      expect(help.exit_code).to eq 0
-      expect(help.stdout).to include("--previous", "previous round")
       missing = run_review("--previous", world.path("none.json"))
       expect([missing.exit_code, missing.stdout, missing.stderr.empty?]).to eq([2, "", false])
       world.write("bad.json", JSON.generate("plan" => ROUND_PLAN, "findings" => [], "decisions" => []))

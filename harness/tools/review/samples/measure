@@ -4,8 +4,9 @@ require "json"
 require "open3"
 require "optparse"
 require "tmpdir"
-require_relative "../../lib/ask_ai"
-require_relative "../../lib/ai_answers"
+require_relative "../../lib/change"
+require_relative "../diff_review"
+require_relative "../plan_review"
 
 BASE = File.join(__dir__, "base")
 
@@ -17,18 +18,16 @@ USAGE = <<~TEXT
     measure --plans [--out <folder>]
     measure --recount <folder>
     measure --expand <sample> <empty folder>
-  with no arguments, expands every sample next to this file into a temporary folder and runs review on it. with --folder, counts that one folder as it is. with --plans, expands every plan sample in plans/ the same way and runs review-plan on its plan (the criteria are not used), and prints the same lines.
-  --expand spreads one sample (a name like loans-fee, or plans/<name>) into an empty folder as a git repository: the files before the change (and plan.yml) are committed as "initial", and the change is left in the working folder. every sample is spread from the one folder of files before the change, samples/base (a plan sample has no change). the answers are not copied. run `review --plan plan.yml --criteria <acceptance-criteria.yml>` in the folder. exits 1 and says why on stderr if the sample is unknown or the folder is not empty.
+  with no arguments, expands every sample next to this file into a temporary folder and runs the diff review on it. with --folder, counts that one folder as it is. with --plans, expands every plan sample in plans/ the same way and runs the plan review on its plan (the criteria are not used), and prints the same lines.
+  --expand spreads one sample (a name like loans-fee, or plans/<name>) into an empty folder as a git repository: the files before the change (and plan.yml) are committed as "initial", and the change is left in the working folder. every sample is spread from the one folder of files before the change, samples/base (a plan sample has no change). the answers are not copied. exits 1 and says why on stderr if the sample is unknown or the folder is not empty.
   --out keeps, for each sample, <name>.review.json (the answer of review) and <name>.match.json (the answers, the findings and the ties). --recount counts again from the *.match.json in a folder, without calling review or the AI.
   one line per sample: name, seconds of review, required findings (hit / miss / hold / unlisted), and the rows to fix (found as required / found as optional / missed). then the totals: miss = miss / (hit + miss), missed = rows to fix not found as required / rows to fix, and the largest seconds.
     hit: a required finding tied to a row to fix. miss: a required finding tied to a row that is not to fix. unlisted: a required finding tied to no row. hold: a required finding tied to a row marked 迷う (not in the totals). required counts the findings; hit, miss and hold count rows, so many findings tied to one row count once.
-  --files lists the files review reads (GATE_FILES, one per line). the AI that ties findings is the command in MEASURE_AI (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape of the ties), cut off after MEASURE_AI_TIMEOUT_SECONDS (default #{AskAi::DEFAULT_SECONDS}). review's own AI is set by REVIEW_AI.
+  --files lists the files review reads (one per line). the AI that ties findings is the command in MEASURE_AI (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape of the ties), cut off after MEASURE_AI_TIMEOUT_SECONDS (default #{AskAi::DEFAULT_SECONDS}). review's own AI is set by REVIEW_AI.
   a sample whose review or tie fails is shown as failed on stderr, left out of the totals, and the exit status is 1.
 TEXT
 
-REVIEW = File.expand_path("../review", __dir__)
-REVIEW_PLAN = File.expand_path("../review-plan", __dir__)
-CRITERIA = File.expand_path("../../../acceptance-criteria.yml", __dir__)
+CRITERIA = Review::Criteria::FILE
 MATCH_PROMPT = File.join(__dir__, "match.md")
 JOBS = 4
 FIX = "直すべき"
@@ -135,28 +134,22 @@ def read_rows(file)
 end
 
 def review(setup, criteria)
-  env = { "GATE_FILES" => setup[:files] && File.read(setup[:files], encoding: "UTF-8") }
-  record = File.join(Dir.mktmpdir("measure-record"), "review.json")
-  command = [REVIEW, "--plan", setup[:plan], "--criteria", criteria, "--save-result", record]
-  command += ["--base", setup[:base]] if setup[:base]
-  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  _, error, status = Open3.capture3(env, *command, chdir: setup[:folder])
-  seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review could not run: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
-  [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
-rescue JSON::ParserError
-  raise Failed, "the review record is not JSON"
+  repo = Repo.new(setup[:folder])
+  files = File.readlines(setup[:files], chomp: true, encoding: "UTF-8") if setup[:files]
+  change = Change.new(repo, from: setup[:base] || "HEAD", tree: repo.tree_now, within: files)
+  timed { Review::DiffReview.new(plan: plan_of(setup), change:, criteria: Review::Criteria.new(criteria)).call }
 end
 
-def review_plan(setup)
-  record = File.join(Dir.mktmpdir("measure-record"), "review-plan.json")
+def review_plan(setup) = timed { Review::PlanReview.new(plan: plan_of(setup), repo: Repo.new(setup[:folder])).call }
+
+def plan_of(setup) = Plan.read(File.read(setup[:plan], encoding: "UTF-8"))
+
+def timed
   started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  _, error, status = Open3.capture3(REVIEW_PLAN, setup[:plan], "--save-result", record, chdir: setup[:folder])
-  seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-  raise Failed, "review-plan failed: #{error.strip.lines.first.to_s.strip}" unless [0, 1].include?(status.exitstatus)
-  [seconds, JSON.parse(File.read(record, encoding: "UTF-8"))]
-rescue JSON::ParserError
-  raise Failed, "the review-plan record is not JSON"
+  result = yield
+  [Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, JSON.parse(JSON.generate(result.to_h.except("plan")))]
+rescue AskAi::Error, Repo::Failed => e
+  raise Failed, "review could not run: #{e.message}"
 end
 
 def findings_of(review_json)

@@ -227,7 +227,7 @@ RSpec.part do
       expect(world.gate("log").stdout).to include(GateWorld::TITLE, "side")
     end
   end
-  requirement "gate は、範囲のファイルに秘密情報があると、check を通さず、値は出さずに場所を知らせる" do
+  requirement "gate は、変えたファイルに秘密情報があると、check を通さず、値は出さずに場所を知らせる" do
     it "止める" do
       world.gate("start", "../app.yml")
       secret = Sandbox::FAKE_TOKEN
@@ -239,6 +239,18 @@ RSpec.part do
       expect(result.output).not_to include(secret)
     end
   end
+  requirement "gate は、秘密情報の検査で変えたファイルだけを調べ、変えていないファイルの鍵では止めない" do
+    it "変えていないファイルの鍵では止めない" do
+      world.write("repo/app/b.txt", "TOKEN = \"#{Sandbox::FAKE_TOKEN}\"\n")
+      world.git(repo, "add", "app/b.txt")
+      world.git(repo, "commit", "-q", "-m", "old secret")
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      expect(result.output).not_to include("app/b.txt")
+    end
+  end
   requirement "gate は、秘密情報を調べられないと、check を通さず、調べられなかったと知らせる" do
     it "止める" do
       world.without_gitleaks = true
@@ -247,6 +259,15 @@ RSpec.part do
       result = world.gate("check")
       expect(result.exit_code).to eq 1
       expect(result.output).to include("gitleaks")
+      expect(result.output).not_to include(Sandbox::FAKE_TOKEN)
+    end
+    it "gitleaks が失敗しても止める" do
+      world.fake_command("gitleaks", exit_code: 2, then_ruby: "warn \"gitleaks-broke\"")
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "TOKEN = \"#{Sandbox::FAKE_TOKEN}\"\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("gitleaks-broke")
       expect(result.output).not_to include(Sandbox::FAKE_TOKEN)
     end
   end

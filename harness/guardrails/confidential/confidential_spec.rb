@@ -5,7 +5,6 @@ require_relative "hook_cli"
 RSpec.part do
   DOTFILES = Sandbox::DOTFILES
   HOOK = File.join(DOTFILES, "harness/guardrails/hook")
-  SCAN = File.join(DOTFILES, "harness/guardrails/confidential/scan")
   WORD = "example-internal-word"
   KEY = Sandbox::FAKE_TOKEN
 
@@ -58,10 +57,6 @@ RSpec.part do
     world.run_ruby(HOOK, "confidential", input:, env: env(extra_env))
   end
 
-  def scan(*args, extra_env: {})
-    world.run([RbConfig.ruby, SCAN, *args], chdir: repo, env: env(extra_env))
-  end
-
   def verdict(result)
     return :broken unless result.success? && result.stderr.empty? && !result.output.include?(KEY)
 
@@ -84,7 +79,7 @@ RSpec.part do
       stage("config.rb", "# 設定\nTOKEN = \"#{KEY}\"\n")
       result = hook("git commit -m x")
       expect(verdict(result)).to eq :deny
-      expect(reason(result)).to include(Confidential::HookCli::SECRET_ADVICE)
+      expect(reason(result)).to include(Confidential::HookCli::SECRET_ADVICE, "config.rb:2")
       expect(reason(result)).not_to include(KEY)
     end
   end
@@ -354,51 +349,6 @@ RSpec.part do
     end
   end
 
-  requirement "ステージした鍵に scan staged を打つと、confidential は、ファイル・行・種類だけを返す" do
-    it "返す" do
-      stage("config.rb", "# 設定\nTOKEN = \"#{KEY}\"\n")
-      result = scan("staged")
-      findings = result.stdout.lines.map { JSON.parse(it) }
-      expect(result.exit_code).to eq 1
-      expect(findings.size).to eq 1
-      expect([findings.first["kind"], findings.first["text"].include?("config.rb:2"), result.output.include?(KEY)]).to eq ["secret", true, false]
-    end
-  end
-
-  requirement "scan tracked を打つと、confidential は、変えた追跡ファイルの鍵を見つける" do
-    it "見つける" do
-      commit("config.rb", "TOKEN = nil\n")
-      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
-      result = scan("tracked")
-      expect(result.exit_code).to eq 1
-      expect(JSON.parse(result.stdout)["text"]).to include("config.rb:1")
-    end
-  end
-
-  requirement "scan range に範囲を渡すと、confidential は、渡された範囲の鍵だけを見つける" do
-    it "見つける" do
-      commit("config.rb", "TOKEN = nil\n")
-      commit("old.rb", "TOKEN = \"#{KEY}\"\n")
-      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
-      result = scan("range", "HEAD~1..HEAD")
-      expect(result.exit_code).to eq 1
-      expect(JSON.parse(result.stdout)["text"]).to include("old.rb:1")
-      expect(result.stdout).not_to include("config.rb")
-    end
-  end
-
-  requirement "scan files にファイルを渡すと、confidential は、渡されたファイルの鍵だけを見つける" do
-    it "見つける" do
-      commit("config.rb", "TOKEN = nil\n")
-      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
-      world.write("repo/new.rb", "TOKEN = \"#{KEY}\"\n")
-      result = scan("files", "new.rb")
-      expect(result.exit_code).to eq 1
-      expect(JSON.parse(result.stdout)["text"]).to include("new.rb:1")
-      expect(result.stdout).not_to include("config.rb")
-    end
-  end
-
   requirement "公開リポジトリで足した行の中身が「++ b/」で始まり社内の語が入っていると、confidential は、git commit を止める" do
     it "止める" do
       visibility("PUBLIC")
@@ -488,8 +438,6 @@ RSpec.part do
       missing = { "HOME" => world.root, "PATH" => [world.path("bin"), File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(":") }
       result = hook("git commit -m x", extra_env: missing)
       expect(verdict(result)).to eq :notify
-      scanned = scan("staged", extra_env: missing)
-      expect([scanned.exit_code, scanned.stderr.empty?]).to eq [2, false]
     end
   end
 
@@ -500,8 +448,6 @@ RSpec.part do
       result = hook("git commit -m x")
       expect(verdict(result)).to eq :notify
       expect(result.json["systemMessage"]).to include("gitleaks-broke")
-      scanned = scan("staged")
-      expect([scanned.exit_code, scanned.stderr.include?("gitleaks-broke")]).to eq [2, true]
     end
   end
 
@@ -512,14 +458,6 @@ RSpec.part do
       result = hook("git commit -m x")
       expect(result.exit_code).to eq 2
       expect(result.stderr).to match(%r{\Aconfidential/hook: .+})
-    end
-  end
-
-  requirement "scan の使い方を間違えると、confidential は、使い方を出して終わる" do
-    it "終わる" do
-      result = scan("range")
-      expect(result.exit_code).to eq 64
-      expect(result.stderr).to include("usage")
     end
   end
 end

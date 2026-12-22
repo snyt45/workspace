@@ -2,7 +2,7 @@ require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 
 RSpec.part do
-  let(:command) { File.join(__dir__, "review-plan") }
+  let(:command) { File.join(__dir__, "run_for_tests.rb") }
   let(:world) { Sandbox.new }
   let(:repo) { world.git_repository("repo") }
   before do
@@ -44,7 +44,7 @@ RSpec.part do
     end
   end
 
-  requirement "review は、review-plan で、git のリポジトリでないフォルダでも計画をレビューする" do
+  requirement "review は、計画のレビューで、git のリポジトリでないフォルダでも計画をレビューする" do
     it "範囲のファイルを省いて続ける" do
       outside = world.path("outside")
       Dir.mkdir(outside)
@@ -102,7 +102,7 @@ RSpec.part do
     end
   end
 
-  requirement "review は、review-plan で、計画が無いか前の結果や答えの形が崩れているか保存先に書けないか秒数が数でないと終了コード2で終わる" do
+  requirement "review は、計画のレビューで、計画が無いか前の結果や答えの形が崩れているか保存先に書けないか秒数が数でないと終了コード2で終わる" do
     it "計画が無い・前の結果が読めない・答えの形が違う・保存先に書けない・秒数が数でない時に標準出力を空にして終わる" do
       env = { "REVIEW_AI" => world.path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "30" }
       missing = world.run([command, world.path("none.yml")], env:, chdir: repo)

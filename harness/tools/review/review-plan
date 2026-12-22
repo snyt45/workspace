@@ -1,4 +1,0 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "plan_cli"
-
-exit Review::PlanCli.new(ARGV).call

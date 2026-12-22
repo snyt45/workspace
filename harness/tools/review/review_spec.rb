@@ -6,9 +6,7 @@ require_relative "../lib/ai_answers"
 
 RSpec.part do
   ROOT = File.join(Sandbox::DOTFILES, "harness/tools/review")
-  REVIEW = File.join(ROOT, "review")
-  REVIEW_PLAN = File.join(ROOT, "review-plan")
-  CHECK_COMMENTS = File.join(ROOT, "check-comments")
+  REVIEW = File.join(ROOT, "run_for_tests.rb")
   MEASURE = File.join(ROOT, "samples/measure")
   PROMPTS = File.join(ROOT, "prompts")
   ROLE_MARKERS = %w[first adversarial confirm].to_h { |role| [File.readlines(File.join(PROMPTS, "#{role}.md"), chomp: true).first, role] }
@@ -66,58 +64,6 @@ RSpec.part do
     world.path("bin/scripted-ai")
   end
   def call_log = world.read("ai/calls.jsonl").lines.map { JSON.parse(it) }
-
-  requirement "review は、check-comments で、HEAD と違うファイルに足されたコメントだけをファイルと行で出し、無ければ何も出さない" do
-    it "新しいファイルと既存ファイルの足した行を出し、字下げだけの変更とコメントの移し替えは出さない" do
-      world.write("repo/app/b.rb", "# 前から\nx = 1\n")
-      world.write("repo/app/old.rb", "# 前から\nx = 1\n")
-      world.git(repo, "add", "app/b.rb", "app/old.rb")
-      world.git(repo, "commit", "-q", "-m", "more")
-      world.write("repo/app/new.rb", "x = 1\n# 説明\n")
-      world.git(repo, "add", "-N", "app/new.rb")
-      world.write("repo/app/b.rb", "# 前から\nx = 1\n  # 足した\n")
-      found = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => nil }, chdir: repo)
-      expect(found.exit_code).to eq 1
-      expect(found.stderr).to include("app/new.rb:2", "# 説明", "app/b.rb:3", "# 足した")
-      expect(found.stderr).not_to include("# 前から")
-      world.git(repo, "add", "-A")
-      world.git(repo, "commit", "-q", "-m", "clean")
-      world.write("repo/app/c.rb", "# 前から\nx = 1\n")
-      world.git(repo, "add", "app/c.rb")
-      world.git(repo, "commit", "-q", "-m", "c")
-      world.write("repo/app/c.rb", "if y\n  # 前から\n  x = 1\nend\n")
-      world.git(repo, "mv", "app/old.rb", "app/renamed.rb")
-      none = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => nil }, chdir: repo)
-      expect([none.exit_code, none.stderr]).to eq([0, ""])
-    end
-  end
-
-  requirement "review は、check-comments で、理由・例のラベルと shebang と道具への指示のコメントを出さない" do
-    it "ラベルの付いたコメントと shebang と道具への指示だけを足すと何も出さない" do
-      world.write("repo/app/tool.sh", "x=1\n")
-      world.git(repo, "add", "app/tool.sh")
-      world.git(repo, "commit", "-q", "-m", "tool")
-      world.write("repo/app/tool.sh", "#!/bin/sh\n# 理由: Safari は 100vh にツールバーを含める\n# 例: ~/work/toypo-api\n# shellcheck disable=SC2086\nx=1\n")
-      run = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => nil }, chdir: repo)
-      expect([run.exit_code, run.stderr]).to eq([0, ""])
-    end
-  end
-
-  requirement "review は、check-comments で、GATE_FILES が並べたファイルだけを調べる" do
-    it "並べたファイルの足したコメントだけを出し、空なら何も出さない" do
-      world.write("repo/app/b.rb", "x = 1\n")
-      world.git(repo, "add", "app/b.rb")
-      world.git(repo, "commit", "-q", "-m", "b")
-      world.write("repo/app/carried.rb", "# 持ち込み\n")
-      world.write("repo/app/b.rb", "x = 1\n# 足した\n")
-      only_b = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => "app/b.rb" }, chdir: repo)
-      only_carried = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => "app/carried.rb" }, chdir: repo)
-      empty = world.run([CHECK_COMMENTS], env: { "GATE_FILES" => "" }, chdir: repo)
-      expect([only_b.exit_code, only_b.stderr.include?("app/b.rb:2"), only_b.stderr.include?("# 足した"), only_b.stderr.include?("carried.rb")]).to eq([1, true, true, false])
-      expect([only_carried.exit_code, only_carried.stderr.include?("app/carried.rb:1"), only_carried.stderr.include?("# 持ち込み")]).to eq([1, true, true])
-      expect([empty.exit_code, empty.stderr]).to eq([0, ""])
-    end
-  end
 
   requirement "review は、差分を2つのレビューと確かめに渡し、指摘に id を振って結果を JSON に保存する" do
     it "初見と敵対的と確かめに差分を渡し、id と出所と確かめの答えを保存する" do
@@ -291,7 +237,7 @@ RSpec.part do
 
   requirement "review は、使い方を聞かれると、何をする道具かを1行目に出す" do
     it "道具の --help の1行目に道具の名前を出す" do
-      tools = [CHECK_COMMENTS, REVIEW, REVIEW_PLAN, MEASURE]
+      tools = [MEASURE]
       results = tools.map { |path| [File.basename(path), world.run([path, "--help"])] }
       expect(results.map { |name, run| [run.exit_code, run.stdout.lines.first.start_with?(name)] }).to eq([[0, true]] * tools.size)
     end

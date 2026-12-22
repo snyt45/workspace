@@ -25,7 +25,7 @@ RSpec.part do
       printf '%s\n' "$prompt" | claude-answer
     SH
     env = %w[REVIEW_AI GATE_FILES CLAUDE_GO].to_h { [it, nil] }
-    sandbox.run([File.join(ROOT, "review"), "--plan", "../plan.yml", "--criteria", "../criteria.yml", "--save-result", "../result.json"], env:, chdir: repo)
+    sandbox.run([File.join(ROOT, "run_for_tests.rb"), "--plan", "../plan.yml", "--criteria", "../criteria.yml", "--save-result", "../result.json"], env:, chdir: repo)
   end
   requirement "claude が使用量を返すと、review は、保存する JSON の spendings に、呼び出しごとの役と使用量を入れる" do
     it "入れる" do
