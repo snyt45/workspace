@@ -104,7 +104,7 @@ class Gate
 
     def review_stage
       command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(@state.plan["file"]), "--criteria", Shellwords.escape(CRITERIA), "--base", @state.base].join(" ")
-      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n"), "GATE_CHECKS" => @table.entries(paths).map(&:name).join("\n") }, command, chdir: @repo.dir)
+      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, command, chdir: @repo.dir)
       @review["reviewed"] = true
       @review["failed"] = status.exitstatus == 1
       return review_lines(out, status.exitstatus == 0 ? "✓" : "✗") if [0, 1].include?(status.exitstatus)

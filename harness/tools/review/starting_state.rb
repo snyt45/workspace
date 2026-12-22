@@ -8,15 +8,13 @@ class StartingState < SpecMdWorld
   REVIEW = File.join(DOTFILES, "harness/tools/review/review")
   REVIEW_PLAN = File.join(DOTFILES, "harness/tools/review/review-plan")
   MEASURE = File.join(DOTFILES, "harness/tools/review/samples/measure")
-  ROLES = { "初見" => "first", "敵対的" => "adversarial", "判定" => "judge", "確かめ" => "confirm", "結び付け" => "match", "計画" => "plan" }
-  CRITERIA = "criteria:\n- name: 価値がある\n  items:\n  - role: 初見レビュー\n    text: 目的を満たしている\n  - role: 検査\n    text: 検査で見る項目\n- name: 変更しやすい\n  items:\n  - role: 敵対的レビュー\n    text: 責務が分かれている\n- name: 信用できる\n  items:\n  - role: 今ある reply の hook\n    text: hook で見る項目\ndecision: 説明\n"
+  ROLES = { "初見" => "first", "敵対的" => "adversarial", "確かめ" => "confirm", "結び付け" => "match", "計画" => "plan" }
+  CRITERIA = "criteria:\n- name: 価値がある\n  items:\n  - role: 初見レビュー\n    text: 目的を満たしている\n  - role: 検査\n    text: 検査で見る項目\n- name: 変更しやすい\n  items:\n  - role: 敵対的レビュー\n    text: 責務が分かれている\n- name: 信用できる\n  items:\n  - role: 今ある reply の hook\n    text: hook で見る項目\n"
   PLAN = "title: 入力の直し\npurpose: 入力を直す\nscope:\n  - app/**\nspec:\n  - 空が弾かれる\ndesign:\n  - 既存に足す\n"
-  PASSING_JUDGE = { items: [{ criterion: "価値がある", item: "目的を満たしている", pass: true, evidence: { file: "app/a.rb", line: 1 } },
-                            { criterion: "変更しやすい", item: "責務が分かれている", pass: true, evidence: { file: "app/a.rb", line: 1 } }] }.to_json
   EMPTY_FINDINGS = { findings: [] }.to_json
   NO_DECISIONS = { decisions: [] }.to_json
   NO_MATCHES = { matches: [] }.to_json
-  ROLE_MARKERS = { "# 役: 初見レビュー" => "first", "# 役: 敵対的レビュー" => "adversarial", "# 役: 受け入れ判定" => "judge", "# 役: 指摘の確かめ" => "confirm", "# 役: 結び付け" => "match", "# 役: 計画のレビュー" => "plan" }
+  ROLE_MARKERS = { "# 役: 初見レビュー" => "first", "# 役: 敵対的レビュー" => "adversarial", "# 役: 指摘の確かめ" => "confirm", "# 役: 結び付け" => "match", "# 役: 計画のレビュー" => "plan" }
 
   FAKE_CLAUDE_WITH_UPSTREAM = <<~'RUBY'
     require "json"
@@ -124,7 +122,7 @@ class StartingState < SpecMdWorld
     write("bin/fake-ai", "#!#{RbConfig.ruby}\n#{FAKE_AI_WRAPPER}", executable: true)
     write("bin/claude", "#!#{RbConfig.ruby}\n#{FAKE_CLAUDE_WITH_UPSTREAM}", executable: true)
     write("bin/port-state", "#!#{RbConfig.ruby}\n#{PORT_STATE}", executable: true)
-    ROLES.each_value { |role| write("ai/#{role}.json", { "judge" => PASSING_JUDGE, "confirm" => NO_DECISIONS, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }
+    ROLES.each_value { |role| write("ai/#{role}.json", { "confirm" => NO_DECISIONS, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }
     state.grep(/\A(#{ROLES.keys.join("|")})  /) { |line| name, json = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.json", json.gsub("\\n", "\n")) }
     state.grep(/\A(失敗|遅い)  /) do |line|
       kind, name = line.split(/\s{2,}/, 2)

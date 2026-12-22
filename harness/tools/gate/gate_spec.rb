@@ -1,11 +1,9 @@
-require "yaml"
 require_relative "../../test/spec_helper"
 require_relative "../../test/spec_md/spec_md_world"
 
 # 理由: 例は、本物の git・gate・review・review-plan・gitleaks・受け入れ基準で動かす。偽物は claude だけにして、本物とずれても通る偽物を持たない
 class GateWorld < SpecMdWorld
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  CRITERIA = File.join(DOTFILES, "harness/acceptance-criteria.yml")
   # 理由: claude の偽物が役を見分ける印は、review のテストが持つ物を借りる（2か所に写さない）
   ROLE_MARKERS = Module.new.tap { it.module_eval(File.read(File.join(DOTFILES, "harness/tools/review/starting_state.rb")), "review/starting_state.rb") }::StartingState::ROLE_MARKERS
   FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock parts/clock/spec.md parts/old/spec.md]
@@ -33,9 +31,9 @@ class GateWorld < SpecMdWorld
 
   def command_folder = path("repo")
 
-  # 理由: 社外秘の語の一覧は空にし（作業者の環境の語で結果が変わらないように）、外の gate check が渡す GATE_FILES と GATE_CHECKS は消す
+  # 理由: 社外秘の語の一覧は空にし（作業者の環境の語で結果が変わらないように）、外の gate check が渡す GATE_FILES は消す
   def command_env
-    { "PATH" => "#{path('bin')}:/usr/bin:/bin#{@without_gitleaks ? '' : ":#{ENV['PATH']}"}", "CONFIDENTIAL_WORDS" => path("no-words"), "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil, "GATE_CHECKS" => nil }
+    { "PATH" => "#{path('bin')}:/usr/bin:/bin#{@without_gitleaks ? '' : ":#{ENV['PATH']}"}", "CONFIDENTIAL_WORDS" => path("no-words"), "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
   end
 
   # 理由: コミットの番号と検査にかかった秒数は毎回変わるので、決まった印に置き換える
@@ -48,14 +46,8 @@ class GateWorld < SpecMdWorld
     write("ai/first.json", found.to_json)
     write("ai/adversarial.json", { findings: [] }.to_json)
     write("ai/confirm.json", { decisions: review ? [{ finding: "F1", scene: "読む", trace: [{ file: "app/a.txt", line: 1, quote: "changed" }], reason: "目的に反する", required: true }] : [] }.to_json)
-    write("ai/judge.json", { items: passing_items }.to_json)
     write("ai/plan.json", plan_review == :broken ? "" : plan_review || { findings: [] }.to_json)
     write("ai/plan.fail", "broken") if plan_review == :broken
-  end
-
-  # 理由: 本物の受け入れ基準の項目を全部、成功した検査（secrets）を根拠に合格にする。review は項目の欠けを不合格にするため
-  def passing_items
-    YAML.safe_load_file(CRITERIA).fetch("criteria").flat_map { |c| c.fetch("items").map { { criterion: c["name"], item: it["text"], pass: true, evidence: { check: "tools/gate/secrets" } } } }
   end
 
   def plan_yaml(scope) = "title: \"#{TITLE}\"\npurpose: 目的\nscope:\n#{scope.map { "  - #{it}" }.join("\n")}\nspec:\n  - 仕様\ndesign:\n  - 設計\n"
@@ -628,7 +620,7 @@ RSpec.part do
     end
   end
 
-  requirement "gate は、検査が全部通ると、計画と成功した検査と差分を review に渡して呼ぶ" do
+  requirement "gate は、検査が全部通ると、計画と差分を review に渡して呼ぶ" do
     it "検査が全部通ったとき、gate は、review のコマンドを計画と基準と起点を付けて呼ぶ" do
       console(<<~'SCREEN', files: %w[app/a.txt], table: ["app/** echo app"])
         $ printf 'title: "fix: 入力を検証する"\npurpose: 甲\nscope:\n  - app/**\nspec:\n  - 乙\ndesign:\n  - 丙\n' > ../plan.yml
@@ -645,17 +637,13 @@ RSpec.part do
         review   ✓ pass
 
         ✓ PASSED · gate ok to commit <s>
-        $ grep '^- tools\|^- echo' ../ai/judge.prompt
-        - tools/gate/secrets
-        - tools/review/check-comments
-        - echo app
         $ grep '^purpose: ' ../ai/first.prompt
         purpose: 甲
         $ grep '^+++ \|^+changed' ../ai/first.prompt
         +++ b/app/a.txt
         +changed
-        $ grep -o '"criterion":"価値がある"' ../ai/judge.prompt | head -1
-        "criterion":"価値がある"
+        $ grep -A2 '^## 受け持ちの確認項目' ../ai/first.prompt | tail -1
+        - 計画の目的を満たしている
         $ gate ok
         committed: <hash> fix: 入力を検証する
       SCREEN

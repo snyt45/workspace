@@ -1,3 +1,4 @@
+require "yaml"
 require_relative "../../test/spec_helper"
 require_relative "criteria"
 
@@ -31,6 +32,13 @@ RSpec.part do
       expect { Criteria.items("criteria: [") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: not valid YAML")
       expect { Criteria.items("criteria: 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at criteria")
       expect { Criteria.items("- 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at the top level")
+    end
+  end
+
+  requirement "review は、実物の受け入れ基準のトップレベルのキーが criteria だけであることを確かめる" do
+    it "確かめる" do
+      text = File.read(File.expand_path("../../acceptance-criteria.yml", __dir__))
+      expect(YAML.safe_load(text).keys).to eq(["criteria"])
     end
   end
 end

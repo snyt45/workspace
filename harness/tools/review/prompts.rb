@@ -5,11 +5,10 @@ module Review
   class Prompts
     FOLDER = File.join(__dir__, "prompts")
 
-    def initialize(plan:, diff:, items:, checks:)
+    def initialize(plan:, diff:, items:)
       @plan = plan
       @diff = diff
       @items = items
-      @checks = checks
     end
 
     def role(role, owned, diff: @diff, part: nil)
@@ -19,12 +18,6 @@ module Review
 
     def confirm(findings)
       "#{role_prompt_without_owned_items(:confirm)}\n## 確認項目\n\n#{@items.flat_map(&:last).map { "- #{it}" }.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
-    end
-
-    def judge(findings)
-      passed = @checks.empty? ? "" : "\n## 成功した検査\n\n#{@checks.map { "- #{it}" }.join("\n")}\n"
-      listed = @items.flat_map { |criterion, names| names.map { "- #{JSON.generate('criterion' => criterion, 'item' => it)}" } }
-      "#{role_prompt_without_owned_items(:judge)}#{passed}\n## 確認項目\n\n#{listed.join("\n")}\n\n## 指摘\n\n#{JSON.generate(findings)}\n"
     end
 
     def part_of(number, total) = total == 1 ? nil : "（全 #{total} 部のうちの #{number} 部目。残りは別のレビュアーが読む。ほかの部分に関わる点は Read で確かめる）"

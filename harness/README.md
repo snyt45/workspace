@@ -15,7 +15,7 @@
 
 ## 受け入れ基準
 
-基準ごとの確認項目と合格の決め方は [acceptance-criteria.yml](acceptance-criteria.yml) にある。コードや文章の細かい基準は次のスキルが持つ。
+基準ごとの確認項目は [acceptance-criteria.yml](acceptance-criteria.yml) に、合格の決め方は [review](tools/review) にある。コードや文章の細かい基準は次のスキルが持つ。
 
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準

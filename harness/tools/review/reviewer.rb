@@ -12,12 +12,11 @@ module Review
     CHUNK_BYTES = 20_000
     CONFIRM_BATCH = 4
 
-    def initialize(plan_file:, criteria_file:, base:, gate_files:, gate_checks:, ai_env: {})
+    def initialize(plan_file:, criteria_file:, base:, gate_files:, ai_env: {})
       @plan_file = plan_file
       @criteria_file = criteria_file
       @base = base
       @gate_files = gate_files
-      @gate_checks = gate_checks
       @ai_env = ai_env
       @count = 0
     end
@@ -26,8 +25,7 @@ module Review
       read_plan_criteria_and_diff
       findings = both_reviewers_read
       decisions = required_or_optional(findings)
-      items = judged_items(findings, decisions)
-      ReviewResult.new(findings:, items:, decisions:, criteria_items: @items, checks: @checks)
+      ReviewResult.new(findings:, decisions:)
     end
 
     private
@@ -35,11 +33,10 @@ module Review
     def read_plan_criteria_and_diff
       plan = read(@plan_file)
       @criteria = Criteria.new(read(@criteria_file))
-      @checks = @gate_checks.to_s.split("\n").reject(&:empty?)
       diff = Diff.new(@base, @gate_files)
       text = diff.text
       @items = @criteria.items(roles: Criteria::ROLES.values)
-      @prompts = Prompts.new(plan:, diff: text, items: @items, checks: @checks)
+      @prompts = Prompts.new(plan:, diff: text, items: @items)
       @quotes = QuoteCheck.new(text)
       @chunks = diff.chunks(CHUNK_BYTES)
     end
@@ -51,7 +48,7 @@ module Review
 
     def both_reviewers_read
       reads = Criteria::ROLES.keys.flat_map { |role| @chunks.each_index.map { |part| [role, part] } }
-      answers = run_in_parallel_without_thread_report(reads.map { |role, part| -> { findings_of(ask(chunk_prompt(role, part), role)) } })
+      answers = run_in_parallel_without_thread_report(reads.map { |role, part| -> { array_of(ask(chunk_prompt(role, part), role), "findings") } })
       reads.zip(answers).flat_map { |(role, _), found| numbered(found, role.to_s) }
     end
 
@@ -77,9 +74,9 @@ module Review
       results
     end
 
-    def findings_of(answer)
-      list = answer["findings"]
-      raise Failed, "no findings array in the AI output: #{answer.to_json[0, 200]}" unless list.is_a?(Array) && list.all?(Hash)
+    def array_of(answer, key)
+      list = answer[key]
+      raise Failed, "no #{key} array in the AI output: #{answer.to_json[0, 200]}" unless list.is_a?(Array) && list.all?(Hash)
       list
     end
 
@@ -93,18 +90,9 @@ module Review
 
     def traced(findings, again: true)
       wanted = findings.map { it["id"] }
-      decisions = ask(@prompts.confirm(findings), :confirm).fetch("decisions", []).grep(Hash).select { wanted.include?(it["finding"]) }
+      decisions = array_of(ask(@prompts.confirm(findings), :confirm), "decisions").select { wanted.include?(it["finding"]) }
       left = findings.reject { |finding| decisions.any? { it["finding"] == finding["id"] } }
       again && left.any? ? decisions + traced(left, again: false) : decisions
-    end
-
-    def judged_items(findings, decisions)
-      ask(@prompts.judge(with_required(findings, decisions)), :judge).fetch("items", []).grep(Hash)
-    end
-
-    def with_required(findings, decisions)
-      required = decisions.select { it["required"] == true }.map { it["finding"] }
-      findings.map { it.merge("required" => required.include?(it["id"])) }
     end
 
     def ask(prompt, role)

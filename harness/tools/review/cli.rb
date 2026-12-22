@@ -10,13 +10,13 @@ module Review
     SYNOPSIS = "review --plan <plan file> --criteria <acceptance-criteria.yml> [--base <commit>] [--save-result <file>]"
 
     USAGE = <<~TEXT
-      review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
+      review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, confirm the findings, and decide pass or fail from the required findings
       usage: #{SYNOPSIS}
-        calls the two reviews at the same time, then the confirmer, then the judge (which is told, for each finding, whether the confirmer made it required). decides pass or fail itself and prints the answer as short lines on stdout: "pass", or one line for each problem (a missing, failed or unproven item, a finding with no decision, a required finding). a failed item without a required finding in its findings is not counted as failed: it is treated as passed and "指摘の無い不合格を捨てた: <criterion> / <item>" is printed for each dropped item. exits 0 when it passes, 1 when it fails, 2 when it could not run. with --save-result, writes the whole answer as one JSON to that file:
-          {"findings": [{id, by, file, line, text}], "items": [{criterion, item, pass, evidence, findings}], "decisions": [{finding, required, reason, scene, trace}]}
-        reads only the files listed in the environment variable GATE_FILES (one per line) if it is set. tells the judge the commands listed in GATE_CHECKS (one per line) passed. items are the judge's answer as it is. missing items are not filled in.
+        calls the two reviews at the same time, then the confirmer (which tells, for each finding, whether it is required). decides pass or fail itself and prints the answer as short lines on stdout: "pass" when no finding is required and every finding has a true or false answer, or one line for each problem (a required finding, a finding with no decision, a finding whose required is not a boolean). exits 0 when it passes, 1 when it fails, 2 when it could not run. with --save-result, writes the whole answer as one JSON to that file:
+          {"findings": [{id, by, file, line, text}], "decisions": [{finding, required, reason, scene, trace}]}
+        reads only the files listed in the environment variable GATE_FILES (one per line) if it is set.
         decisions are the confirmer's answer, which traces each finding through the code and quotes the lines (trace: [{file, line, quote}]). a required finding with no quote, or with a quote found neither in its file nor in the diff, is made optional, and the reason says why. findings the confirmer left out are asked again once.
-        exits 2 and says why on stderr if an AI call fails, times out, or answers with something that is not JSON, or a file is missing.
+        exits 2 and says why on stderr if an AI call fails, times out, answers with something that is not JSON, findings or decisions is not an array of objects, or a file is missing.
       REVIEW_AI                  the command that takes a prompt on stdin and prints the answer (default: the one in tools/lib/ask_ai.rb, asked to answer in the shape each role needs)
       REVIEW_AI_TIMEOUT_SECONDS  seconds before a call is cut off (default #{AskAi::DEFAULT_SECONDS})
     TEXT
@@ -47,7 +47,7 @@ module Review
     end
 
     def review_changes(ai_env)
-      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], gate_checks: ENV["GATE_CHECKS"], ai_env:).call
+      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], ai_env:).call
     end
 
 
@@ -69,7 +69,6 @@ module Review
 
     def report(result)
       problems = result.problems
-      puts(result.notices) unless result.notices.empty?
       puts(problems.empty? ? "pass" : problems)
       problems.empty? ? 0 : 1
     end

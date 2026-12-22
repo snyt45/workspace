@@ -1,13 +1,13 @@
 # review
 
-review は、成果物が基準に合うかを調べる道具。道具は3つ。足されたコメントを調べる `check-comments`、2つのレビューと受け入れ判定を行う `review` 本体、作る前の計画を読む `review-plan`。
+review は、成果物が基準に合うかを調べる道具。道具は3つ。足されたコメントを調べる `check-comments`、2つのレビューと指摘の確かめを行う `review` 本体、作る前の計画を読む `review-plan`。
 `check-comments` は、作業フォルダで、HEAD と違うファイル（新しいファイルも。環境変数 GATE_FILES があれば、そこに並べたファイルだけ）に足されたコメントを、`ファイル:行（コメントの文）` の形で標準エラー出力に出し、終了コード1で終わる。無ければ何も出さず、終了コード0。
 「理由: 」「例: 」で始まるコメント、shebang、道具への指示（eslint、rubocop: など）は、足されたコメントに数えない。
 
-`review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>] [--save-result <ファイル>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、まず指摘の確かめに渡し、その結果（指摘ごとの必須か任意か）を添えて受け入れ判定に渡す。確かめは指摘ごとの必須か任意かを、たどった場面（scene）と引用した行（trace）と一緒に決め、判定は確認項目ごとの合否を決める。合否は review が決める。判定が不合格にした項目のうち、必須の指摘が付いていない項目（findings が空か、並べた id に必須の指摘が無い）は不合格に数えず、合格として扱い、その項目ごとに「指摘の無い不合格を捨てた: 基準 / 項目」を1行出す。確認項目の欠け・必須の指摘の付いた不合格・実在しない根拠・判定の無い指摘・必須の指摘のどれかがあれば不合格で、標準出力に、問題を1件1行で出す。問題が無ければ `pass` の1行を出す（捨てた項目があればその行の後）。終了コードは、合格が0、不合格が1、実行できない（AI の失敗・時間切れ・JSON でない出力・無いファイル・基準が読めない）が2。`--save-result` を渡すと、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ、記録用にそのファイルへ書く。
+`review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>] [--save-result <ファイル>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、指摘の確かめに渡す。確かめは指摘ごとに、必須か任意かと、たどった場面（scene）と引用した行（trace）を決める。合否は review が決める。必須の指摘が1件でもあれば不合格で、その指摘を1行出す。必須の指摘が無く、全部の指摘に必須か任意かの答え（true か false）があると合格で、`pass` の1行を出す。必須の指摘に引用が無いか、引用した行がファイルにも差分にも無ければ、任意にして理由に書き、不合格に数えない。指摘に必須か任意かの答えが無いか、true でも false でもないと不合格で、その指摘を1行出す。問題を1件1行で標準出力に出す。終了コードは、合格が0、不合格が1、実行できない（AI の失敗・時間切れ・JSON でない出力・findings や decisions がオブジェクトの配列でない・無いファイル・基準が読めない）が2。`--save-result` を渡すと、指摘・指摘ごとの必須か任意か・理由・たどった場面（scene）と引用した行（trace）を持つ JSON を1つ、記録用にそのファイルへ書く。
 既定のコマンドの AI には、役ごとに答えの形（JSON Schema）を渡す。答えの JSON の中に `structured_output` があれば、その中身を答えとして読む。答え全体が JSON として読めなければ、前置きの文があっても、囲みがあっても、読まずに失敗にする。review-plan と `samples/measure` の AI にも、同じに答えの形を渡す。
 AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。差分が大きい（20,000 バイトを超える）ときは、1回の呼び出しが読む量を抑えるため、差分をファイル単位で分け、初見と敵対的の読みを、分けた部分ごとに同時に呼ぶ。指摘の確かめも、指摘4件ごとに分けて同時に呼ぶ。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。例では、時間切れを確かめる例（状態に `遅い` がある例）だけ打ち切りを1秒にし、ほかの例では負荷で偽物の起動が遅れても届かない60秒にする。
-AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード2で終わる。
+AI の失敗・時間切れ・JSON でない出力・findings や decisions がオブジェクトの配列でないとき、`review` は、理由を標準エラー出力に出して、終了コード2で終わる。
 
 CLAUDE_GO=1 の端末で `REVIEW_AI`（measure では `MEASURE_AI`）を渡していないとき、review・review-plan・measure は、同じプロセス内のスレッドで、127.0.0.1 の空きポートに thinking を切る局所プロキシ（tools/review/thinking_off_proxy.rb）を立て、claude -p の子プロセスの `ANTHROPIC_BASE_URL` だけをそこに向ける。上流は元の `ANTHROPIC_BASE_URL` で、上流が https でも通す。プロキシは /v1/messages への POST の本文に `thinking:{type:disabled}` を足す。本文が JSON と読めない呼び出し、messages への POST でない呼び出し、messages 以外のパスは本文を変えずに通す。ヘッダ（認証・x-opencode-session）はそのまま転送し、応答は読み替えず、受けた順に流す。鍵と本文はログにもファイルにも残さない。上流につながらないときは 502 を返す。URL が読めないか http(s) でないときと、`ANTHROPIC_BASE_URL` が空のときは、プロキシを起動しない。review と review-plan と measure は、終わる（成功・失敗・時間切れのどれでも）とプロキシを止める。これらは確かめの節の例で確かめる。
 
@@ -106,7 +106,7 @@ $ echo $?
 0
 ```
 
-## 判定がそろうと、review は、指摘に id を振り、判定の答えと並べた JSON を出す
+## 確かめが答えると、review は、指摘に id を振り、確かめの答えと並べた JSON を出す
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
@@ -117,23 +117,45 @@ $ echo $?
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ cat ../result.json
-{"findings":[{"id":"F1","by":"adversarial","file":"app/a.rb","line":1,"text":"空が通る"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
+{"findings":[{"id":"F1","by":"adversarial","file":"app/a.rb","line":1,"text":"空が通る"}],"decisions":[]}
 ```
 
-## 確かめが、実在する行を引いて指摘を必須とすると、review は、答えを変えずに出して成功で終わる
+## 確かめが、実在する行を引いて指摘を必須とすると、review は、不合格にして必須の指摘を1行で出す
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}]}
 確かめ  {"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
 ```
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
+$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > ../verdict.txt; echo $?
+1
+$ cat ../verdict.txt
+required finding: F1 (app/a.rb:1) 意図が読めない (目的に反する)
 $ cat ../result.json
-{"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
+{"findings":[{"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"意図が読めない"}],"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
+$ grep -o '"scene":"[^"]*"' ../result.json
+"scene":"2 が入る"
+$ grep -c '"quote":"x = 2"' ../result.json
+1
+```
+
+## 確かめが答えると、review は、見つける役と確かめる役だけを呼ぶ
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null || true
+$ cut -d' ' -f1 ../ai/calls.log | sort -u
+adversarial
+confirm
+first
 ```
 
 ## 必須とした指摘に引用が無いか、引用した行がファイルにも差分にも無いと、review は、任意にして理由に書く
@@ -150,6 +172,9 @@ $ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.j
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 "reason":"no quote. 壊れる","required":false
 "reason":"quoted line not found: app/a.rb:1. 読めない","required":false
+$ review --plan ../plan.yml --criteria ../criteria.yml; echo $?
+pass
+0
 ```
 
 ## 引用した先が UTF-8 でないファイルでも、review は、落ちずに引用した行を探す
@@ -166,22 +191,6 @@ $ printf '\377\376\n' > app/b.dat
 $ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -o '"reason":"[^"]*","required":[a-z]*' ../result.json
 "reason":"quoted line not found: app/b.dat:1. 壊れる","required":false
-```
-
-## 確かめが任意にした指摘は、review は、必須かどうかを添えて、確かめの後に判定の AI へ渡す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"}]}
-確かめ  {"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"壊れる","required":true},{"finding":"F2","scene":"","trace":[],"reason":"起きない","required":false}]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
-$ grep -o '"id":"F[0-9]","by":"first","file":"app/a.rb","line":1,"text":"[^"]*","required":[a-z]*' ../ai/judge.prompt
-"id":"F1","by":"first","file":"app/a.rb","line":1,"text":"空が通る","required":true
-"id":"F2","by":"first","file":"app/a.rb","line":1,"text":"名前が曖昧","required":false
 ```
 
 ## 差分が大きいと、review は、差分をファイル単位で分け、初見と敵対的の読みを、部分ごとに呼ぶ
@@ -287,7 +296,7 @@ POST /v1/messages thinking=disabled authorization=yes x-opencode-session=yes
 $ review --plan ../plan.yml --criteria ../criteria.yml
 pass
 $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
-3
+2
 ```
 
 ## messages 以外のパスを呼ばれると、review は、本文を変えずに上流へ通す
@@ -327,7 +336,7 @@ $ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
 demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
 total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
 $ grep -c 'thinking=disabled authorization=yes x-opencode-session=yes' $HOME/upstream.log
-5
+4
 ```
 
 ## MEASURE_AI と REVIEW_AI を渡すと、review は、プロキシを起動せず渡されたコマンドだけを使う
@@ -354,7 +363,7 @@ no-requests
 $ grep '^match' ../ai/calls.log
 match findings=1 diffs=0 small=no via=direct
 $ grep -c 'via=direct' ../ai/calls.log
-5
+4
 ```
 
 ## CLAUDE_GO が無い端末では、review は、プロキシを起動せず claude -p を上流へ直接つなぐ
@@ -667,21 +676,17 @@ $ grep -o '"text":"[^"]*"\|"reason":"[^"]*"' ../result.json
 
 ## AI に渡す指示文に、review は、役ごとの答えの形を JSON Schema で付ける
 
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+```
+
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -A2 '^## 出力の形' ../ai/first.prompt | grep -c '"findings"'
 1
-$ grep -A2 '^## 出力の形' ../ai/judge.prompt | grep -c '"items"'
-1
-```
-
-## 判定の AI への指示文に、review は、不合格の項目に必須の指摘の id を findings に並べる決まりを入れる
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null
-$ grep -c '必須の指摘の id を findings に並べる' ../ai/judge.prompt
+$ grep -A2 '^## 出力の形' ../ai/confirm.prompt | grep -c '"decisions"'
 1
 ```
 
@@ -700,108 +705,62 @@ review: AI output is not JSON: まとめます。
 (exit 2)
 ```
 
-## 基準の項目の role が AI の受け持ちを決め、review は、検査と hook の項目を AI の判定に出さない
+## 基準の項目の role が AI の受け持ちを決め、review は、検査と hook の項目を AI に渡さない
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+```
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null
+$ review --plan ../plan.yml --criteria ../criteria.yml > /dev/null || true
 $ grep -A2 '^## 受け持ちの確認項目' ../ai/first.prompt | tail -1
 - 目的を満たしている
 $ grep -A2 '^## 受け持ちの確認項目' ../ai/adversarial.prompt | tail -1
 - 責務が分かれている
-$ grep -c '検査で見る項目\|hook で見る項目' ../ai/judge.prompt || true
+$ grep -c '検査で見る項目\|hook で見る項目' ../ai/confirm.prompt || true
 0
-$ grep -c '目的を満たしている' ../ai/judge.prompt
+$ grep -c '目的を満たしている' ../ai/confirm.prompt
 1
 ```
 
-## 確認項目が全部合格で必須の指摘が無く、捨てた不合格も無いと、review は、pass の1行を出して終了コード0で終わる
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml
-pass
-```
-
-## 指摘の付かない不合格があると、review は、捨てた行を出し、ほかに問題が無ければ pass で終わる
+## 必須の指摘が無く、全部の指摘に必須か任意かの答えがあると、review は、pass の1行を出して終了コード0で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1},"findings":["F1"]},{"criterion":"変更しやすい","item":"責務が分かれている","pass":false,"evidence":{"file":"app/a.rb","line":1}}]}
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
 確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":false}]}
 ```
 
 ```console
 $ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json
-指摘の無い不合格を捨てた: 価値がある / 目的を満たしている
-指摘の無い不合格を捨てた: 変更しやすい / 責務が分かれている
+$ review --plan ../plan.yml --criteria ../criteria.yml; echo $?
 pass
-$ grep -o '"pass":false' ../result.json
-"pass":false
-"pass":false
+0
 ```
 
-## 不合格の findings に、指摘に無い id か必須でない id があると、review は、不合格を捨てる
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"},{"file":"app/a.rb","line":1,"text":"名前が曖昧"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1},"findings":["F1"]},{"criterion":"変更しやすい","item":"責務が分かれている","pass":false,"evidence":{"file":"app/a.rb","line":1},"findings":["F9"]}]}
-確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":false},{"finding":"F2","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true},{"finding":"F9","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"消える","required":true}]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
-1
-$ cat ../verdict.txt
-指摘の無い不合格を捨てた: 価値がある / 目的を満たしている
-指摘の無い不合格を捨てた: 変更しやすい / 責務が分かれている
-required finding: F2 (app/a.rb:1) 名前が曖昧 (目的に反する)
-```
-
-## 判定の pass が true でも false でも無いと、review は、問題を1件1行で出して終了コード1で終わる
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":"no","evidence":{"file":"app/a.rb","line":1}},{"criterion":"変更しやすい","item":"責務が分かれている","evidence":{"file":"app/a.rb","line":1}}]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
-1
-$ cat ../verdict.txt
-item failed: 価値がある / 目的を満たしている
-item failed: 変更しやすい / 責務が分かれている
-```
-
-## 必須の指摘の付いた不合格か、必須の指摘があると、review は、問題を1件1行で出して終了コード1で終わる
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-初見  {"findings":[{"file":"app/a.rb","line":1,"text":"意図が読めない"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":false,"evidence":{"file":"app/a.rb","line":1},"findings":["F1"]},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"file":"app/a.rb","line":1}}]}
-確かめ  {"decisions":[{"finding":"F1","scene":"2 が入る","trace":[{"file":"app/a.rb","line":1,"quote":"x = 2"}],"reason":"目的に反する","required":true}]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
-1
-$ cat ../verdict.txt
-item failed: 価値がある / 目的を満たしている
-required finding: F1 (app/a.rb:1) 意図が読めない (目的に反する)
-```
-
-## 確認項目が判定に無いか、根拠の行が無いか、指摘に判定が無いと、review は、1件1行で出して終了コード1で終わる
+## 指摘の必須か任意かの答えが真偽でないと、review は、指摘を示して終了コード1で終わる
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
 初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":99}}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"","trace":[],"reason":"起きない","required":"no"}]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
+1
+$ cat ../verdict.txt
+decision of the finding has no boolean required: F1 (app/a.rb:1)
+```
+
+## 指摘に必須か任意かの答えが無いと、review は、指摘を示して終了コード1で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
 確かめ  {"decisions":[]}
 ```
 
@@ -810,38 +769,7 @@ $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
 1
 $ cat ../verdict.txt
-item evidence not verified: 価値がある / 目的を満たしている
-item missing from the judgement: 変更しやすい / 責務が分かれている
 finding has no decision: F1 (app/a.rb:1)
-```
-
-## 判定の根拠の check が検査の一覧に無くても、review は、file と line が実在すれば、根拠を確かめたとする
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1,"check":"a.rb が1行になった"}},{"criterion":"変更しやすい","item":"責務が分かれている","pass":true,"evidence":{"check":"どの検査にも無い文"}}]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml > ../verdict.txt; echo $?
-1
-$ cat ../verdict.txt
-item evidence not verified: 変更しやすい / 責務が分かれている
-```
-
-## 判定の出力に確認項目が欠けていても、review は、補わずに出す
-
-```状態
-コミット済み  app/a.rb  x = 1\n
-判定  {"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
-```
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
-$ cat ../result.json
-{"findings":[],"items":[{"criterion":"価値がある","item":"目的を満たしている","pass":true,"evidence":{"file":"app/a.rb","line":1}}],"decisions":[]}
 ```
 
 ## GATE_FILES があるとき、review は、GATE_FILES のファイルの差分だけを AI に渡す
@@ -857,20 +785,7 @@ $ echo 'y = 2' > app/b.rb
 $ GATE_FILES=app/b.rb review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
 $ grep -c '^diff --git' ../ai/first.prompt
 1
-$ grep -c 'app/a.rb' ../ai/judge.prompt || true
-0
-```
-
-## GATE_CHECKS があるとき、review は、成功した検査として判定に伝える
-
-`GATE_CHECKS` は、環境変数。成功した検査のコマンドを1行に1つで並べる場合
-
-```console
-$ echo 'x = 2' > app/a.rb
-$ GATE_CHECKS=harness/doctor review --plan ../plan.yml --criteria ../criteria.yml --save-result ../result.json > /dev/null || true
-$ grep -c '^- harness/doctor' ../ai/judge.prompt
-1
-$ grep -c '成功した検査' ../ai/first.prompt || true
+$ grep -c 'app/a.rb' ../ai/first.prompt || true
 0
 ```
 
@@ -878,7 +793,8 @@ $ grep -c '成功した検査' ../ai/first.prompt || true
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-失敗  判定
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+失敗  確かめ
 ```
 
 ```console
@@ -921,7 +837,6 @@ $ sort -u ../ai/timeouts.log
 adversarial review=60 measure=60
 confirm review=60 measure=60
 first review=60 measure=60
-judge review=60 measure=60
 match review=60 measure=60
 ```
 
@@ -929,13 +844,58 @@ match review=60 measure=60
 
 ```状態
 コミット済み  app/a.rb  x = 1\n
-判定  合格です
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  合格です
 ```
 
 ```console
 $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI output is not JSON: 合格です
+(exit 2)
+```
+
+## 確かめの答えに decisions の配列が無いと、review は、理由を標準エラー出力に出して終了コード2で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":null}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml
+review: no decisions array in the AI output: {"decisions":null}
+(exit 2)
+```
+
+## 確かめの答えの decisions の要素がオブジェクトでないと、review は、理由を標準エラー出力に出して終了コード2で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":["空が通る"]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml
+review: no decisions array in the AI output: {"decisions":["空が通る"]}
+(exit 2)
+```
+
+## 見つける役の答えの findings の要素がオブジェクトでないと、review は、理由を標準エラー出力に出して終了コード2で終わる
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":["空が通る"]}
+```
+
+```console
+$ echo 'x = 2' > app/a.rb
+$ review --plan ../plan.yml --criteria ../criteria.yml
+review: no findings array in the AI output: {"findings":["空が通る"]}
 (exit 2)
 ```
 
@@ -1260,5 +1220,5 @@ check-comments - list the comments added since HEAD in this folder's git changes
 $ measure --help | head -1
 measure - run review on the samples, tie each finding to a row of the answers, and count hits and misses
 $ review --help | head -1
-review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, then judge them against the acceptance criteria
+review - read the git changes of this folder as a first-time reviewer and an adversarial reviewer, confirm the findings, and decide pass or fail from the required findings
 ```
