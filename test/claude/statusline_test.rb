@@ -488,13 +488,30 @@ describe "statusline" do
     assert_equal "5h 47% 7d 0%\n", sandbox.usage(" Opus 5.5 │ 5h 47% │ tok 1.2M 92…").stdout
   end
 
+  it "最後の返事の入力トークンが 20 万を超えた時だけ、ステータス行のモデルの後ろに欄が足され、context は over と出す（積み上げや出力では超えない）" do
+    seen = [200_000, 200_001].map do |size|
+      path = transcript([
+        assistant(token_usage(input: 150_000), id: "earlier"),
+        assistant(token_usage(input: 1, cache_creation: 2, cache_read: size - 3, output: 9_000), id: "last"),
+        assistant(token_usage, id: "api_error")
+      ], name: "context#{size}.jsonl")
+      after_model = plain(sandbox.line(ctx: 12.5, transcript: path, session_id: "s#{size}")).split("│")[1].strip
+      env = sandbox.tokens_env("CLAUDE_CODE_SESSION_ID" => "s#{size}")
+      given, recorded = [[path], []].map { |args| sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context", *args, env:).stdout.split }
+      assert_equal given, recorded
+      [given[1].to_i, given[2], after_model.start_with?("ctx")]
+    end
+
+    assert_equal [[200_000, "within", true], [200_001, "over", false]], seen
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     help = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "--help")
     wrong = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "nope")
     too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "tokens", "a", "b")
 
     assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("tokens [<transcript>]")]
-    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
-    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
   end
 end

@@ -3,6 +3,9 @@ require "json"
 require "open3"
 require "tmpdir"
 
+CONTEXT_LIMIT = 200_000
+CONTEXT_MARK = "over #{CONTEXT_LIMIT / 1000}k"
+
 USAGE = <<~TEXT
   statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
   usage: statusline.rb                      print the line from the JSON Claude Code passes on stdin
@@ -11,6 +14,8 @@ USAGE = <<~TEXT
                                             one cut off at the edge of the screen is an error: exit 1, "7d ?" on stderr)
          statusline.rb tokens [<transcript>] print "tokens 1234567 cache 92%" from a transcript
                                             (default: the transcript kept by the last status line of this session)
+         statusline.rb context [<transcript>] print "context <tokens> <over|within> <limit>": the input tokens of the last reply;
+                                            over #{CONTEXT_LIMIT} tokens, the status line shows "#{CONTEXT_MARK}" after the model
 TEXT
 
 BLOCKS = " ▏▎▍▌▋▊▉█"
@@ -43,6 +48,8 @@ SYSTEM_TTL = 5
 TOKEN_FIELDS = %w[input_tokens cache_creation_input_tokens cache_read_input_tokens output_tokens].freeze
 CACHE_INPUT_FIELDS = TOKEN_FIELDS - ["output_tokens"]
 CACHE_READ = "cache_read_input_tokens"
+
+Transcript = Struct.new(:totals, :context)
 
 TranscriptError = Class.new(StandardError)
 
@@ -116,8 +123,10 @@ def main(argv)
     cmd_usage(argv[1] || ENV["HC_TERMINAL_ID"] || abort("statusline: $HC_TERMINAL_ID is not set (run inside a hc terminal)"))
   elsif argv.first == "tokens" && argv.size <= 2
     cmd_tokens(argv[1])
+  elsif argv.first == "context" && argv.size <= 2
+    cmd_context(argv[1])
   else
-    abort "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>]]"
+    abort "statusline: usage: statusline.rb [usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
   end
 end
 
@@ -131,15 +140,14 @@ def cmd_line(status)
   fields = ctx ? { "ctx" => ctx } : {}
   fields.merge!(usage_source.limits(status))
   fields.merge!(system_percents)
-  tok = token_label(transcript)
-  fields["tok"] = tok if tok
+  fields.merge!(transcript_fields(transcript))
   cols = terminal&.fetch("cols", nil)
   rows = LAYOUTS.map { render(it, model, fields) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
   print((rows || render(LAYOUTS.last, model, fields)).join("\n"))
 end
 
 def render(layout, model, fields)
-  first = [model] + MAIN_LABELS.filter_map { |label| field(label, fields[label], layout[:main]) if fields.key?(label) }
+  first = [model, fields["over"]].compact + MAIN_LABELS.filter_map { |label| field(label, fields[label], layout[:main]) if fields.key?(label) }
   second = SYSTEM_LABELS.filter_map { |label| field(label, fields[label], layout[:system]) if fields.key?(label) }
   second += TAIL_LABELS.filter_map { fields[it] if fields.key?(it) }
   layout[:rows] == 1 ? [row(first + second)] : [row(first), row(second)].reject { it.empty? }
@@ -185,11 +193,20 @@ def cmd_usage(terminal)
 end
 
 def cmd_tokens(transcript)
-  usage = read_transcript_usage(transcript || recorded_transcript)
+  usage = read_transcript(transcript || recorded_transcript).totals
   puts "tokens #{token_total(usage)} cache #{cache_percent(usage)}%"
 rescue TranscriptError => e
   abort "statusline: #{e.message}"
 end
+
+def cmd_context(transcript)
+  context = read_transcript(transcript || recorded_transcript).context
+  puts "context #{context} #{over_limit?(context) ? "over" : "within"} #{CONTEXT_LIMIT}"
+rescue TranscriptError => e
+  abort "statusline: #{e.message}"
+end
+
+def over_limit?(context) = context > CONTEXT_LIMIT
 
 def transcript_file(session_id) = File.join(Dir.tmpdir, "statusline-transcript-#{session_id}")
 
@@ -217,12 +234,13 @@ rescue SystemCallError, ArgumentError => e
   raise TranscriptError, "cannot read recorded transcript: #{file} (#{e.message})"
 end
 
-def read_transcript_usage(path)
+def read_transcript(path)
   raise TranscriptError, "no transcript file: #{path}" unless path.is_a?(String) && !path.empty? && File.file?(path)
 
   usage = Hash.new(0)
   seen = {}
   count = 0
+  context = 0
   File.foreach(path, encoding: "UTF-8") do |line|
     next if line.strip.empty?
 
@@ -238,6 +256,9 @@ def read_transcript_usage(path)
     present = TOKEN_FIELDS.select { fields[it].is_a?(Numeric) }
     next if present.empty?
 
+    input = CACHE_INPUT_FIELDS.sum { fields[it].is_a?(Numeric) ? fields[it].to_i : 0 }
+    context = input if input.positive?
+
     id = message["id"]
     next if id && seen[id]
 
@@ -247,7 +268,7 @@ def read_transcript_usage(path)
   end
   raise TranscriptError, "no usage in transcript: #{path}" if count.zero?
 
-  usage
+  Transcript.new(usage, context)
 rescue JSON::ParserError, ArgumentError, SystemCallError, RangeError => e
   raise TranscriptError, "cannot read transcript #{path}: #{e.message}"
 end
@@ -259,11 +280,14 @@ def cache_percent(usage)
   input.zero? ? 0 : (usage[CACHE_READ] * 200 + input) / (2 * input)
 end
 
-def token_label(transcript)
-  usage = read_transcript_usage(transcript)
-  "tok #{compact_tokens(token_total(usage))} #{cache_percent(usage)}%"
+def transcript_fields(path)
+  transcript = read_transcript(path)
+  usage = transcript.totals
+  fields = { "tok" => "tok #{compact_tokens(token_total(usage))} #{cache_percent(usage)}%" }
+  fields["over"] = "#{color(100)}#{CONTEXT_MARK}#{RESET}" if over_limit?(transcript.context)
+  fields
 rescue TranscriptError
-  nil
+  {}
 end
 
 def compact_tokens(count)
