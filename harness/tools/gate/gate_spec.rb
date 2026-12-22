@@ -2,6 +2,8 @@ require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "../../test/spec_md/spec_md_world"
+require_relative "state"
+require_relative "merge"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
@@ -326,6 +328,19 @@ RSpec.part do
       expect(world.gate("abort").exit_code).to eq 0
       expect(world.gate("log").stdout).to include(GateWorld::TITLE)
       expect(world.git(repo, "status", "--short")).to include("app/a.txt")
+    end
+  end
+  requirement "gate は、merge に -h か --help を渡すと、使い方を出して 0 で終わる" do
+    it "使い方を出す" do
+      %w[-h --help].each do |flag|
+        result = world.gate("merge", flag)
+        expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{Gate::Merge::USAGE}\n", ""]
+      end
+      none = world.gate("merge")
+      two = world.gate("merge", "a", "b")
+      expect([none.exit_code, two.exit_code]).to eq [1, 1]
+      expect(none.stderr).to include(Gate::Merge::USAGE)
+      expect(two.stderr).to include(Gate::Merge::USAGE)
     end
   end
   requirement "gate は、merge で、枝を gate ok から wt rm まで順に通して取り込む" do

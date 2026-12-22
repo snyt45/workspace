@@ -1,6 +1,7 @@
 class Gate::Merge
   GATE = File.expand_path("gate", __dir__)
   MAIN = "main"
+  USAGE = "usage: gate merge <branch>"
   STAGES = [
     ["start", :find_checkouts],
     ["gate ok", :commit_with_gate_ok],
@@ -15,7 +16,8 @@ class Gate::Merge
   def initialize(context) = (@repo, @log = context.repo, context.merge_log)
 
   def call(*args)
-    raise Gate::Failed, "usage: gate merge <branch>" unless args.size == 1
+    return puts(USAGE) if args.size == 1 && %w[-h --help].include?(args.first)
+    raise Gate::Failed, USAGE unless args.size == 1
     @branch = args.first
     STAGES.each { |stage, step| run_stage(stage, step) }
     puts "merged: #{@merged}"
