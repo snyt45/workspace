@@ -1,4 +1,13 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "lib/hook_cli"
+module Guardrails
+  STOPS_THE_CALL = %w[command commit confidential].freeze
+end
+
+begin
+  require_relative "lib/hook_cli"
+rescue ScriptError, StandardError => e
+  warn "#{ARGV.first}/hook: #{e.message}"
+  exit(Guardrails::STOPS_THE_CALL.include?(ARGV.first) ? 2 : 1)
+end
 
 exit Guardrails::HookCli.new(ARGV, input: $stdin).call

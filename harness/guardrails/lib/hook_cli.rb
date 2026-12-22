@@ -20,7 +20,6 @@ module Guardrails
     HELP_FLAGS = %w[-h --help].freeze
     STOPPED = 2
     FAILED = 1
-    STOPS_THE_CALL = %w[command commit confidential].freeze
 
     def initialize(args, input:)
       @args = args
@@ -37,6 +36,9 @@ module Guardrails
       return emit(part::USAGE) if HELP_FLAGS.include?(part_args.first)
 
       run(name, part)
+    rescue ScriptError, StandardError => e
+      warn "#{name}/hook: #{e.message}"
+      STOPS_THE_CALL.include?(name) ? STOPPED : FAILED
     end
 
     private
@@ -53,9 +55,6 @@ module Guardrails
     def run(name, part)
       hook = JSON.parse(@input.read.force_encoding(Encoding::UTF_8), symbolize_names: true)
       finish(name, part.new(hook).call)
-    rescue StandardError => e
-      warn "#{name}/hook: #{e.message}"
-      STOPS_THE_CALL.include?(name) ? STOPPED : FAILED
     end
 
     def finish(name, result)
