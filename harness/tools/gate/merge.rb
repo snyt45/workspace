@@ -37,8 +37,10 @@ class Gate::Merge
   end
 
   def table
-    file = File.join(@worktree, Gate::Context::DOTGATE)
-    Gate::CheckTable.new(dotgate: File.file?(file) ? File.read(file, encoding: "UTF-8") : nil)
+    @table ||= begin
+      file = File.join(@repo.dir, Gate::Context::DOTGATE)
+      Gate::CheckTable.new(dotgate: File.file?(file) ? File.read(file, encoding: "UTF-8") : nil)
+    end
   end
 
   def run(folder, *command)
