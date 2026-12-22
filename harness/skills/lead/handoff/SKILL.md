@@ -9,14 +9,13 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 
 ## リードが引き継ぎを書くとき
 
-- 引き継ぐ前に、`docs/plans/todo.md` を今の状態に書き換える
 - session-chronicler の「状態を書く」を呼ぶ。渡す中身は、その入口に書かれた物
 
 ## リードが新しいリードを立てるとき
 
 - `claude --permission-mode auto --model opus` で立てる。リードの環境の `$CLAUDE_GO` が `1` のときと、cxgo に替えるときは `cxgo --permission-mode auto --model opus` で立てる
 - 最初の指示は `/lead` で始め、次の2つを書く
-  - タスクファイルと `docs/plans/todo.md` の場所
+  - タスクファイルと計画の一覧の場所
   - ユーザーに状態を伝えること。次の依頼が引き継ぎに入っていればすぐ始め、無ければ待つこと
 
 ## リードが herdr の中（`$HC_TERMINAL_ID` があるとき）で引き継ぐとき
