@@ -1,3 +1,5 @@
+require "tmpdir"
+
 class Gate::Repo
   attr_reader :dir
 
@@ -25,6 +27,17 @@ class Gate::Repo
   def present?(path)
     file = File.join(@dir, path)
     !under_link?(path) && (File.symlink?(file) || File.file?(file) || File.exist?(File.join(file, ".git")))
+  end
+
+  def tree(base, paths)
+    Dir.mktmpdir("gate-tree") do |dir|
+      env = { "GIT_INDEX_FILE" => File.join(dir, "index") }
+      git("read-tree", base, env:)
+      existing, missing = paths.partition { present?(it) }
+      git("add", "-A", "--", *existing, env:) unless existing.empty?
+      git("update-index", "--force-remove", "--", *missing, env:) unless missing.empty?
+      git("write-tree", env:).strip
+    end
   end
 
   private

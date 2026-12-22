@@ -11,12 +11,23 @@ RSpec.part do
   let(:file) { File.join(Dir.mktmpdir, "log.jsonl") }
   let(:records) { Gate::Records.new(file) }
   let(:old) { JSON.generate("outcome" => "ok", "commit" => "abc1234def", "plan" => plan.("甲"), "failures" => 5, "screens" => ["one\n", "two\n"]) }
-  requirement "同じ計画の記録があるとき、gate は、不合格だった回を数え、前の形の記録は0として読む" do
+  requirement "同じ計画の記録があるとき、gate は、不合格を数え、前の回を探し、前の形の記録は0として読む" do
     it "数える" do
       records.add(outcome: "abort", commit: nil, plan: plan.("甲"), files: [], attempts: [{ "failed" => true }, { "failed" => false }])
       records.add(outcome: "abort", commit: nil, plan: plan.("乙"), files: [], attempts: [{ "failed" => true }])
       File.open(file, "a") { it.puts old }
       expect([records.failures(plan.("甲")), records.failures(plan.("丙"))]).to eq [1, 0]
+    end
+    it "前の回を探す" do
+      treed = { "tree" => "t1", "findings" => [], "decisions" => [] }
+      bare = { "findings" => [], "decisions" => [] }
+      records.add(outcome: "abort", commit: nil, plan: plan.("甲"), plan_file: "p.yml", base: "b1", files: [], attempts: [treed])
+      expect(records.previous_round(file: "p.yml", base: "b1", attempts: [bare, treed])).to eq treed
+      expect(records.previous_round(file: "p.yml", base: "b1", attempts: [bare])).to eq treed
+      records.add(outcome: "abort", commit: nil, plan: plan.("甲"), plan_file: "p.yml", base: "b1", files: [], attempts: [bare, treed.merge("tree" => "t2")])
+      expect(records.previous_round(file: "p.yml", base: "b1", attempts: [])["tree"]).to eq "t2"
+      expect(records.previous_round(file: "q.yml", base: "b1", attempts: [])).to be_nil
+      expect(records.previous_round(file: "p.yml", base: "b2", attempts: [])).to be_nil
     end
   end
   requirement "記録の一覧を出すとき、gate は、新しい順に出し、記録を書けない時は警告を出して続ける" do

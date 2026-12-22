@@ -14,6 +14,7 @@ RSpec.part do
   let(:repo) { Gate::Repo.new(dir) }
   let(:state) { Gate::State.new(File.join(dir, ".git/gate.json")) }
   let(:plan) { File.join(home, "plan.yml") }
+  let(:records) { Gate::Records.new(File.join(dir, ".git/gate/log.jsonl")) }
   let(:text) { "title: 題\npurpose: 目的\nscope:\n  - a/**\nspec:\n  - 仕様\ndesign:\n  - 設計\n" }
   before do
     File.write(plan, text)
@@ -21,17 +22,38 @@ RSpec.part do
     File.write(File.join(dir, "a/x"), "1\n")
     system("git init -q && git add a && git -c user.name=t -c user.email=t@t commit -q -m first", chdir: dir)
   end
-  def run_check(review: nil, dotgate: nil, carried: {}, spec_changes: nil, base: repo.head, without_approved_comments: false, common: "", approve_comments: false)
+  def run_check(review: nil, dotgate: nil, carried: {}, spec_changes: nil, base: repo.head, attempts: [], without_approved_comments: false, common: "", approve_comments: false)
     state.create(plan: { "file" => plan, "text" => text }, base:, carried:)
+    attempts.each { state.add_attempt(it) }
     File.write(state_file, JSON.generate(JSON.parse(File.read(state_file)).reject { |key, _| key == "approved_comments" })) if without_approved_comments
     stub_const("Gate::Check::REVIEW", review) if review
     stub_const("Gate::Check::SPEC_CHANGES", spec_changes) if spec_changes
-    @check = Gate::Check.new(state:, repo:, screen: Gate::Screen.new(io), table: Gate::CheckTable.new(common:, dotgate:, harness: home), failures: 0, limit: 3, approve_comments:)
+    @check = Gate::Check.new(state:, repo:, records:, screen: Gate::Screen.new(io), table: Gate::CheckTable.new(common:, dotgate:, harness: home), failures: 0, limit: 3, approve_comments:)
     [begin; @check.call; :passed; rescue Gate::Failed; :failed; end, @check.attempt]
   end
   def state_file = File.join(dir, ".git/gate.json")
   def script(name, code, text = "x") = File.join(home, name).tap { File.write(it, "#!/bin/sh\necho '#{text}'\n#{code}\n"); File.chmod(0o755, it) }
-  def fake_review(code, text) = script("review-#{code}", "[ #{code} = 2 ] && echo broken >&2\nexit #{code}", text)
+  def fake_review(code, text, result: { "findings" => [], "decisions" => [] })
+    n = @reviews = (@reviews || 0) + 1
+    data = File.join(home, "result-#{n}.json")
+    File.write(data, JSON.generate(result))
+    File.join(home, "review-#{n}").tap do |path|
+      File.write(path, <<~SH)
+        #!/bin/sh
+        [ #{code} = 2 ] && { echo broken >&2; exit 2; }
+        printf '%s\\n' "$@" > #{File.join(home, "args-#{n}")}
+        while [ $# -gt 0 ]; do
+          [ "$1" = "--save-result" ] && cp #{data} "$2"
+          [ "$1" = "--previous" ] && cp "$2" #{File.join(home, "previous-#{n}.json")}
+          shift
+        done
+        echo '#{text}'
+        exit #{code}
+      SH
+      File.chmod(0o755, path)
+    end
+  end
+  def review_args(n = @reviews) = File.readlines(File.join(home, "args-#{n}"), chomp: true)
   requirement "review より前の段で止まるとき、gate は、review を呼ばず、数えない" do
     it "止める" do
       results = []
@@ -89,10 +111,10 @@ RSpec.part do
       expect(run_check(review: fake_review(0, "ok")).first).to eq :failed
     end
   end
-  requirement "範囲の中だけを変えた時、gate は、review の終了コードで、合格・不合格（数える）・実行できない（数えない）を分ける" do
+  requirement "review の回の記録と終了コードと、前の回の確認を、gate は扱う" do
     it "分ける" do
       File.write(File.join(dir, "a/x"), "2\n")
-      expect(run_check(review: fake_review(0, "ok")).then { |r, a| [r, a["failed"], a["review_command"]] }).to eq [:passed, false, File.join(home, "review-0")]
+      expect(run_check(review: fake_review(0, "ok")).then { |r, a| [r, a["failed"]] }).to eq [:passed, false]
       state.delete
       expect(run_check(review: fake_review(1, "bad")).then { |r, a| [r, a["reviewed"], a["failed"]] }).to eq [:failed, true, true]
       state.delete
@@ -102,6 +124,49 @@ RSpec.part do
     it "承認済みのコメントのキーが無い状態でも通す" do
       File.write(File.join(dir, "a/x"), "2\n")
       expect(run_check(review: fake_review(0, "ok"), without_approved_comments: true).first).to eq :passed
+    end
+    it "記録する" do
+      File.write(File.join(dir, "a/x"), "2\n")
+      result = { "findings" => [{ "id" => "F1", "by" => "first", "file" => "a/x", "line" => 1, "text" => "t" }], "decisions" => [{ "finding" => "F1", "required" => false, "reason" => "r" }] }
+      base = repo.head
+      passed, attempt = run_check(review: fake_review(0, "ok", result:))
+      expect(passed).to eq :passed
+      expect(attempt.slice("plan", "findings", "decisions")).to eq("plan" => text, "findings" => result["findings"], "decisions" => result["decisions"])
+      expect(attempt.keys).not_to include("checks", "review_command")
+      expect(repo.git("show", "#{attempt['tree']}:a/x")).to eq "2\n"
+      expect([repo.git("diff", "--cached", "--name-only"), repo.head]).to eq ["", base]
+    end
+    it "前の回を渡し、tree の無い回は渡さない" do
+      File.write(File.join(dir, "a/x"), "2\n")
+      found = { "findings" => [{ "id" => "F1", "by" => "first", "file" => "a/x", "line" => 1, "text" => "前の指摘" }], "decisions" => [{ "finding" => "F1", "required" => true, "reason" => "r" }] }
+      _, attempt = run_check(review: fake_review(1, "bad", result: found))
+      run_check(review: fake_review(0, "ok"), attempts: [attempt])
+      expect(review_args.grep(/--previous/)).not_to be_empty
+      previous = JSON.parse(File.read(File.join(home, "previous-#{@reviews}.json")))
+      expect(previous.slice("plan", "tree", "findings", "decisions")).to eq(attempt.slice("plan", "tree", "findings", "decisions"))
+
+      records.add(outcome: "abort", commit: nil, plan: text, plan_file: plan, base: repo.head, files: ["a/x"], attempts: [attempt])
+      run_check(review: fake_review(0, "ok"))
+      expect(review_args.grep(/--previous/)).not_to be_empty
+      expect(JSON.parse(File.read(File.join(home, "previous-#{@reviews}.json")))["tree"]).to eq attempt["tree"]
+
+      file = File.join(dir, ".git/gate/log.jsonl")
+      File.write(file, JSON.generate("outcome" => "ok", "commit" => "abc1234", "plan" => text, "plan_file" => plan, "base" => repo.head, "files" => ["a/x"], "attempts" => [{ "screen" => "old\n", "reviewed" => true, "failed" => false, "findings" => [], "decisions" => [] }]) + "\n")
+      run_check(review: fake_review(0, "ok"))
+      expect(review_args.grep(/--previous/)).to be_empty
+    end
+    it "1件1行で出す" do
+      File.write(File.join(dir, "a/x"), "2\n")
+      found = { "findings" => [{ "id" => "F1", "file" => "a/x", "line" => 1, "text" => "甲" }], "decisions" => [{ "finding" => "F1", "required" => true, "reason" => "r" }] }
+      _, attempt = run_check(review: fake_review(0, "ok", result: found))
+      previous = [{ "finding" => "F1", "file" => "a/x", "line" => 1, "text" => "甲", "fixed" => true, "reason" => "直した" }, { "finding" => "F2", "file" => "a/x", "line" => 1, "text" => "乙", "fixed" => false, "reason" => "残る" }]
+      result = { "findings" => [], "decisions" => [], "previous" => previous }
+      run_check(review: fake_review(0, "ok", result:), attempts: [attempt])
+      lines = io.string.lines(chomp: true).select { it.include?("previous finding") }
+      expect(lines.size).to eq 2
+      expect(lines.find { it.include?("甲") }).to include("fixed")
+      expect(lines.find { it.include?("甲") }).not_to include("not fixed")
+      expect(lines.find { it.include?("乙") }).to include("not fixed", "残る")
     end
   end
   requirement "通った時、gate は、対象・計画・.gate のどれかが変わると変わる照合用の値を、状態に残す" do

@@ -19,14 +19,14 @@ class Gate::Context
   def build_check(screen, approve_comments: false)
     dotgate = File.join(@repo.dir, DOTGATE)
     table = Gate::CheckTable.new(common: File.read(COMMON_CHECKS, encoding: "UTF-8"), dotgate: File.file?(dotgate) ? File.read(dotgate, encoding: "UTF-8") : nil, harness: HARNESS)
-    Gate::Check.new(state: @state, repo: @repo, screen:, table:, failures:, limit: MAX_FAILURES, approve_comments:)
+    Gate::Check.new(state: @state, repo: @repo, records: @records, screen:, table:, failures:, limit: MAX_FAILURES, approve_comments:)
   end
 
   def failures = @state.attempts.count { it["failed"] } + @records.failures(@state.plan["text"])
   def start_plan = Plan.read(@state.plan["text"])
 
   def keep_record(outcome, paths, commit)
-    @records.add(outcome:, commit:, plan: @state.plan["text"], files: paths, attempts: @state.attempts)
+    @records.add(outcome:, commit:, plan: @state.plan["text"], plan_file: @state.plan["file"], base: @state.base, files: paths, attempts: @state.attempts)
     @state.delete
   end
 end

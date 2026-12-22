@@ -1,3 +1,5 @@
+require "tempfile"
+
 class Gate
   class Check
     SPEC_CHANGES = File.expand_path("spec_changes", __dir__)
@@ -6,14 +8,14 @@ class Gate
     COMMENT_CHECK = "tools/review/check-comments"
     COMMENT_LINE = /\A.+:\d+（.*）\z/
 
-    def initialize(state:, repo:, screen:, table:, failures:, limit:, approve_comments: false)
+    def initialize(state:, repo:, records:, screen:, table:, failures:, limit:, approve_comments: false)
       @state = state
       @repo = repo
+      @records = records
       @screen = screen
       @table = table
       @failures, @limit = failures, limit
       @approve_comments = approve_comments
-      @timings = []
       @review = { "reviewed" => false, "failed" => false }
     end
 
@@ -26,7 +28,7 @@ class Gate
       raise Failed, "" unless passed
     end
 
-    def attempt = { "screen" => @screen.text, "checks" => @timings, "review_command" => REVIEW, "approved_comments" => @state.approved_comments }.merge(@review)
+    def attempt = { "screen" => @screen.text, "approved_comments" => @state.approved_comments }.merge(@review)
 
     def fingerprint(changed) = Digest::SHA256.hexdigest([@repo.content_hashes(changed), live_text, @table.dotgate, @table.common].to_json)
 
@@ -99,7 +101,6 @@ class Gate
     def run(entry, label)
       started = clock
       output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, entry.command, chdir: @repo.dir)
-      @timings << { "command" => entry.name, "seconds" => (clock - started).round(1) }
       passed, details = comment_check?(entry) ? comment_outcome(output, status) : [status.success?, status.success? ? [] : output.lines(chomp: true)]
       @screen.row(label, "#{passed ? '✓' : '✗'} #{entry.name}", clock - started)
       details.each { @screen.row(nil, "    #{it}") }
@@ -125,13 +126,39 @@ class Gate
     end
 
     def review_stage
-      command = [Shellwords.escape(REVIEW), "--plan", Shellwords.escape(@state.plan["file"]), "--criteria", Shellwords.escape(CRITERIA), "--base", @state.base].join(" ")
-      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, command, chdir: @repo.dir)
-      @review["reviewed"] = true
-      @review["failed"] = status.exitstatus == 1
-      return review_lines(out, status.exitstatus == 0 ? "✓" : "✗") if [0, 1].include?(status.exitstatus)
-      @screen.row("review", "✗ review could not run: #{err.strip.lines.first.to_s.strip}")
-      false
+      tree = @repo.tree(@state.base, paths)
+      previous = @records.previous_round(file: @state.plan["file"], base: @state.base, attempts: @state.attempts)
+      Tempfile.create("gate-review") do |result|
+        out, err, status = run_review(result.path, previous, tree)
+        @review["reviewed"] = true
+        @review["failed"] = status.exitstatus == 1
+        return @screen.row("review", "✗ review could not run: #{err.strip.lines.first.to_s.strip}") unless [0, 1].include?(status.exitstatus)
+        data = (JSON.parse(File.read(result.path, encoding: "UTF-8")) rescue nil)
+        return @screen.row("review", "✗ review could not run: no review result") unless data
+        @review.merge!(data)
+        passed = review_lines(out, status.success? ? "✓" : "✗")
+        previous_lines
+        passed
+      end
+    end
+
+    def run_review(result, previous, tree)
+      command = [REVIEW, "--plan", @state.plan["file"], "--criteria", CRITERIA, "--base", @state.base, "--save-result", result]
+      @review["plan"], @review["tree"] = live_text, tree
+      return capture_review(command) unless previous
+      Tempfile.create("gate-previous") do |file|
+        file.write(JSON.generate(previous.slice("findings", "decisions", "previous", "plan", "tree")))
+        file.flush
+        return capture_review(command + ["--previous", file.path])
+      end
+    end
+
+    def capture_review(command) = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, *command, chdir: @repo.dir)
+
+    def previous_lines
+      Array(@review["previous"]).grep(Hash).each do |item|
+        @screen.row(nil, "previous finding #{item['finding']} (#{item['file']}:#{item['line']}) #{item['fixed'] ? 'fixed' : 'not fixed'}: #{item['text']} (#{item['reason']})")
+      end
     end
 
     def review_lines(text, mark)

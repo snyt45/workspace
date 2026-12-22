@@ -9,12 +9,16 @@ class Gate
       @file = file
     end
 
-    def add(outcome:, commit:, plan:, files:, attempts:)
+    def add(outcome:, commit:, plan:, files:, attempts:, plan_file: nil, base: nil)
       FileUtils.mkdir_p(File.dirname(@file))
-      entry = { "time" => Time.now.iso8601, "outcome" => outcome, "commit" => commit, "plan" => plan, "files" => files, "attempts" => attempts }
+      entry = { "time" => Time.now.iso8601, "outcome" => outcome, "commit" => commit, "plan" => plan, "plan_file" => plan_file, "base" => base, "files" => files, "attempts" => attempts }
       File.open(@file, "a") { it.puts JSON.generate(entry) }
     rescue SystemCallError, IOError => e
       warn "could not write the record: #{e.message}"
+    end
+
+    def previous_round(file:, base:, attempts:)
+      (attempts.reverse + all.reverse.select { it["plan_file"] == file && it["base"] == base }.flat_map { attempts_of(it).reverse }).find { previous?(it) }
     end
 
     def failures(plan_text)
@@ -41,5 +45,7 @@ class Gate
 
     # 理由: attempts を持たない前の形の記録は、screens の1枚ずつを1回として読み、不合格の数は0にする
     def attempts_of(record) = record["attempts"] || record.fetch("screens", []).map { { "screen" => it, "failed" => false } }
+
+    def previous?(attempt) = attempt["tree"].is_a?(String) && attempt["findings"].is_a?(Array) && attempt["decisions"].is_a?(Array)
   end
 end
