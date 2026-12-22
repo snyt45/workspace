@@ -1,3 +1,4 @@
+require "optparse"
 require_relative "failure"
 require_relative "options"
 require_relative "rules"
@@ -24,7 +25,7 @@ module StartWorker
     USAGE_LINE = "usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder> (start-worker --help)"
 
     def initialize(args, own_terminal: ENV["HC_TERMINAL_ID"].to_s)
-      @args = args.dup
+      @args = args
       @own_terminal = own_terminal
     end
 
@@ -45,23 +46,23 @@ module StartWorker
       0
     end
 
+    FLAGS = %i[frame separate claude].freeze
+    VALUE_OPTIONS = %i[model task].freeze
+    OPTION_NAMES = (FLAGS + VALUE_OPTIONS).map { |name| "--#{name}" }.freeze
+
     def parse_options
-      frame = @args.delete("--frame")
-      separate = @args.delete("--separate")
-      claude = @args.delete("--claude")
-      model = "sonnet"
-      task = nil
-      if (index = @args.index("--model"))
-        model = @args[index + 1] or raise Failure, USAGE_LINE
-        @args.slice!(index, 2)
+      raise Failure, USAGE_LINE if @args.any? { |arg| arg.start_with?("-") && !OPTION_NAMES.include?(arg) }
+      found = { frame: false, separate: false, claude: false, model: "sonnet", task: nil }
+      parser = OptionParser.new do |o|
+        o.require_exact = true
+        FLAGS.each { |flag| o.on("--#{flag}") { found[flag] = true } }
+        VALUE_OPTIONS.each { |flag| o.on("--#{flag} VALUE") { found[flag] = it } }
       end
-      if (index = @args.index("--task"))
-        task = @args[index + 1] or raise Failure, USAGE_LINE
-        @args.slice!(index, 2)
-      end
-      raise Failure, USAGE_LINE if @args.any? { it.start_with?("-") } || @args.size > 1
-      raise Failure, USAGE_LINE if @args.empty? && (!frame || separate)
-      Options.new(frame: !frame.nil?, separate: !separate.nil?, claude: !claude.nil?, model:, task:, folder: @args.first)
+      folder, *rest = parser.parse(@args)
+      raise Failure, USAGE_LINE if rest.any? || (folder.nil? && (!found[:frame] || found[:separate]))
+      Options.new(folder:, **found)
+    rescue OptionParser::ParseError
+      raise Failure, USAGE_LINE
     end
 
     def print_frame(options)

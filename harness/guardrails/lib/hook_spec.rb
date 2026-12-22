@@ -48,6 +48,7 @@ RSpec.part do
         result = hook(part, "--help")
         expect(result.exit_code).to eq 0
         expect(result.stdout).to start_with("hook - guardrails/#{part} ")
+        expect(result.stdout.lines.size).to eq 1
         expect(result.stderr).to eq ""
         expect(hook(part, "-h").stdout).to eq result.stdout
       end

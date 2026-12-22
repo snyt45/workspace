@@ -18,38 +18,30 @@ module StartWorker
     end
 
     def name_lead(name, pane)
-      failed = name_terminal(name, @own_terminal, pane)
-      raise Failure, "#{report(name, failed)}. Nothing was started" unless failed.empty?
+      name_terminal(name, @own_terminal, pane, after_failure: "Nothing was started")
       warn "start-worker: named the lead #{name}"
     end
 
-    def name_worker(name, terminal, pane)
-      failed = name_terminal(name, terminal, pane)
-      raise Failure, "#{report(name, failed)}. #{terminal} (#{pane}) is left running" unless failed.empty?
+    def name_worker(name, terminal, pane) = name_terminal(name, terminal, pane, after_failure: "#{terminal} (#{pane}) is left running")
+
+    def label_worker(terminal, pane, **labels)
+      labels.compact.each do |key, value|
+        raise Failure, "could not label #{terminal} (#{pane}) #{key}=#{value}. It is left running" unless label(terminal, key, value)
+      end
     end
-
-    def label_agent(agent, terminal, pane) = label("agent", agent, terminal, pane)
-
-    def label_worktree(worktree, terminal, pane) = label("worktree", worktree, terminal, pane)
-
-    def label_task(task, terminal, pane) = label("task", task, terminal, pane)
 
     private
 
-    def label(key, value, terminal, pane)
-      raise Failure, "could not label #{terminal} (#{pane}) #{key}=#{value}. It is left running" unless system("hc", "label", terminal, "#{key}=#{value}", out: File::NULL)
-    end
+    def label(terminal, key, value) = system("hc", "label", terminal, "#{key}=#{value}", out: File::NULL)
 
-    def name_terminal(name, terminal, pane)
-      failed = []
-      failed << "pane.rename" unless @herdr.rename_pane(name, pane)
-      failed << "hc label" unless system("hc", "label", terminal, "name=#{name}", out: File::NULL)
-      failed
-    end
-
-    def report(name, failed)
-      return "could not name #{name} (pane.rename and hc label both failed)" if failed.size == 2
-      "named #{name} with #{failed.first == 'pane.rename' ? 'hc label' : 'pane.rename'} only (#{failed.first} failed)"
+    def name_terminal(name, terminal, pane, after_failure:)
+      renamed, labeled = @herdr.rename_pane(name, pane), label(terminal, "name", name)
+      return if renamed && labeled
+      problem = if renamed then "named #{name} with pane.rename only (hc label failed)"
+                elsif labeled then "named #{name} with hc label only (pane.rename failed)"
+                else "could not name #{name} (pane.rename and hc label both failed)"
+                end
+      raise Failure, "#{problem}. #{after_failure}"
     end
   end
 end

@@ -3,10 +3,7 @@ require_relative "wide_rm"
 
 module Command
   class Cli
-    USAGE = <<~TEXT
-      hook - guardrails/command の Claude Code PreToolUse hook（Bash）。本番と「反映」の操作と、広すぎる対象の削除を止め、理由を stderr に出して exit 2。
-      本番の語は command/production-words（書き方は command/production-words.sample）。無い・空なら全部の Bash を止める。
-    TEXT
+    USAGE = "hook - guardrails/command の hook。本番の操作と、まとめて変える・消すコマンドを止める"
 
     WORDS_FILE = File.join(__dir__, "production-words")
 

@@ -5,14 +5,7 @@ require_relative "push"
 
 module Commit
   class Cli
-    USAGE = <<~TEXT
-      hook - guardrails/commit の Claude Code PreToolUse hook（Bash）。git commit を止め、理由を stderr に出して exit 2。
-      止めるのは、gate が開いている間と、リポジトリの一番上に .gate があるとき（gate が開いていなくても、gate start で開き、gate check、gate ok でコミットする）。
-      git merge・git rebase・git cherry-pick は止めない。
-      git push が origin の既定ブランチ（main）へ送るときは、止めずに、送るブランチとコミット数を添えて、ユーザーへの確認を出す（permissionDecision "ask"）。.gate の有無に関わらない。main 以外への push は、何も出さない。
-      打つ命令が git commit かは、引用符と heredoc の本文を除いて見る（echo "git commit" は止めない）。git -C <別のリポジトリ> commit は、その先のリポジトリを見る。
-      gate が開いている印は、そのリポジトリの .git/gate.json（worktree ならその worktree の git フォルダ）。コミットは gate ok だけがする。
-    TEXT
+    USAGE = "hook - guardrails/commit の hook。gate を通らない git commit を止め、main への push は確認を出す"
 
     GATE_STEPS = "This repository commits through gate: open it with gate start, verify with gate check, commit with gate ok"
 

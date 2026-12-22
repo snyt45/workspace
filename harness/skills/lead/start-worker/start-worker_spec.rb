@@ -240,7 +240,8 @@ RSpec.part do
   requirement "start-worker は、引数が足りないか知らないとき、使い方の1行を出して失敗する" do
     it "引数なし・知らない選択肢・多すぎる引数・--frame と --separate だけのとき、同じ使い方の1行を出す" do
       usage = "start-worker: usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder> (start-worker --help)\n"
-      results = [start_worker, start_worker("--x", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate"), start_worker("--task")]
+      results = [start_worker, start_worker("--x", "repo"), start_worker("--sep", "repo"), start_worker("--help", "repo"),
+                 start_worker("--model=opus", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate"), start_worker("--task")]
       expect(results.map { |result| [result.exit_code, result.stderr] }).to all(eq [1, usage])
       expect(calls).to eq []
     end

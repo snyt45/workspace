@@ -30,9 +30,7 @@ module StartWorker
       prompt = "#{@rules.text(lead:)}\n#{task}"
       terminal, pane = @herdr.start(space, workers, command_for(agent, folder, prompt, worker_name))
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_agent(agent, terminal, pane)
-      @naming.label_worktree(File.basename(folder), terminal, pane)
-      @naming.label_task(@options.task, terminal, pane) if @options.task
+      @naming.label_worker(terminal, pane, agent: agent, worktree: File.basename(folder), task: @options.task)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", "agent #{agent}"
     end
