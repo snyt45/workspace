@@ -215,6 +215,13 @@ RSpec.part do
     end
   end
 
+  requirement "write-doc は、読み手を走らせる役を、models.read のモデルで動かし、指定が無ければ haiku で動かす" do
+    it "動かす" do
+      expect(workflow("document").dig("models", "run-readers")).to eq "haiku"
+      expect(workflow("document_with_model").dig("models", "run-readers")).to eq "sonnet"
+    end
+  end
+
   requirement "write-doc は、読み手にファイルと問いとモデルを渡し、直し役に URL かファイルを渡す" do
     it "ページ型と文書型で、読み手の入力と直し役の指示が変わり、models.read が優先する" do
       expect(readers_input("readable")).to eq({ "ページのファイル" => "/tmp/page.html", "ページが答える問い" => "何を選ぶか", "モデル" => "haiku" })

@@ -16,6 +16,7 @@ const FACTS = { A: ['事実A'], B: ['事実B'] }
 const prompts = {}
 const calls = {}
 const schemas = {}
+const models = {}
 const phases = []
 
 const failed = (...names) => names.some(name => scenario.includes(name))
@@ -60,6 +61,7 @@ const run = async (name, args) => {
     prompts[label] = prompt
     calls[label] = (calls[label] || 0) + 1
     schemas[label] = options.schema
+    models[label] = options.model
     return answers[label]()
   }
   const execute = new AsyncFunction('args', 'agent', 'phase', 'parallel', 'workflow', source)
@@ -76,4 +78,4 @@ const requests = {
 const kind = scenario.startsWith('document_with_facts') ? 'documentWithFacts' : scenario === 'document_with_model' ? 'documentWithModel' : scenario.startsWith('document') ? 'document' : scenario.startsWith('pr') ? 'pr' : 'research'
 const [name, args] = requests[kind]
 const result = await run(name, args)
-process.stdout.write(JSON.stringify({ prompts, schemas, calls, phases, result }))
+process.stdout.write(JSON.stringify({ prompts, schemas, models, calls, phases, result }))

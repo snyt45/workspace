@@ -265,7 +265,7 @@ const POLISHED_PAGE_SCHEMA = {
 
 const ROLES = {
   'draft-page': { phase: 'Draft', schema: PAGE_SCHEMA, model: 'write', agentType: GENERAL_PURPOSE },
-  'run-readers': { phase: 'Fresh Eyes', schema: READERS_SCHEMA, agentType: GENERAL_PURPOSE },
+  'run-readers': { phase: 'Fresh Eyes', schema: READERS_SCHEMA, model: 'read', agentType: GENERAL_PURPOSE },
   'polish-page': { phase: 'Polish', schema: POLISHED_PAGE_SCHEMA, model: 'revise', agentType: GENERAL_PURPOSE },
   'gather-facts': { phase: 'Gather', schema: FACTS_SCHEMA, model: 'facts' },
   'draft-document': { phase: 'Draft', schema: DRAFT_SCHEMA, model: 'write' },

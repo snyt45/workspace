@@ -41,7 +41,7 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 | `sources` | 事実を確かめてよい場所 |
 | `current` | 今の文書（直すとき） |
 | `facts` | `{ <節の id>: ['事実（根拠）'] }`。ある節は事実集めを飛ばす。テストの結果など、呼ぶ側が持つ事実を渡す |
-| `models` | `{ facts, write, read, revise }`。read は読み手の `claude -p` のモデル。省略時は read だけ haiku、ほかはセッションのモデル |
+| `models` | `{ facts, write, read, revise }`。read は、読み手の `claude -p` と、読み手を走らせる役（`run-readers`）のモデル。省略時は read だけ haiku、ほかはセッションのモデル |
 
 返り値は `markdown`、`chars`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`。`findings` は `{ total, fixed, unfixed, unaccounted }`（指摘の数、直した数、left に入れた数、直し役がどちらにも入れなかった番号）。直さなかった指摘と unaccounted は、全部が `left` に理由つきで入る。
 
