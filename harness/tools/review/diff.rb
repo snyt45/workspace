@@ -81,7 +81,7 @@ module Review
       found = Hash.new { |hash, file| hash[file] = {} }
       file = line = nil
       hunk = false
-      diff.each_line(chomp: true) do |row|
+      diff.scrub.each_line(chomp: true) do |row|
         if row.start_with?("diff --git ")
           file = line = nil
           hunk = false
@@ -92,7 +92,7 @@ module Review
           hunk = true
           line = match[1].to_i
         elsif file && line && hunk && row.start_with?("+")
-          found[file][line] = true
+          found[file][line] = row.delete_prefix("+")
           line += 1
         elsif file && line && hunk && row.start_with?(" ")
           line += 1

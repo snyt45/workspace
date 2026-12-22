@@ -175,6 +175,20 @@ RSpec.part do
     end
   end
 
+  requirement "review は、前の回の必須の指摘が引用した行を今回の差分が足していなくても必須に残す" do
+    it "直っていない前の回の指摘を、足した行の外でも必須に残す" do
+      old_tree = tree(%w[app/a.rb])
+      world.write("repo/app/a.rb", "x = 2\ny = 1\n")
+      old = finding("F1", "前の指摘", line: 2)
+      previous = previous_file(findings: [old], decisions: [required(old)], tree: old_tree)
+      answer("confirm", decisions: [], previous: [{ "finding" => "F1", "fixed" => false, "reason" => "残る" }])
+      run = run_review("--previous", previous, "--save-result", world.path("result.json"), files: "app/a.rb")
+      expect(run.exit_code).to eq 1
+      expect(run.stdout).to include("前の指摘")
+      expect(saved["decisions"]).to eq([{ "finding" => "F1", "required" => true, "reason" => "not fixed since the previous round: 残る" }])
+    end
+  end
+
   requirement "review は、--previous を使用法に出し、読めない前の回の記録では終了コード2で終わる" do
     it "出して終わる" do
       help = world.run([ROUND_REVIEW, "--help"])

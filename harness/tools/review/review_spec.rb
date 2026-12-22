@@ -280,6 +280,59 @@ RSpec.part do
     end
   end
 
+  requirement "review は、初見の指示文に説明の段を持たず、指示文4つの行数を 141 より少なくする" do
+    it "説明の段を消し、4つの指示文の合計を 141 行より少なくする" do
+      expect(File.read(File.join(PROMPTS, "first.md"))).not_to include("説明してみる", "自分の言葉", "説明できない")
+      lines = Dir[File.join(PROMPTS, "*.md")].sum { File.readlines(it).size }
+      expect(lines).to be < 141
+    end
+  end
+
+  requirement "review は、指摘の場所のファイルか行が作業ツリーに無ければ必須にせず理由に残す" do
+    it "ファイルが無い指摘と行が無い指摘を任意にし、場所がある指摘は必須のままにする" do
+      answer("first", findings: [
+        { file: "app/a.rb", line: 1, text: "場所がある" },
+        { file: "app/none.rb", line: 1, text: "ファイルが無い" },
+        { file: "app/a.rb", line: 2, text: "行が無い" }
+      ])
+      answer("confirm", decisions: [
+        { finding: "F1", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "甲", required: true },
+        { finding: "F2", scene: "", trace: [{ file: "app/none.rb", line: 1, quote: "x = 2" }], reason: "乙", required: true },
+        { finding: "F3", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "丙", required: true }
+      ])
+      world.write("repo/app/a.rb", "x = 2\n")
+      run = run_review("--save-result", world.path("result.json"))
+      expect(run.exit_code).to eq 1
+      expect(saved["decisions"].map { it["required"] }).to eq([true, false, false])
+      expect(saved["decisions"][1]["reason"]).to include("working tree", "app/none.rb:1", "乙")
+      expect(saved["decisions"][2]["reason"]).to include("working tree", "app/a.rb:2", "丙")
+    end
+  end
+
+  requirement "review は、必須の指摘の引用が今回の差分で足した行に無ければ任意にして理由に残す" do
+    it "足した行の引用は必須のままにし、足していない行と消した行の引用は任意にする" do
+      world.write("repo/app/a.rb", "x = 1\ny = 1\n")
+      world.git(repo, "add", "app/a.rb")
+      world.git(repo, "commit", "-q", "-m", "two lines")
+      world.write("repo/app/a.rb", "x = 2\ny = 1\n")
+      answer("first", findings: [
+        { file: "app/a.rb", line: 1, text: "足した行" },
+        { file: "app/a.rb", line: 1, text: "変えていない行" },
+        { file: "app/a.rb", line: 1, text: "消した行" }
+      ])
+      answer("confirm", decisions: [
+        { finding: "F1", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "甲", required: true },
+        { finding: "F2", scene: "", trace: [{ file: "app/a.rb", line: 2, quote: "y = 1" }], reason: "乙", required: true },
+        { finding: "F3", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 1" }], reason: "丙", required: true }
+      ])
+      run = run_review("--save-result", world.path("result.json"))
+      expect(run.exit_code).to eq 1
+      expect(saved["decisions"].map { it["required"] }).to eq([true, false, false])
+      expect(saved["decisions"][1]["reason"]).to include("added lines", "app/a.rb:2", "乙")
+      expect(saved["decisions"][2]["reason"]).to include("added lines", "app/a.rb:1", "丙")
+    end
+  end
+
   requirement "review は、使い方を聞かれると、何をする道具かを1行目に出す" do
     it "道具の --help の1行目に道具の名前を出す" do
       tools = [CHECK_COMMENTS, REVIEW, REVIEW_PLAN, MEASURE]

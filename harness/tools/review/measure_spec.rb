@@ -67,7 +67,7 @@ RSpec.part do
     it "数え直す" do
       texts = %w[空が通る 空の入力で壊れる 名前が曖昧 ログが無い 変数が短い 例外の扱い]
       answer("first", findings: texts.map { { file: "app/a.rb", line: 1, text: it } })
-      answer("confirm", decisions: %w[F1 F2 F3 F4 F6].map { { "finding" => it, "scene" => "s", "trace" => [{ "file" => "app/a.rb", "line" => 1, "quote" => "x = 1" }], "reason" => "r", "required" => true } } +
+      answer("confirm", decisions: %w[F1 F2 F3 F4 F6].map { { "finding" => it, "scene" => "s", "trace" => [{ "file" => "app/a.rb", "line" => 1, "quote" => "x = 2" }], "reason" => "r", "required" => true } } +
         [{ "finding" => "F5", "scene" => "", "trace" => [], "reason" => "r", "required" => false }])
       answer("match", matches: [%w[F1 A1], %w[F2 A1], %w[F3 A2], ["F4", nil], %w[F5 A4], %w[F6 A5]].map { { "finding" => it[0], "row" => it[1] } })
       world.write("answers.tsv", ANSWERS)
