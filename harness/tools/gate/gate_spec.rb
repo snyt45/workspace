@@ -56,7 +56,8 @@ RSpec.part do
     world.write("repo/harness/test/run", "#!/bin/sh\necho harness >> ../ran\ntest ! -e ../fail || { echo \"1 spec failed\"; echo \"failed parts: gate\"; exit 1; }\n", executable: true)
     world.write("repo/scripts/run_tests.rb", "#!/bin/sh\necho scripts >> ../ran\ngit commit -q --allow-empty -m untested\n", executable: true)
     world.write("bin/wt", "#!/bin/sh\necho \"$*\" >> ../wt.ran\ntest ! -e ../fail-wt || { echo \"wt: there are uncommitted changes\"; exit 1; }\n", executable: true)
-    world.git(repo, "add", "harness", "scripts")
+    world.write("repo/.gate", "@merge harness/test/run\n@merge scripts/run_tests.rb\n@cleanup wt rm\n")
+    world.git(repo, "add", "harness", "scripts", ".gate")
     world.git(repo, "commit", "-q", "-m", "tests")
   end
   requirement "gate は、start で計画を開き、範囲の外の前からの変更は持ち込みとして残し、範囲の中の変更は対象にする" do
@@ -378,8 +379,9 @@ RSpec.part do
       expect(two.stderr).to include(Gate::Merge::USAGE)
     end
   end
-  requirement "gate は、merge で、枝を gate ok から wt rm まで順に通して取り込む" do
+  requirement "gate は、merge で、枝を gate ok から @cleanup まで順に通し、main の作業場所の今の枝に取り込む" do
     it "取り込む" do
+      world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
       side = world.path("side")
       world.git(repo, "worktree", "add", "-q", side, "-b", "side")
@@ -392,14 +394,21 @@ RSpec.part do
       expect(result.stdout).to include(hash, GateWorld::TITLE)
       expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\ntests\nfirst"
       expect(world.read("ran")).to eq "harness\nscripts\n"
-      expect(world.read("wt.ran")).to include("side")
+      expect(world.read("wt.ran")).to eq "rm side\n"
+      expect(world.git(repo, "rev-parse", "--abbrev-ref", "HEAD")).to eq "trunk"
+      expect(world.git(repo, "log", "-1", "--format=%s", "trunk")).to eq GateWorld::TITLE
     end
   end
-  requirement "gate は、merge の途中で失敗すると、段と出力を残して止まり、取り込んだ後なら main も worktree も残す" do
+  requirement "gate は、merge で @merge の行が無いか途中で失敗すると、理由と出力を残して止まり、取り込んだ後なら main も worktree も残す" do
     it "途中で止まる" do
       prepare_merge
       side = world.path("side")
       world.git(repo, "worktree", "add", "-q", side, "-b", "side")
+      File.write(File.join(side, ".gate"), "")
+      empty = world.gate("merge", "side")
+      expect([empty.exit_code, File.read(merge_log)]).to eq [1, "no @merge line in .gate, nothing to run"]
+      expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
+      world.git(side, "checkout", ".gate")
       world.gate("start", "../app.yml", at: side)
       world.write("side/app/a.txt", "changed\n")
       first = world.gate("merge", "side")

@@ -4,11 +4,14 @@ class Gate
 
     attr_reader :common, :dotgate
 
-    def initialize(common:, dotgate:, harness:)
+    def initialize(dotgate:, common: "", harness: nil)
       @common = common
       @dotgate = dotgate.to_s
       @harness = harness
     end
+
+    def merge_steps = steps("merge")
+    def cleanup_steps = steps("cleanup")
 
     def old_review_line? = @dotgate.lines.any? { it.strip.match?(/\A@review\b/) }
 
@@ -19,8 +22,10 @@ class Gate
 
     private
 
+    def steps(kind) = @dotgate.lines.filter_map { it.strip[/\A@#{kind}\s+(.+)/, 1] }
+
     def commands(text, paths)
-      text.lines(chomp: true).map(&:strip).reject { it.empty? || it.start_with?("#") }.filter_map do |line|
+      text.lines(chomp: true).map(&:strip).reject { it.empty? || it.start_with?("#", "@") }.filter_map do |line|
         glob, command = line.split(/\s+/, 2)
         command if command && paths.any? { Plan.matches?(glob, it) }
       end.uniq

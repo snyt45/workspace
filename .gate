@@ -2,3 +2,6 @@
 harness/** harness/test/run --changed
 harness/** harness/test/limits
 harness/** harness/tools/terminal-output/check-terminal-output
+@merge harness/test/run
+@merge scripts/run_tests.rb
+@cleanup wt rm

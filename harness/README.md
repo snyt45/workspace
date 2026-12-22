@@ -9,7 +9,7 @@
 1. 計画を渡して開く: `gate start <計画.yml>`。計画は YAML（title・purpose・scope・spec・design）で、書き方は [write-plan](skills/write-plan) にある。計画は、いつも [review-plan](tools/review) に読ませ、必須の指摘があれば開かない
 2. 作る: lead が計画のファイル1つを worker に渡す。ユーザーとやり取りするのは lead だけ
 3. 確かめる: `gate check`。範囲の外を触っていないか、検査の表（どのリポジトリにも当てる `tools/gate/checks` と、リポジトリの `.gate`）が通るかを見て、通ったあとに [review](tools/review) が基準に照らす。不合格が3回になると check を断り、計画から見直す
-4. 承認して取り込む: ユーザーが差分を見て承認する。`.dotfiles` では `gate merge <枝>` が、見せた差分を `gate ok` でコミットし、main に載せ直してテストを通して取り込む。ほかのリポジトリでは承認の後に `gate ok` でコミットし、push の承認をもらって PR にする
+4. 承認して取り込む: ユーザーが差分を見て承認する。`.gate` に `@merge コマンド` の行があるリポジトリでは、`gate merge <枝>` が、見せた差分を `gate ok` でコミットし、main の作業場所の枝に載せ直して、`@merge` の行を枝の worktree で書いた順に流し、通れば取り込んで、`@cleanup` の行を末尾に枝の名前を付けて流す（`.dotfiles` は `harness/test/run`・`scripts/run_tests.rb`・`wt rm`）。`@merge` の行が無いリポジトリでは承認の後に `gate ok` でコミットし、push の承認をもらって PR にする
 
 途中の操作は [guardrails](guardrails) が自動で止める。コミットは gate を通す、本番を指すコマンドや秘密情報は、打ち直しても通さない、根拠のない完了報告は差し戻す。作業の記録は `.git/gate/log.jsonl` に残り、`gate log` で読める。
 
