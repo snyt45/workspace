@@ -398,6 +398,17 @@ RSpec.part do
     end
   end
 
+  requirement "公開リポジトリで足した行の中身が「++ b/」で始まり社内の語が入っていると、confidential は、git commit を止める" do
+    it "止める" do
+      visibility("PUBLIC")
+      words
+      stage("doc.md", "++ b/#{WORD}\n")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("doc.md:1", WORD)
+    end
+  end
+
   requirement "公開リポジトリでは、confidential は、社内の語を行まで示して止める" do
     it "止める" do
       visibility("PUBLIC")
