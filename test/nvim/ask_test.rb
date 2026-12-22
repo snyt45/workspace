@@ -376,13 +376,19 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       keys(",k")
       wait_answers(floats()[2], 1)
       vim.api.nvim_win_set_cursor(0, { 12, 0 })
+      local function back_to_code()
+        vim.wait(5000, function() return vim.api.nvim_get_current_win() == code_window end, 20)
+      end
       for n = 2, 3 do
+        back_to_code()
+        vim.api.nvim_win_set_cursor(0, { 12, 0 })
         keys(",k")
         keys("i")
         wait_answers(first, n)
         keys(",k")
       end
       vim.wait(100)
+      back_to_code()
       vim.cmd("redraw")
       local spans = {}
       for _, w in ipairs(floats()) do
