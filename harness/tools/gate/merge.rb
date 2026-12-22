@@ -1,10 +1,8 @@
 class Gate::Merge
-  GATE = File.expand_path("gate", __dir__)
   USAGE = "usage: gate merge <branch>"
   STAGES = [
     ["start", :find_checkouts],
-    ["gate ok", :commit_with_gate_ok],
-    ["clean worktree", :check_worktree_clean],
+    ["check", :check_ready],
     ["rebase", :rebase_on_main],
   ]
 
@@ -26,7 +24,7 @@ class Gate::Merge
   def run_stage(stage)
     yield
   rescue Gate::Failed, SystemCallError => e
-    note = @merged ? " (#{@target} already has #{@merged}, worktree remains)" : (" (gate ok done)" if @committed)
+    note = @merged ? " (#{@target} already has #{@merged}, worktree remains)" : ""
     raise Gate::Failed, "merge stopped at #{stage}, output: #{save_output(e.message)}#{note}"
   end
 
@@ -59,14 +57,11 @@ class Gate::Merge
     raise Gate::Failed, "no @merge line in .gate, nothing to run" if table.merge_steps.empty?
   end
 
-  def commit_with_gate_ok
-    run(@worktree, GATE, "ok")
-    @committed = true
-  end
-
-  def check_worktree_clean
+  def check_ready
+    raise Gate::Failed, "gate is open, run gate ok first" if Gate::Context.new(@worktree).state.open?
     changed = run(@worktree, "git", "status", "--porcelain", "--untracked-files=normal").lines(chomp: true)
     raise Gate::Failed, "uncommitted changes: #{changed.map { it[3..] }.join(', ')}" unless changed.empty?
+    raise Gate::Failed, "no commits ahead of #{@target}" if run(@worktree, "git", "rev-list", "--count", "#{@target}..HEAD").strip == "0"
   end
 
   def rebase_on_main

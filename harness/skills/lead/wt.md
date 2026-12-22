@@ -4,5 +4,5 @@
 
 - 分けてある環境は `wt ls` で見る
 - 場所は `wt new <branch>` で分け、返ってきた path で作業させる
-- `gate merge` で取り込んだ枝は `wt rm` まで済んでいる
+- 取り込みは、`gate ok` でコミットしてから `gate merge` を打つ。取り込んだ枝は `wt rm` まで済んでいる
 - それ以外の枝は `wt rm <branch>` で片付ける

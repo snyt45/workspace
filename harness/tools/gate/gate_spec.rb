@@ -398,7 +398,7 @@ RSpec.part do
       expect(two.stderr).to include(Gate::Merge::USAGE)
     end
   end
-  requirement "gate は、merge で、枝を gate ok から @cleanup まで順に通し、main の作業場所の今の枝に取り込む" do
+  requirement "gate は、merge で、gate ok の済んだ枝を @cleanup まで順に通し、main の作業場所の今の枝に取り込む" do
     it "取り込む" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
@@ -407,6 +407,7 @@ RSpec.part do
       world.gate("start", "../app.yml", at: side)
       world.write("side/app/a.txt", "changed\n")
       expect(world.gate("check", at: side).exit_code).to eq 0
+      expect(world.gate("ok", at: side).exit_code).to eq 0
       result = world.gate("merge", "side")
       expect(result.exit_code).to eq 0
       hash = world.git(repo, "log", "-1", "--format=%h")
@@ -427,11 +428,23 @@ RSpec.part do
       world.gate("start", "../app.yml", at: side)
       world.write("side/app/a.txt", "changed\n")
       expect(world.gate("check", at: side).exit_code).to eq 0
+      expect(world.gate("ok", at: side).exit_code).to eq 0
       result = world.gate("merge", "side")
       expect(result.exit_code).to eq 0
       expect(world.read("ran")).to eq "harness\nscripts\n"
       expect(world.read("wt.ran")).to eq "rm side\n"
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
+    end
+    it "先のコミットが無ければ進まない" do
+      world.git(repo, "checkout", "-q", "-b", "trunk")
+      prepare_merge
+      side = world.path("side")
+      world.git(repo, "worktree", "add", "-q", side, "-b", "side")
+      result = world.gate("merge", "side")
+      expect(result.exit_code).to eq 1
+      expect(File.read(merge_log)).to include("no commits ahead of trunk")
+      expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
+      expect(Dir.exist?(side)).to be true
     end
   end
   requirement "gate は、merge で @merge の行が無いか途中で失敗すると、理由と出力を残して止まり、取り込んだ後なら main も worktree も残す" do
@@ -447,12 +460,13 @@ RSpec.part do
       world.git(repo, "checkout", ".gate")
       world.gate("start", "../app.yml", at: side)
       world.write("side/app/a.txt", "changed\n")
-      first = world.gate("merge", "side")
-      expect(first.exit_code).to eq 1
-      expect(first.output).to include(merge_log)
-      expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
-      expect(Dir.exist?(side)).to be true
       expect(world.gate("check", at: side).exit_code).to eq 0
+      still_open = world.gate("merge", "side")
+      expect(still_open.exit_code).to eq 1
+      expect(File.read(merge_log)).to include("gate ok")
+      expect(world.git(side, "log", "--format=%s")).to eq "tests\nfirst"
+      expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
+      expect(world.gate("ok", at: side).exit_code).to eq 0
       world.write("fail", "")
       second = world.gate("merge", "side")
       expect(second.exit_code).to eq 1
@@ -460,17 +474,11 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
       File.delete(world.path("fail"))
       world.write("side/memo.txt", "memo\n")
-      world.gate("start", "../app.yml", at: side)
-      world.write("side/app/a.txt", "again\n")
-      expect(world.gate("check", at: side).exit_code).to eq 0
       third = world.gate("merge", "side")
       expect(third.exit_code).to eq 1
       expect(File.read(merge_log)).to include("memo.txt")
       File.delete(world.path("side/memo.txt"))
       world.write("fail-wt", "")
-      world.gate("start", "../app.yml", at: side)
-      world.write("side/app/a.txt", "third\n")
-      expect(world.gate("check", at: side).exit_code).to eq 0
       fourth = world.gate("merge", "side")
       expect(fourth.exit_code).to eq 1
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
