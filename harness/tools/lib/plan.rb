@@ -6,7 +6,7 @@ class Plan
   TITLE_CHARS = 30
   PURPOSE_SENTENCES = 2
   REFERENCE = %r{\d-\d|/}
-  POINTING_WORDS = /その(?!まま)|それ/
+  POINTING_WORDS = /その(?!まま)|それ(?!ぞれ)/
 
   attr_reader :text, :title, :purpose, :scope, :spec, :design, :missing
 

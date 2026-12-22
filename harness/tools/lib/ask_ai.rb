@@ -18,8 +18,6 @@ module AskAi
     "claude -p --safe-mode --model sonnet --tools #{tools}#{shaped}"
   end
 
-  DEFAULT_COMMAND = command_with(DEFAULT_TOOLS)
-
   def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {}, dir: Dir.pwd, on_spending: nil)
     command ||= command_with(tools, schema)
     output, error, status = run(command, prompt, seconds, label, env:, dir:)

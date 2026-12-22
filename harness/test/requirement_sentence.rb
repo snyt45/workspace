@@ -1,5 +1,5 @@
 class RequirementSentence
-  POINTING_WORDS = /その|それ|そこ|そう|この|これ|ここ|あの|あれ/
+  POINTING_WORDS = /その|それ(?!ぞれ)|そこ|そう|この|これ|ここ|あの|あれ/
   MAX_SIZE = 80
 
   def initialize(sentence, part)
