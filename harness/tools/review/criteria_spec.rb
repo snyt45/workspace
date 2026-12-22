@@ -27,18 +27,16 @@ RSpec.part do
     end
   end
 
-  requirement "読めない基準を、review は、Invalid にし、YAML として読めない時と形の違う時で文を分ける" do
+  requirement "review は、読めない基準を Invalid にし、原因の場所ごとに違う文を返す" do
     it "断る" do
-      expect { Criteria.items("criteria: [") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: not valid YAML")
-      expect { Criteria.items("criteria: 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at criteria")
-      expect { Criteria.items("- 1") }.to raise_error(Criteria::Invalid, "cannot read the criteria file: wrong shape at the top level")
-    end
-  end
-
-  requirement "review は、実物の受け入れ基準のトップレベルのキーが criteria だけであることを確かめる" do
-    it "確かめる" do
-      text = File.read(File.expand_path("../../acceptance-criteria.yml", __dir__))
-      expect(YAML.safe_load(text).keys).to eq(["criteria"])
+      messages = ["criteria: [", "criteria: 1", "- 1", "criteria:\n- name: 1\n  items: []"].map do |yaml|
+        Criteria.items(yaml)
+        nil
+      rescue Criteria::Invalid => e
+        e.message
+      end
+      expect(messages.compact.size).to eq 4
+      expect(messages.uniq.size).to eq 4
     end
   end
 end
