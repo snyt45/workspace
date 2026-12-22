@@ -235,6 +235,15 @@ describe "write-doc の workflow" do
       end
     end
 
+    it "ページの書き役に、大事な主張を1つの実験か実行で支え、条件・回数・結果を近くに書かせ、確かめられない主張は測っていないと書かせる" do
+      prompt = File.read(File.join(PROMPTS_DIR, "draft-page.md"))
+
+      assert_includes prompt, "公開する前に、いちばん大事な主張を1つ選び、やる前に結果を言い当てられない小さな実験か実物の実行を1つだけして"
+      assert_includes prompt, "条件・回数・結果を主張の近くに書く"
+      assert_includes prompt, "確かめられない主張は「測っていない」と書く"
+      assert_operator prompt.lines.size, :<=, 16
+    end
+
     it "書き役と直し役は、文章の決まりを読ませる md を読み、その md が writing-rules と nihongo の技術文書の決まりを指す" do
       %w[draft-page polish-page draft-document polish-document].each do |role|
         assert_includes File.read(File.join(PROMPTS_DIR, "#{role}.md")), "follow-writing-rules.md", role
