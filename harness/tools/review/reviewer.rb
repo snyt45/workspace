@@ -3,9 +3,7 @@ require_relative "../lib/ai_answers"
 require_relative "criteria"
 require_relative "diff"
 require_relative "failed"
-require_relative "place_check"
 require_relative "prompts"
-require_relative "quote_check"
 require_relative "review_result"
 require_relative "round"
 
@@ -34,8 +32,6 @@ module Review
       text = diff.text
       @items = @criteria.items(roles: Criteria::ROLES.values)
       @prompts = Prompts.new(plan:, diff: text, items: @items, round: @round)
-      @places = PlaceCheck.new
-      @quotes = QuoteCheck.new(diff)
       @chunks = diff.chunks(CHUNK_BYTES)
       findings = both_reviewers_read
       decisions, previous = required_or_optional(findings)
@@ -90,9 +86,8 @@ module Review
       batches = findings.empty? ? [[]] : findings.each_slice(CONFIRM_BATCH).to_a
       results = run_in_parallel_without_thread_report(batches.map { |batch| -> { traced(batch) } })
       by_id = findings.to_h { [it["id"], it] }
-      decisions = results.flat_map { it[:decisions] }.map { |decision| @places.call(decision, by_id[decision["finding"]]) }
+      decisions = results.flat_map { it[:decisions] }
       decisions = decisions.map { |decision| keep_changed_line(decision, by_id[decision["finding"]]) } if @round
-      decisions = decisions.map { @quotes.call(it) }
       [decisions, results.flat_map { it[:previous] }.uniq { it["finding"] }]
     end
 

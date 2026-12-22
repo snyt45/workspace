@@ -165,24 +165,14 @@ RSpec.part do
     end
   end
 
-  requirement "review は、必須の指摘に引用が無いか見つからないと任意にし、理由に残す" do
-    it "引用の無い指摘と見つからない指摘を任意にし、UTF-8 でないファイルでも落ちずに探す" do
-      answer("first", findings: [{ file: "app/a.rb", line: 1, text: "一" }, { file: "app/a.rb", line: 1, text: "二" }])
-      answer("confirm", decisions: [
-        { finding: "F1", scene: "", trace: [], reason: "甲", required: true },
-        { finding: "F2", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "y = 3" }], reason: "乙", required: true }
-      ])
+  requirement "review は、必須の指摘の場所や引用が見つからなくても、必須のまま不合格にする" do
+    it "無い場所・無い引用・足していない行の引用の指摘を、どれも必須のままにする" do
+      answer("first", findings: %w[app/none.rb app/a.rb app/a.rb].map { { file: it, line: 1, text: "一" } })
+      traces = [[{ file: "app/none.rb", line: 1, quote: "x = 2" }], [], [{ file: "app/a.rb", line: 1, quote: "x = 1" }]]
+      answer("confirm", decisions: traces.each.with_index(1).map { |trace, i| { finding: "F#{i}", scene: "", trace:, reason: "甲", required: true } })
       world.write("repo/app/a.rb", "x = 2\n")
       run = run_review("--save-result", world.path("result.json"))
-      expect(run.exit_code).to eq 0
-      expect(saved["decisions"].map { it["required"] }).to eq([false, false])
-      expect(saved["decisions"][0]["reason"]).to include("甲")
-      expect(saved["decisions"][1]["reason"]).to include("乙")
-      world.write("repo/app/b.dat", "\xff\xfe\n".b)
-      answer("first", findings: [{ file: "app/a.rb", line: 1, text: "三" }])
-      answer("confirm", decisions: [{ finding: "F1", scene: "", trace: [{ file: "app/b.dat", line: 1, quote: "y" }], reason: "丙", required: true }])
-      binary = run_review("--save-result", world.path("result.json"))
-      expect([binary.exit_code, saved["decisions"][0]["required"], saved["decisions"][0]["reason"].include?("丙")]).to eq([0, false, true])
+      expect([run.exit_code, saved["decisions"].map { it["required"] }]).to eq [1, [true, true, true]]
     end
   end
 
@@ -285,51 +275,6 @@ RSpec.part do
       expect(File.read(File.join(PROMPTS, "first.md"))).not_to include("説明してみる", "自分の言葉", "説明できない")
       lines = Dir[File.join(PROMPTS, "*.md")].sum { File.readlines(it).size }
       expect(lines).to be < 141
-    end
-  end
-
-  requirement "review は、指摘の場所のファイルか行が作業ツリーに無ければ必須にせず理由に残す" do
-    it "ファイルが無い指摘と行が無い指摘を任意にし、場所がある指摘は必須のままにする" do
-      answer("first", findings: [
-        { file: "app/a.rb", line: 1, text: "場所がある" },
-        { file: "app/none.rb", line: 1, text: "ファイルが無い" },
-        { file: "app/a.rb", line: 2, text: "行が無い" }
-      ])
-      answer("confirm", decisions: [
-        { finding: "F1", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "甲", required: true },
-        { finding: "F2", scene: "", trace: [{ file: "app/none.rb", line: 1, quote: "x = 2" }], reason: "乙", required: true },
-        { finding: "F3", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "丙", required: true }
-      ])
-      world.write("repo/app/a.rb", "x = 2\n")
-      run = run_review("--save-result", world.path("result.json"))
-      expect(run.exit_code).to eq 1
-      expect(saved["decisions"].map { it["required"] }).to eq([true, false, false])
-      expect(saved["decisions"][1]["reason"]).to include("working tree", "app/none.rb:1", "乙")
-      expect(saved["decisions"][2]["reason"]).to include("working tree", "app/a.rb:2", "丙")
-    end
-  end
-
-  requirement "review は、必須の指摘の引用が今回の差分で足した行に無ければ任意にして理由に残す" do
-    it "足した行の引用は必須のままにし、足していない行と消した行の引用は任意にする" do
-      world.write("repo/app/a.rb", "x = 1\ny = 1\n")
-      world.git(repo, "add", "app/a.rb")
-      world.git(repo, "commit", "-q", "-m", "two lines")
-      world.write("repo/app/a.rb", "x = 2\ny = 1\n")
-      answer("first", findings: [
-        { file: "app/a.rb", line: 1, text: "足した行" },
-        { file: "app/a.rb", line: 1, text: "変えていない行" },
-        { file: "app/a.rb", line: 1, text: "消した行" }
-      ])
-      answer("confirm", decisions: [
-        { finding: "F1", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 2" }], reason: "甲", required: true },
-        { finding: "F2", scene: "", trace: [{ file: "app/a.rb", line: 2, quote: "y = 1" }], reason: "乙", required: true },
-        { finding: "F3", scene: "", trace: [{ file: "app/a.rb", line: 1, quote: "x = 1" }], reason: "丙", required: true }
-      ])
-      run = run_review("--save-result", world.path("result.json"))
-      expect(run.exit_code).to eq 1
-      expect(saved["decisions"].map { it["required"] }).to eq([true, false, false])
-      expect(saved["decisions"][1]["reason"]).to include("added lines", "app/a.rb:2", "乙")
-      expect(saved["decisions"][2]["reason"]).to include("added lines", "app/a.rb:1", "丙")
     end
   end
 
