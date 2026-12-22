@@ -10,13 +10,11 @@ Encoding.default_external = Encoding::UTF_8
 class ProgressSource
   STAGES = ["Building", "Ready", "Approved", "Merged"].freeze
   BUILDING, READY, APPROVED, MERGED = 1, 2, 3, 4
-  LIST_PATH = "docs/plans/harness-design/architecture/reorg/replan-2026-12-22.md"
-  PLANS_PATH = "docs/plans/harness-design/architecture/reorg/2026-12-22"
-
-  def initialize(repo, out: $stdout)
+  def initialize(repo, list:, plans: nil, out: $stdout)
     @repo = File.expand_path(repo)
+    @list_path = list
+    @plans_dir = plans.to_s.empty? ? nil : File.join(@repo, plans)
     @out = out
-    @plans_dir = File.join(@repo, PLANS_PATH)
     @plan_titles = nil
   end
 
@@ -81,10 +79,10 @@ class ProgressSource
   end
 
   def read_groups
-    text = File.read(File.join(@repo, LIST_PATH), encoding: "UTF-8")
+    text = File.read(File.join(@repo, @list_path), encoding: "UTF-8")
     lines = text.split("\n")
     start = lines.index { |l| l.strip.match?(/\A##\s+順番\s*\z/) }
-    raise "no 順番 section in #{LIST_PATH}" unless start
+    raise "no 順番 section in #{@list_path}" unless start
     groups = []
     cur = nil
     lines[(start + 1)..].each do |raw|
@@ -99,7 +97,7 @@ class ProgressSource
         cur["items"] << { "id" => m[2], "done" => m[1] != " ", "title" => m[3].split(" — ", 2).first.to_s.strip }
       end
     end
-    raise "no groups in #{LIST_PATH}" if groups.empty?
+    raise "no groups in #{@list_path}" if groups.empty?
     groups
   end
 
@@ -168,6 +166,7 @@ class ProgressSource
     else
       0
     end
+    active = stage.between?(BUILDING, APPROVED)
     meta = read_plan_meta(gate, log)
     {
       "folder" => folder,
@@ -176,7 +175,7 @@ class ProgressSource
       "title" => meta[:title],
       "purpose" => meta[:purpose],
       "at" => last_time(log, path, head),
-      "active" => stage.between?(BUILDING, APPROVED),
+      "active" => active,
     }
   end
 
@@ -255,18 +254,20 @@ class ProgressSource
   def plan_titles
     @plan_titles ||= begin
       map = {}
-      Dir.glob(File.join(@plans_dir, "*.{yml,yaml}")).sort.each do |file|
-        begin
-          plan = Plan.read(File.read(file, encoding: "UTF-8"))
-          if plan.missing.include?("yaml")
-            skip(file, "unreadable YAML")
+      if @plans_dir && File.directory?(@plans_dir)
+        Dir.glob(File.join(@plans_dir, "*.{yml,yaml}")).sort.each do |file|
+          begin
+            plan = Plan.read(File.read(file, encoding: "UTF-8"))
+            if plan.missing.include?("yaml")
+              skip(file, "unreadable YAML")
+              next
+            end
+            title = plan.title.to_s.strip
+            map[title] ||= File.basename(file) unless title.empty?
+          rescue StandardError => e
+            skip(file, e.message)
             next
           end
-          title = plan.title.to_s.strip
-          map[title] ||= File.basename(file) unless title.empty?
-        rescue StandardError => e
-          skip(file, e.message)
-          next
         end
       end
       map
@@ -309,7 +310,9 @@ end
 
 USAGE = <<~TEXT
   progress - print the repository's plans and gate records as JSON (read-only)
-  usage: progress [<repository>]   (default: the current directory)
+  usage: progress --list <plan list md> [--plans <plan yml folder>] [<repository>]   (default: the current directory)
+    --list  the plan list markdown, relative to the repository (required)
+    --plans the folder of plan yml files, relative to the repository (optional)
     exits 1 with the reason on stderr when the plan list or git cannot be read.
 TEXT
 
@@ -317,5 +320,20 @@ if %w[-h --help].include?(ARGV[0])
   puts USAGE
   exit 0
 end
-repo = ARGV[0].to_s.empty? ? Dir.pwd : ARGV[0]
-exit ProgressSource.new(repo).call
+args = ARGV.dup
+list = nil
+plans = nil
+repo = nil
+until args.empty?
+  case (arg = args.shift)
+  when "--list" then list = args.shift
+  when "--plans" then plans = args.shift
+  else repo = arg
+  end
+end
+if list.nil? || list.empty?
+  warn USAGE
+  exit 1
+end
+repo = Dir.pwd if repo.nil? || repo.empty?
+exit ProgressSource.new(repo, list: list, plans: plans).call

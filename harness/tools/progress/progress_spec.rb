@@ -51,8 +51,16 @@ RSpec.part do
     path
   end
 
-  def run_progress(repo)
-    out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+  def progress_args(list: LIST, plans: PLANS, repo: nil)
+    args = [RbConfig.ruby, BIN]
+    args += ["--list", list] if list
+    args += ["--plans", plans] if plans
+    args << repo if repo
+    args
+  end
+
+  def run_progress(repo, list: LIST, plans: PLANS)
+    out, err, status = Open3.capture3(*progress_args(list: list, plans: plans, repo: repo))
     raise "progress failed: #{err}" unless status.success?
     JSON.parse(out)
   end
@@ -105,10 +113,45 @@ RSpec.part do
         plan_file = write_plan(repo, "3-2-sample.yml", PLAN_TEXT)
         add_worktree(repo, "wt-3-2", { "plan" => { "file" => plan_file, "text" => PLAN_TEXT }, "passed" => "abc" })
         unset = %w[LANG LC_ALL LC_CTYPE].to_h { |name| [name, nil] }
-        out, err, status = Open3.capture3(unset, RbConfig.ruby, BIN, repo)
+        out, err, status = Open3.capture3(unset, *progress_args(repo: repo))
         expect([status.success?, err]).to eq [true, ""]
-        with_locale, _err, _status = Open3.capture3({ "LANG" => "ja_JP.UTF-8" }, RbConfig.ruby, BIN, repo)
+        with_locale, _err, _status = Open3.capture3({ "LANG" => "ja_JP.UTF-8" }, *progress_args(repo: repo))
         expect(out).to eq with_locale
+      end
+    end
+
+    it "一覧と計画のフォルダを引数で受け取り、リポジトリからの相対で読む" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        list_path = "plans/order.md"
+        plans_path = "plans/order"
+        FileUtils.mkdir_p(File.join(repo, File.dirname(list_path)))
+        File.write(File.join(repo, list_path), LIST_TEXT)
+        FileUtils.mkdir_p(File.join(repo, plans_path))
+        File.write(File.join(repo, plans_path, "3-2-sample.yml"), PLAN_TEXT)
+        add_worktree(repo, "wt-3-2", { "plan" => { "text" => PLAN_TEXT }, "passed" => "abc" })
+        data = run_progress(repo, list: list_path, plans: plans_path)
+        items = data["groups"].first["items"].to_h { |it| [it["id"], it] }
+        expect(items["3-2"].slice("state", "worktree", "stage", "purpose")).to eq(
+          "state" => "doing", "worktree" => "wt-3-2", "stage" => 2, "purpose" => "困っていること。終わるとこうなる。"
+        )
+        expect(items["3-3"]["state"]).to eq "todo"
+      end
+    end
+
+    it "計画のフォルダが無い時も、一覧だけから作業を出す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, LIST_TEXT)
+        add_worktree(repo, "wt-3-2", { "plan" => { "text" => PLAN_TEXT }, "passed" => "abc" })
+        [nil, "no/such/plans"].each do |plans|
+          out, err, status = Open3.capture3(*progress_args(plans: plans, repo: repo))
+          expect([status.success?, err]).to eq [true, ""]
+          items = JSON.parse(out)["groups"].first["items"].to_h { |it| [it["id"], it] }
+          expect(items.transform_values { |it| it["state"] }).to eq(
+            "3-1" => "done", "3-2" => "todo", "3-3" => "todo"
+          )
+        end
       end
     end
   end
@@ -124,7 +167,7 @@ RSpec.part do
         add_worktree(repo, "wt-good", { "plan" => { "text" => PLAN_TEXT }, "passed" => "x" })
         broken = add_worktree(repo, "wt-broken-gate", {})
         File.write(File.join(git(broken, "rev-parse", "--absolute-git-dir").strip, "gate.json"), "{")
-        out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect(status.success?).to eq true
         skipped = err.lines.map(&:chomp)
         expect(skipped).to all(match(/\Aprogress: skipped .+: \S/))
@@ -149,11 +192,18 @@ RSpec.part do
     it "終わる" do
       Dir.mktmpdir do |root|
         repo = make_repo(root)
-        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        _out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect([status.success?, err]).to eq [false, "progress: No such file or directory @ rb_sysopen - #{File.join(repo, LIST)}\n"]
         write_list(repo, "## 順番\n\n本文だけ\n")
-        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        _out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect([status.success?, err]).to eq [false, "progress: no groups in #{LIST}\n"]
+      end
+    end
+
+    it "--list が無い時は、使い方を標準エラーに出して 0 以外で終わる" do
+      [[], ["--plans", PLANS, "/"], ["--list"]].each do |argv|
+        out, err, status = Open3.capture3(RbConfig.ruby, BIN, *argv)
+        expect([status.success?, out, err.include?("usage: progress --list")]).to eq [false, "", true]
       end
     end
   end
@@ -179,7 +229,7 @@ RSpec.part do
           File.write(File.join(dir, "gate", "log.jsonl"), [JSON.generate("outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", number)), "{"].join("\n") + "\n")
         end
         FileUtils.mkdir_p(File.join(git(rebasing, "rev-parse", "--absolute-git-dir").strip, "rebase-merge"))
-        out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect(status.success?).to eq true
         log_skips = err.lines.map(&:chomp).grep(/gate\/log\.jsonl:2/)
         expect(log_skips.size).to eq 3
@@ -220,6 +270,41 @@ RSpec.part do
         expect(stages).to eq("7-1" => 4, "7-2" => 4, "7-3" => 4, "7-4" => nil)
       end
     end
+
+    it "作業の worktree に gate.json も記録も .gate も無い時は、作業に段を付けない" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, [
+          "## 順番", "", "### 8. 段のまとまり", "",
+          "- [ ] 8-1 gate.json だけ", "- [ ] 8-2 記録だけ", "- [ ] 8-3 .gate だけ", "- [ ] 8-4 どれも無い", ""
+        ].join("\n"))
+        %w[8-1 8-2 8-3 8-4].each { |n| write_plan(repo, "#{n}-a.yml", PLAN_TEXT.sub("見本の計画の題", n)) }
+        add_worktree(repo, "wt-8-1", { "plan" => { "file" => "8-1-a.yml", "text" => PLAN_TEXT.sub("見本の計画の題", "8-1") }, "passed" => nil })
+        recorded = add_worktree(repo, "wt-8-2", {})
+        gated = add_worktree(repo, "wt-8-3", {})
+        plain = add_worktree(repo, "wt-8-4", {})
+        [recorded, gated, plain].each do |path|
+          File.delete(File.join(git(path, "rev-parse", "--absolute-git-dir").strip, "gate.json"))
+        end
+        File.write(File.join(gated, ".gate"), "# gate\n")
+        File.write(File.join(recorded, "y"), "y")
+        git(recorded, "add", ".")
+        git(recorded, "commit", "-q", "-m", "y")
+        dir = git(recorded, "rev-parse", "--absolute-git-dir").strip
+        FileUtils.mkdir_p(File.join(dir, "gate"))
+        File.write(File.join(dir, "gate", "log.jsonl"), JSON.generate("outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", "8-2")) + "\n")
+        expect(File.exist?(File.join(repo, ".gate"))).to eq false
+        data = run_progress(repo)
+        items = data["groups"].first["items"].to_h { |it| [it["id"], it] }
+        expect(items["8-1"].slice("state", "stage")).to eq("state" => "doing", "stage" => 1)
+        expect(items["8-2"].slice("state", "stage")).to eq("state" => "doing", "stage" => 3)
+        %w[8-3 8-4].each do |id|
+          expect(items[id]["state"]).to eq "todo"
+          expect(items[id]).not_to have_key("stage")
+        end
+        expect(data["others"]).to eq []
+      end
+    end
   end
 
   requirement "progress は、記録の無い先の枝を段にせず、git が読めない時は 0 以外で終わり、何も書き換えない" do
@@ -240,11 +325,11 @@ RSpec.part do
         FileUtils.mkdir_p(File.join(plain, File.dirname(LIST)))
         FileUtils.cp(File.join(repo, LIST), File.join(plain, LIST))
         before = Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] }
-        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, plain)
+        _out, err, status = Open3.capture3(*progress_args(repo: plain))
         expect([status.success?, err]).to eq [false, "progress: git worktree list failed in #{plain}\n"]
         expect(Dir.glob("#{root}/**/*", File::FNM_DOTMATCH).reject { it.include?("/.git/") }.map { [it, File.mtime(it)] } - before).to be_empty
         git(repo, "branch", "-m", "main", "trunk")
-        _out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        _out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect([status.success?, err]).to eq [false, "progress: no main branch in #{File.realpath(repo)}\n"]
       end
     end
