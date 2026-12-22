@@ -4,7 +4,7 @@ class Gate::Context
   HARNESS = File.expand_path("../..", __dir__)
   DOTGATE = ".gate"
 
-  attr_reader :cwd, :repo, :state, :records, :index
+  attr_reader :cwd, :repo, :state, :records, :index, :merge_log
 
   def initialize(cwd = Dir.pwd)
     @cwd = cwd
@@ -13,6 +13,7 @@ class Gate::Context
     @state = Gate::State.new(File.join(git_dir, "gate.json"))
     @records = Gate::Records.new(File.join(git_dir, "gate", "log.jsonl"))
     @index = File.join(git_dir, "gate-index")
+    @merge_log = File.join(git_dir, "gate", "merge.log")
   end
 
   def build_check(screen)

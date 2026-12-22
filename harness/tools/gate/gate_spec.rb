@@ -12,7 +12,7 @@ class GateWorld < SpecMdWorld
   TITLE = "fix: 入力を検証する"
   PLANS = { "app" => %w[app/**], "parts" => %w[parts/**], "shared" => %w[doc doc/** shared/**], "doc" => %w[doc/**] }
   SECONDS = / +\d+\.\ds\z/
-  COMMIT_HASH = /(?<=committed: |start |now )\h{7}|\A\h{7}(?=  )/
+  COMMIT_HASH = /(?<=committed: |merged: |already has |start |now )\h{7}|\A\h{7}(?=  )/
   PLAN_FINDING = { findings: [{ place: "仕様 1", text: "何を見れば満たしたか分からない", required: true, reason: "できたかを決められない", evidence: "計画 仕様 1" }] }.to_json
   SECRET_SAMPLE = "#!/bin/sh\necho 'TOKEN = \"#{FAKE_TOKEN}\"'\n"
 
@@ -980,6 +980,79 @@ RSpec.part do
         $ gate start ../app.yml
         opened: fix: 入力を検証する (scope: app/**)
         plan: ../app.yml
+      SCREEN
+    end
+  end
+
+  requirement "gate は、merge で、枝を gate ok から wt rm まで順に通し、途中の失敗では main も worktree も残して止まる" do
+    prepare = <<~'SCREEN'
+      $ mkdir -p harness/test scripts
+      $ printf '#!/bin/sh\necho harness >> ../ran\ntest ! -e ../fail || { echo "1 spec failed"; echo "failed parts: gate"; exit 1; }\n' > harness/test/run
+      $ printf '#!/bin/sh\necho scripts >> ../ran\ngit commit -q --allow-empty -m untested\n' > scripts/run_tests.rb
+      $ printf '#!/bin/sh\necho "$*" >> ../wt.ran\ntest ! -e ../fail-wt || { echo "wt: there are uncommitted changes"; exit 1; }\n' > ../bin/wt
+      $ chmod +x harness/test/run scripts/run_tests.rb ../bin/wt
+    SCREEN
+    open_side = <<~'SCREEN'
+      $ git add harness scripts && git commit -q -m tests
+      $ git worktree add -q ../side -b side
+      $ cd ../side && gate start ../app.yml
+      opened: fix: 入力を検証する (scope: app/**)
+      plan: ../app.yml
+      $ echo changed > ../side/app/a.txt
+    SCREEN
+    check_side = "$ cd ../side && gate check > /dev/null 2>&1\n"
+
+    it "全部通ると、gate は、コミットしてテストを流し、main に取り込んで worktree を消し、取り込んだコミットを出す" do
+      console(prepare + open_side + check_side + <<~'SCREEN', files: %w[app/a.txt])
+        $ git commit -q --allow-empty -m moved && git worktree add -q --detach ../other
+        $ gate merge side
+        merged: <hash> fix: 入力を検証する
+        $ cat ../ran ../wt.ran
+        harness
+        scripts
+        rm side
+        $ git log --format=%s
+        fix: 入力を検証する
+        moved
+        tests
+        first
+      SCREEN
+    end
+    it "途中で失敗すると、gate は、段と理由を1行で出して止まり、取り込みの前なら main も worktree も残し、後なら取り込み済みと出す" do
+      console(prepare + open_side + <<~'NOT_CHECKED' + check_side + <<~'SCREEN', files: %w[app/a.txt])
+        $ gate merge side
+        gate: merge stopped at gate ok, output: <場所>/repo/.git/gate/merge.log
+        (exit 1)
+      NOT_CHECKED
+        $ cd ../side && gate merge side
+        gate: merge stopped at start, output: <場所>/repo/.git/worktrees/side/gate/merge.log
+        (exit 1)
+        $ touch ../fail && gate merge side
+        gate: merge stopped at harness/test/run, output: <場所>/repo/.git/gate/merge.log (gate ok done)
+        (exit 1)
+        $ cat .git/gate/merge.log
+        1 spec failed
+        failed parts: gate
+        $ gate merge side
+        gate: merge stopped at gate ok, output: <場所>/repo/.git/gate/merge.log
+        (exit 1)
+        $ git log --format=%s
+        tests
+        first
+        $ test -d ../side && test ! -e ../wt.ran && echo 残っている
+        残っている
+        $ rm ../fail && echo memo > ../side/memo.txt
+        $ cd ../side && gate start ../app.yml > /dev/null && echo again > app/a.txt && gate check > /dev/null 2>&1
+        $ gate merge side
+        gate: merge stopped at clean worktree, output: <場所>/repo/.git/gate/merge.log (gate ok done)
+        (exit 1)
+        $ cat .git/gate/merge.log
+        uncommitted changes: memo.txt
+        $ rm ../side/memo.txt && touch ../fail-wt
+        $ cd ../side && gate start ../app.yml > /dev/null && echo third > app/a.txt && gate check > /dev/null 2>&1
+        $ gate merge side
+        gate: merge stopped at wt rm, output: <場所>/repo/.git/gate/merge.log (main already has <hash> fix: 入力を検証する, worktree remains)
+        (exit 1)
       SCREEN
     end
   end
