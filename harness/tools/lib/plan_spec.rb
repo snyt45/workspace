@@ -73,6 +73,15 @@ RSpec.part do
     end
   end
 
+  requirement "spec の文に前の文を指す言葉がある計画を、plan は、崩れていると扱い、文の番号を理由に返す" do
+    it "2語だけを見て、文の番号を返し、主語と長さは見ない" do
+      pointing = full.sub("名前がある今までの登録は、そのまま通る", "名前がある今までの登録は、それでも通る")
+      expect(Plan.read(pointing).missing).to eq(["spec 2 (has a pointing word: それ)"])
+      keep = full.sub("名前がある今までの登録は、そのまま通る", "名前がある今までの登録は、この形のまま通る。あれこれ" + "。" + "あ" * 81)
+      expect(Plan.read(keep).missing).to eq([])
+    end
+  end
+
   requirement "範囲の glob に当たるかを、plan は、** ・フォルダ/** ・ファイルの glob の3つの書き方で返す" do
     it "返す" do
       plan = Plan.read(full)

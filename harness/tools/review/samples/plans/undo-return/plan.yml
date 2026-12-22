@@ -6,8 +6,8 @@ scope:
   - test/loan_test.rb
   - test/library_test.rb
 spec:
-  - Library#undo_give_back(member, book) は、その利用者の、その本のいちばん新しく返した貸出を未返却に戻して返す
-  - その本を返した貸出が1件も無ければ、NotReturned を出す
+  - Library#undo_give_back(member, book) は、利用者の、渡された本のいちばん新しく返した貸出を未返却に戻して返す
+  - 渡された本を返した貸出が1件も無ければ、NotReturned を出す
   - ほかの貸出の返却日は変えない
 design:
   - 未返却に戻す処理は Loan#reopen! に置き、貸出を探す処理は Library に置く

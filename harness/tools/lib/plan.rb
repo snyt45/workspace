@@ -6,6 +6,7 @@ class Plan
   TITLE_CHARS = 30
   PURPOSE_SENTENCES = 2
   REFERENCE = %r{\d-\d|/}
+  POINTING_WORDS = /その(?!まま)|それ/
 
   attr_reader :title, :purpose, :scope, :spec, :design, :missing
 
@@ -22,7 +23,7 @@ class Plan
     data = nil unless data.is_a?(Hash)
     @missing = data ? (TEXT_KEYS + LIST_KEYS).reject { valid_key?(it, data[it]) } : ["yaml"]
     data ||= {}
-    @missing += wording_problems(data.slice(*TEXT_KEYS - @missing))
+    @missing += wording_problems(data.slice(*TEXT_KEYS - @missing), data["spec"])
     @title = data["title"].to_s.strip
     @purpose = data["purpose"].to_s.strip
     @scope = data["scope"]
@@ -36,12 +37,16 @@ class Plan
 
   private
 
-  def wording_problems(texts)
+  def wording_problems(texts, spec)
     title, purpose = texts.values_at(*TEXT_KEYS).map { it.to_s.strip }
     problems = []
     problems << "title (over #{TITLE_CHARS} chars)" if title.size > TITLE_CHARS
     problems << "purpose (over #{PURPOSE_SENTENCES} sentences)" if purpose.count("。") > PURPOSE_SENTENCES
     texts.each { |key, text| problems << "#{key} (has a plan number, date or path)" if text.match?(REFERENCE) }
+    spec.grep(String).each.with_index(1) do |sentence, number|
+      word = sentence[POINTING_WORDS]
+      problems << "spec #{number} (has a pointing word: #{word})" if word
+    end if spec.is_a?(Array)
     problems
   end
 

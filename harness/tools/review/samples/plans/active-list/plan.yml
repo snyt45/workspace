@@ -4,7 +4,7 @@ scope:
   - lib/member.rb
   - test/member_test.rb
 spec:
-  - Member#active_loans は、その利用者のまだ返していない貸出を、貸出日の古い順に返す
+  - Member#active_loans は、利用者のまだ返していない貸出を、貸出日の古い順に返す
   - 返却済みの貸出は含めない
   - 借りている本が多い利用者でも、使う人にとって分かりやすい形で返す
 design:

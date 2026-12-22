@@ -4,7 +4,7 @@ scope:
   - lib/library.rb
   - test/library_test.rb
 spec:
-  - Library#overdue_loans(member, today) は、その利用者の、期限を過ぎてまだ返していない貸出を返す
+  - Library#overdue_loans(member, today) は、利用者の、期限を過ぎてまだ返していない貸出を返す
   - 返却済みの貸出と、期限内の貸出は含めない
   - 延滞している貸出が1件も無ければ、空の配列を返す
 design:

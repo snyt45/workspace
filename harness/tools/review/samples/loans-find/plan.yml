@@ -4,7 +4,7 @@ scope:
   - lib/member.rb
   - test/member_test.rb
 spec:
-  - Member#loan_of(book) は、その本のまだ返していない貸出を返す
+  - Member#loan_of(book) は、渡された本のまだ返していない貸出を返す
   - 借りていない本と、返却済みの本は nil を返す
 design:
   - 探す処理は Member に置く

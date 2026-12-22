@@ -4,7 +4,7 @@ scope:
   - lib/library.rb
   - test/library_test.rb
 spec:
-  - Library#give_back(member, book, on:) は、その利用者の、その本のまだ返していない貸出に、返却日を記録して返す
+  - Library#give_back(member, book, on:) は、利用者の、渡された本のまだ返していない貸出に、返却日を記録して返す
   - 借りていない本や、すでに返した本は NotBorrowed を出す
   - ほかの貸出には触らない
 design:
