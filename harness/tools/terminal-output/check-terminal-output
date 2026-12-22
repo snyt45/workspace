@@ -1,0 +1,4 @@
+#!/opt/homebrew/opt/ruby/bin/ruby
+require_relative "cli"
+
+exit TerminalOutput::Cli.new(ARGV).call

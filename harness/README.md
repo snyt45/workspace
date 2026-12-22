@@ -19,6 +19,7 @@
 
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準
+- [terminal-output](skills/terminal-output): 端末に出す文の決まり
 - [nihongo](skills/nihongo): 日本語の文の書き方（外から取り込んだ物）
 
 ## 部品
