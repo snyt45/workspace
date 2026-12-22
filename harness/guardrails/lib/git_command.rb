@@ -5,6 +5,8 @@ class GitCommand
 
   PREFIXES = %w[if elif while until then do else { ! time command exec].freeze
   GIT = %r{\A(?:.*/)?git\z}
+  GH = %r{\A(?:.*/)?gh\z}
+  STACK_PUSHERS = %w[push submit sync].freeze
 
   def initialize(command, start_dir)
     @command = command
@@ -21,7 +23,7 @@ class GitCommand
         next
       end
 
-      git_action(tokens, dir)
+      tokens.first&.match?(GIT) ? git_action(tokens, dir) : gh_action(tokens, dir)
     end.uniq
   end
 
@@ -58,5 +60,13 @@ class GitCommand
     when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) }, args)
     when "push" then Action.new(:push, dir, false, args)
     end
+  end
+
+  def gh_action(tokens, dir)
+    return nil unless tokens.first&.match?(GH)
+
+    tokens.shift
+    subcommand, command, *args = tokens
+    Action.new(:stack_push, dir, false, args) if subcommand == "stack" && STACK_PUSHERS.include?(command)
   end
 end

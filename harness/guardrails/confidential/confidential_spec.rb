@@ -20,6 +20,12 @@ RSpec.part do
     world.fake_command("gh", replies: { "repo view" => %({"visibility":"#{value}"}) })
   end
 
+  def fake_stack(names, visibility: "PRIVATE")
+    branches = names.map { { "name" => it, "isMerged" => false } }
+    reply = JSON.generate("trunk" => "main", "currentBranch" => names.last, "branches" => branches)
+    world.fake_command("gh", replies: { "stack view" => reply, "repo view" => %({"visibility":"#{visibility}"}) })
+  end
+
   def stage(file, text)
     world.write("repo/#{file}", text)
     world.git(repo, "add", file)
@@ -246,10 +252,82 @@ RSpec.part do
     end
   end
 
-  requirement "git commit と git push 以外の命令なら、confidential は、何も調べない" do
+  requirement "gh stack の送る命令では、confidential は、スタックのブランチのコミットを調べる" do
+    it "スタックの下のブランチで足した鍵も調べて止める" do
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("old.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "switch", "-q", "-c", "b")
+      commit("clean.rb", "x = 1\n")
+      fake_stack(%w[a b])
+      commands = ["gh stack push", "gh stack submit", "gh stack sync"]
+      expect(commands.map { |command| verdict(hook(command)) }).to all(eq :deny)
+    end
+
+    it "--remote の送り先の追跡ブランチで範囲を決める" do
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("key.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(world.folder("fork.git"), "init", "-q", "--bare", "-b", "main")
+      world.git(repo, "remote", "add", "fork", world.path("fork.git"))
+      world.git(repo, "push", "-q", "fork", "a")
+      fake_stack(%w[a])
+      expect(verdict(hook("gh stack push"))).to eq :deny
+      expect(verdict(hook("gh stack push --remote fork"))).to eq :pass
+      expect(verdict(hook("gh stack push --remote=fork"))).to eq :pass
+    end
+
+    it "スタックのブランチを読めないときは、手元の全部のブランチを調べる" do
+      with_upstream
+      feature_with_key
+      world.fake_command("gh", exit_code: 1)
+      expect(verdict(hook("gh stack push"))).to eq :deny
+      world.fake_command("gh", replies: { "stack view" => %({"trunk":"main","branches":[]}) })
+      expect(verdict(hook("gh stack push", session: "empty"))).to eq :deny
+      fake_stack(%w[gone main])
+      expect(verdict(hook("gh stack push", session: "gone"))).to eq :deny
+    end
+
+    it "同じ名前のタグがあってもブランチのコミットを調べる" do
+      with_upstream
+      world.git(repo, "tag", "a")
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("key.rb", "TOKEN = \"#{KEY}\"\n")
+      fake_stack(%w[a])
+      expect(verdict(hook("gh stack push"))).to eq :deny
+    end
+
+    it "スタックに入っていないブランチにある鍵では止めない" do
+      with_upstream
+      feature_with_key
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("clean.rb", "x = 1\n")
+      fake_stack(%w[a])
+      expect(verdict(hook("gh stack push"))).to eq :pass
+    end
+  end
+
+  requirement "公開リポジトリで gh stack の送る命令を打つと、confidential は、足された行の社内の語も止める" do
+    it "足して後で消した行にある社内の語も止める" do
+      words
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("doc.md", "#{WORD}の設計\n")
+      commit("doc.md", "clean\n")
+      fake_stack(%w[a], visibility: "PUBLIC")
+      result = hook("gh stack push")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("doc.md:1", WORD)
+    end
+  end
+
+  requirement "git commit・git push・gh stack の送る命令以外なら、confidential は、何も調べない" do
     it "調べない" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
-      expect(verdict(hook("git status"))).to eq :pass
+      world.fake_command("gh", exit_code: 1)
+      commands = ["git status", "gh stack view", "gh stack init", "gh stack add b"]
+      expect(commands.map { |command| verdict(hook(command)) }).to all(eq :pass)
+      expect(world.calls("gh")).to be_empty
     end
   end
 

@@ -143,7 +143,7 @@ RSpec.part do
       main_checks = {
         "git push" => [:ask, [remote, branch], 2], "git push origin main" => [:ask, [remote, branch], 2],
         "git push --all" => [:ask, [Commit::Push::ALL_BRANCHES, remote, branch], 2],
-        "git push --tags" => [:pass, [], nil],
+        "git push --tags" => [:pass, [], nil], "gh stack push" => [:pass, [], nil],
       }
       main_checks.each do |command, (verdict, pieces, count)|
         actual, reason = world.judge(command)

@@ -23,6 +23,19 @@ RSpec.part do
     end
   end
 
+  requirement "git_command は、gh stack の送る命令を git push と別の Action として読む" do
+    it "読む" do
+      sends = ["gh stack push --remote fork", "gh stack submit --auto", "gh stack sync --remote=fork"]
+      expect(sends.map { |command| GitCommand.new(command, "/a").actions.map { [it.kind, it.dir, it.args] } }).to eq([
+        [[:stack_push, "/a", %w[--remote fork]]],
+        [[:stack_push, "/a", %w[--auto]]],
+        [[:stack_push, "/a", %w[--remote=fork]]]
+      ])
+      skipped = ["gh stack view", "gh stack init", "gh stack add b", "gh stack link a", "gh pr list"]
+      expect(skipped.map { GitCommand.new(it, "/a").actions }).to all(eq [])
+    end
+  end
+
   requirement "git_command は、actions を何度呼んでも、同じ結果を返す" do
     it "同じ" do
       git = GitCommand.new("cd a && git commit -m x", "/start")

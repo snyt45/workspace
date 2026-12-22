@@ -22,8 +22,11 @@ class Push
   end
 
   def range
-    selectors = range_selectors
-    [*selectors, *remote_excludes(range_remote)] unless selectors.empty?
+    range_for(range_selectors)
+  end
+
+  def range_for(sources, remote: range_remote)
+    [*sources, *remote_excludes(remote)] unless sources.empty?
   end
 
   def remote
@@ -34,22 +37,30 @@ class Push
     ["--not", "--remotes=#{remote}"]
   end
 
-  private
-
-  def range_remote
-    positional.first ||
-      repo_option ||
-      @repo.config("branch.#{current}.pushRemote") ||
+  def default_remote
+    @repo.config("branch.#{current}.pushRemote") ||
       @repo.config("remote.pushDefault") ||
       @repo.config("branch.#{current}.remote") ||
       "origin"
   end
 
-  def repo_option
-    at = @args.index { it == "--repo" || it.start_with?("--repo=") }
+  def option(name)
+    at = @args.index { it == name || it.start_with?("#{name}=") }
     return unless at
 
     @args[at].include?("=") ? @args[at].split("=", 2).last : @args[at + 1]
+  end
+
+  def readable?(source)
+    source.include?("*") || !@repo.rev_parse("--verify", "--quiet", "#{source}^{commit}").nil?
+  end
+
+  private
+
+  def range_remote
+    positional.first ||
+      option("--repo") ||
+      default_remote
   end
 
   def current
@@ -93,9 +104,5 @@ class Push
     return (selectors + %w[--branches --tags]).uniq if sources.any? { !readable?(it) }
 
     selectors + sources.map { it.include?("*") ? "--glob=#{it}" : it }
-  end
-
-  def readable?(source)
-    source.include?("*") || !@repo.rev_parse("--verify", "--quiet", "#{source}^{commit}").nil?
   end
 end
