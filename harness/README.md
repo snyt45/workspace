@@ -21,7 +21,7 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
    4. main に ff-only で取り込む
    5. `@cleanup` の行を、main の作業場所で、ブランチの名前を末尾に付けて流す
 
-   `.dotfiles` の `.gate` は、`@merge` が `harness/test/run`・`harness/test/limits`・`scripts/run_tests.rb`、`@cleanup` が `wt rm`。取り込み（4）より前の段で落ちたら、取り込まずに止まる。`@cleanup` で落ちた時は取り込み済みで、worktree が残る。どちらも出力を `merge.log` に残す。取り込み前に落ちた時は、直す作業を新しい計画で `gate start` から始め、`gate ok` の後にもう一度 `gate merge` を打つ。`gate merge` は、`@merge` と `@cleanup` の行を取り込む先の作業場所（`gate merge` を打った所）の `.gate` から読むので、ブランチの `.gate` に `@merge` の行が無くても取り込める
+   `.dotfiles` の `.gate` は、`@merge` が `harness/test/run`・`scripts/run_tests.rb`、`@cleanup` が `wt rm`。取り込み（4）より前の段で落ちたら、取り込まずに止まる。`@cleanup` で落ちた時は取り込み済みで、worktree が残る。どちらも出力を `merge.log` に残す。取り込み前に落ちた時は、直す作業を新しい計画で `gate start` から始め、`gate ok` の後にもう一度 `gate merge` を打つ。`gate merge` は、`@merge` と `@cleanup` の行を取り込む先の作業場所（`gate merge` を打った所）の `.gate` から読むので、ブランチの `.gate` に `@merge` の行が無くても取り込める
 6. `@merge` の行が無いリポジトリでは、lead がユーザーに push の承認をもらい、push して PR にする
 
 guardrails（一覧は「部品」）は、操作の直前や返事の直前に自動で動く。コミットが gate を通らなければ止める。本番を指すコマンドと一括削除、秘密情報と社内の言葉は止める（打ち直しても通さない）。根拠のない完了報告は差し戻す。足したコメントは、止めずに知らせる。作業の記録は共通の git フォルダ（`git rev-parse --git-common-dir`）の `gate/log.jsonl` に残り、`gate log` で読める。
@@ -86,4 +86,4 @@ guardrails:
 
 - 部品ごとの仕様は、部品のフォルダの `*_spec.rb`（RSpec）。`requirement` に規則の文を、`it` に例を書く。文の形は `harness/test/requirement_sentence.rb` が検査する
 - `harness/test/run` が全部品の仕様を流す。部品を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check は `.gate` からこれを呼ぶ
-- 部品ごとの使命と量の上限は `parts.yml`。上限は `harness/test/limits` が守り、変えるコミットは `parts.yml` だけにする
+- 部品ごとの使命と量の上限は `parts.yml`。gate check も gate merge も上限は調べない。手で `harness/test/limits` を打つと調べられる

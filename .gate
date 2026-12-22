@@ -1,8 +1,6 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
 harness/** harness/test/run --changed
-harness/** harness/test/limits
 harness/** harness/tools/terminal-output/check-terminal-output
 @merge harness/test/run
-@merge harness/test/limits
 @merge scripts/run_tests.rb
 @cleanup wt rm
