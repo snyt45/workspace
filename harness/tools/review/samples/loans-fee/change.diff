@@ -24,15 +24,16 @@ index 91919c2..bbd62fb 100644
      @returned_on = today
    end
 diff --git a/test/loan_test.rb b/test/loan_test.rb
-index 915282b..0814c96 100644
+index 915282b..ab0d11f 100644
 --- a/test/loan_test.rb
 +++ b/test/loan_test.rb
-@@ -19,4 +19,19 @@ class LoanTest < Minitest::Test
+@@ -19,4 +19,20 @@ class LoanTest < Minitest::Test
      @loan.return!(Date.new(2026, 4, 20))
      refute @loan.overdue?(Date.new(2026, 4, 30))
    end
 +
 +  def test_late_fee_is_zero_when_on_time
++    assert_equal 0, @loan.late_fee(Date.new(2026, 4, 10))
 +    assert_equal 0, @loan.late_fee(Date.new(2026, 4, 15))
 +  end
 +

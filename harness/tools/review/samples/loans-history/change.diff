@@ -13,10 +13,10 @@ index 535557b..b6bfea7 100644
  end
 diff --git a/test/member_test.rb b/test/member_test.rb
 new file mode 100644
-index 0000000..3cb208d
+index 0000000..7323e30
 --- /dev/null
 +++ b/test/member_test.rb
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,33 @@
 +require "minitest/autorun"
 +require "member"
 +require "library"
@@ -28,11 +28,13 @@ index 0000000..3cb208d
 +  end
 +
 +  def test_returned_loans_are_newest_return_first
-+    older = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
-+    newer = @library.lend(@member, "B2", on: Date.new(2026, 4, 2))
-+    older.return!(Date.new(2026, 4, 5))
-+    newer.return!(Date.new(2026, 4, 9))
-+    assert_equal [newer, older], @member.returned_loans
++    first = @library.lend(@member, "B1", on: Date.new(2026, 4, 1))
++    second = @library.lend(@member, "B2", on: Date.new(2026, 4, 2))
++    third = @library.lend(@member, "B3", on: Date.new(2026, 4, 3))
++    third.return!(Date.new(2026, 4, 5))
++    first.return!(Date.new(2026, 4, 7))
++    second.return!(Date.new(2026, 4, 9))
++    assert_equal [second, first, third], @member.returned_loans
 +  end
 +
 +  def test_returned_loans_leave_out_open_loans
