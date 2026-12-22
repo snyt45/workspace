@@ -156,6 +156,55 @@ RSpec.part do
     end
   end
 
+  FORMAT = File.join(__dir__, "list-format.md")
+
+  requirement "progress は、progress の隣の書き方の md の見本から、まとまりと行を全部出す" do
+    it "出す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        FileUtils.mkdir_p(File.join(repo, File.dirname(LIST)))
+        FileUtils.cp(FORMAT, File.join(repo, LIST))
+        out, err, status = Open3.capture3(*progress_args(repo: repo))
+        expect([status.success?, err]).to eq [true, ""]
+        expect(JSON.parse(out)["groups"]).to eq [
+          {
+            "id" => "3", "title" => "まとまりの見出し", "why" => "まとまりをする理由の1行",
+            "items" => [
+              { "id" => "3-1", "title" => "済んだ作業の題", "state" => "done" },
+              { "id" => "3-2", "title" => "進んでいる作業の題", "state" => "todo" },
+              { "id" => "3-3", "title" => "まだの作業の題", "state" => "todo" },
+            ],
+          },
+        ]
+      end
+    end
+  end
+
+  requirement "progress は、書き方に合わずに読めなかった行を標準エラーに1行ずつ出し、0 で終わる" do
+    it "出す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, [
+          "# 見本の計画", "", "## 順番", "", "### 9. 見本のまとまり", "", "なぜ: 見本の理由", "",
+          "- [ ] 9-1 読める作業 — 読める説明",
+          "### 番号の無い見出し",
+          "- 印の無い箇条書き",
+          "- [o] 9-2 違う印の作業 — 説明",
+          ""
+        ].join("\n"))
+        out, err, status = Open3.capture3(*progress_args(repo: repo))
+        expect(status.success?).to eq true
+        expect(err.lines.map(&:chomp)).to eq [
+          "progress: skipped #{LIST}:10: unreadable line: ### 番号の無い見出し",
+          "progress: skipped #{LIST}:11: unreadable line: - 印の無い箇条書き",
+          "progress: skipped #{LIST}:12: unreadable line: - [o] 9-2 違う印の作業 — 説明",
+        ]
+        items = JSON.parse(out)["groups"].first["items"].to_h { |it| [it["id"], it["state"]] }
+        expect(items).to eq("9-1" => "todo")
+      end
+    end
+  end
+
   requirement "progress は、読めない計画が1つ混ざっても、残りの計画とまとまりを出す" do
     it "出す" do
       Dir.mktmpdir do |root|
@@ -194,7 +243,7 @@ RSpec.part do
         repo = make_repo(root)
         _out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect([status.success?, err]).to eq [false, "progress: No such file or directory @ rb_sysopen - #{File.join(repo, LIST)}\n"]
-        write_list(repo, "## 順番\n\n本文だけ\n")
+        write_list(repo, "## 順番\n")
         _out, err, status = Open3.capture3(*progress_args(repo: repo))
         expect([status.success?, err]).to eq [false, "progress: no groups in #{LIST}\n"]
       end
