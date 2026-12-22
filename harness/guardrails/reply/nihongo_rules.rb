@@ -10,7 +10,7 @@ module Reply
     INLINE_CODE = /`[^`]*`/
     SHORT_REPLY = 300
     COMMA_SENTENCES = 5
-    TRIM_COMMAS = File.expand_path("../../../claude/.claude/skills/nihongo/scripts/trim_commas.py", __dir__)
+    TRIM_COMMAS = File.expand_path("../../skills/nihongo/scripts/trim_commas.py", __dir__)
     # 例: 「結論から言うと」「必要なら作り直します」
     FILLER = /結論から(?:言う|いう)と|(?:いい|良い)質問です|参考になれば|お役に立てれば|お気軽に|ご不明な点|必要(?:なら|であれば)[^。、]{0,12}(?:調整|修正|直)(?:し)?(?:ます|ましょう)/
     FILLER_RULE = "前置き・決まり文句・毎回の申し出は書かない（nihongo ALWAYS 5）"
