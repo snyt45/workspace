@@ -95,7 +95,7 @@ brew upgrade
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
 | `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
 | `mise run harness-gems` | `harness/test/run` が使う RSpec を、`harness/test/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |
-| `mise run test` | リポジトリのテスト（`test/` の下の `*_test.rb`）を全部流す。落ちたファイルの出力を出す |
+| `mise run test` | リポジトリのテスト（`*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |
 
 `packages`（`brew bundle`。Brewfile 全体の版が上がる）を呼ぶのは `setup` だけ。ほかのタスクは `wait_for` で、`setup` の中で走る時の順番だけ決めている。単独で打つと、前提の物（`gh` や `npm` など）が無ければ、そのコマンドが「見つからない」と出て止まる。
@@ -113,4 +113,4 @@ brew upgrade
 
 ## ハーネス
 
-ハーネスは、AI が作るコードや文書を、計画を開いてから確かめてコミットするまでの1本のレールに載せる、モデルの外で動く枠組み。4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届くまでを扱う。何をする物かと部品の一覧は [harness/README.md](harness/README.md) にある。
+ハーネスは、AI が作るコードや文書を、計画を開き、確かめ、コミットして取り込むまでの1本のレールに載せる、モデルの外で動く枠組み。4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届くまでを扱う。何をする物かと部品の一覧は [harness/README.md](harness/README.md) にある。
