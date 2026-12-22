@@ -2,7 +2,7 @@ module StartWorker
   class Rules
     LEAD_PLACEHOLDER = "<名前>（<連絡先>）"
     SHARED_CHECKOUT = "- チェックアウトをほかの作業者と共有している"
-    HERDR_RULE = "- ユーザーの見ている space も動かさない。連絡は hc send <番号> でする。hc の使い方は hc --skill にある"
+    HERDR_RULE = "- ユーザーの見ている space も動かさない。連絡は hc send <番号> でする。リードが質問の画面を出していて断られたら、--force は使わず、2分おきに、届くまで送り直す。hc の使い方は hc --skill にある"
     WORKER_RULES = <<~TEXT
       あなたは作業者です。リードは #{LEAD_PLACEHOLDER}です。
 

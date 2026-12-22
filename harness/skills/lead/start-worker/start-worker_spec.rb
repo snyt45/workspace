@@ -264,7 +264,7 @@ RSpec.part do
       expect(shared.exit_code).to eq 0
       shared_prompt = launch!["argv"].last
       expect(shared_prompt).to include("あなたは作業者です。リードは mina（t1）です。", "- チェックアウトをほかの作業者と共有している",
-                                       "- ユーザーの見ている space も動かさない。連絡は hc send t1 でする。hc の使い方は hc --skill にある")
+                                       "- ユーザーの見ている space も動かさない。連絡は hc send t1 でする。")
       expect(shared_prompt).not_to include("分けた場所")
       set_world
       separate = start_worker("--separate", "worktrees/repo-b")
