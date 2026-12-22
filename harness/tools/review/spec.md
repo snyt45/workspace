@@ -6,7 +6,7 @@ review は、成果物が基準に合うかを調べる道具。道具は3つ。
 
 `review --plan <計画のファイル> --criteria <acceptance-criteria.yml> [--base <コミット>] [--save-result <ファイル>]` は、作業フォルダの差分（既定は HEAD から）を、初見レビューと敵対的レビューに同時に読ませ、その指摘に id を振ってから、まず指摘の確かめに渡し、その結果（指摘ごとの必須か任意か）を添えて受け入れ判定に渡す。確かめは指摘ごとの必須か任意かを、たどった場面（scene）と引用した行（trace）と一緒に決め、判定は確認項目ごとの合否を決める。合否は review が決める。判定が不合格にした項目のうち、必須の指摘が付いていない項目（findings が空か、並べた id に必須の指摘が無い）は不合格に数えず、合格として扱い、その項目ごとに「指摘の無い不合格を捨てた: 基準 / 項目」を1行出す。確認項目の欠け・必須の指摘の付いた不合格・実在しない根拠・判定の無い指摘・必須の指摘のどれかがあれば不合格で、標準出力に、問題を1件1行で出す。問題が無ければ `pass` の1行を出す（捨てた項目があればその行の後）。終了コードは、合格が0、不合格が1、実行できない（AI の失敗・時間切れ・JSON でない出力・無いファイル・基準が読めない）が2。`--save-result` を渡すと、指摘・確認項目ごとの合否・指摘ごとの必須か任意かを持つ JSON を1つ、記録用にそのファイルへ書く。
 既定のコマンドの AI には、役ごとに答えの形（JSON Schema）を渡す。答えの JSON の中に `structured_output` があれば、その中身を答えとして読む。答え全体が JSON として読めなければ、前置きの文があっても、囲みがあっても、読まずに失敗にする。review-plan と `samples/measure` の AI にも、同じに答えの形を渡す。
-AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。差分が大きい（20,000 バイトを超える）ときは、1回の呼び出しが読む量を抑えるため、差分をファイル単位で分け、初見と敵対的の読みを、分けた部分ごとに同時に呼ぶ。指摘の確かめも、指摘4件ごとに分けて同時に呼ぶ。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。
+AI を呼ぶコマンドは環境変数 `REVIEW_AI`（標準入力で指示文を受け、答えを出す）。例では、決まった答えを返す偽物に差し替える。差分が大きい（20,000 バイトを超える）ときは、1回の呼び出しが読む量を抑えるため、差分をファイル単位で分け、初見と敵対的の読みを、分けた部分ごとに同時に呼ぶ。指摘の確かめも、指摘4件ごとに分けて同時に呼ぶ。1回の呼び出しは `REVIEW_AI_TIMEOUT_SECONDS` 秒で打ち切る（既定のコマンドと秒数は tools/lib/ask_ai.rb）。例では、時間切れを確かめる例（状態に `遅い` がある例）だけ打ち切りを1秒にし、ほかの例では負荷で偽物の起動が遅れても届かない60秒にする。
 AI の失敗・時間切れ・JSON でない出力のとき、`review` は、理由を標準エラー出力に出して、終了コード2で終わる。
 
 CLAUDE_GO=1 の端末で `REVIEW_AI`（measure では `MEASURE_AI`）を渡していないとき、review・review-plan・measure は、同じプロセス内のスレッドで、127.0.0.1 の空きポートに thinking を切る局所プロキシ（tools/review/thinking_off_proxy.rb）を立て、claude -p の子プロセスの `ANTHROPIC_BASE_URL` だけをそこに向ける。上流は元の `ANTHROPIC_BASE_URL` で、上流が https でも通す。プロキシは /v1/messages への POST の本文に `thinking:{type:disabled}` を足す。本文が JSON と読めない呼び出し、messages への POST でない呼び出し、messages 以外のパスは本文を変えずに通す。ヘッダ（認証・x-opencode-session）はそのまま転送し、応答は読み替えず、受けた順に流す。鍵と本文はログにもファイルにも残さない。上流につながらないときは 502 を返す。URL が読めないか http(s) でないときと、`ANTHROPIC_BASE_URL` が空のときは、プロキシを起動しない。review と review-plan と measure は、終わる（成功・失敗・時間切れのどれでも）とプロキシを止める。これらは確かめの節の例で確かめる。
@@ -900,6 +900,29 @@ $ echo 'x = 2' > app/a.rb
 $ review --plan ../plan.yml --criteria ../criteria.yml
 review: AI call did not finish in 1s (<場所>/bin/fake-ai)
 (exit 2)
+```
+
+## 時間切れを確かめない例では、review は、measure の呼び出しも含めて偽物の AI を60秒で打ち切る
+
+```状態
+コミット済み  app/a.rb  x = 1\n
+初見  {"findings":[{"file":"app/a.rb","line":1,"text":"空が通る"}]}
+確かめ  {"decisions":[{"finding":"F1","scene":"s","trace":[{"file":"app/a.rb","line":1,"quote":"x = 1"}],"reason":"r","required":true}]}
+結び付け  {"matches":[{"finding":"F1","row":"A1"}]}
+```
+
+```console
+$ printf 'A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\n' > ../answers.tsv
+$ echo 'x = 2' > app/a.rb
+$ measure --folder . --plan ../plan.yml --answers ../answers.tsv --name demo
+demo  <秒>  required 1 (hit 1, miss 0, hold 0, unlisted 0)  fix 1 (required 1, optional 0, missed 0)
+total  miss 0/1 (0%)  missed 0/1 (0%)  max <秒>
+$ sort -u ../ai/timeouts.log
+adversarial review=60 measure=60
+confirm review=60 measure=60
+first review=60 measure=60
+judge review=60 measure=60
+match review=60 measure=60
 ```
 
 ## AI の出力が JSON でないと、review は、出力の頭を標準エラー出力に出して失敗で終わる

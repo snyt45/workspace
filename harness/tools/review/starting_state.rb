@@ -80,6 +80,8 @@ class StartingState < SpecMdWorld
     base = ENV["ANTHROPIC_BASE_URL"].to_s
     via = base.empty? ? "none" : (base == ENV["ORIGINAL_BASE_URL"].to_s ? "direct" : "proxy")
     File.open(File.join(root, "ai", "calls.log"), "a") { |file| file.puts("#{role} findings=#{findings} diffs=#{diffs} small=#{small} via=#{via}") }
+    timeouts = "review=#{ENV["REVIEW_AI_TIMEOUT_SECONDS"]} measure=#{ENV["MEASURE_AI_TIMEOUT_SECONDS"]}"
+    File.open(File.join(root, "ai", "timeouts.log"), "a") { |file| file.puts("#{role} #{timeouts}") }
     IO.popen([File.join(bin, "fake-ai-real")], "r+") do |io|
       io.write(prompt)
       io.close_write
@@ -99,9 +101,13 @@ class StartingState < SpecMdWorld
     end
   RUBY
 
+  SHORT_SECONDS = "1"
+  LONG_SECONDS = "60"
+
   def initialize(state)
     super()
     @env_extra = {}
+    @slow = false
     repo = git_repository("repo")
     state.grep(/\Aコミット済み/) { |line| _, file, text = line.split(/\s+/, 3); write("repo/#{file}", text.to_s.gsub("\\n", "\n")) }
     git(repo, "add", ".")
@@ -120,7 +126,11 @@ class StartingState < SpecMdWorld
     write("bin/port-state", "#!#{RbConfig.ruby}\n#{PORT_STATE}", executable: true)
     ROLES.each_value { |role| write("ai/#{role}.json", { "judge" => PASSING_JUDGE, "confirm" => NO_DECISIONS, "match" => NO_MATCHES }.fetch(role, EMPTY_FINDINGS)) }
     state.grep(/\A(#{ROLES.keys.join("|")})  /) { |line| name, json = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.json", json.gsub("\\n", "\n")) }
-    state.grep(/\A(失敗|遅い)  /) { |line| kind, name = line.split(/\s{2,}/, 2); write("ai/#{ROLES.fetch(name)}.#{kind == '失敗' ? 'fail' : 'slow'}", "boom") }
+    state.grep(/\A(失敗|遅い)  /) do |line|
+      kind, name = line.split(/\s{2,}/, 2)
+      @slow = true if kind == "遅い"
+      write("ai/#{ROLES.fetch(name)}.#{kind == '失敗' ? 'fail' : 'slow'}", "boom")
+    end
     state.grep(/\A上流なし\s*\z/) { @upstream_unreachable = true }
     state.grep(/\A上流(?<tls>  TLS)?\s*\z/) { |line| start_upstream(tls: line.include?("TLS")) }
     state.grep(/\A素通し\s*\z/) { @env_extra["FAKE_CLAUDE_PATH"] = "/v1/other" }
@@ -147,7 +157,8 @@ class StartingState < SpecMdWorld
   def command_folder = path("repo")
 
   def command_env
-    env = { "GATE_FILES" => nil, "REVIEW_AI" => path("bin/fake-ai"), "REVIEW_AI_TIMEOUT_SECONDS" => "1", "MEASURE_AI" => path("bin/fake-ai"), "MEASURE_AI_TIMEOUT_SECONDS" => "1",
+    seconds = @slow ? SHORT_SECONDS : LONG_SECONDS
+    env = { "GATE_FILES" => nil, "REVIEW_AI" => path("bin/fake-ai"), "REVIEW_AI_TIMEOUT_SECONDS" => seconds, "MEASURE_AI" => path("bin/fake-ai"), "MEASURE_AI_TIMEOUT_SECONDS" => seconds,
             "CLAUDE_GO" => nil, "ANTHROPIC_BASE_URL" => nil, "ANTHROPIC_AUTH_TOKEN" => nil, "ORIGINAL_BASE_URL" => nil, "SSL_CERT_FILE" => nil }
     if @upstream_port
       env["ANTHROPIC_BASE_URL"] = "#{@upstream_scheme}://127.0.0.1:#{@upstream_port}"
