@@ -32,6 +32,7 @@ class ShellLexer
     when @scanner.scan(HEREDOC) then (end_word; @heredocs << (@scanner[1] || @scanner[2] || @scanner[3]))
     when @word.nil? && @scanner.scan(/#[^\n]*/) then nil
     when @scanner.scan(/\n/) then (end_segment; skip_bodies)
+    when @scanner.scan(/&>>?|>>|>&|<&|>\||>|</) then redirect(@scanner.matched)
     when @scanner.scan(/[;|&()]/) then end_segment
     when @scanner.scan(/[ \t]+/) then end_word
     else add(@scanner.getch)
@@ -57,6 +58,15 @@ class ShellLexer
 
   def skip_body(delimiter)
     give_up unless @scanner.scan_until(/^[ \t]*#{Regexp.escape(delimiter)}[ \t]*(?:\n|\z)/)
+  end
+
+  def redirect(operator)
+    @word = nil if @word&.match?(/\A\d+\z/) && !operator.start_with?("&")
+    end_word
+    return if %w[>& <&].include?(operator) && @scanner.scan(/[0-9]+|-/)
+
+    @scanner.scan(/[ \t]*/)
+    nil while @scanner.scan(/'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;|&()<>'"\\]+/m)
   end
 
   def give_up

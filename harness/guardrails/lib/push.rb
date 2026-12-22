@@ -1,0 +1,101 @@
+require_relative "git_repo"
+
+class Push
+  OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
+  ALL = %w[--all --mirror].freeze
+  DELETE = %w[--delete -d].freeze
+  ALL_BRANCHES = "all branches"
+
+  def initialize(action)
+    @dir = action.dir
+    @args = action.args
+    @repo = GitRepo.new(@dir)
+  end
+
+  def destinations
+    return [[ALL_BRANCHES, "*"]] if (ALL & @args).any?
+    return [] if refspecs.empty? && @args.include?("--tags")
+    return [[current, current]] if refspecs.empty?
+    return refspecs.map { ["", it.delete_prefix("refs/heads/")] } if delete?
+
+    refspecs.map { source_and_destination(it) }
+  end
+
+  def range
+    selectors = range_selectors
+    [*selectors, *remote_excludes(range_remote)] unless selectors.empty?
+  end
+
+  def remote
+    positional.first || "origin"
+  end
+
+  def remote_excludes(remote)
+    ["--not", "--remotes=#{remote}"]
+  end
+
+  private
+
+  def range_remote
+    positional.first ||
+      repo_option ||
+      @repo.config("branch.#{current}.pushRemote") ||
+      @repo.config("remote.pushDefault") ||
+      @repo.config("branch.#{current}.remote") ||
+      "origin"
+  end
+
+  def repo_option
+    at = @args.index { it == "--repo" || it.start_with?("--repo=") }
+    return unless at
+
+    @args[at].include?("=") ? @args[at].split("=", 2).last : @args[at + 1]
+  end
+
+  def current
+    @current ||= @repo.rev_parse("--abbrev-ref", "HEAD").to_s
+  end
+
+  def delete?
+    (DELETE & @args).any?
+  end
+
+  def positional
+    skip = false
+    @args.reject do |arg|
+      skipped = skip
+      skip = !skipped && OPTIONS_WITH_VALUE.include?(arg)
+      skipped || skip || arg.start_with?("-")
+    end
+  end
+
+  def refspecs
+    positional.drop(1)
+  end
+
+  def source_and_destination(refspec)
+    source, destination = refspec.delete_prefix("+").split(":", 2)
+    source = current if source == "HEAD"
+    destination = (destination || source).delete_prefix("refs/heads/")
+    [source.to_s, destination == "HEAD" ? current : destination]
+  end
+
+  def range_selectors
+    all = @args.include?("--all") || @args.include?("--branches")
+    selectors = [
+      ("--branches" if all),
+      ("--all" if @args.include?("--mirror")),
+      ("--tags" if @args.include?("--tags"))
+    ].compact
+    sources = destinations.map(&:first).reject { it.empty? || it == ALL_BRANCHES }
+    sources += @repo.matching_branches(range_remote) if refspecs.any? { it.delete_prefix("+") == ":" }
+    return selectors if sources.empty?
+    return (selectors + %w[--branches --tags]).uniq if sources.any? { !readable?(it) }
+
+    selectors + sources.map { it.include?("*") ? "--glob=#{it}" : it }
+  end
+
+  def readable?(source)
+    source.include?("*") || !@repo.rev_parse("--verify", "--quiet", "#{source}^{commit}").nil?
+  end
+end

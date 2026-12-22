@@ -8,7 +8,7 @@ module Confidential
     USAGE = <<~TEXT
       hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push の前に、confidential/scan で秘匿情報と社外秘を調べて止める。
       git commit  ステージした差分（-a のときは変えた追跡ファイル）
-      git push    送るコミット（上流との差。上流が無ければ origin の既定ブランチとの差）
+      git push    送るコミット（送る元からたどれて、送り先のリモートの追跡ブランチからたどれないコミット）
 
         調べ方（gitleaks・社内の語・公開かどうか）は scan が持つ。この hook は、Claude の形に直すだけ
         見つけたら、同じ操作を何回打っても止める。誤検知は、gitleaks の .gitleaksignore か行の gitleaks:allow、社外秘の語は行の #{InternalWords::ALLOW_MARK} で通す

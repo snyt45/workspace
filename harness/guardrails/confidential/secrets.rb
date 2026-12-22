@@ -23,7 +23,7 @@ module Confidential
     def runs
       case @mode
       when "staged" then [["git", "--staged"]]
-      when "range" then [["git", "--log-opts", @targets.first]]
+      when "range" then [["git", "--log-opts", ["--diff-merges=remerge", *@targets, "--"].join(" ")]]
       when "tracked" then changed_files.map { ["dir", it] }
       else @targets.map { ["dir", it] }
       end

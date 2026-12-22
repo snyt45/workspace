@@ -1,24 +1,22 @@
+require_relative "../lib/push"
 require_relative "git_folder"
 
 module Commit
   class Push
-    OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
-    ALL = %w[--all --mirror].freeze
-    DELETE = %w[--delete -d].freeze
-    ALL_BRANCHES = "all branches"
+    ALL_BRANCHES = ::Push::ALL_BRANCHES
     PARTS_FILE = "harness/parts.yml"
     PARTS_LINES_SHOWN = 20
 
     def initialize(action)
       @dir = action.dir
-      @args = action.args
+      @push = ::Push.new(action)
       @folder = GitFolder.new(@dir)
     end
 
     def question
       return unless File.directory?(@dir)
 
-      source, = destinations.find { |_source, destination| reaches_default?(destination) }
+      source, = @push.destinations.find { |_source, destination| reaches_default?(destination) }
       return unless source
 
       "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{unsent_count(source)} commit(s))#{parts_changes(source)}"
@@ -26,7 +24,9 @@ module Commit
 
     private
 
-    def remote = @remote ||= positional.first || "origin"
+    def remote
+      @push.remote
+    end
 
     def default
       @default ||= begin
@@ -35,38 +35,14 @@ module Commit
       end
     end
 
-    def current = @current ||= @folder.rev_parse("--abbrev-ref", "HEAD").to_s
-
-    def positional
-      skip = false
-      @args.reject do |arg|
-        skipped = skip
-        skip = !skipped && OPTIONS_WITH_VALUE.include?(arg)
-        skipped || skip || arg.start_with?("-")
-      end
+    def reaches_default?(destination)
+      destination == default || (destination.include?("*") && File.fnmatch(destination, default))
     end
-
-    def destinations
-      refspecs = positional.drop(1)
-      return [[ALL_BRANCHES, default]] if ALL.any? { @args.include?(it) }
-      return [] if refspecs.empty? && @args.include?("--tags")
-      return [[current, current]] if refspecs.empty?
-      return refspecs.map { ["", it.delete_prefix("refs/heads/")] } if (@args & DELETE).any?
-
-      refspecs.map { source_and_destination(it) }
-    end
-
-    def source_and_destination(refspec)
-      source, destination = refspec.delete_prefix("+").split(":", 2)
-      [source == "HEAD" ? current : source.to_s, (destination || source).delete_prefix("refs/heads/").then { it == "HEAD" ? current : it }]
-    end
-
-    def reaches_default?(destination) = destination == default || (destination.include?("*") && File.fnmatch(destination, default))
 
     def unsent_count(source)
       return "0" if source.empty?
 
-      range = source == ALL_BRANCHES ? ["--branches", "--not", "--remotes=#{remote}"] : ["#{remote}/#{default}..#{source}"]
+      range = source == ALL_BRANCHES ? ["--branches", *@push.remote_excludes(remote)] : ["#{remote}/#{default}..#{source}"]
       @folder.count_commits(*range)
     end
 

@@ -6,10 +6,11 @@ module Confidential
 
     DIFF_ARGS = { "staged" => ["--cached"], "tracked" => ["HEAD"] }.freeze
 
-    def initialize(mode, targets, root)
+    def initialize(mode, targets, root, report)
       @mode = mode
       @targets = targets
       @root = root
+      @report = report
     end
 
     def call
@@ -35,9 +36,10 @@ module Confidential
     end
 
     def diff
-      args = DIFF_ARGS.fetch(@mode) { @targets }
-      out, = Open3.capture3("git", "-C", @root, "diff", "--no-color", "-U0", *args)
-      out.force_encoding(Encoding::UTF_8).scrub
+      args = @mode == "range" ? ["log", "-p", "--format=", "--diff-merges=remerge", *@targets, "--no-color", "-U0", "--"] : ["diff", "--no-color", "-U0", *DIFF_ARGS.fetch(@mode, @targets)]
+      out, err, status = Open3.capture3("git", "-C", @root, *args)
+      @report.not_checked("git failed, so internal words were not checked (#{err.strip.lines.first.to_s.strip})") unless status.success?
+      status.success? ? out.force_encoding(Encoding::UTF_8).scrub : ""
     end
   end
 end

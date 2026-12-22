@@ -11,7 +11,7 @@ module Confidential
       usage:
         scan staged                ステージした差分
         scan tracked               変えた追跡ファイル（commit -a で入る物）
-        scan range <範囲>          コミットの範囲（例: origin/main..HEAD）
+        scan range <範囲>...       git log に渡す範囲の引数（例: origin/main..HEAD、feature --not --remotes=origin）
         scan files [<ファイル>...]  作業ツリーのファイルそのもの（未追跡も。消えたファイルは飛ばす）
 
         秘匿情報  gitleaks に任せる。ファイル・行・種類だけ返し、値は返さない
@@ -30,7 +30,7 @@ module Confidential
 
     def call
       return show_usage if usage_asked?
-      return fail_with("usage: scan staged|tracked|range <範囲>|files [<ファイル>...] (scan --help)", WRONG_USAGE) unless usable?
+      return fail_with("usage: scan staged|tracked|range <範囲>...|files [<ファイル>...] (scan --help)", WRONG_USAGE) unless usable?
 
       extend_path
       return fail_with("outside a git repository", OUTSIDE_REPOSITORY) unless root
@@ -47,7 +47,7 @@ module Confidential
     end
 
     def usable?
-      %w[staged tracked].include?(@mode) && @rest.empty? || @mode == "range" && @rest.size == 1 || @mode == "files"
+      %w[staged tracked].include?(@mode) && @rest.empty? || @mode == "range" && !@rest.empty? || @mode == "files"
     end
 
     def fail_with(message, code)

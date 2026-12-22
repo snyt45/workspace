@@ -37,6 +37,12 @@ RSpec.part do
     world.git(repo, "push", "-q", "-u", "origin", "main")
   end
 
+  def feature_with_key
+    world.git(repo, "switch", "-q", "-c", "feature")
+    commit("key.rb", "TOKEN = \"#{KEY}\"\n")
+    world.git(repo, "switch", "-q", "main")
+  end
+
   def env(extra = {})
     { "TMPDIR" => world.root, "CONFIDENTIAL_WORDS" => world.path("words") }.merge(extra)
   end
@@ -111,23 +117,132 @@ RSpec.part do
     end
   end
 
-  requirement "git push を打つと、confidential は、上流との差にあるコミットの鍵を調べる" do
-    it "調べる" do
+  requirement "git push を打つと、confidential は、送る元のコミットのうち追跡ブランチに無いものを調べる" do
+    it "上流との差にあるコミットの鍵を調べる" do
       with_upstream
       expect(verdict(hook("git push"))).to eq :pass
       commit("config.rb", "TOKEN = \"#{KEY}\"\n")
       expect(verdict(hook("git push"))).to eq :deny
     end
+
+    it "今いるブランチと違うブランチを送るときも調べる" do
+      with_upstream
+      feature_with_key
+      expect(verdict(hook("git push origin feature"))).to eq :deny
+      expect(verdict(hook("git push origin feature:main"))).to eq :deny
+    end
+
+    it "全部のブランチやタグを送るときも調べる" do
+      with_upstream
+      feature_with_key
+      world.git(repo, "tag", "v1", "feature")
+      commands = ["git push --all origin", "git push --branches origin", "git push --mirror origin", "git push --tags", "git push origin v1"]
+      expect(commands.map { verdict(hook(it)) }).to all(eq :deny)
+    end
+
+    it "同じ名前のブランチを全部送る : でも調べる" do
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "feature")
+      commit("clean.rb", "x = 1\n")
+      world.git(repo, "push", "-q", "origin", "feature")
+      world.git(repo, "tag", "feature")
+      commit("key.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "switch", "-q", "main")
+      expect(verdict(hook("git push origin :"))).to eq :deny
+      expect(verdict(hook("git push origin +:"))).to eq :deny
+    end
+
+    it "送り先が origin でないときは、そのリモートの追跡ブランチで調べる" do
+      with_upstream
+      commit("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "push", "-q", "origin", "main")
+      world.git(world.folder("fork.git"), "init", "-q", "--bare", "-b", "main")
+      world.git(repo, "remote", "add", "fork", world.path("fork.git"))
+      world.git(repo, "config", "branch.main.pushRemote", "fork")
+      expect(verdict(hook("git push"))).to eq :deny
+      world.git(repo, "config", "--unset", "branch.main.pushRemote")
+      world.git(repo, "config", "remote.pushDefault", "fork")
+      expect(verdict(hook("git push"))).to eq :deny
+      world.git(repo, "config", "--unset", "remote.pushDefault")
+      world.git(repo, "config", "branch.main.remote", "fork")
+      expect(verdict(hook("git push"))).to eq :deny
+      expect(verdict(hook("git push --repo=origin"))).to eq :pass
+    end
+
+    it "ブランチを消すだけの push では何も調べない" do
+      with_upstream
+      feature_with_key
+      expect(verdict(hook("git push --delete origin feature"))).to eq :pass
+      expect(verdict(hook("git push origin :feature"))).to eq :pass
+    end
+
+    it "公開リポジトリでは、送るコミットで足して後で消した行にある社内の語も止める" do
+      visibility("PUBLIC")
+      words
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "feature")
+      commit("doc.md", "#{WORD}の設計\n")
+      commit("doc.md", "clean\n")
+      world.git(repo, "switch", "-q", "main")
+      result = hook("git push origin feature")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("doc.md:1", WORD)
+    end
+
+    it "送るブランチの名前がフォルダと同じでも調べる" do
+      visibility("PUBLIC")
+      words
+      with_upstream
+      commit("docs/guide.md", "guide\n")
+      world.git(repo, "push", "-q", "origin", "main")
+      world.git(repo, "switch", "-q", "-c", "docs")
+      commit("docs/note.md", "#{WORD}の設計\n")
+      world.git(repo, "switch", "-q", "main")
+      expect(verdict(hook("git push origin docs"))).to eq :deny
+    end
+
+    it "マージコミットの競合を解決して足した鍵と社内の語も調べる" do
+      visibility("PUBLIC")
+      words
+      with_upstream
+      commit("a.txt", "base\n")
+      world.git(repo, "switch", "-q", "-c", "topic")
+      commit("a.txt", "topic\n")
+      world.git(repo, "switch", "-q", "main")
+      commit("a.txt", "main\n")
+      world.run(["git", "merge", "topic"], chdir: repo)
+      stage("a.txt", "TOKEN = \"#{KEY}\"\n")
+      stage("b.txt", "#{WORD}の設計\n")
+      world.git(repo, "commit", "-q", "-m", "merge")
+      result = hook("git push")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("Possible secrets", "a.txt:1", "Internal words", "b.txt:1", WORD)
+    end
   end
 
-  requirement "上流が無いまま git push を打つと、confidential は、main との差にあるコミットの鍵を調べる" do
-    it "調べる" do
+  requirement "git push で追跡ブランチが無いか送る元を読めないとき、confidential は、送る元からたどれるか手元全部のコミットを調べる" do
+    it "追跡ブランチにある鍵では止めず、ブランチで足した鍵で止める" do
+      with_upstream
       commit("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "push", "-q", "origin", "main")
       world.git(repo, "switch", "-q", "-c", "topic")
-      commit("README.md", "clean\n")
+      commit("clean.rb", "x = 1\n")
       expect(verdict(hook("git push -u origin topic"))).to eq :pass
       commit("old.rb", "TOKEN = \"#{KEY}\"\n")
       expect(verdict(hook("git push -u origin topic"))).to eq :deny
+    end
+
+    it "追跡ブランチが無いリモートへの最初の push では、送る元からたどれるコミットを全部調べる" do
+      world.git(world.folder("remote.git"), "init", "-q", "--bare", "-b", "main")
+      commit("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "remote", "add", "origin", world.path("remote.git"))
+      expect(verdict(hook("git push -u origin main"))).to eq :deny
+    end
+
+    it "送る元を git の版として読めないときは、手元の全部のブランチとタグを調べる" do
+      with_upstream
+      feature_with_key
+      expect(verdict(hook("git push origin $BRANCH"))).to eq :deny
     end
   end
 

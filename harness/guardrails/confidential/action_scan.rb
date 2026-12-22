@@ -1,11 +1,11 @@
 require "json"
 require "open3"
+require_relative "../lib/push"
 require_relative "report"
 
 module Confidential
   class ActionScan
     SCAN = File.join(__dir__, "scan")
-    DEFAULT_BASES = %w[origin/HEAD origin/main origin/master main master].freeze
 
     def initialize(action, notes)
       @action = action
@@ -27,24 +27,9 @@ module Confidential
 
     def scan_args
       return [@action.all ? "tracked" : "staged"] unless @action.kind == :push
-      return ["range", push_range] if push_range
 
-      @notes << "no base to compare the push with (upstream or default branch), so it was passed unchecked"
-      nil
-    end
-
-    def push_range
-      @push_range ||= upstream_range || default_base_range
-    end
-
-    def upstream_range
-      upstream = git("-C", root, "rev-parse", "--abbrev-ref", "@{upstream}")
-      "#{upstream}..HEAD" if upstream
-    end
-
-    def default_base_range
-      base = DEFAULT_BASES.find { git("-C", root, "rev-parse", "--verify", "--quiet", it) }
-      "#{base}..HEAD" if base
+      range = Push.new(@action).range
+      ["range", *range] if range
     end
 
     def scan(args)
