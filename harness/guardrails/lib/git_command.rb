@@ -7,6 +7,8 @@ class GitCommand
   GIT = %r{\A(?:.*/)?git\z}
   GH = %r{\A(?:.*/)?gh\z}
   STACK_PUSHERS = %w[push submit sync].freeze
+  HEAD_MOVERS = %w[merge rebase cherry-pick revert am pull reset switch checkout].freeze
+  PUSHES = %i[push stack_push].freeze
 
   def initialize(command, start_dir)
     @command = command
@@ -14,7 +16,13 @@ class GitCommand
   end
 
   # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b, all), push(a)]
-  def actions
+  def actions = in_order.reject { it.kind == :move }.uniq
+
+  def push_after_move? = in_order.map(&:kind).drop_while { PUSHES.include?(it) }.intersect?(PUSHES)
+
+  private
+
+  def in_order
     dir = @start_dir
     segments.filter_map do |tokens|
       drop_prefixes(tokens)
@@ -24,10 +32,8 @@ class GitCommand
       end
 
       tokens.first&.match?(GIT) ? git_action(tokens, dir) : gh_action(tokens, dir)
-    end.uniq
+    end
   end
-
-  private
 
   def segments
     lexer = ShellLexer.new(@command)
@@ -59,6 +65,7 @@ class GitCommand
     case subcommand
     when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) }, args)
     when "push" then Action.new(:push, dir, false, args)
+    when *HEAD_MOVERS then Action.new(:move, dir, false, args)
     end
   end
 

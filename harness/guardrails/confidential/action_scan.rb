@@ -1,5 +1,6 @@
 require "json"
 require "open3"
+require_relative "../lib/git_command"
 require_relative "../lib/push"
 require_relative "../lib/stack_push"
 require_relative "report"
@@ -27,7 +28,7 @@ module Confidential
     end
 
     def scan_args
-      return [@action.all ? "tracked" : "staged"] unless %i[push stack_push].include?(@action.kind)
+      return [@action.all ? "tracked" : "staged"] unless GitCommand::PUSHES.include?(@action.kind)
 
       range = @action.kind == :stack_push ? StackPush.new(@action).range : Push.new(@action).range
       ["range", *range] if range

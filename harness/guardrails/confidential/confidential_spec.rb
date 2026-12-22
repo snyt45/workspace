@@ -321,6 +321,22 @@ RSpec.part do
     end
   end
 
+  requirement "送る物を変える命令の後に送る命令をつなぐと、confidential は、鍵が無くても止める" do
+    it "git push も gh stack push も止め、分けて打つように伝える" do
+      with_upstream
+      results = ["git add . && git commit -m x && git push", "git commit -am x; gh stack push"].map { hook(it) }
+      expect(results.map { verdict(it) }).to eq %i[deny deny]
+      expect(results.map { reason(it) }).to all(include("separate command"))
+    end
+
+    it "push が先なら、今までどおりステージした差分を調べる" do
+      with_upstream
+      expect(verdict(hook("git push && git commit -m x"))).to eq :pass
+      stage("key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git push && git commit -m x"))).to eq :deny
+    end
+  end
+
   requirement "git commit・git push・gh stack の送る命令以外なら、confidential は、何も調べない" do
     it "調べない" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
