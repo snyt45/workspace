@@ -97,6 +97,20 @@ RSpec.part do
         expect(data["others"]).to eq []
       end
     end
+
+    it "LANG の無い環境でも同じ JSON を出す" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, LIST_TEXT)
+        plan_file = write_plan(repo, "3-2-sample.yml", PLAN_TEXT)
+        add_worktree(repo, "wt-3-2", { "plan" => { "file" => plan_file, "text" => PLAN_TEXT }, "passed" => "abc" })
+        unset = %w[LANG LC_ALL LC_CTYPE].to_h { |name| [name, nil] }
+        out, err, status = Open3.capture3(unset, RbConfig.ruby, BIN, repo)
+        expect([status.success?, err]).to eq [true, ""]
+        with_locale, _err, _status = Open3.capture3({ "LANG" => "ja_JP.UTF-8" }, RbConfig.ruby, BIN, repo)
+        expect(out).to eq with_locale
+      end
+    end
   end
 
   requirement "progress は、読めない計画が1つ混ざっても、残りの計画とまとまりを出す" do
@@ -110,7 +124,15 @@ RSpec.part do
         add_worktree(repo, "wt-good", { "plan" => { "text" => PLAN_TEXT }, "passed" => "x" })
         broken = add_worktree(repo, "wt-broken-gate", {})
         File.write(File.join(git(broken, "rev-parse", "--absolute-git-dir").strip, "gate.json"), "{")
-        data = run_progress(repo)
+        out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        expect(status.success?).to eq true
+        skipped = err.lines.map(&:chomp)
+        expect(skipped).to all(match(/\Aprogress: skipped .+: \S/))
+        expect(skipped.grep(/4-1-broken\.yml/).first).to end_with("unreadable YAML")
+        expect(skipped.grep(/4-1-broken\.yml/).size).to eq 1
+        expect(skipped.grep(/wt-broken-gate/).size).to eq 1
+        expect(skipped.grep(/wt-broken-gate/).first).to match(/\Aprogress: skipped .+gate\.json: \S/)
+        data = JSON.parse(out)
         items = data["groups"].first["items"].to_h { |it| [it["id"], it] }
         expect(items["4-1"]["state"]).to eq "todo"
         expect(items["4-2"].slice("state", "worktree", "stage", "purpose")).to eq(
@@ -157,9 +179,45 @@ RSpec.part do
           File.write(File.join(dir, "gate", "log.jsonl"), [JSON.generate("outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", number)), "{"].join("\n") + "\n")
         end
         FileUtils.mkdir_p(File.join(git(rebasing, "rev-parse", "--absolute-git-dir").strip, "rebase-merge"))
-        stages = run_progress(repo)["groups"].first["items"].to_h { |it| [it["id"], it["stage"]] }
+        out, err, status = Open3.capture3(RbConfig.ruby, BIN, repo)
+        expect(status.success?).to eq true
+        log_skips = err.lines.map(&:chomp).grep(/gate\/log\.jsonl:2/)
+        expect(log_skips.size).to eq 3
+        expect(log_skips).to all(match(/\Aprogress: skipped .+: \S/))
+        stages = JSON.parse(out)["groups"].first["items"].to_h { |it| [it["id"], it["stage"]] }
         expect(stages).to include("5-1" => 1, "5-2" => 3, "5-3" => 3)
         expect(stages["5-4"]).to eq 4
+      end
+    end
+
+    it "共通の記録を枝か worktree で見分ける" do
+      Dir.mktmpdir do |root|
+        repo = make_repo(root)
+        write_list(repo, ["## 順番", "", "### 7. 記録の見分け", "", "- [ ] 7-1 枝で見る", "- [ ] 7-2 worktree で見る", "- [ ] 7-3 古い記録", "- [ ] 7-4 別の枝の記録", ""].join("\n"))
+        %w[7-1 7-2 7-3 7-4].each { |n| write_plan(repo, "#{n}-a.yml", PLAN_TEXT.sub("見本の計画の題", n)) }
+        by_branch = add_worktree(repo, "wt-7-1", {})
+        by_worktree = add_worktree(repo, "wt-7-2", {})
+        old = add_worktree(repo, "wt-7-3", {})
+        other = add_worktree(repo, "wt-7-4", {})
+        [by_branch, by_worktree, old, other].each do |path|
+          File.delete(File.join(git(path, "rev-parse", "--absolute-git-dir").strip, "gate.json"))
+        end
+        common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip
+        shared = File.join(common, "gate", "log.jsonl")
+        FileUtils.mkdir_p(File.dirname(shared))
+        record = ->(number, fields) { JSON.generate({ "outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", number) }.merge(fields)) }
+        File.write(shared, [
+          record.call("7-1", "branch" => "wt-7-1", "worktree" => "/elsewhere/wt-7-1"),
+          record.call("7-2", "worktree" => by_worktree),
+          record.call("7-3", "branch" => "other-branch", "worktree" => "/elsewhere/other"),
+          record.call("7-4", "branch" => "another", "worktree" => "/elsewhere/another"),
+          record.call("7-4", {}),
+        ].join("\n") + "\n")
+        old_dir = git(old, "rev-parse", "--absolute-git-dir").strip
+        FileUtils.mkdir_p(File.join(old_dir, "gate"))
+        File.write(File.join(old_dir, "gate", "log.jsonl"), JSON.generate("outcome" => "ok", "commit" => "0" * 40, "plan" => PLAN_TEXT.sub("見本の計画の題", "7-3")) + "\n")
+        stages = run_progress(repo)["groups"].first["items"].to_h { |it| [it["id"], it["stage"]] }
+        expect(stages).to eq("7-1" => 4, "7-2" => 4, "7-3" => 4, "7-4" => nil)
       end
     end
   end

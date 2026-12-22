@@ -5,6 +5,8 @@ require "time"
 require_relative "../lib/plan"
 require_relative "../gate/state"
 
+Encoding.default_external = Encoding::UTF_8
+
 class ProgressSource
   STAGES = ["Building", "Ready", "Approved", "Merged"].freeze
   BUILDING, READY, APPROVED, MERGED = 1, 2, 3, 4
@@ -107,10 +109,13 @@ class ProgressSource
     entries = parse_porcelain(out)
     main = entries.first.fetch("path")
     raise "no main branch in #{main}" unless git(main, "rev-parse", "main")
-    entries.drop(1).filter_map do |e|
+    common = git(main, "rev-parse", "--path-format=absolute", "--git-common-dir")&.strip
+    shared = common && !common.empty? ? read_records(File.join(common, "gate", "log.jsonl")) : []
+    entries.drop(1).filter_map do |entry|
       begin
-        read_work(e["path"], main)
-      rescue StandardError
+        read_work(entry["path"], entry["branch"], main, shared)
+      rescue StandardError => e
+        skip(entry["path"], e.message)
         nil
       end
     end
@@ -141,13 +146,17 @@ class ProgressSource
     entries
   end
 
-  def read_work(path, main_repo)
+  def read_work(path, branch, main_repo, shared)
     folder = File.basename(path)
     git_dir = git(path, "rev-parse", "--absolute-git-dir")&.strip
-    return nil if git_dir.nil? || git_dir.empty?
+    if git_dir.nil? || git_dir.empty?
+      skip(path, "not a git worktree")
+      return nil
+    end
     gate = read_gate(File.join(git_dir, "gate.json"))
     return nil if gate == :bad
-    log = read_log(File.join(git_dir, "gate", "log.jsonl"))
+    records = read_records(File.join(git_dir, "gate", "log.jsonl")) + shared.select { |rec| owned_by?(rec, branch, path) }
+    log = records.reverse_each.find { |rec| rec["outcome"] == "ok" }
     head = git(path, "rev-parse", "HEAD")&.strip
     ahead = head ? git(main_repo, "rev-list", "--count", "main..#{head}").to_i : 0
     stage = if gate
@@ -174,7 +183,8 @@ class ProgressSource
   def read_gate(path)
     state = Gate::State.new(path)
     state.open? ? { "plan" => state.plan, "passed" => state.passed } : nil
-  rescue StandardError
+  rescue StandardError => e
+    skip(path, e.message)
     :bad
   end
 
@@ -182,20 +192,34 @@ class ProgressSource
     log && (ahead > 0 || File.exist?(File.join(git_dir, "rebase-merge")))
   end
 
-  def read_log(path)
-    return nil unless File.file?(path)
+  def read_records(path)
+    return [] unless File.file?(path)
     lines = File.readlines(path, chomp: true, encoding: "UTF-8").reject(&:empty?)
-    lines.reverse_each do |line|
+    lines.each_with_index.filter_map do |line, index|
       begin
         rec = JSON.parse(line)
-        return rec if rec.is_a?(Hash) && rec["outcome"] == "ok"
-      rescue StandardError
-        next
+        rec if rec.is_a?(Hash)
+      rescue StandardError => e
+        skip("#{path}:#{index + 1}", e.message)
+        nil
       end
     end
-    nil
-  rescue StandardError
-    nil
+  rescue StandardError => e
+    skip(path, e.message)
+    []
+  end
+
+  def owned_by?(record, branch, path)
+    rec_branch = record["branch"]
+    return true if rec_branch.is_a?(String) && !rec_branch.empty? && rec_branch == branch
+    rec_worktree = record["worktree"]
+    rec_worktree.is_a?(String) && !rec_worktree.empty? && same_path?(rec_worktree, path)
+  end
+
+  def same_path?(a, b)
+    File.realpath(a) == File.realpath(b)
+  rescue SystemCallError
+    File.expand_path(a) == File.expand_path(b)
   end
 
   def read_plan_meta(gate, log)
@@ -208,9 +232,14 @@ class ProgressSource
     if text.is_a?(String) && !text.empty?
       begin
         parsed = Plan.read(text)
-        title = parsed.title.to_s.strip
-        purpose = parsed.purpose.to_s.strip
-      rescue StandardError
+        if parsed.missing.include?("yaml")
+          skip(file.is_a?(String) ? file : "gate plan", "unreadable YAML")
+        else
+          title = parsed.title.to_s.strip
+          purpose = parsed.purpose.to_s.strip
+        end
+      rescue StandardError => e
+        skip(file.is_a?(String) ? file : "gate plan", e.message)
         title = ""
         purpose = ""
       end
@@ -229,9 +258,14 @@ class ProgressSource
       Dir.glob(File.join(@plans_dir, "*.{yml,yaml}")).sort.each do |file|
         begin
           plan = Plan.read(File.read(file, encoding: "UTF-8"))
+          if plan.missing.include?("yaml")
+            skip(file, "unreadable YAML")
+            next
+          end
           title = plan.title.to_s.strip
           map[title] ||= File.basename(file) unless title.empty?
-        rescue StandardError
+        rescue StandardError => e
+          skip(file, e.message)
           next
         end
       end
@@ -259,6 +293,10 @@ class ProgressSource
     end
     t = times.max
     t ? Time.at(t).iso8601 : nil
+  end
+
+  def skip(what, reason)
+    warn "progress: skipped #{what}: #{reason.to_s.lines.first.to_s.strip}"
   end
 
   def git(dir, *args)
