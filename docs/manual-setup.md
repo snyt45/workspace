@@ -138,3 +138,7 @@ SlimBlade Pro トラックボール用アプリ
 ```sh
 security add-generic-password -a "$USER" -s OPENCODE_GO_KEY -w
 ```
+
+### ハーネス
+
+ハーネスを使う前に、README の「4. setup の前に2つ」のとおりに準備し、`mise run setup` を流す。

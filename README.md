@@ -110,3 +110,7 @@ brew upgrade
 - スキル: `claude/.claude/skills/` に置き（`harness/skills/` へ移した物は、そこへの相対リンクを置く）、`~/.claude/skills` へリンクする（外部由来は vendor 方式: 上流からコピーして取り込み、更新は再コピー）
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）
+
+## ハーネス
+
+ハーネスは、AI が作るコードや文書を、計画を開いてから確かめてコミットするまでの1本のレールに載せる、モデルの外で動く枠組み。4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届くまでを扱う。何をする物かと部品の一覧は [harness/README.md](harness/README.md) にある。
