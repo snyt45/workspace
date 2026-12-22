@@ -32,6 +32,10 @@ module StartWorker
       raise Failure, "could not label #{terminal} (#{pane}) agent=#{agent}. It is left running" unless system("hc", "label", terminal, "agent=#{agent}", out: File::NULL)
     end
 
+    def label_worktree(worktree, terminal, pane)
+      raise Failure, "could not label #{terminal} (#{pane}) worktree=#{worktree}. It is left running" unless system("hc", "label", terminal, "worktree=#{worktree}", out: File::NULL)
+    end
+
     private
 
     def name_terminal(name, terminal, pane)

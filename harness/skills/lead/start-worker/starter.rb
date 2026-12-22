@@ -28,9 +28,11 @@ module StartWorker
       worker_name = @naming.free_name("worker")
       lead = lead_name_or_new(own_pane)
       choice = AgentChoice.new(@own_terminal).call(workers)
-      terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, "#{@rules.text(lead:)}\n#{task}"))
+      prompt = "#{@rules.text(lead:)}\n#{task}"
+      terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
       @naming.name_worker(worker_name, terminal, pane)
       @naming.label_agent(choice.agent, terminal, pane)
+      @naming.label_worktree(File.basename(folder), terminal, pane)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end
@@ -61,9 +63,12 @@ module StartWorker
       @naming.free_name("lead").tap { @naming.name_lead(it, own_pane) }
     end
 
-    def command_for(agent, folder, prompt)
-      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} #{quote(prompt)}"])
+    def command_for(agent, folder, prompt, worker_name)
+      settings = JSON.generate("hooks" => { "Stop" => [{ "hooks" => [{ "type" => "command", "command" => stop_command(worker_name), "timeout" => 10 }] }] })
+      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} --settings #{quote(settings)} #{quote(prompt)}"])
     end
+
+    def stop_command(worker_name) = "hc send #{@own_terminal} '#{worker_name} stopped'"
 
     def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
   end
