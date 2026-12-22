@@ -10,9 +10,13 @@ class Gate
 
     def open? = File.exist?(@file)
 
-    def create(plan:, base:, carried:) = write("plan" => plan, "base" => base, "carried" => carried, "attempts" => [], "passed" => nil)
+    def create(plan:, base:, carried:) = write("plan" => plan, "base" => base, "carried" => carried, "attempts" => [], "passed" => nil, "approved_comments" => [])
 
     KEYS.each { |key| define_method(key) { read.fetch(key) } }
+
+    def approved_comments = read.fetch("approved_comments", [])
+
+    def approve_comments(comments) = write(read.merge("approved_comments" => comments))
 
     def add_attempt(attempt) = write(read.merge("attempts" => attempts + [attempt]))
 

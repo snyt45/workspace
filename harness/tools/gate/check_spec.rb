@@ -21,13 +21,15 @@ RSpec.part do
     File.write(File.join(dir, "a/x"), "1\n")
     system("git init -q && git add a && git -c user.name=t -c user.email=t@t commit -q -m first", chdir: dir)
   end
-  def run_check(review: nil, dotgate: nil, carried: {}, spec_changes: nil, base: repo.head)
+  def run_check(review: nil, dotgate: nil, carried: {}, spec_changes: nil, base: repo.head, without_approved_comments: false, common: "", approve_comments: false)
     state.create(plan: { "file" => plan, "text" => text }, base:, carried:)
+    File.write(state_file, JSON.generate(JSON.parse(File.read(state_file)).reject { |key, _| key == "approved_comments" })) if without_approved_comments
     stub_const("Gate::Check::REVIEW", review) if review
     stub_const("Gate::Check::SPEC_CHANGES", spec_changes) if spec_changes
-    @check = Gate::Check.new(state:, repo:, screen: Gate::Screen.new(io), table: Gate::CheckTable.new(common: "", dotgate:, harness: dir), failures: 0, limit: 3)
+    @check = Gate::Check.new(state:, repo:, screen: Gate::Screen.new(io), table: Gate::CheckTable.new(common:, dotgate:, harness: home), failures: 0, limit: 3, approve_comments:)
     [begin; @check.call; :passed; rescue Gate::Failed; :failed; end, @check.attempt]
   end
+  def state_file = File.join(dir, ".git/gate.json")
   def script(name, code, text = "x") = File.join(home, name).tap { File.write(it, "#!/bin/sh\necho '#{text}'\n#{code}\n"); File.chmod(0o755, it) }
   def fake_review(code, text) = script("review-#{code}", "[ #{code} = 2 ] && echo broken >&2\nexit #{code}", text)
   requirement "review より前の段で止まるとき、gate は、review を呼ばず、数えない" do
@@ -47,6 +49,15 @@ RSpec.part do
       results << run_check(spec_changes: script("sc", "echo broken >&2\nexit 1"), review: fake_review(0, "ok"))
       expect(results.map { |r, a| [r, a["reviewed"]] }).to eq [[:failed, false]] * 5
       expect(io.string).to include("unexpected.txt", "broken")
+    end
+    it "コメント検査の道具が失敗したら、承認済みの指定でも止める" do
+      File.write(File.join(dir, "a/x"), "2\n")
+      FileUtils.mkdir_p(File.join(home, "tools/review"))
+      File.write(File.join(home, "tools/review/check-comments"), "#!/bin/sh\necho 'broken tool' >&2\nexit 1\n")
+      File.chmod(0o755, File.join(home, "tools/review/check-comments"))
+      result, attempt = run_check(review: fake_review(0, "ok"), common: "** tools/review/check-comments\n", approve_comments: true)
+      expect([result, attempt["reviewed"]]).to eq [:failed, false]
+      expect(io.string).to include("broken tool")
     end
   end
   requirement "計画の範囲か設計が変わると、gate は、plan の段で知らせ、新しい範囲で通す" do
@@ -87,6 +98,10 @@ RSpec.part do
       state.delete
       expect(run_check(review: fake_review(2, "x")).then { |r, a| [r, a["reviewed"], a["failed"]] }).to eq [:failed, true, false]
       expect(io.string).to include("ok", "bad", "broken")
+    end
+    it "承認済みのコメントのキーが無い状態でも通す" do
+      File.write(File.join(dir, "a/x"), "2\n")
+      expect(run_check(review: fake_review(0, "ok"), without_approved_comments: true).first).to eq :passed
     end
   end
   requirement "通った時、gate は、対象・計画・.gate のどれかが変わると変わる照合用の値を、状態に残す" do

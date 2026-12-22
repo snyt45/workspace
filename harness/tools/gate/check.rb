@@ -3,13 +3,16 @@ class Gate
     SPEC_CHANGES = File.expand_path("spec_changes", __dir__)
     REVIEW = File.expand_path("../review/review", __dir__)
     CRITERIA = File.expand_path("../../acceptance-criteria.yml", __dir__)
+    COMMENT_CHECK = "tools/review/check-comments"
+    COMMENT_LINE = /\A.+:\d+（.*）\z/
 
-    def initialize(state:, repo:, screen:, table:, failures:, limit:)
+    def initialize(state:, repo:, screen:, table:, failures:, limit:, approve_comments: false)
       @state = state
       @repo = repo
       @screen = screen
       @table = table
       @failures, @limit = failures, limit
+      @approve_comments = approve_comments
       @timings = []
       @review = { "reviewed" => false, "failed" => false }
     end
@@ -23,7 +26,7 @@ class Gate
       raise Failed, "" unless passed
     end
 
-    def attempt = { "screen" => @screen.text, "checks" => @timings, "review_command" => REVIEW }.merge(@review)
+    def attempt = { "screen" => @screen.text, "checks" => @timings, "review_command" => REVIEW, "approved_comments" => @state.approved_comments }.merge(@review)
 
     def fingerprint(changed) = Digest::SHA256.hexdigest([@repo.content_hashes(changed), live_text, @table.dotgate, @table.common].to_json)
 
@@ -97,9 +100,28 @@ class Gate
       started = clock
       output, status = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, entry.command, chdir: @repo.dir)
       @timings << { "command" => entry.name, "seconds" => (clock - started).round(1) }
-      @screen.row(label, "#{status.success? ? '✓' : '✗'} #{entry.name}", clock - started)
-      output.lines(chomp: true).each { @screen.row(nil, "    #{it}") } unless status.success?
-      status.success?
+      passed, details = comment_check?(entry) ? comment_outcome(output, status) : [status.success?, status.success? ? [] : output.lines(chomp: true)]
+      @screen.row(label, "#{passed ? '✓' : '✗'} #{entry.name}", clock - started)
+      details.each { @screen.row(nil, "    #{it}") }
+      passed
+    end
+
+    def comment_check?(entry) = entry.name == COMMENT_CHECK
+
+    def comment_outcome(output, status)
+      return approve_or_block([]) if status.success?
+      comments = output.lines(chomp: true).reject(&:empty?)
+      return [false, comments] if comments.empty? || !comments.all? { COMMENT_LINE.match?(it) }
+      approve_or_block(comments)
+    end
+
+    def approve_or_block(comments)
+      if @approve_comments
+        @state.approve_comments(comments)
+        return [true, comments.map { "approved: #{it}" }]
+      end
+      blocked = comments.reject { @state.approved_comments.include?(it) }
+      [blocked.empty?, blocked]
     end
 
     def review_stage

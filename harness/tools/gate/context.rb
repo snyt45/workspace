@@ -16,10 +16,10 @@ class Gate::Context
     @merge_log = File.join(git_dir, "gate", "merge.log")
   end
 
-  def build_check(screen)
+  def build_check(screen, approve_comments: false)
     dotgate = File.join(@repo.dir, DOTGATE)
     table = Gate::CheckTable.new(common: File.read(COMMON_CHECKS, encoding: "UTF-8"), dotgate: File.file?(dotgate) ? File.read(dotgate, encoding: "UTF-8") : nil, harness: HARNESS)
-    Gate::Check.new(state: @state, repo: @repo, screen:, table:, failures:, limit: MAX_FAILURES)
+    Gate::Check.new(state: @state, repo: @repo, screen:, table:, failures:, limit: MAX_FAILURES, approve_comments:)
   end
 
   def failures = @state.attempts.count { it["failed"] } + @records.failures(@state.plan["text"])

@@ -240,6 +240,26 @@ RSpec.part do
       expect(result.exit_code).to eq 1
       expect(result.output).to include("app/new.rb:1", "# 足した")
     end
+    it "承認済みの指定で通し、記録に残し、変わると止める" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/new.rb", "# 足した\nx = 1\n")
+      stopped = world.gate("check")
+      approved = world.gate("check", "--approve-comments")
+      world.write("repo/app/new.rb", "# 足した\n# 増やした\nx = 1\n")
+      added = world.gate("check")
+      world.write("repo/app/new.rb", "# 別の文\nx = 1\n")
+      changed = world.gate("check")
+      world.write("repo/app/new.rb", "# 足した\nx = 1\n")
+      again = world.gate("check")
+      ok = world.gate("ok")
+      hash = world.git(repo, "rev-parse", "--short", "HEAD")
+      log = world.gate("log", hash)
+      expect([stopped.exit_code, approved.exit_code, added.exit_code, changed.exit_code, again.exit_code, ok.exit_code]).to eq [1, 0, 1, 1, 0, 0]
+      expect(stopped.output).to include("app/new.rb:1", "# 足した")
+      expect(added.output).to include("app/new.rb:2", "# 増やした")
+      expect(changed.output).to include("app/new.rb:1", "# 別の文")
+      expect(log.stdout).to include("app/new.rb:1", "# 足した")
+    end
   end
   requirement "gate は、検査が全部通ると、計画と差分を review に渡して呼ぶ" do
     it "渡して呼ぶ" do
