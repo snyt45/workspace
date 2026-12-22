@@ -269,5 +269,15 @@ class ProgressSource
   end
 end
 
+USAGE = <<~TEXT
+  progress - print the repository's plans and gate records as JSON (read-only)
+  usage: progress [<repository>]   (default: the current directory)
+    exits 1 with the reason on stderr when the plan list or git cannot be read.
+TEXT
+
+if %w[-h --help].include?(ARGV[0])
+  puts USAGE
+  exit 0
+end
 repo = ARGV[0].to_s.empty? ? Dir.pwd : ARGV[0]
 exit ProgressSource.new(repo).call

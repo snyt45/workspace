@@ -191,4 +191,13 @@ RSpec.part do
       end
     end
   end
+
+  requirement "progress は、-h と --help で使い方を標準出力に出し、何も読まずに成功で終わる" do
+    it "出す" do
+      %w[-h --help].each do |option|
+        out, _err, status = Open3.capture3(RbConfig.ruby, BIN, option, chdir: "/")
+        expect([status.success?, out.start_with?("progress - ")]).to eq [true, true]
+      end
+    end
+  end
 end
