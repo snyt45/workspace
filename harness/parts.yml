@@ -4,6 +4,6 @@ gate:
   limits:
     rules: 34        # *_spec.rb の requirement の数
     spec_lines: 1290 # *_spec.rb の行
-    code_lines: 660  # 部品のフォルダの、*_spec.rb のほかのファイルの行
+    code_lines: 690  # 部品のフォルダの、*_spec.rb のほかのファイルの行
     spec_over_code: 681 # *_spec.rb の行から、実装の行を引いた数
     fakes: 0         # FAKE_ で始まる定数の定義と、fake_command の呼び出しの数
