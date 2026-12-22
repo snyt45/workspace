@@ -62,6 +62,17 @@ RSpec.part do
     end
   end
 
+  requirement "題が30字を超えるか、目的が3文以上か、題か目的に番号・日付・パスがある計画を、plan は、欄と理由を返す" do
+    it "返す" do
+      reasons = ->(key, value) { Plan.read(full.sub(/^#{key}: .*/) { "#{key}: #{value}" }).missing }
+      expect([reasons.("title", "あ" * 30), reasons.("purpose", "困る。直る。"), Plan.read("#{full}now: 2-2e\n").missing]).to eq [[], [], []]
+      expect(reasons.("title", "あ" * 31)).to eq ["title (over 30 chars)"]
+      expect(reasons.("purpose", "一。二。三。")).to eq ["purpose (over 2 sentences)"]
+      found = [["title", "2-2e の直し"], ["purpose", "12-22 に決めた。"], ["purpose", "lib/plan.rb が長い。"]].map { reasons.(*it) }
+      expect(found).to eq %w[title purpose purpose].map { ["#{it} (has a plan number, date or path)"] }
+    end
+  end
+
   requirement "範囲の glob に当たるかを、plan は、** ・フォルダ/** ・ファイルの glob の3つの書き方で返す" do
     it "返す" do
       plan = Plan.read(full)

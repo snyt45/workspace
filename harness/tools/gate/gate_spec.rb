@@ -86,6 +86,15 @@ RSpec.part do
       expect(File.exist?(state_path)).to be false
     end
   end
+  requirement "gate は、題や目的が崩れた計画では、開かずに、欄と理由を出す" do
+    it "開かずに終わる" do
+      world.plan("app.yml", title: "あ" * 31)
+      result = world.gate("start", "../app.yml")
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("title (over 30 chars)")
+      expect(File.exist?(state_path)).to be false
+    end
+  end
   requirement "gate は、開いている間は2つ目の start を断り、開いていない間は check と ok を断る" do
     it "断る" do
       expect(world.gate("start", "../app.yml").exit_code).to eq 0
