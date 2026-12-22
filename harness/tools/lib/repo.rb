@@ -3,7 +3,14 @@ require "open3"
 require "tmpdir"
 
 class Repo
-  Failed = Class.new(StandardError)
+  class Failed < StandardError
+    attr_reader :reason
+
+    def initialize(message = nil, reason = nil)
+      super(message)
+      @reason = reason || message.to_s
+    end
+  end
 
   attr_reader :dir
 
@@ -20,7 +27,7 @@ class Repo
 
   def git(*args, env: {})
     out, err, status = Open3.capture3(env, "git", "-c", "core.quotePath=false", *args, chdir: @dir)
-    raise Failed, "git #{args.first} failed: #{err.strip}" unless status.success?
+    raise Failed.new("git #{args.first} failed: #{err.strip}", err.strip.lines.first.to_s.strip) unless status.success?
     out.force_encoding(Encoding::UTF_8).scrub
   end
 

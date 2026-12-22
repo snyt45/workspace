@@ -7,7 +7,7 @@ module Commit
     def initialize(action)
       @dir = action.dir
       @push = ::Push.new(action)
-      @folder = GitRepo.new(@dir)
+      @folder = @push.repo
     end
 
     def question
@@ -27,7 +27,7 @@ module Commit
 
     def default
       @default ||= begin
-        head = @folder.rev_parse("--abbrev-ref", "#{remote}/HEAD")
+        head = @folder&.try("rev-parse", "--abbrev-ref", "#{remote}/HEAD")
         head && head != "#{remote}/HEAD" ? head.delete_prefix("#{remote}/") : "main"
       end
     end
@@ -40,7 +40,7 @@ module Commit
       return "0" if source.empty?
 
       range = source == ALL_BRANCHES ? ["--branches", *@push.remote_excludes(remote)] : ["#{remote}/#{default}..#{source}"]
-      @folder.count_commits(*range)
+      @folder&.try("rev-list", "--count", *range) || "unknown"
     end
   end
 end

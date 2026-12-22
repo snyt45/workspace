@@ -1,8 +1,8 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
-require "open3"
 require "time"
 require_relative "../lib/plan"
+require_relative "../lib/repo"
 require_relative "../gate/work"
 
 Encoding.default_external = Encoding::UTF_8
@@ -105,16 +105,17 @@ class ProgressSource
   end
 
   def read_works
-    out = git(@repo, "worktree", "list", "--porcelain")
+    out = Repo.at(@repo)&.try("worktree", "list", "--porcelain")
     raise "git worktree list failed in #{@repo}" unless out
     entries = parse_porcelain(out)
     main = entries.first.fetch("path")
-    raise "no main branch in #{main}" unless git(main, "rev-parse", "main")
-    common = git(main, "rev-parse", "--path-format=absolute", "--git-common-dir")&.strip
+    main_repo = Repo.at(main)
+    raise "no main branch in #{main}" unless main_repo&.try("rev-parse", "main")
+    common = main_repo.try("rev-parse", "--path-format=absolute", "--git-common-dir")
     shared = common && !common.empty? ? read_records(File.join(common, "gate", "log.jsonl")) : []
     entries.drop(1).filter_map do |entry|
       begin
-        read_work(entry["path"], entry["branch"], main, shared)
+        read_work(entry["path"], entry["branch"], main_repo, shared)
       rescue StandardError => e
         skip(entry["path"], e.message)
         nil
@@ -149,7 +150,8 @@ class ProgressSource
 
   def read_work(path, branch, main_repo, shared)
     folder = File.basename(path)
-    git_dir = git(path, "rev-parse", "--absolute-git-dir")&.strip
+    repo = Repo.at(path)
+    git_dir = repo&.try("rev-parse", "--absolute-git-dir")
     if git_dir.nil? || git_dir.empty?
       skip(path, "not a git worktree")
       return nil
@@ -158,8 +160,8 @@ class ProgressSource
     return nil if gate == :bad
     records = read_records(File.join(git_dir, "gate", "log.jsonl")) + shared.select { |rec| owned_by?(rec, branch, path) }
     log = records.reverse_each.find { |rec| rec["outcome"] == "ok" }
-    head = git(path, "rev-parse", "HEAD")&.strip
-    ahead = head ? git(main_repo, "rev-list", "--count", "main..#{head}").to_i : 0
+    head = repo.try("rev-parse", "HEAD")
+    ahead = head ? main_repo.try("rev-list", "--count", "main..#{head}").to_i : 0
     stage = if gate
       gate["passed"].nil? ? BUILDING : READY
     elsif approved?(git_dir, log, ahead)
@@ -177,7 +179,7 @@ class ProgressSource
       "plan_number" => meta[:number],
       "title" => meta[:title],
       "purpose" => meta[:purpose],
-      "at" => last_time(log, path, head),
+      "at" => last_time(log, repo, head),
       "active" => active,
     }
   end
@@ -284,7 +286,7 @@ class ProgressSource
     m && m[1]
   end
 
-  def last_time(log, path, head)
+  def last_time(log, repo, head)
     times = []
     if log && log["time"].is_a?(String)
       begin
@@ -293,7 +295,7 @@ class ProgressSource
       end
     end
     if head
-      ct = git(path, "log", "-1", "--format=%ct", head)&.strip
+      ct = repo.try("log", "-1", "--format=%ct", head)
       times << ct.to_i if ct && ct.match?(/\A\d+\z/)
     end
     t = times.max
@@ -302,13 +304,6 @@ class ProgressSource
 
   def skip(what, reason)
     warn "progress: skipped #{what}: #{reason.to_s.lines.first.to_s.strip}"
-  end
-
-  def git(dir, *args)
-    out, _err, status = Open3.capture3("git", "-C", dir, *args)
-    status.success? ? out : nil
-  rescue StandardError
-    nil
   end
 end
 

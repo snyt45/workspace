@@ -1,5 +1,5 @@
-require "open3"
 require_relative "../../tools/lib/added_lines"
+require_relative "../../tools/lib/repo"
 
 module Confidential
   class AddedLines
@@ -24,9 +24,13 @@ module Confidential
 
     def diff
       args = @mode == "range" ? ["log", "-p", "--format=", "--diff-merges=remerge", *@targets, "--no-color", "-U0", "--"] : ["diff", "--no-color", "-U0", *DIFF_ARGS.fetch(@mode, @targets)]
-      out, err, status = Open3.capture3("git", "-C", @root, *args)
-      @report.not_checked("git failed, so internal words were not checked (#{err.strip.lines.first.to_s.strip})") unless status.success?
-      status.success? ? out.force_encoding(Encoding::UTF_8).scrub : ""
+      Repo.new(@root).git(*args)
+    rescue Repo::Failed => e
+      @report.not_checked("git failed, so internal words were not checked (#{e.reason})")
+      ""
+    rescue SystemCallError => e
+      @report.not_checked("git failed, so internal words were not checked (#{e.message.lines.first.to_s.strip})")
+      ""
     end
   end
 end

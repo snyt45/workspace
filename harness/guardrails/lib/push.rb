@@ -1,6 +1,8 @@
-require_relative "git_repo"
+require_relative "../../tools/lib/repo"
 
 class Push
+  attr_reader :repo
+
   OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
   ALL = %w[--all --mirror].freeze
   DELETE = %w[--delete -d].freeze
@@ -9,7 +11,7 @@ class Push
   def initialize(action)
     @dir = action.dir
     @args = action.args
-    @repo = GitRepo.new(@dir)
+    @repo = Repo.at(@dir)
   end
 
   def destinations
@@ -38,9 +40,9 @@ class Push
   end
 
   def default_remote
-    @repo.config("branch.#{current}.pushRemote") ||
-      @repo.config("remote.pushDefault") ||
-      @repo.config("branch.#{current}.remote") ||
+    @repo&.try("config", "--get", "branch.#{current}.pushRemote") ||
+      @repo&.try("config", "--get", "remote.pushDefault") ||
+      @repo&.try("config", "--get", "branch.#{current}.remote") ||
       "origin"
   end
 
@@ -52,7 +54,7 @@ class Push
   end
 
   def readable?(source)
-    source.include?("*") || !@repo.rev_parse("--verify", "--quiet", "#{source}^{commit}").nil?
+    source.include?("*") || !@repo&.try("rev-parse", "--verify", "--quiet", "#{source}^{commit}").nil?
   end
 
   private
@@ -64,7 +66,17 @@ class Push
   end
 
   def current
-    @current ||= @repo.rev_parse("--abbrev-ref", "HEAD").to_s
+    @current ||= @repo&.try("rev-parse", "--abbrev-ref", "HEAD").to_s
+  end
+
+  def matching_branches(remote)
+    local = refnames("refs/heads")
+    present = refnames("refs/remotes/#{remote}").map { it.delete_prefix("refs/remotes/#{remote}/") }
+    local.select { |ref| present.include?(ref.delete_prefix("refs/heads/")) }
+  end
+
+  def refnames(prefix)
+    @repo&.try("for-each-ref", "--format=%(refname)", prefix).to_s.lines(chomp: true)
   end
 
   def delete?
@@ -99,7 +111,7 @@ class Push
       ("--tags" if @args.include?("--tags"))
     ].compact
     sources = destinations.map(&:first).reject { it.empty? || it == ALL_BRANCHES }
-    sources += @repo.matching_branches(range_remote) if refspecs.any? { it.delete_prefix("+") == ":" }
+    sources += matching_branches(range_remote) if refspecs.any? { it.delete_prefix("+") == ":" }
     return selectors if sources.empty?
     return (selectors + %w[--branches --tags]).uniq if sources.any? { !readable?(it) }
 

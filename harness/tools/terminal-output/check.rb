@@ -1,5 +1,5 @@
-require "open3"
 require_relative "../lib/added_comments"
+require_relative "../lib/repo"
 require_relative "line"
 
 module TerminalOutput
@@ -32,9 +32,11 @@ module TerminalOutput
 
     def target_paths
       return @env["GATE_FILES"].split("\n").reject(&:empty?).sort if @env.key?("GATE_FILES")
-      out, err, status = git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
-      raise Failed, "git status failed: #{err.strip.lines.first.to_s.strip}" unless status.success?
-      out.split("\0").reject(&:empty?).map { it[3..] }.sort
+      @repo = Repo.new(Dir.pwd)
+      @repo.git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").split("\0").reject(&:empty?).map { it[3..] }.sort
+    rescue Repo::Failed => e
+      @repo = nil
+      raise Failed, "git status failed: #{e.reason}"
     end
 
     def findings_in(path, before, after)
@@ -67,14 +69,14 @@ module TerminalOutput
     end
 
     def committed_text(path)
-      out, _, status = git("show", "HEAD:#{path}")
-      status.success? ? out.force_encoding(Encoding::UTF_8).scrub("") : ""
+      repo = @repo ||= Repo.at(Dir.pwd)
+      repo ? repo.git("show", "HEAD:#{path}") : ""
+    rescue Repo::Failed
+      ""
     end
 
     def current_text(path)
-      File.file?(path) && !File.symlink?(path) ? File.read(path, encoding: "UTF-8").scrub("") : ""
+      File.file?(path) && !File.symlink?(path) ? File.read(path, encoding: "UTF-8").scrub : ""
     end
-
-    def git(*args) = Open3.capture3("git", *args)
   end
 end

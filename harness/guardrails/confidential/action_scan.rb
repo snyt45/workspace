@@ -1,4 +1,4 @@
-require "open3"
+require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
 require_relative "../lib/stack_push"
@@ -21,7 +21,7 @@ module Confidential
     def root
       return unless File.directory?(@action.dir)
 
-      @root ||= git("-C", @action.dir, "rev-parse", "--show-toplevel")
+      @root ||= Repo.at(@action.dir)&.dir
     end
 
     def scan_args
@@ -35,11 +35,6 @@ module Confidential
       report = Scan.new(root).call(*args)
       @notes.concat(report.notes)
       report.findings
-    end
-
-    def git(*args)
-      out, _, status = Open3.capture3("git", *args)
-      status.success? ? out.strip : nil
     end
   end
 end

@@ -127,4 +127,21 @@ RSpec.part do
       feature&.cleanup
     end
   end
+
+  requirement "commit は、リポジトリの外のフォルダで git push を打つと、確認を出さずに通す" do
+    it "通す" do
+      ground = world.folder("plain")
+      expect(world.judge("git push", cwd: ground)).to eq [:pass, ""]
+    end
+  end
+
+  requirement "commit は、上流の無いブランチの push でも、main へ届くなら確認を出し、届かないなら通す" do
+    let(:world_options) { { branch: "topic", unsent: 1 } }
+    it "分ける" do
+      expect(world.judge("git push")).to eq [:pass, ""]
+      result = world.judge("git push origin topic:main")
+      expect(result.first).to eq :ask
+      expect(result.last).to include("push to main (topic → origin/main, 1 commit(s))")
+    end
+  end
 end

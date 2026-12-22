@@ -350,6 +350,7 @@ RSpec.part do
   requirement "git のリポジトリの外では、confidential は、何も調べない" do
     it "調べない" do
       expect(verdict(hook("git commit -m x", cwd: world.folder("plain")))).to eq :pass
+      expect(verdict(hook("git push", cwd: world.folder("plain")))).to eq :pass
     end
   end
 
@@ -406,6 +407,17 @@ RSpec.part do
       result = hook("git commit -m x")
       expect(verdict(result)).to eq :deny
       expect(reason(result)).to include("doc.md:1", WORD)
+    end
+  end
+
+  requirement "confidential は、日本語のファイル名を、引用符を付けずに指摘に出す" do
+    it "出す" do
+      visibility("PUBLIC")
+      words
+      stage("日本語.txt", "#{WORD}の設計\n")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("日本語.txt:1", WORD)
     end
   end
 
