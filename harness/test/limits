@@ -5,7 +5,7 @@ require "yaml"
 USAGE = <<~TEXT
   limits - fail when a part is over its limits in harness/parts.yml, or when parts.yml is changed together with other files
   usage: limits   (run it anywhere in the repository; GATE_FILES, one path per line, lists the files being checked)
-    measures every part named in parts.yml: rules, spec_lines, code_lines, fakes. Prints "<part> <item>: <value> (limit <limit>)" for each one over its limit, and exits 1.
+    measures every part named in parts.yml: rules, spec_lines, code_lines, spec_over_code, fakes. Prints "<part> <item>: <value> (limit <limit>)" for each one over its limit, and exits 1.
     exits 1 when GATE_FILES holds harness/parts.yml and any other file, unless HEAD has no harness/parts.yml yet.
 TEXT
 
@@ -21,6 +21,8 @@ class Part
   def spec_lines = spec_files.sum { File.readlines(it).size }
 
   def code_lines = (files - spec_files - Dir[File.join(@folder, "**/starting_state.rb")]).sum { File.readlines(it).size }
+
+  def spec_over_code = spec_lines - code_lines
 
   def fakes = ruby_files.sum { |file| File.readlines(file).count { it.match?(/\A\s*FAKE_\w+\s*=/) || it.match?(/\bfake_command\(/) } }
 

@@ -57,6 +57,22 @@ RSpec.part do
     end
   end
 
+  requirement "spec_lines が code_lines を超えると、limits は、spec_over_code の上限で止まる" do
+    it "上限を超えたら、部品の名前と超えた行数と上限を出して失敗で終わる" do
+      build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 1\n    spec_over_code: 0"))
+      result = limits
+      expect(result.exit_code).to eq 1
+      expect(result.stderr.lines(chomp: true)).to eq ["gate spec_over_code: 2 (limit 0)"]
+    end
+
+    it "上限の中でなら何も出さず成功で終わる" do
+      build_repo(parts: parts_yml.sub("fakes: 1", "fakes: 1\n    spec_over_code: 2"))
+      result = limits
+      expect(result.exit_code).to eq 0
+      expect(result.output).to eq ""
+    end
+  end
+
   requirement "表にある部品のフォルダが無い時、引数がある時、git のリポジトリの外では、limits は、理由を出して失敗で終わる" do
     it "終わる" do
       build_repo(parts: parts_yml + "ghost:\n  mission: 無い\n  limits:\n    rules: 1\n")
