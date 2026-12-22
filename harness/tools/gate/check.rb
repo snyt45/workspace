@@ -95,6 +95,6 @@ class Gate::Check
   end
 
   def attempt
-    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "tree" => @change.tree, **@review.to_h }
+    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, **@review.to_h }
   end
 end

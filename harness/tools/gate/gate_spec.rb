@@ -362,7 +362,7 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
     end
   end
-  requirement "gate は、start の後にコミットが増えるか、持ち込みのファイルに触れると、check も ok も通さない" do
+  requirement "gate は、check の後にコミットが増えると ok を、持ち込みのファイルに触れると check も ok も通さない" do
     it "通さない" do
       world.write("repo/doc/readme.txt", "memo\n")
       world.gate("start", "../app.yml")
@@ -370,13 +370,8 @@ RSpec.part do
       expect(world.gate("check").exit_code).to eq 0
       world.write("repo/parts/clock/clock", "other\n")
       world.git(repo, "commit", "-q", "-m", "intrude", "parts/clock/clock")
-      moved = world.gate("check")
-      expect([moved.exit_code, world.gate("ok").exit_code]).to eq [1, 1]
-      expect(moved.output).to include("✗ HEAD moved")
-      expect(attempts.last["screen"]).to include("HEAD moved")
+      expect(world.gate("ok").exit_code).to eq 1
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "intrude"
-      world.gate("abort")
-      world.gate("start", "../app.yml")
       expect(world.gate("check").exit_code).to eq 0
       world.write("repo/doc/readme.txt", "more\n")
       touched = world.gate("check")
@@ -610,6 +605,20 @@ RSpec.part do
       expect(result.output).to include("previous finding F1", "fixed", "直した")
     end
   end
+  requirement "gate は、前の回の後にコミットが増えると、前の回の指摘を渡さず、今のコミットとの差を全部レビューに渡す" do
+    it "全部渡す" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.review_fails!
+      expect(world.gate("check").exit_code).to eq 1
+      world.write("repo/parts/clock/clock", "from main\n")
+      world.git(repo, "commit", "-q", "-m", "main moved", "parts/clock/clock")
+      world.write("ai/first.json", { findings: [] }.to_json)
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.read("ai/first.prompt")).to include("+changed")
+      expect(world.read("ai/first.prompt")).not_to include("from main", "前の回の必須の指摘")
+    end
+  end
   requirement "gate は、前の回の指摘が直ったかを、1件1行で出す" do
     it "1件1行で出す" do
       world.write("ai/first.json", { findings: [
@@ -670,6 +679,18 @@ RSpec.part do
       expect(failed.exit_code).to eq 1
       expect(failed.output).to include("✗ false")
       expect(File.exist?(world.path("ai/first.prompt"))).to be false
+    end
+  end
+  requirement "gate は、start の後にコミットが増えても、check を打ち直せば、今のコミットとの差だけをコミットする" do
+    it "開き直さずに通す" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.write("repo/parts/clock/clock", "other\n")
+      world.git(repo, "commit", "-q", "-m", "main moved", "parts/clock/clock")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.gate("ok").exit_code).to eq 0
+      expect(world.git(repo, "show", "--name-only", "--format=", "HEAD")).to eq "app/a.txt"
+      expect(world.git(repo, "log", "-1", "--skip=1", "--format=%s")).to eq "main moved"
     end
   end
   requirement "gate は、古い形の gate.json でも abort できる" do

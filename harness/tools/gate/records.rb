@@ -21,9 +21,9 @@ class Gate::Records
     warn "could not write the record: #{e.message}"
   end
 
-  def previous_attempt(plan_file, base, attempts)
-    earlier = all.select { it["plan_file"] == plan_file && it["base"] == base }.flat_map { it["attempts"] }
-    (earlier + attempts).reverse.find { it["findings"] }
+  def previous_attempt(plan_file, head, attempts)
+    earlier = all.select { it["plan_file"] == plan_file }.flat_map { it["attempts"] }
+    (earlier + attempts).reverse.find { it["findings"] && it["head"] == head }
   end
 
   def plan_review(plan_file)
