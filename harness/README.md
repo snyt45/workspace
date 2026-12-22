@@ -59,8 +59,7 @@
 
 部品の品質がハーネスの品質を決めるので、部品は仕様を先に置いて守る。
 
-- 部品ごとの仕様は、部品のフォルダの `spec.md`。規則の文と、打つコマンドと画面の例を書く。例はそのまま実行され、画面が違えば差分を出す。画面に書けない物は `<部品>_spec.rb`（RSpec）に書く。gate だけは、仕様を `gate_spec.rb` で持つ
+- 部品ごとの仕様は、部品のフォルダの `*_spec.rb`（RSpec）。`requirement` に規則の文を、`it` に例を書く。文の形は `harness/test/requirement_sentence.rb` が検査する
 - `harness/test/run` が全部品の仕様を流す。部品を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check は `.gate` からこれを呼ぶ
-- spec.md の書き方（規則の文の形、例の付け方）は `harness/test/spec_md/spec_md.rb` が検査する。例を実行する所は同じフォルダの `spec_md_world.rb`
-- 道具の偽物と hook を使った始めの状態は、部品の `starting_state.rb` が作る
+- review だけは、仕様を `spec.md` で持つ。規則の文と、打つコマンドと画面の例を書く。例はそのまま実行され、画面が違えば差分を出す。書き方は `harness/test/spec_md/spec_md.rb` が検査し、例は同じフォルダの `spec_md_world.rb` が実行する。始めの状態は `starting_state.rb` が作る
 - 部品ごとの使命と量の上限は `parts.yml`。上限は `harness/test/limits` が守り、変えるコミットは `parts.yml` だけにする

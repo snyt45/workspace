@@ -8,7 +8,7 @@ local T = require("features.terminal")
 local Target = require("features.target")
 local CUT = 60000
 
-local HOW = "日本語で、短く答える（15行以内が目安）。何も変更しない。必要なら、このリポジトリのコードを読んでよい。Markdown で書く。"
+local HOW = "日本語の Markdown で、聞かれたことだけに答える。答えはエディタの小さなカードで読む。何も変更しない。必要なら、このリポジトリのコードを読んでよい。"
 local EXPLAIN = "次の行を説明してください。何をしていて、なぜこう書かれているか。"
 
 local function prompt_for(task, rel, rev, first, last, text)
