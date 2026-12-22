@@ -5,7 +5,8 @@
 - 全体を「字数の上限」の中に収める。収めるために、読み手が判断に使わない事実は載せない。事実を全部使う必要は無い
 - コードやコマンドは触らない
 - 読んでよいのは、この指示、この指示が読ませるファイルとそれが指す物、~/.claude/skills/writing-rules/examples.md（ユーザーが分かりやすいと言った手本。文の長さ、つなぎ方、表や図の置き方をここに合わせる）、今回の値に「型」があればそのファイル、だけ
-- ~/.claude/skills/write-doc/prompts/follow-writing-rules.md、~/.claude/skills/write-doc/prompts/no-files.md、~/.claude/skills/write-doc/prompts/keep-code-blocks.md を読み、従う
+- ~/.claude/skills/write-doc/prompts/follow-writing-rules.md、~/.claude/skills/write-doc/prompts/keep-code-blocks.md を読み、従う
+- 書いてよいファイルは、下の下書き1つだけ。ほかは書かない・消さない・動かさない
 
 ## 「共通の前提」があると
 
@@ -22,5 +23,5 @@
 
 ## 返す物
 
-- Markdown で、文書全体
+- 文書全体を Markdown で、自分の一時フォルダの下に新しく作ったフォルダ（`mktemp -d`）の draft.md に書き、その絶対パスを file に入れる。本文は返り値に入れない
 - 読み手に要るのに事実が無いものは、left に

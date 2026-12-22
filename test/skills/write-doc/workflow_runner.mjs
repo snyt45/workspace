@@ -14,27 +14,42 @@ const SECTIONS = [
 const FACTS = { A: ['事実A'], B: ['事実B'] }
 
 const prompts = {}
+const calls = {}
 const schemas = {}
 const phases = []
 
 const failed = (...names) => names.some(name => scenario.includes(name))
 
+const findings = () => {
+  const stops = scenario.startsWith('document') ? 2 : 1
+  if (failed('nothing_fixed')) return { fixed: [], unfixed: [{ number: 1, reason: '的外れ' }] }
+  if (failed('partly_fixed')) return { fixed: [1], unfixed: [{ number: 2, reason: '的外れ' }] }
+  if (failed('dropped')) return { fixed: [1], unfixed: [] }
+  return { fixed: Array.from({ length: stops }, (_, i) => i + 1), unfixed: [] }
+}
+const readReviews = () => {
+  if (failed('null_runner')) return null
+  const fresh = failed('null_stops', 'unreadable', 'only_read_failed') ? null : {
+    page_read: true,
+    sections: [{ title: '中心の問い', can_answer: true, answer: 'A' }],
+    stops: scenario.startsWith('document') || scenario === 'only_words_failed' ? [STOP] : [],
+  }
+  const words = failed('null_words', 'unreadable', 'only_words_failed') ? null : { page_read: true, words: [WORD] }
+  const count = (fresh?.stops.length || 0) + (words?.words.length || 0)
+  if (failed('broken_runner')) return { stdout: '読み手の代わりに別の仕事をした' }
+  const reply = { tool: 'read_reviews', count, fresh_eyes: fresh, words, errors: [] }
+  if (failed('wrong_count')) reply.count = count + 1
+  if (failed('wrong_tool')) reply.tool = 'other'
+  return { stdout: JSON.stringify(reply) }
+}
+
 const answers = {
-  'draft-page': () => ({ url: PAGE_URL, question: '何を選ぶか', conclusion: 'Aを選ぶ' }),
-  'fresh-eyes-page': () => (failed('null_stops') ? null : {
-    page_read: !failed('unreadable', 'only_read_failed'),
-    sections: failed('unreadable', 'only_read_failed') ? [] : [{ title: '中心の問い', can_answer: true, answer: 'A' }],
-    stops: scenario === 'only_words_failed' ? [STOP] : [],
-  }),
-  'fresh-eyes-document': () => (failed('null_stops') ? null : { sections: [{ title: '問題', can_answer: true, answer: 'A' }], stops: [STOP] }),
-  'review-words': () => (failed('null_words') ? null : {
-    page_read: !failed('unreadable', 'only_words_failed'),
-    words: failed('unreadable', 'only_words_failed') ? [] : [WORD],
-  }),
-  'polish-page': () => ({ url: PAGE_URL, left: [], page_check_stdout: 'ok  x\nng  y' }),
+'draft-page': () => ({ url: PAGE_URL, question: '何を選ぶか', conclusion: 'Aを選ぶ', file: '/tmp/page.html' }),
+'run-readers': readReviews,
+'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), page_check_stdout: 'ok  x\nng  y' }),
   'gather-facts': () => ({ facts: ['集めた事実'] }),
-  'draft-document': () => ({ markdown: '# 下書き', left: ['下書きの残り'] }),
-  'polish-document': () => ({ markdown: '# 直した', left: ['直しの残り'] }),
+  'draft-document': () => ({ file: '/tmp/draft.md', left: ['下書きの残り'] }),
+  'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings() }),
   writeOnePager: () => ({ path: '/tmp/one.md' }),
 }
 
@@ -43,6 +58,7 @@ const run = async (name, args) => {
   const agent = async (prompt, options) => {
     const label = options.label.split(':')[0]
     prompts[label] = prompt
+    calls[label] = (calls[label] || 0) + 1
     schemas[label] = options.schema
     return answers[label]()
   }
@@ -54,9 +70,10 @@ const requests = {
   research: ['write-doc', { type: 'research', briefPath: '/tmp/brief.md' }],
   document: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS }],
   documentWithFacts: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS, facts: FACTS }],
+  documentWithModel: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS, models: { read: 'sonnet' } }],
   pr: ['pr', { repo: '/r/repo', base: 'main', facts: { ...FACTS, C: ['c'], D: ['d'] } }],
 }
-const kind = scenario.startsWith('document_with_facts') ? 'documentWithFacts' : scenario.startsWith('document') ? 'document' : scenario.startsWith('pr') ? 'pr' : 'research'
+const kind = scenario.startsWith('document_with_facts') ? 'documentWithFacts' : scenario === 'document_with_model' ? 'documentWithModel' : scenario.startsWith('document') ? 'document' : scenario.startsWith('pr') ? 'pr' : 'research'
 const [name, args] = requests[kind]
 const result = await run(name, args)
-process.stdout.write(JSON.stringify({ prompts, schemas, phases, result }))
+process.stdout.write(JSON.stringify({ prompts, schemas, calls, phases, result }))

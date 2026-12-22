@@ -22,5 +22,6 @@
 ## 返す物
 
 - 公開した url
-- 直せなかった所（left）
+- 直した指摘の番号（fixed）と、直さなかった指摘の番号と理由（unfixed）
+- 指摘のほかに直せなかった所（left）
 - page_check_stdout

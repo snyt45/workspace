@@ -1,6 +1,7 @@
 require "minitest/autorun"
 require "json"
 require "open3"
+require "tmpdir"
 
 WORKFLOWS_DIR = File.expand_path("../../../harness/skills/write-doc/workflows", __dir__)
 PROMPTS_DIR = File.expand_path("../../../harness/skills/write-doc/prompts", __dir__)
@@ -21,12 +22,116 @@ describe "write-doc の workflow" do
       assert_equal ["Draft", "Fresh Eyes", "Polish"], write_doc("readable")["phases"]
     end
 
-    it "初見レビューの読み手と、言葉の読み手と、直し役に、ページの URL を渡す" do
-      prompts = write_doc("readable")["prompts"]
+    it "読み手には、書き役の手元のページと問いを渡し、直し役には URL を渡す" do
+      assert_equal({ "ページのファイル" => "/tmp/page.html", "ページが答える問い" => "何を選ぶか", "モデル" => "haiku" }, readers_input("readable"))
+      assert_includes write_doc("readable").dig("prompts", "polish-page"), "url: #{page_url}"
+    end
 
-      %w[fresh-eyes-page review-words polish-page].each do |role|
-        assert_includes prompts[role], "url: #{page_url}"
+    it "読み手を走らせる役が、スクリプトの出力でない物を返したら、1回だけやり直し、読めなかった扱いにする" do
+      result = write_doc("broken_runner")
+
+      assert_equal 2, result.dig("calls", "run-readers")
+      assert_equal true, result.dig("result", "fresh_eyes_failed")
+    end
+
+    def readers_input(scenario)
+      JSON.parse(write_doc(scenario).dig("prompts", "run-readers")[/^- 入力: (\{.*\})$/, 1])
+    end
+
+    it "文書の読み手には、下書きの本文でなくファイルのパスと、読み手の説明と節の問いを渡し、直し役にも同じパスを渡す" do
+      assert_equal({
+        "文書のファイル" => "/tmp/draft.md",
+        "この文書の読み手" => "議題",
+        "節ごとの問い" => "- 問題: 困りごとを言う\n- 案: 案を言う",
+        "モデル" => "haiku",
+      }, readers_input("document"))
+      assert_includes write_doc("document").dig("prompts", "polish-document"), "今の下書きのファイル: /tmp/draft.md"
+    end
+
+    it "models.read を指定すると、読み手のモデルに渡す" do
+      assert_equal "sonnet", readers_input("document_with_model")["モデル"]
+    end
+
+    it "直し役が文書を返さなければ、空の文書を返さずに失敗する" do
+      error = assert_raises(RuntimeError) { write_doc("document_empty_polish") }
+
+      assert_includes error.message, "/tmp/draft.md"
+    end
+
+    it "run-readers の指示どおりに打つと、シェルに展開される文字も含めて、入力がそのままスクリプトに届く" do
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "draft.md"), "# 下書き\n")
+        question = "- $HOME と `echo x` と $(echo y) を守るか"
+        input = JSON.generate(readers_input("document").merge("文書のファイル" => File.join(dir, "draft.md"), "節ごとの問い" => question))
+        command = File.read(File.join(PROMPTS_DIR, "run-readers.md"))[/^```\n(.*?)^```/m, 1]
+          .sub("~/.claude/skills/write-doc/scripts/read_reviews.rb", File.join(PROMPTS_DIR, "../scripts/read_reviews.rb"))
+          .sub("（入力）") { input }
+        answer = { page_read: true, sections: [], stops: [], words: [] }
+        File.write(File.join(dir, "answer"), JSON.generate(answer))
+        seen = File.join(dir, "seen")
+        out, err, status = Open3.capture3({ "READ_REVIEWS_COMMAND" => "cat >> #{seen}; cat #{dir}/answer" }, "bash", "-c", command)
+
+        assert status.success?, err
+        assert_empty err
+        assert_equal "read_reviews", JSON.parse(out)["tool"]
+        assert_includes File.read(seen), question
       end
+    end
+
+    it "指摘の数が合わない答えと、別の道具の出力は、使わずにやり直し、読めなかった扱いにする" do
+      %w[document_wrong_count document_wrong_tool].each do |scenario|
+        result = write_doc(scenario)
+
+        assert_equal 2, result.dig("calls", "run-readers"), scenario
+        assert_equal true, result.dig("result", "fresh_eyes_failed"), scenario
+        assert_equal [], result.dig("result", "fresh_eyes", "stops"), scenario
+      end
+    end
+
+    it "ページ型でも、直さなかった指摘は、理由つきで left に入り、数が返る" do
+      result = write_doc("readable_nothing_fixed")["result"]
+
+      assert_includes result["left"], "指摘1「指紋」: 的外れ"
+      assert_equal({ "total" => 1, "fixed" => 0, "unfixed" => 1, "unaccounted" => [] }, result["findings"])
+    end
+
+    it "読み手を走らせる役が失敗して null を返しても、1回だけやり直し、読めなかった扱いにして最後まで進む" do
+      result = write_doc("null_runner")
+
+      assert_equal 2, result.dig("calls", "run-readers")
+      assert_equal true, result.dig("result", "fresh_eyes_failed")
+      assert_equal page_url, result.dig("result", "url")
+    end
+
+    it "直し役には指摘に番号を付けて渡し、直した番号と直さなかった番号を必ず返させる。書き役にはファイルを返させる" do
+      document = write_doc("document")
+      page = write_doc("readable")
+
+      assert_includes document.dig("prompts", "polish-document"), "1. [stop]「止まった所」"
+      assert_includes document.dig("prompts", "polish-document"), "2. [word]「指紋」"
+      %w[fixed unfixed].each do |key|
+        assert_includes document.dig("schemas", "polish-document", "required"), key
+        assert_includes page.dig("schemas", "polish-page", "required"), key
+      end
+      assert_includes page.dig("schemas", "draft-page", "required"), "file"
+      assert_includes document.dig("schemas", "draft-document", "required"), "file"
+      assert_includes page.dig("schemas", "run-readers", "required"), "stdout"
+    end
+
+    it "直さなかった指摘は、理由つきで left に入り、数が返る" do
+      result = write_doc("document_partly_fixed")["result"]
+
+      assert_includes result["left"], "指摘2「指紋」: 的外れ"
+      assert_includes result["left"], "下書きの残り"
+      assert_includes result["left"], "直しの残り"
+      assert_equal({ "total" => 2, "fixed" => 1, "unfixed" => 1, "unaccounted" => [] }, result["findings"])
+    end
+
+    it "直し役がどちらにも入れなかった指摘は、left に入り、番号が返る" do
+      result = write_doc("document_dropped")["result"]
+
+      assert_equal [2], result.dig("findings", "unaccounted")
+      assert(result["left"].any? { it.start_with?("指摘2「指紋」") })
     end
 
     it "読み手がページを読めた時は、読めなかった印を付けない" do

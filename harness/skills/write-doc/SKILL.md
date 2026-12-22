@@ -41,21 +41,22 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 | `sources` | 事実を確かめてよい場所 |
 | `current` | 今の文書（直すとき） |
 | `facts` | `{ <節の id>: ['事実（根拠）'] }`。ある節は事実集めを飛ばす。テストの結果など、呼ぶ側が持つ事実を渡す |
-| `models` | `{ facts, write, read, revise }`。省略時は read だけ haiku、ほかはセッションのモデル |
+| `models` | `{ facts, write, read, revise }`。read は読み手の `claude -p` のモデル。省略時は read だけ haiku、ほかはセッションのモデル |
 
-返り値は `markdown`、`chars`、`left`、`fresh_eyes`、`fresh_eyes_failed`。
+返り値は `markdown`、`chars`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`。`findings` は `{ total, fixed, unfixed, unaccounted }`（指摘の数、直した数、left に入れた数、直し役がどちらにも入れなかった番号）。直さなかった指摘と unaccounted は、全部が `left` に理由つきで入る。
 
-type research は、引数が `briefPath` と `models` で、返り値は `url`、`question`、`conclusion`、`left`、`fresh_eyes`、`fresh_eyes_failed`、`page_check`、`page_check_ng`。
+type research は、引数が `briefPath` と `models` で、返り値は `url`、`question`、`conclusion`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`、`page_check`、`page_check_ng`。
 
 PR の説明（workflow `pr`）の引数は、`repo` が必須。`base`（既定 main）、`brief`、`context`、`current`、`maxChars`、`sections`、`models`（`onePage` で1枚を書くモデルも選べる）は省ける。`facts` は節 A・B・C・D ごとに渡し、D（確かめ方）にテストの結果を入れる。`onePage` は1枚の md の絶対パス（既定は `/tmp/pr-<リポジトリの名前>.md`）。返り値は write-doc の返り値と `onePage`。PR には何も上げない。
 
 ## 作りの決まり
 
 - 指示文は `prompts/` に1役1ファイル。workflow は、そのファイルを読ませ、その回の値だけを渡す
+- 読み手は `scripts/read_reviews.rb` が立てる `claude -p --safe-mode` の別プロセス。workflow のエージェントには呼んだ側の依頼が届くので、読み手をエージェントにしない。workflow の `run-readers` 役は、このスクリプトを打って答えをそのまま返すだけ。読めなかった読み手は1回だけ読み直す
 - 並べるのは事実集めと、初見レビュー（読み手と言葉の読み手）だけ。書くのは文書全体を 1 体で（節ごとに書くと、全体の長さと言葉がそろわない）
 - 書く・直すは、渡した事実と字数の上限だけで、何を載せないかを決める
 - テストや lint は workflow の中で回さない。呼ぶ側が裏で先に回し、結果を `facts` で渡す
-- どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。例外は research の書き役と直し役
+- どのエージェントもファイルを書かない。返すのは返り値だけ（呼ぶ側の下書きを上書きしないため）。例外は research の書き役と直し役と、下書きを自分の一時フォルダの新しいファイルに書く文書の書き役（読み手と直し役はそのファイルを読む）
 - 返ってきた markdown は、呼ぶ側が writing-rules の `lint.rb` を1回通してから見せる（箇条書きの後の空行抜けなど、形の崩れを拾う）
 
 ## 調べ物のページの手順

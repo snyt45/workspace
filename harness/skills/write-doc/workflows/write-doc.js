@@ -17,20 +17,19 @@ async function writeResearchPage() {
   const page = await draftPage()
 
   phase('Fresh Eyes')
-  const [freshEyesReview, wordsReview] = await parallel([
-    () => reviewPageWithFreshEyes(page),
-    () => reviewPageWords(page),
-  ])
-  const freshEyes = combineReviews(freshEyesReview, wordsReview)
+  const freshEyes = await readPage(page)
 
   phase('Polish')
   const polished = await polishPage(page, freshEyes)
+
+  const findings = countFindings(freshEyes, polished)
 
   return {
     url: polished.url,
     question: page.question,
     conclusion: page.conclusion,
-    left: polished.left,
+    left: [...polished.left, ...findings.left],
+    findings: findings.counts,
     fresh_eyes: freshEyes,
     fresh_eyes_failed: !freshEyes.page_read,
     page_check: polished.page_check_stdout,
@@ -49,19 +48,19 @@ async function writeDocument() {
   const draft = await draftDocument(outline)
 
   phase('Fresh Eyes')
-  const [freshEyesReview, wordsReview] = await parallel([
-    () => reviewDocumentWithFreshEyes(draft),
-    () => reviewDocumentWords(draft),
-  ])
-  const freshEyes = combineReviews(freshEyesReview, wordsReview)
+  const freshEyes = await readDocument(draft)
 
   phase('Polish')
   const polished = await polishDocument(draft, outline, freshEyes)
+  if (!polished.markdown) throw new Error(`直し役が文書を返しませんでした（下書き: ${draft.file}）: ${polished.left.join(' / ')}`)
+
+  const findings = countFindings(freshEyes, polished)
 
   return {
     markdown: polished.markdown,
     chars: polished.markdown.length,
-    left: [...draft.left, ...polished.left],
+    left: [...draft.left, ...polished.left, ...findings.left],
+    findings: findings.counts,
     fresh_eyes: freshEyes,
     fresh_eyes_failed: !freshEyes.page_read,
   }
@@ -71,12 +70,8 @@ function draftPage() {
   return ask('draft-page', { 依頼文: request.briefPath })
 }
 
-function reviewPageWithFreshEyes(page) {
-  return ask('fresh-eyes-page', { 'ページの url': page.url, 'ページが答える問い': page.question })
-}
-
-function reviewPageWords(page) {
-  return ask('review-words', { 'ページの url': page.url }, { agentType: GENERAL_PURPOSE })
+function readPage(page) {
+  return readReviews({ 'ページのファイル': page.file, 'ページが答える問い': page.question })
 }
 
 function polishPage(page, freshEyes) {
@@ -117,16 +112,47 @@ function draftDocument(outline) {
   })
 }
 
-function reviewDocumentWithFreshEyes(draft) {
-  return ask('fresh-eyes-document', {
+function readDocument(draft) {
+  return readReviews({
+    '文書のファイル': draft.file,
     'この文書の読み手': request.brief,
-    文書: draft.markdown,
     '節ごとの問い': sections.map(section => `- ${section.title}: ${section.decide}`).join('\n'),
   })
 }
 
-function reviewDocumentWords(draft) {
-  return ask('review-words', { 文書: draft.markdown })
+async function readReviews(values) {
+  const input = JSON.stringify({ ...values, モデル: models.read })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const reply = await ask('run-readers', { 入力: input })
+    const reviews = parseReviews(reply?.stdout)
+    if (reviews) return combineReviews(reviews.fresh_eyes, reviews.words)
+  }
+  return combineReviews(null, null)
+}
+
+function parseReviews(stdout) {
+  try {
+    const reviews = JSON.parse(stdout)
+    const count = (reviews.fresh_eyes?.stops.length || 0) + (reviews.words?.words.length || 0)
+    return reviews.tool === 'read_reviews' && reviews.count === count ? reviews : null
+  } catch {
+    return null
+  }
+}
+
+function countFindings(freshEyes, polished) {
+  const fixed = new Set(polished.fixed || [])
+  const reasons = new Map((polished.unfixed || []).map(item => [item.number, item.reason]))
+  const unaccounted = []
+  const left = []
+  freshEyes.stops.forEach((stop, index) => {
+    const number = index + 1
+    if (reasons.has(number)) return left.push(`指摘${number}「${stop.quote}」: ${reasons.get(number)}`)
+    if (fixed.has(number)) return
+    unaccounted.push(number)
+    left.push(`指摘${number}「${stop.quote}」: 直したとも直さないとも返っていない（${stop.why}）`)
+  })
+  return { left, counts: { total: freshEyes.stops.length, fixed: freshEyes.stops.length - left.length, unfixed: left.length - unaccounted.length, unaccounted } }
 }
 
 function polishDocument(draft, outline, freshEyes) {
@@ -134,7 +160,7 @@ function polishDocument(draft, outline, freshEyes) {
     何の文書か: request.brief,
     型: typeFile,
     '字数の上限': `${charLimit} 字`,
-    '今の下書き': draft.markdown,
+    '今の下書きのファイル': draft.file,
     '初見レビューの結果': freshEyesAsText(freshEyes),
     '節ごとの骨組みと、使ってよい事実': outline,
   })
@@ -186,7 +212,7 @@ function freshEyesAsText(freshEyes) {
   return `初めて読んだ人の結果:
 ${freshEyes.sections.map(section => `- ${section.title}: ${section.can_answer ? '答えられた' : '答えられない'}（${section.answer}）`).join('\n')}
 止まった所:
-${freshEyes.stops.map(stop => `- [${stop.kind}]「${stop.quote}」: ${stop.why}`).join('\n') || '- 無し'}`
+${freshEyes.stops.map((stop, index) => `${index + 1}. [${stop.kind}]「${stop.quote}」: ${stop.why}`).join('\n') || '- 無し'}`
 }
 
 function failedChecks(pageCheckStdout) {
@@ -220,47 +246,30 @@ const PROMPTS = '~/.claude/skills/write-doc/prompts'
 const GENERAL_PURPOSE = 'general-purpose'
 
 const stringList = { type: 'array', items: { type: 'string' } }
+const numberList = { type: 'array', items: { type: 'integer' } }
+const unfixedList = { type: 'array', items: { type: 'object', properties: { number: { type: 'integer' }, reason: { type: 'string' } }, required: ['number', 'reason'] } }
 const FACTS_SCHEMA = { type: 'object', properties: { facts: stringList }, required: ['facts'] }
-const DOCUMENT_SCHEMA = { type: 'object', properties: { markdown: { type: 'string' }, left: stringList }, required: ['markdown', 'left'] }
-const FRESH_EYES_SCHEMA = {
+const DRAFT_SCHEMA = { type: 'object', properties: { file: { type: 'string' }, left: stringList }, required: ['file', 'left'] }
+const POLISHED_DOCUMENT_SCHEMA = {
   type: 'object',
-  properties: {
-    sections: { type: 'array', items: { type: 'object', properties: {
-      title: { type: 'string' }, can_answer: { type: 'boolean' }, answer: { type: 'string' },
-    }, required: ['title', 'can_answer', 'answer'] } },
-    stops: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['stop', 'noise', 'flow', 'shape'] }, quote: { type: 'string' }, why: { type: 'string' } }, required: ['kind', 'quote', 'why'] } },
-  },
-  required: ['sections', 'stops'],
+  properties: { markdown: { type: 'string' }, left: stringList, fixed: numberList, unfixed: unfixedList },
+  required: ['markdown', 'left', 'fixed', 'unfixed'],
 }
-const PAGE_FRESH_EYES_SCHEMA = {
-  ...FRESH_EYES_SCHEMA,
-  properties: { page_read: { type: 'boolean' }, ...FRESH_EYES_SCHEMA.properties },
-  required: ['page_read', ...FRESH_EYES_SCHEMA.required],
-}
-const WORDS_SCHEMA = {
-  type: 'object',
-  properties: {
-    page_read: { type: 'boolean' },
-    words: { type: 'array', items: { type: 'object', properties: { quote: { type: 'string' }, usual: { type: 'string' }, why: { type: 'string' } }, required: ['quote', 'usual', 'why'] } },
-  },
-  required: ['page_read', 'words'],
-}
-const PAGE_SCHEMA = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' } }, required: ['url', 'question', 'conclusion'] }
+const READERS_SCHEMA = { type: 'object', properties: { stdout: { type: 'string' } }, required: ['stdout'] }
+const PAGE_SCHEMA = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' }, file: { type: 'string' } }, required: ['url', 'question', 'conclusion', 'file'] }
 const POLISHED_PAGE_SCHEMA = {
   type: 'object',
-  properties: { url: { type: 'string' }, left: stringList, page_check_stdout: { type: 'string' } },
-  required: ['url', 'left', 'page_check_stdout'],
+  properties: { url: { type: 'string' }, left: stringList, fixed: numberList, unfixed: unfixedList, page_check_stdout: { type: 'string' } },
+  required: ['url', 'left', 'fixed', 'unfixed', 'page_check_stdout'],
 }
 
 const ROLES = {
   'draft-page': { phase: 'Draft', schema: PAGE_SCHEMA, model: 'write', agentType: GENERAL_PURPOSE },
-  'fresh-eyes-page': { phase: 'Fresh Eyes', schema: PAGE_FRESH_EYES_SCHEMA, model: 'read', agentType: GENERAL_PURPOSE },
+  'run-readers': { phase: 'Fresh Eyes', schema: READERS_SCHEMA, agentType: GENERAL_PURPOSE },
   'polish-page': { phase: 'Polish', schema: POLISHED_PAGE_SCHEMA, model: 'revise', agentType: GENERAL_PURPOSE },
   'gather-facts': { phase: 'Gather', schema: FACTS_SCHEMA, model: 'facts' },
-  'draft-document': { phase: 'Draft', schema: DOCUMENT_SCHEMA, model: 'write' },
-  'fresh-eyes-document': { phase: 'Fresh Eyes', schema: FRESH_EYES_SCHEMA, model: 'read' },
-  'review-words': { phase: 'Fresh Eyes', schema: WORDS_SCHEMA, model: 'read' },
-  'polish-document': { phase: 'Polish', schema: DOCUMENT_SCHEMA, model: 'revise' },
+  'draft-document': { phase: 'Draft', schema: DRAFT_SCHEMA, model: 'write' },
+  'polish-document': { phase: 'Polish', schema: POLISHED_DOCUMENT_SCHEMA, model: 'revise' },
 }
 
 return request.type === 'research' ? writeResearchPage() : writeDocument()
