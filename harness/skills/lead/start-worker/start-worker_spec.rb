@@ -172,14 +172,16 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、2体目から4体目を、右・下・下の順にペインを割って立てる" do
+  requirement "start-worker は、2体目から6体目を、右・下・下・下・下の順にペインを割って立てる" do
     it "作業者の数で分割の向きと基準のペインを選び、タブは作らない" do
       workers = [
         [terminal("t2", "p2", name: "fizz", created: 2)],
         [terminal("t2", "p2", name: "fizz", created: 2), terminal("t3", "p3", name: "kai", created: 3)],
         [terminal("t2", "p2", name: "fizz", created: 2), terminal("t3", "p3", name: "kai", created: 3), terminal("t4", "p4", name: "pip", created: 4)],
+        (2..5).map { |i| terminal("t#{i}", "p#{i}", name: "a#{i}", created: i) },
+        (2..6).map { |i| terminal("t#{i}", "p#{i}", name: "a#{i}", created: i) },
       ]
-      expected = [%w[p2 right], %w[p2 down], %w[p3 down]]
+      expected = [%w[p2 right], %w[p2 down], %w[p3 down], %w[p4 down], %w[p5 down]]
       workers.zip(expected).each do |existing, (pane, direction)|
         set_world(terminals: [lead, *existing])
         expect(start_worker("repo").exit_code).to eq 0
@@ -189,16 +191,16 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、ほかの space の作業者を数えず、同じ space に4体いれば何も立てずに失敗する" do
-    it "別の space に4体いても立て、同じ space に4体いればいる名前を出して断る" do
-      other = (2..5).map { |i| terminal("t#{i}", "p#{i}", space: "web", tab: "workers web", name: "a#{i}", created: i) }
+  requirement "start-worker は、ほかの space の作業者を数えず、同じ space に6体いれば何も立てずに失敗する" do
+    it "別の space に6体いても立て、同じ space に6体いればいる名前を出して断る" do
+      other = (2..7).map { |i| terminal("t#{i}", "p#{i}", space: "web", tab: "workers web", name: "a#{i}", created: i) }
       set_world(terminals: [lead, *other])
       expect(start_worker("repo").exit_code).to eq 0
-      full = (2..5).map { |i| terminal("t#{i}", "p#{i}", name: %w[fizz kai pip bo][i - 2], created: i) }
+      full = (2..7).map { |i| terminal("t#{i}", "p#{i}", name: %w[fizz kai pip bo lu rin][i - 2], created: i) }
       set_world(terminals: [lead, *full])
       result = start_worker("repo")
       expect(result.exit_code).to eq 1
-      expect(result.stderr).to eq "start-worker: app already has 4 workers: fizz, kai, pip, bo\n"
+      expect(result.stderr).to eq "start-worker: app already has 6 workers: fizz, kai, pip, bo, lu, rin\n"
       expect(calls).to eq []
     end
   end

@@ -5,7 +5,7 @@ require_relative "shell"
 
 module StartWorker
   class Herdr
-    SPLIT_TARGETS = { 1 => [0, "right"], 2 => [0, "down"], 3 => [1, "down"] }
+    SPLIT_TARGETS = { 1 => [0, "right"], 2 => [0, "down"], 3 => [1, "down"], 4 => [2, "down"], 5 => [3, "down"] }
 
     def initialize(own_terminal)
       @own_terminal = own_terminal

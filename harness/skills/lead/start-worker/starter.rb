@@ -9,7 +9,7 @@ require_relative "waiter"
 
 module StartWorker
   class Starter
-    MAX_WORKERS = 4
+    MAX_WORKERS = 6
 
     def initialize(options, own_terminal:)
       @options = options

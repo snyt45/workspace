@@ -13,9 +13,9 @@ module StartWorker
         --separate   <folder> is the worker's own place, not a checkout shared with other workers
         --model      model alias (default: sonnet)
         --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing
-      Only inside herdr-app. The worker joins the tab "workers <space>" of this terminal's space: the 1st makes the tab, the next split it (right, then each side down; 4 at most).
+      Only inside herdr-app. The worker joins the tab "workers <space>" of this terminal's space: the 1st makes the tab, the next split it (right, then each side down; #{Starter::MAX_WORKERS} at most).
       It names the worker (and this terminal, if it has no name), waits up to 60 seconds (START_WORKER_WAIT_SECONDS) for it to start working, and prints name, terminal, pane.
-      Nothing is started when: not in herdr, no folder, no task, the space has 4 workers, no free name.
+      Nothing is started when: not in herdr, no folder, no task, the space has #{Starter::MAX_WORKERS} workers, no free name.
       When it started but stalled (confirmation, no start in time, ended), it exits 1 with the terminal and the end of its screen; the terminal is left running, nothing is answered or sent again.
     TEXT
 
