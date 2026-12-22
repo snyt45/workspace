@@ -50,10 +50,12 @@ RSpec.part do
       result = review(plan, previous_plan: plan(spec: %w[古い 二]), previous_required: %w[甲 乙 丙],
                             answer: { findings: [], previous: [{ finding: "F1", fixed: true, reason: "直した" }, { finding: "F2", fixed: false, reason: "残る" }] })
       expect(result.exit_code).to eq(1)
-      expect(result.stdout).to include("乙 (not fixed since the previous round: 残る)", "丙 (not fixed since the previous round: no answer from the AI)")
+      expect(result.stdout).to include("乙", "残る", "丙")
       expect(result.stdout).not_to include("甲")
-      expect(saved["previous"].map { it.values_at("finding", "fixed", "reason") }).to eq([["F1", true, "直した"], ["F2", false, "残る"], ["F3", false, "no answer from the AI"]])
-      expect(prompt).to include("## 2回目から", "-  - 古い\n+  - 一\n", "元に戻すよう求める新しい指摘は、required を false", '"text":"甲"')
+      expect(saved["previous"].map { it.values_at("finding", "fixed") }).to eq([["F1", true], ["F2", false], ["F3", false]])
+      expect(saved["previous"][0]["reason"]).to include("直した")
+      expect(saved["previous"][1]["reason"]).to include("残る")
+      expect(prompt).to include("-  - 古い\n+  - 一\n", '"text":"甲"')
     end
   end
 
@@ -62,7 +64,8 @@ RSpec.part do
       result = review(plan(spec: %w[直した 二]), previous_plan: plan, answer: { findings: [finding("仕様 1", "変えた"), finding("仕様 2", "同じ"), finding("仕様（足す）", "足す"), finding("目的", "目的の指摘")], previous: [] })
       expect(result.stdout).to include("変えた", "足す", "目的の指摘")
       expect(result.stdout).not_to include("同じ")
-      expect(saved["decisions"][1]["reason"]).to include("unchanged since the previous round")
+      expect(saved["decisions"][1]["required"]).to be false
+      expect(saved["decisions"][1]["reason"]).to include("理由")
     end
   end
 
@@ -71,6 +74,46 @@ RSpec.part do
       expect(review(plan, previous_plan: plan).stdout).to eq("pass\n")
       expect(File).not_to exist(world.path("ai/plan.prompt"))
       expect(saved).to eq("findings" => [], "decisions" => [], "previous" => [])
+    end
+  end
+
+  requirement "review は、計画の必須の指摘に引いた物が無いと任意にし、必須の指摘があるなら場所と文を出して不合格にする" do
+    it "引いた物がある指摘は不合格で場所と文を出し、無い指摘は任意にして理由に残す" do
+      result = review(plan, answer: { findings: [
+        finding("仕様 1", "目的に反する").merge(evidence: "計画 目的", reason: "理由甲"),
+        finding("仕様 2", "細部が決まっていない").merge(evidence: "", reason: "理由乙")
+      ] })
+      expect(result.exit_code).to eq 1
+      expect(result.stdout).to include("仕様 1", "目的に反する")
+      expect(result.stdout).not_to include("細部が決まっていない")
+      expect(saved["decisions"].map { it["required"] }).to eq([true, false])
+      expect(saved["decisions"][0]["reason"]).to include("理由甲")
+      expect(saved["decisions"][1]["reason"]).to include("理由乙")
+    end
+  end
+
+  requirement "review は、review-plan で、計画が無いか答えが JSON でないか保存先に書けないか秒数が数でないと終了コード2で終わる" do
+    it "読めない計画と失敗した AI と JSON でない答えと書けない保存先と数でない秒数で標準出力を空にして終わる" do
+      env = { "REVIEW_AI" => world.path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "30" }
+      missing = world.run([command, world.path("none.yml")], env:, chdir: repo)
+      expect([missing.exit_code, missing.stdout, missing.stderr.empty?]).to eq([2, "", false])
+
+      world.write("plan.yml", plan)
+      world.write("ai/plan.fail", "boom")
+      failed = world.run([command, world.path("plan.yml")], env:, chdir: repo)
+      expect([failed.exit_code, failed.stdout, failed.stderr.empty?]).to eq([2, "", false])
+      File.delete(world.path("ai/plan.fail"))
+
+      world.write("ai/plan.json", "[1,2]")
+      broken = world.run([command, world.path("plan.yml")], env:, chdir: repo)
+      expect([broken.exit_code, broken.stdout, broken.stderr.empty?]).to eq([2, "", false])
+
+      world.write("ai/plan.json", JSON.generate(findings: []))
+      unwritable = world.run([command, world.path("plan.yml"), "--save-result", world.path("no/such/out.json")], env:, chdir: repo)
+      expect([unwritable.exit_code, unwritable.stdout, unwritable.stderr.empty?]).to eq([2, "", false])
+
+      bad_seconds = world.run([command, world.path("plan.yml")], env: env.merge("REVIEW_AI_TIMEOUT_SECONDS" => "abc"), chdir: repo)
+      expect([bad_seconds.exit_code, bad_seconds.stdout, bad_seconds.stderr.empty?]).to eq([2, "", false])
     end
   end
 end

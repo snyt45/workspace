@@ -4,7 +4,7 @@ require_relative "../../test/sandbox"
 require_relative "../../test/spec_md/spec_md_world"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  ROLE_MARKERS = Module.new.tap { it.module_eval(File.read(File.join(DOTFILES, "harness/tools/review/starting_state.rb")), "review/starting_state.rb") }::StartingState::ROLE_MARKERS
+  ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
   FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock parts/clock/spec.md parts/old/spec.md]
   SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
