@@ -9,10 +9,10 @@ class Gate
       @file = file
     end
 
-    def add(outcome:, commit:, plan:, files:, attempts:, plan_file: nil, base: nil)
+    def add(outcome:, commit:, plan:, files:, attempts:, plan_file: nil, base: nil, branch: nil, worktree: nil)
       FileUtils.mkdir_p(File.dirname(@file))
-      entry = { "time" => Time.now.iso8601, "outcome" => outcome, "commit" => commit, "plan" => plan, "plan_file" => plan_file, "base" => base, "files" => files, "attempts" => attempts }
-      File.open(@file, "a") { it.puts JSON.generate(entry) }
+      entry = { "time" => Time.now.iso8601, "outcome" => outcome, "commit" => commit, "plan" => plan, "plan_file" => plan_file, "base" => base, "branch" => branch, "worktree" => worktree, "files" => files, "attempts" => attempts }
+      File.open(@file, "a") { it.write("#{JSON.generate(entry)}\n") }
     rescue SystemCallError, IOError => e
       warn "could not write the record: #{e.message}"
     end
@@ -40,7 +40,8 @@ class Gate
 
     def row(record)
       mark = record["outcome"] == "ok" ? "✓ PASSED" : "✗ ABORTED"
-      "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{Plan.read(record['plan']).title}  #{mark} · attempt #{attempts_of(record).size}"
+      place = record["branch"].to_s.empty? ? record["worktree"] : record["branch"]
+      "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{Plan.read(record['plan']).title}  #{mark} · attempt #{attempts_of(record).size}#{" · #{place}" if place}"
     end
 
     # 理由: attempts を持たない前の形の記録は、screens の1枚ずつを1回として読み、不合格の数は0にする

@@ -30,16 +30,31 @@ RSpec.part do
       expect(records.previous_round(file: "p.yml", base: "b2", attempts: [])).to be_nil
     end
   end
-  requirement "記録の一覧を出すとき、gate は、新しい順に出し、記録を書けない時は警告を出して続ける" do
+  requirement "記録の一覧を出すとき、gate は、新しい順に枝や作業場所と一緒に出し、同時の追記と書けない時を扱う" do
     it "出す" do
       File.write(file, old + "\n")
       records.add(outcome: "abort", commit: nil, plan: plan.("乙"), files: [], attempts: [{ "screen" => "x\n" }])
+      records.add(outcome: "ok", commit: "def5678", plan: plan.("丙"), files: [], attempts: [], branch: "side", worktree: "/places/side")
       rows = records.rows
-      expect(rows.size).to eq 2
-      expect(rows.first).to include("題")
+      expect(rows.size).to eq 3
+      expect(rows.first).to include("題", "side")
       expect(rows.first).not_to include("abc1234")
       expect(rows.last).to include("abc1234", "題")
+      expect(rows.last).not_to include("side", "nil")
       expect { Gate::Records.new(File.join(file, "log.jsonl")).add(outcome: "ok", commit: "c", plan: "", files: [], attempts: []) }.to output(/log\.jsonl/).to_stderr
+    end
+    it "行が混ざらない" do
+      records
+      pids = 4.times.map do
+        fork do
+          10.times { records.add(outcome: "abort", commit: nil, plan: plan.("甲"), files: [], attempts: [{ "failed" => false, "screen" => "x" * 2000 }]) }
+          exit!(0)
+        end
+      end
+      pids.each { Process.wait(it) }
+      lines = File.readlines(file, chomp: true)
+      expect(lines.size).to eq 40
+      expect(lines.map { JSON.parse(it)["attempts"].size }).to all(eq 1)
     end
   end
   requirement "コミットを渡すと、gate は、記録の画面を回の順に返し、前の形の記録は screens を1回ずつ読む" do

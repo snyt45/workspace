@@ -2,6 +2,9 @@ require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "state"
+require_relative "records"
+require_relative "repo"
+require_relative "context"
 require_relative "merge"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
@@ -190,7 +193,7 @@ RSpec.part do
       expect(broken.output).to include("検査失敗")
     end
   end
-  requirement "gate は、ok でコミットすると記録を残し、gate log で新しい順とコミットごとの画面を出す" do
+  requirement "gate は、ok でコミットすると記録を残し、gate log で新しい順とコミットごとの画面を出し、worktree を消しても読める" do
     it "記録を出し直す" do
       world.write("repo/.gate", "app/** test -f app/fixed || { echo 失敗の中身; exit 1; }\n")
       world.gate("start", "../app.yml")
@@ -215,6 +218,16 @@ RSpec.part do
       expect(replay.exit_code).to eq 0
       expect(replay.stdout).to include("失敗の中身", "app/fixed")
       expect(world.gate("log", "0000000").exit_code).to eq 1
+    end
+    it "worktree を消してから読む" do
+      side = world.path("side")
+      world.git(repo, "worktree", "add", "-q", side, "-b", "side")
+      world.gate("start", "../app.yml", at: side)
+      world.write("side/app/a.txt", "changed\n")
+      expect(world.gate("check", at: side).exit_code).to eq 0
+      expect(world.gate("ok", at: side).exit_code).to eq 0
+      world.git(repo, "worktree", "remove", side)
+      expect(world.gate("log").stdout).to include(GateWorld::TITLE, "side")
     end
   end
   requirement "gate は、範囲のファイルに秘密情報があると、check を通さず、値は出さずに場所を知らせる" do
@@ -280,7 +293,7 @@ RSpec.part do
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
     end
   end
-  requirement "gate は、下のフォルダや worktree の下から打っても、先頭で打った時と同じに動く" do
+  requirement "gate は、下のフォルダや worktree の下から打っても、先頭と同じに動き、状態と索引を worktree の git フォルダに置く" do
     it "同じに動く" do
       app = File.join(repo, "app")
       world.gate("start", "../app.yml")
@@ -291,10 +304,16 @@ RSpec.part do
       side = world.path("side")
       world.git(repo, "worktree", "add", "-q", side, "-b", "side")
       expect(world.gate("start", "../../app.yml", at: File.join(side, "app")).exit_code).to eq 0
+      expect(File.exist?(File.join(repo, ".git/worktrees/side/gate.json"))).to be true
+      expect(Dir[File.join(repo, ".git/gate/plan-reviews/*.json")]).not_to be_empty
+      expect(Dir[File.join(repo, ".git/worktrees/side/gate/plan-reviews/*.json")]).to be_empty
+      expect(Gate::Context.new(side).index).to eq File.join(repo, ".git/worktrees/side/gate-index")
       world.write("side/app/a.txt", "side changed\n")
       expect(world.gate("check", at: File.join(side, "app")).exit_code).to eq 0
       expect(world.gate("ok", at: File.join(side, "app")).exit_code).to eq 0
       expect(world.git(side, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
+      expect(File.exist?(File.join(repo, ".git/gate/log.jsonl"))).to be true
+      expect(File.exist?(File.join(repo, ".git/worktrees/side/gate/log.jsonl"))).to be false
     end
   end
   requirement "gate は、check を通っていないか、見せた差分が変わると、ok でコミットしない" do

@@ -44,8 +44,7 @@ class Gate::Start
   end
 
   def previous_file(plan_file)
-    git_dir = @repo.git("rev-parse", "--absolute-git-dir").strip
-    File.join(git_dir, "gate", "plan-reviews", "#{Digest::SHA256.hexdigest(plan_file)}.json")
+    File.join(@context.common_dir, "gate", "plan-reviews", "#{Digest::SHA256.hexdigest(plan_file)}.json")
   end
 
   def keep(file, text, data)
