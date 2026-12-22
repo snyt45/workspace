@@ -21,16 +21,22 @@ class Gate
 
     def call
       started = clock
-      passed = plan_stage && files_stage && checks_stage && review_stage
-      @state.pass(passed ? fingerprint(paths) : nil)
+      checked = fingerprint(paths)
+      passed = plan_stage && files_stage && checks_stage && review_stage(checked)
+      changed = fingerprint(paths) != checked
+      passed &&= !changed
+      @state.pass(passed ? checked : nil)
       outcome = @review["failed"] ? "attempt #{@failures + 1} of #{@limit}" : "not counted"
       @screen.finish(passed ? "✓ PASSED · gate ok to commit" : "✗ FAILED · #{outcome}", clock - started)
+      raise Failed, "files changed during check (run gate check again)" if changed
       raise Failed, "" unless passed
     end
 
     def attempt = { "screen" => @screen.text, "approved_comments" => @state.approved_comments }.merge(@review)
 
-    def fingerprint(changed) = Digest::SHA256.hexdigest([@repo.content_hashes(changed), live_text, @table.dotgate, @table.common].to_json)
+    def fingerprint(changed) = fingerprint_of_tree(@repo.tree(@state.base, changed))
+
+    def fingerprint_of_tree(tree) = Digest::SHA256.hexdigest([tree, live_text, @table.dotgate, @table.common].to_json)
 
     private
 
@@ -125,8 +131,12 @@ class Gate
       [blocked.empty?, blocked]
     end
 
-    def review_stage
+    def review_stage(checked)
       tree = @repo.tree(@state.base, paths)
+      unless fingerprint_of_tree(tree) == checked
+        @screen.row("review", "✗ files changed during check (run gate check again)")
+        return false
+      end
       previous = @records.previous_round(file: @state.plan["file"], base: @state.base, attempts: @state.attempts)
       Tempfile.create("gate-review") do |result|
         out, err, status = run_review(result.path, previous, tree)

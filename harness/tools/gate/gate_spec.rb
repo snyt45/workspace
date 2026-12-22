@@ -37,6 +37,11 @@ class GateWorld < Sandbox
     write("ai/confirm.json", { decisions: [{ finding: "F1", scene: "読む", trace: [{ file: "app/a.txt", line: 1, quote: "changed" }], reason: "目的に反する", required: true }] }.to_json)
   end
   def plan_answers(answer) = write("ai/plan.json", answer.to_json)
+  def rewrite_during_claude(file, text)
+    script = File.read(path("bin/fake-claude"))
+    rewrite = "File.write(#{File.join(repo, file).inspect}, #{text.inspect})"
+    write("bin/fake-claude", script.sub("\n", "\n#{rewrite}\n"), executable: true)
+  end
   def env
     path_env = @without_gitleaks ? [path("bin"), "/usr/bin", "/bin"].join(":") : "#{path('bin')}:#{ENV['PATH']}"
     { "PATH" => path_env, "CONFIDENTIAL_WORDS" => path("no-words"), "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
@@ -332,6 +337,29 @@ RSpec.part do
       File.symlink("../parts", File.join(repo, "app/link"))
       expect(world.gate("ok").exit_code).to eq 1
       expect(world.git(repo, "log", "--format=%s")).to eq "link\nfirst"
+    end
+    it "check の途中でファイルが変わると、コミットしない" do
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.rewrite_during_claude("app/a.txt", "changed\nlate\n")
+      changed = world.gate("check")
+      expect(changed.exit_code).to eq 1
+      expect(changed.stderr).to include("files changed during check (run gate check again)")
+      stopped = world.gate("ok")
+      expect(stopped.exit_code).to eq 1
+      expect(world.git(repo, "log", "--format=%s")).to eq "first"
+    end
+    it "check の途中でファイルを書き換えて元に戻しても、コミットしない" do
+      world.write("repo/.gate", "app/** printf late >> app/a.txt\n")
+      world.gate("start", "../app.yml")
+      world.write("repo/app/a.txt", "changed\n")
+      world.rewrite_during_claude("app/a.txt", "changed\n")
+      changed = world.gate("check")
+      expect(changed.exit_code).to eq 1
+      expect(changed.stderr).to include("files changed during check (run gate check again)")
+      stopped = world.gate("ok")
+      expect(stopped.exit_code).to eq 1
+      expect(world.git(repo, "log", "--format=%s")).to eq "first"
     end
   end
   requirement "gate は、start の後にコミットが増えるか、持ち込みのファイルに触れると、check も ok も通さない" do
