@@ -6,7 +6,7 @@ criteria:
   - role: 初見レビュー
     text: 計画の目的を満たしている
   - role: 初見レビュー
-    text: 計画の完了条件を満たしている
+    text: 計画の仕様を満たしている
   - role: 初見レビュー
     text: 無いと困る物だけを入れている（家賃を払う価値がある）
 - name: 変更しやすい
@@ -43,5 +43,3 @@ criteria:
     text: 道具の失敗を ok にしない
   - role: 敵対的レビュー
     text: 重大な欠陥が無い
-  - role: 今ある reply の hook
-    text: 報告に根拠がある

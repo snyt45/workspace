@@ -25,10 +25,6 @@ RSpec.part do
       items:
       - role: 敵対的レビュー
         text: 責務が分かれている
-    - name: 信用できる
-      items:
-      - role: 今ある reply の hook
-        text: hook で見る項目
   YAML
 
   let(:world) { Sandbox.new }
@@ -218,11 +214,11 @@ RSpec.part do
       world.write("repo/app/a.rb", "x = 2\n")
       run_review
       expect(prompt("first")).to include("目的を満たしている", JSON.generate(AiAnswers::BY_ROLE[:first]))
-      expect(prompt("first")).not_to include("責務が分かれている", "検査で見る項目", "hook で見る項目")
+      expect(prompt("first")).not_to include("責務が分かれている", "検査で見る項目")
       expect(prompt("adversarial")).to include("責務が分かれている", JSON.generate(AiAnswers::BY_ROLE[:adversarial]))
       expect(prompt("adversarial")).not_to include("目的を満たしている")
       expect(prompt("confirm")).to include("目的を満たしている", "責務が分かれている", JSON.generate(AiAnswers::BY_ROLE[:confirm]))
-      expect(prompt("confirm")).not_to include("検査で見る項目", "hook で見る項目")
+      expect(prompt("confirm")).not_to include("検査で見る項目")
     end
   end
 
