@@ -3,7 +3,7 @@ class Gate::CheckCommand
 
   def call(*args)
     limit = Gate::Context::MAX_FAILURES
-    raise Gate::Failed, "#{limit} failures. ask the lead to change title, purpose or spec in the plan, then gate abort and gate start again" if @context.failures >= limit
+    raise Gate::Failed, "#{limit} failures. ask the lead to look at the plan again, then gate abort and gate start" if @context.failures >= limit
     check = @context.build_check(Gate::Screen.new, approve_comments: args.include?("--approve-comments"))
     check.call
   ensure

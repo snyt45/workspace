@@ -23,7 +23,7 @@ class Gate::Context
     Gate::Check.new(state: @state, repo: @repo, records: @records, screen:, table:, failures:, limit: MAX_FAILURES, approve_comments:)
   end
 
-  def failures = @state.attempts.count { it["failed"] } + @records.failures(@state.plan["text"])
+  def failures = @state.attempts.count { it["failed"] }
   def start_plan = Plan.read(@state.plan["text"])
 
   def keep_record(outcome, paths, commit)

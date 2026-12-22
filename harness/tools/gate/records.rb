@@ -1,10 +1,5 @@
 class Gate
   class Records
-    def self.plan_key(text)
-      plan = Plan.read(text)
-      Digest::SHA256.hexdigest([plan.title, plan.purpose, plan.spec].to_json)
-    end
-
     def initialize(file)
       @file = file
     end
@@ -19,11 +14,6 @@ class Gate
 
     def previous_round(file:, base:, attempts:)
       (attempts.reverse + all.reverse.select { it["plan_file"] == file && it["base"] == base }.flat_map { it["attempts"].reverse }).find { previous?(it) }
-    end
-
-    def failures(plan_text)
-      key = self.class.plan_key(plan_text)
-      all.select { self.class.plan_key(it["plan"]) == key }.sum { |record| record["attempts"].count { it["failed"] } }
     end
 
     def rows = all.empty? ? ["no records"] : all.reverse.map { row(it) }

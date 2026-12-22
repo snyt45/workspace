@@ -33,6 +33,8 @@ class Plan
 
   def valid? = missing.empty?
 
+  def promise = [title, purpose, spec]
+
   def in_scope?(path) = scope.any? { Plan.matches?(it, path) }
 
   private

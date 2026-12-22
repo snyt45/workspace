@@ -10,12 +10,7 @@ RSpec.part do
   plan = ->(spec) { "title: 題\npurpose: 目的\nscope:\n  - a/**\nspec:\n  - #{spec}\ndesign:\n  - 設計\n" }
   let(:file) { File.join(Dir.mktmpdir, "log.jsonl") }
   let(:records) { Gate::Records.new(file) }
-  requirement "同じ計画の記録があるとき、gate は、不合格を数え、前の回を探す" do
-    it "数える" do
-      records.add(outcome: "abort", commit: nil, plan: plan.("甲"), files: [], attempts: [{ "failed" => true }, { "failed" => false }])
-      records.add(outcome: "abort", commit: nil, plan: plan.("乙"), files: [], attempts: [{ "failed" => true }])
-      expect([records.failures(plan.("甲")), records.failures(plan.("丙"))]).to eq [1, 0]
-    end
+  requirement "同じ計画の記録があるとき、gate は、前の回を探す" do
     it "前の回を探す" do
       treed = { "tree" => "t1", "findings" => [], "decisions" => [] }
       bare = { "findings" => [], "decisions" => [] }

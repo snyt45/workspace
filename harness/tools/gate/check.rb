@@ -68,7 +68,7 @@ class Gate
     def plan_problems
       return ["plan file is gone: #{@state.plan['file']}"] unless live_text
       return ["plan has missing or malformed keys: #{live_plan.missing.join(', ')}"] unless live_plan.valid?
-      Records.plan_key(live_text) == Records.plan_key(@state.plan["text"]) ? [] : ["title, purpose or spec changed since start (gate abort, then gate start)"]
+      live_plan.promise == start_plan.promise ? [] : ["title, purpose or spec changed since start (gate abort, then gate start)"]
     end
 
     def files_stage

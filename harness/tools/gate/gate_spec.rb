@@ -167,7 +167,7 @@ RSpec.part do
       expect(File.exist?(state_path)).to be true
     end
   end
-  requirement "gate は、不合格が3回になると check を断り、題・目的・仕様が変わるまで数え直さない" do
+  requirement "gate は、不合格が3回になると check を断り、開き直すと数え直す" do
     it "数え直す" do
       world.review_fails!
       world.gate("start", "../app.yml")
@@ -175,12 +175,9 @@ RSpec.part do
       3.times { expect(world.gate("check").exit_code).to eq 1 }
       fourth = world.gate("check")
       expect([fourth.exit_code, attempts.size]).to eq [1, 3]
+      expect(fourth.stderr).to include("look at the plan again", "gate abort", "gate start")
       world.gate("abort")
       world.gate("start", "../app.yml")
-      expect([world.gate("check").exit_code, attempts.size]).to eq [1, 0]
-      world.gate("abort")
-      world.plan("app.yml", spec: "別の仕様")
-      expect(world.gate("start", "../app.yml").exit_code).to eq 0
       expect([world.gate("check").exit_code, attempts.size]).to eq [1, 1]
     end
   end

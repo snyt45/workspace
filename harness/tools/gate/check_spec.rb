@@ -98,6 +98,12 @@ RSpec.part do
       File.write(plan, text.sub("題", "別の題"))
       expect(run_check(review: fake_review(0, "ok")).first).to eq :failed
       state.delete
+      File.write(plan, text.sub("目的", "別の目的"))
+      expect(run_check(review: fake_review(0, "ok")).first).to eq :failed
+      state.delete
+      File.write(plan, text.sub("仕様", "別の仕様"))
+      expect(run_check(review: fake_review(0, "ok")).first).to eq :failed
+      state.delete
       File.delete(plan)
       expect(run_check(review: fake_review(0, "ok")).first).to eq :failed
       expect(io.string).to include(plan)

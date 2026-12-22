@@ -12,7 +12,7 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
 
 1. 計画を開く: lead が計画を書き、`wt` で worktree を作って worker に渡す。worker がその worktree で `gate start <計画.yml>` を打つ。計画は YAML（title・purpose・spec・scope・design）で、書き方は [write-plan](skills/write-plan) にある。`gate start` が、計画を [review-plan](tools/review/review-plan)（tools/review のコマンド）に読ませ、必須の指摘があれば開かない
 2. 作る: worker が worktree で作る。check が落ちたら、worker が直して打ち直す
-3. 確かめる（worker が）: `gate check`。計画の title・purpose・spec が開いた時のままか（scope と design を変えても落ちず、変わったと知らせるだけ）、範囲（scope）の外を触っていないか、検査の表が通るかを順に見て、最後に [review](tools/review) が基準に照らす。検査の表は、どのリポジトリにも当てる `tools/gate/checks` と、リポジトリ直下の `.gate`。`.gate` は1行1つで、`glob コマンド` の行が検査、`@merge コマンド` と `@cleanup コマンド` の行が取り込みの手順。review の不合格が合計3回になると、次の check を断る。不合格の数は計画の title・purpose・spec の組ごとに数えるので、そのどれかを直して `gate abort` してから `gate start` で開き直すと、0 から数え直しになる
+3. 確かめる（worker が）: `gate check`。計画の title・purpose・spec が開いた時のままか（scope と design を変えても落ちず、変わったと知らせるだけ）、範囲（scope）の外を触っていないか、検査の表が通るかを順に見て、最後に [review](tools/review) が基準に照らす。検査の表は、どのリポジトリにも当てる `tools/gate/checks` と、リポジトリ直下の `.gate`。`.gate` は1行1つで、`glob コマンド` の行が検査、`@merge コマンド` と `@cleanup コマンド` の行が取り込みの手順。review の不合格が合計3回になると、次の check を断り、リードに計画を見直してもらって `gate abort` してから `gate start` で開き直すよう伝える。開き直すと、計画の文が同じでも、不合格の数は0から数え直しになる
 4. 承認してコミットする: worker が lead に報告し、lead がユーザーに差分を見せて承認をもらう。承認の後に lead が、その worktree で `gate ok` を打つと、check が通した差分だけがコミットされ、gate が閉じる
 5. 取り込む: `.dotfiles` のように、main の作業場所の `.gate` に `@merge` の行があるリポジトリでは、続けて lead が main の作業場所で `gate merge <ブランチ>` を打つ。`gate merge` は次の順に進む。
    1. ブランチの worktree の gate が閉じている・未コミットが無い・main より先のコミットがある、の3つを確かめる
