@@ -5,9 +5,9 @@ require_relative "push"
 require_relative "../../tools/gate/work"
 
 class CommitWorld < Sandbox
-  attr_reader :repo, :worktree
+  attr_reader :repo
 
-  def initialize(gated: false, open: false, worktree: false, branch: "main", unsent: 0)
+  def initialize(gated: false, open: false, branch: "main", unsent: 0)
     super()
     @repo = repository("repo", gated)
     repository("other", false)
@@ -17,13 +17,10 @@ class CommitWorld < Sandbox
     git(@repo, "remote", "set-head", "origin", "main")
     git(@repo, "checkout", "-q", "-b", branch) unless branch == "main"
     unsent.times { |n| git(@repo, "commit", "-q", "--allow-empty", "-m", "未送信#{n}") }
-    @worktree = path("worktree").tap { git(@repo, "worktree", "add", "-q", it, "-b", "side") } if worktree
     open_gate if open
   end
 
   def judge(command, cwd: @repo) = hook_result({ tool_input: { command: }, cwd: })
-
-  def link_to_dot_git = FileUtils.ln_s(path("repo/.git"), path("shortcut"))
 
   private
 
@@ -40,7 +37,7 @@ class CommitWorld < Sandbox
   def repository(name, gated)
     dir = git_repository(name)
     write("#{name}/a.txt", "a")
-    write("#{name}/.gate", "harness/** harness/doctor\n") if gated
+    write("#{name}/.gate", "harness/** harness/test/run\n") if gated
     git(dir, "add", ".")
     git(dir, "commit", "-q", "-m", "first")
     dir

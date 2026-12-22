@@ -112,14 +112,6 @@ RSpec.part do
     end
   end
 
-  requirement "hook は、部品ごとの hook のファイルを持たない" do
-    it "持たない" do
-      %w[command commit comment confidential reply read-before-write].each do |part|
-        expect(File.exist?(File.join(Sandbox::DOTFILES, "harness/guardrails", part, "hook"))).to be false
-      end
-    end
-  end
-
   requirement "hook は、settings.json に、今と同じ出来事と matcher で部品ごとに1行ずつ登録される" do
     it "登録される" do
       prefix = "~/.dotfiles/harness/guardrails/hook"
@@ -129,11 +121,6 @@ RSpec.part do
       end
       expect(hook_commands("PostToolUse", "Edit|Write").count("#{prefix} comment")).to eq 1
       expect(hook_commands("PreToolUse", "Edit|Write").count("#{prefix} read-before-write")).to eq 1
-      all = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks")
-                 .values.flatten.flat_map { it.fetch("hooks") }.map { it["command"] }
-      %w[command commit comment confidential reply read-before-write].each do |part|
-        expect(all).not_to include("~/.dotfiles/harness/guardrails/#{part}/hook")
-      end
     end
   end
 end

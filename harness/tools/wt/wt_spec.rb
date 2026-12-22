@@ -31,8 +31,6 @@ class WtWorld < Sandbox
     run([path("bin/wt"), *args], env: { "HC_TERMINAL_ID" => nil }.merge(env), chdir:)
   end
 
-  def worktree_path(branch) = path("worktrees/repo", branch.tr("/", "-"))
-
   def zsh(script) = run(["zsh", "-f", "-c", "compdef() {}; source #{WT_ZSH}; #{script}"], env: { "HC_TERMINAL_ID" => nil }, chdir: main)
 
   def herdr_calls = calls("herdr-app").reject { it == ["ls"] }

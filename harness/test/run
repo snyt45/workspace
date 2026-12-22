@@ -46,7 +46,7 @@ class Parts
   end
 end
 
-class Doctor
+class Runner
   BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
   SUMMARY = /^\d+ examples?, \d+ failures?.*$/
 
@@ -124,4 +124,4 @@ class Doctor
   def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", @verbose ? "documentation" : "progress", *@parts.specs_of(part)]
 end
 
-Doctor.new(ARGV).call
+Runner.new(ARGV).call
