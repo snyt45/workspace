@@ -12,16 +12,16 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
 
 1. 計画を開く: lead が計画を書き、`wt` で worktree を作って worker に渡す。worker がその worktree で `gate start <計画.yml>` を打つ。計画は YAML（title・purpose・spec・scope・design）で、書き方は [write-plan](skills/write-plan) にある。`gate start` が、計画を [review-plan](tools/review/review-plan)（tools/review のコマンド）に読ませ、必須の指摘があれば開かない
 2. 作る: worker が worktree で作る。check が落ちたら、worker が直して打ち直す
-3. 確かめる（worker が）: `gate check`。計画の title・purpose・spec が開いた時のままか（scope と design を変えても落ちず、変わったと知らせるだけ）、範囲（scope）の外を触っていないか、検査の表が通るかを順に見て、最後に [review](tools/review) が基準に照らす。検査の表は、どのリポジトリにも当てる `tools/gate/checks` と、リポジトリ直下の `.gate`。`.gate` は1行1つで、`glob コマンド` の行が検査、`@merge コマンド` と `@cleanup コマンド` の行が取り込みの手順。review の不合格が合計3回になると check を断る。その時は計画の title・purpose・spec を直し、`gate abort` してから `gate start` で開き直す
+3. 確かめる（worker が）: `gate check`。計画の title・purpose・spec が開いた時のままか（scope と design を変えても落ちず、変わったと知らせるだけ）、範囲（scope）の外を触っていないか、検査の表が通るかを順に見て、最後に [review](tools/review) が基準に照らす。検査の表は、どのリポジトリにも当てる `tools/gate/checks` と、リポジトリ直下の `.gate`。`.gate` は1行1つで、`glob コマンド` の行が検査、`@merge コマンド` と `@cleanup コマンド` の行が取り込みの手順。review の不合格が合計3回になると、次の check を断る。不合格の数は計画の title・purpose・spec の組ごとに数えるので、そのどれかを直して `gate abort` してから `gate start` で開き直すと、0 から数え直しになる
 4. 承認してコミットする: worker が lead に報告し、lead がユーザーに差分を見せて承認をもらう。承認の後に lead が、その worktree で `gate ok` を打つと、check が通した差分だけがコミットされ、gate が閉じる
-5. 取り込む: `.dotfiles` のように、main の作業場所の `.gate` に `@merge` の行があるリポジトリでは、続けて lead が main の作業場所で `gate merge <枝>` を打つ。`gate merge` は次の順に進む。
-   1. 枝の worktree の gate が閉じている・未コミットが無い・main より先のコミットがある、の3つを確かめる
-   2. 枝を main に載せ直す（rebase）
-   3. `@merge` の行を上から順に、枝の worktree で流す
+5. 取り込む: `.dotfiles` のように、main の作業場所の `.gate` に `@merge` の行があるリポジトリでは、続けて lead が main の作業場所で `gate merge <ブランチ>` を打つ。`gate merge` は次の順に進む。
+   1. ブランチの worktree の gate が閉じている・未コミットが無い・main より先のコミットがある、の3つを確かめる
+   2. ブランチを main に載せ直す（rebase）
+   3. `@merge` の行を上から順に、ブランチの worktree で流す
    4. main に ff-only で取り込む
-   5. `@cleanup` の行を、main の作業場所で、枝の名前を末尾に付けて流す
+   5. `@cleanup` の行を、main の作業場所で、ブランチの名前を末尾に付けて流す
 
-   `.dotfiles` の `.gate` は、`@merge` が `harness/test/run`・`harness/test/limits`・`scripts/run_tests.rb`、`@cleanup` が `wt rm`。取り込み（4）より前の段で落ちたら、取り込まずに止まる。`@cleanup` で落ちた時は取り込み済みで、worktree が残る。どちらも出力を `merge.log` に残す。取り込み前に落ちた時は、直す作業を新しい計画で `gate start` から始め、`gate ok` の後にもう一度 `gate merge` を打つ。`@merge` と `@cleanup` の行は取り込む先の `.gate` から読み、枝の `.gate` に `@merge` の行が無くても取り込める
+   `.dotfiles` の `.gate` は、`@merge` が `harness/test/run`・`harness/test/limits`・`scripts/run_tests.rb`、`@cleanup` が `wt rm`。取り込み（4）より前の段で落ちたら、取り込まずに止まる。`@cleanup` で落ちた時は取り込み済みで、worktree が残る。どちらも出力を `merge.log` に残す。取り込み前に落ちた時は、直す作業を新しい計画で `gate start` から始め、`gate ok` の後にもう一度 `gate merge` を打つ。`gate merge` は、`@merge` と `@cleanup` の行を取り込む先の作業場所（`gate merge` を打った所）の `.gate` から読むので、ブランチの `.gate` に `@merge` の行が無くても取り込める
 6. `@merge` の行が無いリポジトリでは、lead がユーザーに push の承認をもらい、push して PR にする
 
 guardrails（一覧は「部品」）は、操作の直前や返事の直前に自動で動く。コミットが gate を通らなければ止める。本番を指すコマンドと一括削除、秘密情報と社内の言葉は止める（打ち直しても通さない）。根拠のない完了報告は差し戻す。足したコメントは、止めずに知らせる。作業の記録は共通の git フォルダ（`git rev-parse --git-common-dir`）の `gate/log.jsonl` に残り、`gate log` で読める。
