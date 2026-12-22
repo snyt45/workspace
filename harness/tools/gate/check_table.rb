@@ -13,8 +13,6 @@ class Gate
     def merge_steps = steps("merge")
     def cleanup_steps = steps("cleanup")
 
-    def old_review_line? = @dotgate.lines.any? { it.strip.match?(/\A@review\b/) }
-
     def entries(paths)
       shared = commands(@common, paths).map { Entry.new(it, File.join(@harness, it)) }
       (shared + commands(@dotgate, paths).map { Entry.new(it, it) }).uniq(&:name)

@@ -2,7 +2,6 @@ require "tempfile"
 
 class Gate
   class Check
-    SPEC_CHANGES = File.expand_path("spec_changes", __dir__)
     REVIEW = File.expand_path("../review/review", __dir__)
     CRITERIA = File.expand_path("../../acceptance-criteria.yml", __dir__)
     COMMENT_CHECK = "tools/review/check-comments"
@@ -79,11 +78,8 @@ class Gate
       found << "touched carried-in files: #{@repo.touched(@state.carried).join(', ')}" unless @repo.touched(@state.carried).empty?
       found << "outside scope: #{outside.join(', ')}" unless outside.empty?
       found << "no changes" if paths.empty?
-      changes, broken = found.empty? ? spec_changes : [[], nil]
-      found << broken if broken
       if found.empty?
         @screen.row("files", "#{paths.size} in scope")
-        changes.each { @screen.row(nil, it) }
         return true
       end
       found.each_with_index { |text, index| @screen.row(index.zero? ? "files" : nil, "✗ #{text}") }
@@ -91,16 +87,7 @@ class Gate
       false
     end
 
-    def spec_changes
-      out, err, status = Open3.capture3({ "GATE_FILES" => paths.join("\n") }, SPEC_CHANGES, chdir: @repo.dir)
-      [out.lines(chomp: true), (status.success? ? nil : "spec_changes failed: #{err.strip.lines.first.to_s.strip}")]
-    end
-
     def checks_stage
-      if @table.old_review_line?
-        @screen.row("checks", "✗ .gate has an old @review line (review is always called now; remove the line)")
-        return false
-      end
       @table.entries(paths).each_with_index.map { |entry, index| run(entry, index.zero? ? "checks" : nil) }.all?
     end
 

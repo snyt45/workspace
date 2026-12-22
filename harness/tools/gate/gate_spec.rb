@@ -9,7 +9,7 @@ require_relative "merge"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
-  FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock parts/clock/spec.md parts/old/spec.md]
+  FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock]
   SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
   PURPOSE = "目的"
@@ -49,7 +49,6 @@ class GateWorld < Sandbox
   def gate(*args, at: repo) = run([GATE, *args], env:, chdir: at)
   private
   def content_of(file)
-    return "# 部品\n\n" + (1..2).map { "## 規則#{it}\n\n```console\n$ run #{it}\n```\n" }.join("\n") if file.end_with?("spec.md")
     "#{File.basename(file)}\n"
   end
 end

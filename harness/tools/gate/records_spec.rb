@@ -10,12 +10,10 @@ RSpec.part do
   plan = ->(spec) { "title: 題\npurpose: 目的\nscope:\n  - a/**\nspec:\n  - #{spec}\ndesign:\n  - 設計\n" }
   let(:file) { File.join(Dir.mktmpdir, "log.jsonl") }
   let(:records) { Gate::Records.new(file) }
-  let(:old) { JSON.generate("outcome" => "ok", "commit" => "abc1234def", "plan" => plan.("甲"), "failures" => 5, "screens" => ["one\n", "two\n"]) }
-  requirement "同じ計画の記録があるとき、gate は、不合格を数え、前の回を探し、前の形の記録は0として読む" do
+  requirement "同じ計画の記録があるとき、gate は、不合格を数え、前の回を探す" do
     it "数える" do
       records.add(outcome: "abort", commit: nil, plan: plan.("甲"), files: [], attempts: [{ "failed" => true }, { "failed" => false }])
       records.add(outcome: "abort", commit: nil, plan: plan.("乙"), files: [], attempts: [{ "failed" => true }])
-      File.open(file, "a") { it.puts old }
       expect([records.failures(plan.("甲")), records.failures(plan.("丙"))]).to eq [1, 0]
     end
     it "前の回を探す" do
@@ -32,7 +30,7 @@ RSpec.part do
   end
   requirement "記録の一覧を出すとき、gate は、新しい順に枝や作業場所と一緒に出し、同時の追記と書けない時を扱う" do
     it "出す" do
-      File.write(file, old + "\n")
+      records.add(outcome: "ok", commit: "abc1234def", plan: plan.("甲"), files: [], attempts: [])
       records.add(outcome: "abort", commit: nil, plan: plan.("乙"), files: [], attempts: [{ "screen" => "x\n" }])
       records.add(outcome: "ok", commit: "def5678", plan: plan.("丙"), files: [], attempts: [], branch: "side", worktree: "/places/side")
       rows = records.rows
@@ -57,11 +55,10 @@ RSpec.part do
       expect(lines.map { JSON.parse(it)["attempts"].size }).to all(eq 1)
     end
   end
-  requirement "コミットを渡すと、gate は、記録の画面を回の順に返し、前の形の記録は screens を1回ずつ読む" do
+  requirement "コミットを渡すと、gate は、記録の画面を回の順に返す" do
     it "返す" do
-      File.write(file, old + "\n")
-      records.add(outcome: "abort", commit: "def5678abc", plan: plan.("乙"), files: [], attempts: [{ "screen" => "x\n" }])
-      expect([records.screens("abc1234"), records.screens("def5678")]).to eq ["one\ntwo\n", "x\n"]
+      records.add(outcome: "abort", commit: "def5678abc", plan: plan.("乙"), files: [], attempts: [{ "screen" => "x\n" }, { "screen" => "y\n" }])
+      expect(records.screens("def5678")).to eq "x\ny\n"
       expect { records.screens("none") }.to raise_error(Gate::Failed)
     end
   end

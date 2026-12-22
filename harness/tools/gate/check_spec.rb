@@ -22,12 +22,10 @@ RSpec.part do
     File.write(File.join(dir, "a/x"), "1\n")
     system("git init -q && git add a && git -c user.name=t -c user.email=t@t commit -q -m first", chdir: dir)
   end
-  def run_check(review: nil, dotgate: nil, carried: {}, spec_changes: nil, base: repo.head, attempts: [], without_approved_comments: false, common: "", approve_comments: false)
+  def run_check(review: nil, dotgate: nil, carried: {}, base: repo.head, attempts: [], common: "", approve_comments: false)
     state.create(plan: { "file" => plan, "text" => text }, base:, carried:)
     attempts.each { state.add_attempt(it) }
-    File.write(state_file, JSON.generate(JSON.parse(File.read(state_file)).reject { |key, _| key == "approved_comments" })) if without_approved_comments
     stub_const("Gate::Check::REVIEW", review) if review
-    stub_const("Gate::Check::SPEC_CHANGES", spec_changes) if spec_changes
     @check = Gate::Check.new(state:, repo:, records:, screen: Gate::Screen.new(io), table: Gate::CheckTable.new(common:, dotgate:, harness: home), failures: 0, limit: 3, approve_comments:)
     [begin; @check.call; :passed; rescue Gate::Failed; :failed; end, @check.attempt]
   end
@@ -64,13 +62,10 @@ RSpec.part do
       results << run_check(review: fake_review(0, "ok"))
       state.delete
       File.write(File.join(dir, "a/x"), "2\n")
-      results << run_check(dotgate: "@review x\n", review: fake_review(0, "ok"))
-      state.delete
       results << run_check(dotgate: "** false\n", review: fake_review(0, "ok"))
       state.delete
-      results << run_check(spec_changes: script("sc", "echo broken >&2\nexit 1"), review: fake_review(0, "ok"))
-      expect(results.map { |r, a| [r, a["reviewed"]] }).to eq [[:failed, false]] * 5
-      expect(io.string).to include("unexpected.txt", "broken")
+      expect(results.map { |r, a| [r, a["reviewed"]] }).to eq [[:failed, false]] * 3
+      expect(io.string).to include("unexpected.txt")
     end
     it "コメント検査の道具が失敗したら、承認済みの指定でも止める" do
       File.write(File.join(dir, "a/x"), "2\n")
@@ -120,10 +115,6 @@ RSpec.part do
       state.delete
       expect(run_check(review: fake_review(2, "x")).then { |r, a| [r, a["reviewed"], a["failed"]] }).to eq [:failed, true, false]
       expect(io.string).to include("ok", "bad", "broken")
-    end
-    it "承認済みのコメントのキーが無い状態でも通す" do
-      File.write(File.join(dir, "a/x"), "2\n")
-      expect(run_check(review: fake_review(0, "ok"), without_approved_comments: true).first).to eq :passed
     end
     it "記録する" do
       File.write(File.join(dir, "a/x"), "2\n")

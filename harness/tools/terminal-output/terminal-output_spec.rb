@@ -134,7 +134,7 @@ RSpec.part do
       sandbox.git(sandbox.root, "commit", "-q", "-m", "gate")
       state = { "plan" => { "file" => sandbox.path("plan.yml"), "text" => plan },
                 "base" => sandbox.git(sandbox.root, "rev-parse", "HEAD"),
-                "carried" => {}, "attempts" => [], "passed" => nil }
+                "carried" => {}, "attempts" => [], "passed" => nil, "approved_comments" => [] }
       File.write(sandbox.path(".git/gate.json"), JSON.generate(state))
       sandbox.write("harness/bad.rb", "puts #{JA.inspect}\n")
 

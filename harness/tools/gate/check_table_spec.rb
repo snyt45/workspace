@@ -13,9 +13,4 @@ RSpec.part do
       expect([steps.entries(["a"]).map(&:name), steps.merge_steps, steps.cleanup_steps]).to eq [["echo a"], ["one x", "two"], ["wt rm"]]
     end
   end
-  requirement "古い @review の行があるとき、gate は、検査の表の中の @review の行を見つける" do
-    it "見つける" do
-      expect([table.old_review_line?, Gate::CheckTable.new(common: "", dotgate: "  @review x\n", harness: "/h").old_review_line?]).to eq [false, true]
-    end
-  end
 end

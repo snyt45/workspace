@@ -139,14 +139,14 @@ RSpec.describe "harness/test/run" do
     end
   end
 
-  it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を、harness 直下の *_spec.rb はそのファイルを選ぶ" do
+  it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を選ぶ" do
     part(passing)
     sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"other は、道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
     sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"own は、自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     chosen = ->(*files) { run_tests("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/changed parts: (.*)\n/, 1] }
     expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
     expect(chosen.("harness/tools/p/samples/y")).to eq "p"
-    expect(chosen.("harness/own_spec.rb", "harness/tools/p/other/x.rb")).to eq "own_spec.rb p/other"
+    expect(chosen.("harness/README.md", "harness/tools/p/other/x.rb")).to eq "p/other"
   end
 
   it "--changed で、GATE_FILES に引用符つきの行があれば、部品を黙って捨てず、理由を出して失敗する" do
@@ -191,10 +191,6 @@ RSpec.describe "harness/test/run" do
     expect(result.output).to include("it outside a requirement: tools/p 外の it (./harness/tools/p/p_spec.rb:4)")
   end
 
-  it "harness の部品のフォルダに spec.md や starting_state.rb が戻ってきたら、失敗する" do
-    stray = Dir[File.join(HARNESS, "{skills,tools,guardrails}", "**", "{spec.md,starting_state.rb}")]
-    expect(stray).to eq([])
-  end
 end
 
 RSpec.part do

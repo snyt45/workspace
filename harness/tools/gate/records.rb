@@ -18,12 +18,12 @@ class Gate
     end
 
     def previous_round(file:, base:, attempts:)
-      (attempts.reverse + all.reverse.select { it["plan_file"] == file && it["base"] == base }.flat_map { attempts_of(it).reverse }).find { previous?(it) }
+      (attempts.reverse + all.reverse.select { it["plan_file"] == file && it["base"] == base }.flat_map { it["attempts"].reverse }).find { previous?(it) }
     end
 
     def failures(plan_text)
       key = self.class.plan_key(plan_text)
-      all.select { self.class.plan_key(it["plan"]) == key }.sum { |record| record.fetch("attempts", []).count { it["failed"] } }
+      all.select { self.class.plan_key(it["plan"]) == key }.sum { |record| record["attempts"].count { it["failed"] } }
     end
 
     def rows = all.empty? ? ["no records"] : all.reverse.map { row(it) }
@@ -31,7 +31,7 @@ class Gate
     def screens(commit)
       found = all.reverse.find { it["commit"]&.start_with?(commit) }
       raise Failed, "no record: #{commit}" unless found
-      attempts_of(found).map { it["screen"] }.join
+      found["attempts"].map { it["screen"] }.join
     end
 
     private
@@ -41,11 +41,8 @@ class Gate
     def row(record)
       mark = record["outcome"] == "ok" ? "✓ PASSED" : "✗ ABORTED"
       place = record["branch"].to_s.empty? ? record["worktree"] : record["branch"]
-      "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{Plan.read(record['plan']).title}  #{mark} · attempt #{attempts_of(record).size}#{" · #{place}" if place}"
+      "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{Plan.read(record['plan']).title}  #{mark} · attempt #{record["attempts"].size}#{" · #{place}" if place}"
     end
-
-    # 理由: attempts を持たない前の形の記録は、screens の1枚ずつを1回として読み、不合格の数は0にする
-    def attempts_of(record) = record["attempts"] || record.fetch("screens", []).map { { "screen" => it, "failed" => false } }
 
     def previous?(attempt) = attempt["tree"].is_a?(String) && attempt["findings"].is_a?(Array) && attempt["decisions"].is_a?(Array)
   end

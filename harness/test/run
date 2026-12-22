@@ -40,7 +40,6 @@ class Parts
   def specs_in(folder) = Dir[File.join(folder, "*_spec.rb")].sort
 
   def part_of(file)
-    return (all.include?(file) ? file : nil) unless file.include?("/")
     match = file.match(%r{\A(?:#{KINDS.join('|')})/([^/]+)/(?:([^/]+)/)?})
     return nil unless match
     [match[2] && "#{match[1]}/#{match[2]}", match[1]].compact.find { all.include?(it) }

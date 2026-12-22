@@ -2,7 +2,7 @@ class Gate
   Failed = Class.new(StandardError)
 
   class State
-    KEYS = %w[plan base carried attempts passed]
+    KEYS = %w[plan base carried attempts passed approved_comments]
 
     def initialize(file)
       @file = file
@@ -13,8 +13,6 @@ class Gate
     def create(plan:, base:, carried:) = write("plan" => plan, "base" => base, "carried" => carried, "attempts" => [], "passed" => nil, "approved_comments" => [])
 
     KEYS.each { |key| define_method(key) { read.fetch(key) } }
-
-    def approved_comments = read.fetch("approved_comments", [])
 
     def approve_comments(comments) = write(read.merge("approved_comments" => comments))
 
