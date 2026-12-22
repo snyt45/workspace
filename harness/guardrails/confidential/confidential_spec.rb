@@ -1,0 +1,271 @@
+require_relative "../../test/spec_helper"
+require_relative "../../test/sandbox"
+require_relative "hook_cli"
+
+RSpec.part do
+  DOTFILES = Sandbox::DOTFILES
+  HOOK = File.join(DOTFILES, "harness/guardrails/hook")
+  SCAN = File.join(DOTFILES, "harness/guardrails/confidential/scan")
+  WORD = "example-internal-word"
+  KEY = Sandbox::FAKE_TOKEN
+
+  let(:world) { Sandbox.new }
+  after { world.cleanup }
+
+  def repo = world.path("repo")
+
+  def words(text = "#{WORD}\n") = world.write("words", text)
+
+  def visibility(value)
+    world.fake_command("gh", replies: { "repo view" => %({"visibility":"#{value}"}) })
+  end
+
+  def stage(file, text)
+    world.write("repo/#{file}", text)
+    world.git(repo, "add", file)
+  end
+
+  def commit(file, text)
+    stage(file, text)
+    world.git(repo, "commit", "-q", "-m", "x")
+  end
+
+  def with_upstream
+    world.git(world.folder("remote.git"), "init", "-q", "--bare", "-b", "main")
+    commit("README.md", "clean\n")
+    world.git(repo, "remote", "add", "origin", world.path("remote.git"))
+    world.git(repo, "push", "-q", "-u", "origin", "main")
+  end
+
+  def env(extra = {})
+    { "TMPDIR" => world.root, "CONFIDENTIAL_WORDS" => world.path("words") }.merge(extra)
+  end
+
+  def hook(command, cwd: repo, session: command, extra_env: {})
+    input = { session_id: session, cwd:, tool_input: { command: } }.to_json
+    world.run_ruby(HOOK, "confidential", input:, env: env(extra_env))
+  end
+
+  def scan(*args, extra_env: {})
+    world.run([RbConfig.ruby, SCAN, *args], chdir: repo, env: env(extra_env))
+  end
+
+  def verdict(result)
+    return :broken unless result.success? && result.stderr.empty? && !result.output.include?(KEY)
+
+    output = result.json
+    return :pass if output.nil?
+
+    decision = output.dig("hookSpecificOutput", "permissionDecision")
+    return :deny if decision == "deny"
+    return :notify if decision.nil? && !output["systemMessage"].to_s.empty?
+
+    :broken
+  end
+
+  def reason(result) = result.json.dig("hookSpecificOutput", "permissionDecisionReason")
+
+  before { world.git_repository("repo") }
+
+  requirement "ステージした差分に鍵があると、confidential は、git commit を止める" do
+    it "止める" do
+      stage("config.rb", "# 設定\nTOKEN = \"#{KEY}\"\n")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include(Confidential::HookCli::SECRET_ADVICE)
+      expect(reason(result)).not_to include(KEY)
+    end
+  end
+
+  requirement "git commit -a を打つと、confidential は、ステージしていない追跡ファイルの変更も調べる" do
+    it "調べる" do
+      commit("config.rb", "TOKEN = nil\n")
+      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git commit -am x"))).to eq :deny
+      expect(verdict(hook("git commit -m x"))).to eq :pass
+    end
+  end
+
+  requirement "git commit の前に別の語や記号があっても、confidential は、ステージした差分を調べる" do
+    it "調べる" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      commands = ["ls ; git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x", "(git commit -m x)",
+                  "cat <<EOF > memo.md\nnotes\nEOF\ngit commit -m x", "git commit -m 'it"]
+      expect(commands.each_with_index.map { |command, i| verdict(hook(command, session: "s#{i}")) }).to all(eq :deny)
+    end
+  end
+
+  requirement "別のフォルダから git -C や cd で打っても、confidential は、打つ先のリポジトリを調べる" do
+    it "調べる" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git -C repo commit -m x", cwd: world.root, session: "a"))).to eq :deny
+      expect(verdict(hook("cd repo && git add . && git commit -m x", cwd: world.root, session: "b"))).to eq :deny
+    end
+  end
+
+  requirement "同じ指摘を続けて受けたとき、confidential は、2回目から止めない" do
+    it "止めない" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git commit -m x", session: "s"))).to eq :deny
+      expect(verdict(hook("git commit -m x", session: "s"))).to eq :pass
+    end
+  end
+
+  requirement "git push を打つと、confidential は、上流との差にあるコミットの鍵を調べる" do
+    it "調べる" do
+      with_upstream
+      expect(verdict(hook("git push"))).to eq :pass
+      commit("config.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git push"))).to eq :deny
+    end
+  end
+
+  requirement "上流が無いまま git push を打つと、confidential は、main との差にあるコミットの鍵を調べる" do
+    it "調べる" do
+      commit("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.git(repo, "switch", "-q", "-c", "topic")
+      commit("README.md", "clean\n")
+      expect(verdict(hook("git push -u origin topic"))).to eq :pass
+      commit("old.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git push -u origin topic"))).to eq :deny
+    end
+  end
+
+  requirement "git commit と git push 以外の命令なら、confidential は、何も調べない" do
+    it "調べない" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git status"))).to eq :pass
+    end
+  end
+
+  requirement "git のリポジトリの外では、confidential は、何も調べない" do
+    it "調べない" do
+      expect(verdict(hook("git commit -m x", cwd: world.folder("plain")))).to eq :pass
+    end
+  end
+
+  requirement "ステージした鍵に scan staged を打つと、confidential は、ファイル・行・種類だけを返す" do
+    it "返す" do
+      stage("config.rb", "# 設定\nTOKEN = \"#{KEY}\"\n")
+      result = scan("staged")
+      findings = result.stdout.lines.map { JSON.parse(it) }
+      expect(result.exit_code).to eq 1
+      expect(findings.size).to eq 1
+      expect([findings.first["kind"], findings.first["text"].include?("config.rb:2"), result.output.include?(KEY)]).to eq ["secret", true, false]
+    end
+  end
+
+  requirement "scan tracked を打つと、confidential は、変えた追跡ファイルの鍵を見つける" do
+    it "見つける" do
+      commit("config.rb", "TOKEN = nil\n")
+      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
+      result = scan("tracked")
+      expect(result.exit_code).to eq 1
+      expect(JSON.parse(result.stdout)["text"]).to include("config.rb:1")
+    end
+  end
+
+  requirement "scan range に範囲を渡すと、confidential は、渡された範囲の鍵だけを見つける" do
+    it "見つける" do
+      commit("config.rb", "TOKEN = nil\n")
+      commit("old.rb", "TOKEN = \"#{KEY}\"\n")
+      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
+      result = scan("range", "HEAD~1..HEAD")
+      expect(result.exit_code).to eq 1
+      expect(JSON.parse(result.stdout)["text"]).to include("old.rb:1")
+      expect(result.stdout).not_to include("config.rb")
+    end
+  end
+
+  requirement "scan files にファイルを渡すと、confidential は、渡されたファイルの鍵だけを見つける" do
+    it "見つける" do
+      commit("config.rb", "TOKEN = nil\n")
+      world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.write("repo/new.rb", "TOKEN = \"#{KEY}\"\n")
+      result = scan("files", "new.rb")
+      expect(result.exit_code).to eq 1
+      expect(JSON.parse(result.stdout)["text"]).to include("new.rb:1")
+      expect(result.stdout).not_to include("config.rb")
+    end
+  end
+
+  requirement "公開リポジトリでは、confidential は、社内の語を行まで示して止める" do
+    it "止める" do
+      visibility("PUBLIC")
+      words
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("doc.md:2", WORD, Confidential::HookCli::WORD_ADVICE)
+    end
+  end
+
+  requirement "非公開リポジトリでは、confidential は、社内の語を調べない" do
+    it "調べない" do
+      visibility("PRIVATE")
+      words
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      expect(verdict(hook("git commit -m x"))).to eq :pass
+    end
+  end
+
+  requirement "公開かどうかを1度調べたあと、confidential は、短い間は調べ直さない" do
+    it "調べ直さない" do
+      visibility("PUBLIC")
+      words
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      expect(verdict(hook("git commit -m x", session: "s1"))).to eq :deny
+      expect(verdict(hook("git commit -m y", session: "s2"))).to eq :deny
+      expect(world.calls("gh").size).to eq 1
+    end
+  end
+
+  requirement "公開かどうか分からないとき、confidential は、社内の語を調べずに、知らせて通す" do
+    it "知らせて通す" do
+      world.fake_command("gh", exit_code: 1)
+      words
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      expect(verdict(hook("git commit -m x"))).to eq :notify
+    end
+  end
+
+  requirement "社内の語の一覧が無いと、confidential は、公開かどうかを調べない" do
+    it "調べない" do
+      visibility("PUBLIC")
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      expect(verdict(hook("git commit -m x"))).to eq :pass
+      expect(world.calls("gh")).to be_empty
+    end
+  end
+
+  requirement "gitleaks が無いとき、confidential は、鍵を調べなかった理由を出して、止めない" do
+    it "止めない" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      missing = { "HOME" => world.root, "PATH" => [world.path("bin"), File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(":") }
+      result = hook("git commit -m x", extra_env: missing)
+      expect(verdict(result)).to eq :notify
+      scanned = scan("staged", extra_env: missing)
+      expect([scanned.exit_code, scanned.stderr.empty?]).to eq [2, false]
+    end
+  end
+
+  requirement "gitleaks が失敗すると、confidential は、鍵を調べなかった理由を出して、止めない" do
+    it "止めない" do
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.fake_command("gitleaks", exit_code: 2, then_ruby: "warn \"gitleaks-broke\"")
+      result = hook("git commit -m x")
+      expect(verdict(result)).to eq :notify
+      expect(result.json["systemMessage"]).to include("gitleaks-broke")
+      scanned = scan("staged")
+      expect([scanned.exit_code, scanned.stderr.include?("gitleaks-broke")]).to eq [2, true]
+    end
+  end
+
+  requirement "scan の使い方を間違えると、confidential は、使い方を出して終わる" do
+    it "終わる" do
+      result = scan("range")
+      expect(result.exit_code).to eq 64
+      expect(result.stderr).to include("usage")
+    end
+  end
+end
