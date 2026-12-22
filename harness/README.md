@@ -52,7 +52,6 @@ skills:
 - [write-plan](skills/write-plan): 計画を書いて止まり、決めることを聞く
 - [prototype](skills/prototype): 方向が決まっていない時に、小さな案を並べて比べる
 - [write-doc](skills/write-doc): 読み物を workflow で作る
-- [code-evidence](skills/code-evidence): コードの今の挙動を、根拠付きで残す
 - [teach](skills/teach): 理解して定着するように教える
 - [design-principles](skills/design-principles): 設計とコードレビューの基準
 - [writing-rules](skills/writing-rules): 文章と情報設計の基準
