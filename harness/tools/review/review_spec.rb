@@ -248,10 +248,25 @@ RSpec.part do
       world.write("repo/app/a.rb", "x = 2\n")
       answer("first", findings: nil)
       no_list = run_review
+      answer("first", findings: [{ file: "app/a.rb", line: 1, text: nil }])
+      bad_text = run_review
+      answer("first", findings: [{ file: nil, line: 1, text: "空が通る" }])
+      bad_place = run_review
       missing = run_review(plan: world.path("none.yml"))
       unwritable = run_review("--save-result", world.path("no/such/result.json"))
       bad_seconds = run_review(env: { "REVIEW_AI_TIMEOUT_SECONDS" => "abc" })
-      expect([no_list, missing, unwritable, bad_seconds].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 4)
+      expect([no_list, bad_text, bad_place, missing, unwritable, bad_seconds].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 6)
+    end
+  end
+
+  requirement "review は、形の崩れた基準では合格にせず、0でない終了コードで終わる" do
+    it "終わる" do
+      world.write("repo/app/a.rb", "x = 2\n")
+      results = ["criteria: [", "criteria: 1", "- 1", "criteria:\n- name: 1\n  items: []"].map do |yaml|
+        world.write("criteria.yml", yaml)
+        run_review
+      end
+      expect(results.map { |r| [r.exit_code.zero?, r.stdout.include?("pass")] }).to eq([[false, false]] * 4)
     end
   end
 

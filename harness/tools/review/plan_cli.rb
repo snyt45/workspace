@@ -1,10 +1,7 @@
 require "optparse"
-require_relative "../lib/ask_ai"
-require_relative "../lib/ai_answers"
-require_relative "failed"
-require_relative "plan_files"
-require_relative "plan_review_result"
-require_relative "plan_round"
+require "json"
+require_relative "../lib/repo"
+require_relative "plan_review"
 
 module Review
   class PlanCli
@@ -23,9 +20,6 @@ module Review
     TEXT
 
     ONE_LINE_USAGE = "usage: review-plan <plan file> [--save-result <file>] [--previous <file>]"
-    PROMPT = File.join(__dir__, "prompts", "plan.md")
-    TOOLS = AskAi::SEARCH_TOOLS
-    AGAIN = "<!-- 2回目から -->\n"
 
     def initialize(args)
       @args = args
@@ -33,10 +27,12 @@ module Review
 
     def call
       return show_usage if usage_asked?
-      raise Failed, "no such file: #{plan_file}" unless File.file?(plan_file)
-      return finish(PlanReviewResult.new([], round:)) if round&.nothing_to_ask?
-      finish(read_plan)
-    rescue Failed, OptionParser::ParseError, SystemCallError, ArgumentError => e
+      previous = JSON.parse(File.read(options[:previous], encoding: "UTF-8")) if options[:previous]
+      result = PlanReview.new(plan: Plan.read(File.read(plan_file, encoding: "UTF-8")), repo: Repo.at(Dir.pwd), previous:).call
+      File.write(options[:save_result], JSON.generate(result.to_h.except("plan"))) if options[:save_result]
+      puts(result.passed? ? "pass" : result.required_lines)
+      result.passed? ? 0 : 1
+    rescue AskAi::Error, Repo::Failed, OptionParser::ParseError, JSON::ParserError, KeyError, TypeError, SystemCallError, ArgumentError => e
       warn "review-plan: #{e.message}"
       2
     end
@@ -50,20 +46,6 @@ module Review
       0
     end
 
-    def read_plan
-      answer = ask
-      PlanReviewResult.new(answer.fetch("findings", nil), round:, previous: answer["previous"])
-    end
-
-    def finish(result)
-      save_result(result)
-      report(result)
-    end
-
-    def plan_text = @plan_text ||= File.read(plan_file, encoding: "UTF-8")
-
-    def round = options[:previous] && (@round ||= PlanRound.new(options[:previous], plan_text))
-
     def options
       @options ||= {}.tap do |found|
         OptionParser.new do |o|
@@ -75,30 +57,8 @@ module Review
 
     def plan_file
       options
-      raise Failed, ONE_LINE_USAGE unless @args.size == 1
+      raise ArgumentError, ONE_LINE_USAGE unless @args.size == 1
       @args.first
-    end
-
-    def ask
-      schema = round ? AiAnswers::PLAN_ROUND : AiAnswers::PLAN_FINDINGS
-      AskAi.call(prompt, command: ENV["REVIEW_AI"], tools: TOOLS, schema:, seconds: Float(ENV.fetch("REVIEW_AI_TIMEOUT_SECONDS", AskAi::DEFAULT_SECONDS)))
-    rescue AskAi::Error => e
-      raise Failed, e.message
-    end
-
-    def prompt
-      first, again = File.read(PROMPT, encoding: "UTF-8").split(AGAIN)
-      "#{first}#{again if round}\n## 計画\n\n#{plan_text}\n#{PlanFiles.new(plan_text).call}#{round&.prompt_section}"
-    end
-
-    def save_result(result)
-      File.write(options[:save_result], result.to_json) if options[:save_result]
-    end
-
-    def report(result)
-      problems = result.problems
-      puts(problems.empty? ? "pass" : problems)
-      problems.empty? ? 0 : 1
     end
   end
 end

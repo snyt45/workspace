@@ -1,4 +1,4 @@
-require_relative "../../tools/review/added_comments"
+require_relative "../../tools/lib/added_comments"
 
 module Comment
   class Change

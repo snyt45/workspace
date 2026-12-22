@@ -20,16 +20,16 @@ module AskAi
 
   DEFAULT_COMMAND = command_with(DEFAULT_TOOLS)
 
-  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {}, on_spending: nil)
+  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {}, dir: Dir.pwd, on_spending: nil)
     command ||= command_with(tools, schema)
-    output, error, status = run(command, prompt, seconds, label, env:)
+    output, error, status = run(command, prompt, seconds, label, env:, dir:)
     on_spending&.call(envelope_in(output).slice(*SPENDING_KEYS))
     raise Error, "#{label} call failed (#{command}): #{reason_of(output, error, excerpt)}" unless status.success?
     parse(output, label, excerpt)
   end
 
-  def run(command, input, seconds, label, env: {})
-    Open3.popen3(without_go_env(env), command) do |stdin, stdout, stderr, waiter|
+  def run(command, input, seconds, label, env: {}, dir: Dir.pwd)
+    Open3.popen3(without_go_env(env), command, chdir: dir) do |stdin, stdout, stderr, waiter|
       writer = Thread.new { stdin.write(input) rescue nil; stdin.close rescue nil }
       out = Thread.new { stdout.read rescue "" }
       err = Thread.new { stderr.read rescue "" }

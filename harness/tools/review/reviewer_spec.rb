@@ -14,7 +14,7 @@ RSpec.part do
     sandbox.git(repo, "commit", "-q", "-m", "first")
     sandbox.write("repo/a.rb", "x = 2\n")
     sandbox.write("plan.yml", "title: 入力の直し\n")
-    sandbox.write("criteria.yml", "criteria:\n- name: 価値がある\n  items:\n  - role: #{Criteria::ROLES[:first]}\n    text: 目的を満たしている\n")
+    sandbox.write("criteria.yml", "criteria:\n- name: 価値がある\n  items:\n  - role: #{Review::Criteria::ROLES[:first]}\n    text: 目的を満たしている\n")
     sandbox.fake_claude("claude-answer", roles: ROLE_MARKERS)
     answers.each { |role, answer| sandbox.write("ai/#{role}.json", JSON.generate(answer)) }
     sandbox.write("bin/claude", <<~'SH', executable: true)

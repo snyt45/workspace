@@ -1,8 +1,8 @@
 require "optparse"
-require_relative "../lib/ask_ai"
-require_relative "criteria"
-require_relative "failed"
-require_relative "reviewer"
+require "json"
+require_relative "../lib/change"
+require_relative "../lib/plan"
+require_relative "diff_review"
 
 module Review
   class Cli
@@ -31,7 +31,7 @@ module Review
       result = review_changes
       save_result(result)
       report(result)
-    rescue Failed, Criteria::Invalid, OptionParser::ParseError, SystemCallError, ArgumentError => e
+    rescue AskAi::Error, Repo::Failed, OptionParser::ParseError, JSON::ParserError, KeyError, Psych::Exception, SystemCallError, ArgumentError => e
       warn "review: #{e.message}"
       2
     end
@@ -46,9 +46,12 @@ module Review
     end
 
     def review_changes
-      Reviewer.new(plan_file: options[:plan], criteria_file: options[:criteria], base: options[:base], gate_files: ENV["GATE_FILES"], previous: options[:previous]).call
+      repo = Repo.new(Dir.pwd)
+      change = Change.new(repo, from: options[:base], tree: repo.tree_now, within: ENV["GATE_FILES"]&.split("\n"))
+      previous = JSON.parse(File.read(options[:previous], encoding: "UTF-8")) if options[:previous]
+      previous&.fetch("tree")
+      DiffReview.new(plan: Plan.read(File.read(options[:plan], encoding: "UTF-8")), change:, previous:, criteria: Criteria.new(options[:criteria])).call
     end
-
 
     def options
       @options ||= { base: "HEAD" }.tap do |found|
@@ -59,18 +62,17 @@ module Review
           o.on("--previous=FILE") { found[:previous] = it }
           o.on("--save-result=FILE") { found[:save_result] = it }
         end.parse!(@args)
-        raise Failed, "usage: #{SYNOPSIS}" unless found[:plan] && found[:criteria]
+        raise ArgumentError, "usage: #{SYNOPSIS}" unless found[:plan] && found[:criteria]
       end
     end
 
     def save_result(result)
-      File.write(options[:save_result], result.to_json) if options[:save_result]
+      File.write(options[:save_result], JSON.generate(result.to_h.except("plan"))) if options[:save_result]
     end
 
     def report(result)
-      problems = result.problems
-      puts(problems.empty? ? "pass" : problems)
-      problems.empty? ? 0 : 1
+      puts(result.passed? ? "pass" : result.required_lines)
+      result.passed? ? 0 : 1
     end
   end
 end

@@ -44,6 +44,17 @@ RSpec.part do
     end
   end
 
+  requirement "review は、review-plan で、git のリポジトリでないフォルダでも計画をレビューする" do
+    it "範囲のファイルを省いて続ける" do
+      outside = world.path("outside")
+      Dir.mkdir(outside)
+      world.write("plan.yml", plan)
+      world.write("ai/plan.json", JSON.generate(findings: []))
+      run = world.run([command, world.path("plan.yml")], env: { "REVIEW_AI" => world.path("bin/fake-claude") }, chdir: outside)
+      expect([run.exit_code, prompt.include?("## 範囲に当たるファイル")]).to eq([0, false])
+    end
+  end
+
   requirement "review は、前の回の必須の指摘が直っていないか答えが無い時、必須の指摘に残して不合格にする" do
     it "直った指摘は通し、残りを不合格にして、直ったかと理由を保存する" do
       result = review(plan, previous_plan: plan(spec: %w[古い 二]), previous_required: %w[甲 乙 丙],
@@ -100,10 +111,14 @@ RSpec.part do
       bad_previous = world.run([command, world.path("plan.yml"), "--previous", world.path("previous.json")], env:, chdir: repo)
       world.write("ai/plan.json", { findings: nil }.to_json)
       bad_shape = world.run([command, world.path("plan.yml")], env:, chdir: repo)
+      world.write("ai/plan.json", { findings: [{ place: 1, text: "x" }] }.to_json)
+      bad_place = world.run([command, world.path("plan.yml")], env:, chdir: repo)
+      world.write("ai/plan.json", { findings: [{ place: "仕様 1", text: 1 }] }.to_json)
+      bad_text = world.run([command, world.path("plan.yml")], env:, chdir: repo)
       world.write("ai/plan.json", JSON.generate(findings: []))
       unwritable = world.run([command, world.path("plan.yml"), "--save-result", world.path("no/such/out.json")], env:, chdir: repo)
       bad_seconds = world.run([command, world.path("plan.yml")], env: env.merge("REVIEW_AI_TIMEOUT_SECONDS" => "abc"), chdir: repo)
-      expect([missing, bad_previous, bad_shape, unwritable, bad_seconds].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 5)
+      expect([missing, bad_previous, bad_shape, bad_place, bad_text, unwritable, bad_seconds].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 7)
     end
   end
 end

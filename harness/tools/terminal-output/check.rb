@@ -1,5 +1,5 @@
 require "open3"
-require_relative "../review/added_comments"
+require_relative "../lib/added_comments"
 require_relative "line"
 
 module TerminalOutput

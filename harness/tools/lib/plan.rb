@@ -1,4 +1,4 @@
-require_relative "yaml_text"
+require "yaml"
 
 class Plan
   TEXT_KEYS = %w[title purpose]
@@ -8,7 +8,7 @@ class Plan
   REFERENCE = %r{\d-\d|/}
   POINTING_WORDS = /その(?!まま)|それ/
 
-  attr_reader :title, :purpose, :scope, :spec, :design, :missing
+  attr_reader :text, :title, :purpose, :scope, :spec, :design, :missing
 
   def self.read(text) = new(text)
 
@@ -19,8 +19,8 @@ class Plan
   end
 
   def initialize(text)
-    data = YamlText.new(text).data
-    data = nil unless data.is_a?(Hash)
+    @text = text
+    data = yaml_of(text)
     @missing = data ? (TEXT_KEYS + LIST_KEYS).reject { valid_key?(it, data[it]) } : ["yaml"]
     data ||= {}
     @missing += wording_problems(data.slice(*TEXT_KEYS - @missing), data["spec"])
@@ -38,6 +38,13 @@ class Plan
   def in_scope?(path) = scope.any? { Plan.matches?(it, path) }
 
   private
+
+  def yaml_of(text)
+    data = YAML.safe_load(text)
+    data if data.is_a?(Hash)
+  rescue Psych::Exception
+    nil
+  end
 
   def wording_problems(texts, spec)
     title, purpose = texts.values_at(*TEXT_KEYS).map { it.to_s.strip }
