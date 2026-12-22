@@ -67,6 +67,8 @@ module Guardrails
         emit(JSON.generate(hookSpecificOutput: permission(name, "ask", result.text)))
       when :block
         emit(JSON.generate("systemMessage" => text(name, result), "decision" => "block", "reason" => "#{label(name)}#{result.reason}"))
+      when :context
+        emit(JSON.generate("systemMessage" => text(name, result), "hookSpecificOutput" => { "hookEventName" => "PostToolUse", "additionalContext" => "#{label(name)}#{result.reason}" }))
       when :notify
         emit(JSON.generate("systemMessage" => text(name, result)))
       when :none
