@@ -1,0 +1,413 @@
+require "json"
+require_relative "../../../test/spec_helper"
+require_relative "../../../test/sandbox"
+
+FAKE_HERDR_APP = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+  require "json"
+  BIN = __dir__
+  WORLD = File.join(BIN, "world.json")
+  $world = JSON.parse(File.read(WORLD))
+
+  def save = File.write(WORLD, $world.to_json)
+  def record(words) = File.open(File.join(BIN, "calls.log"), "a") { it.puts(words.to_json) }
+
+  if ARGV.first == "ls"
+    spaces = $world["terminals"].group_by { it["space"] }.map do |space, in_space|
+      tabs = in_space.group_by { it["tab"] }.map do |tab, in_tab|
+        hidden = ->(terminal) { $world["broken"].include?("herdr-app ls pane") && terminal["created_ms"] >= 9 }
+        terminals = in_tab.map { { "terminal" => it["address"], "pane" => (it["pane"] unless hidden.(it)) }.compact }
+        { "id" => "tb-#{space}-#{tab}", "name" => tab, "terminals" => terminals }
+      end
+      { "id" => "sp-#{space}", "name" => space, "tabs" => tabs }
+    end
+    puts({ "spaces" => spaces }.to_json)
+    exit
+  end
+
+  record(["herdr-app", *ARGV])
+  name = ARGV[1]
+  options = ARGV.drop(2).each_slice(2).to_h { |key, value| [key.delete_prefix("--"), value] }
+  if $world["broken"].include?("herdr-app do #{name}")
+    puts({ "error" => "#{name} failed" }.to_json)
+    exit 1
+  end
+
+  start = lambda do |space, tab, with_pane|
+    number = $world["next"]
+    $world["next"] += 1
+    launched = $world["launched"]
+    $world["terminals"] << { "address" => "t#{number}", "pane" => "p#{number}", "space" => space, "tab" => tab, "status" => launched["status"],
+                             "state" => launched["state"], "created_ms" => number, "screen" => launched["screen"], "cmd" => JSON.parse(options["argv"])[2] }
+    save
+    puts({ "space" => "sp-#{space}", "tab" => "tb-#{space}-#{tab}", "terminal" => "t#{number}", "pane" => ("p#{number}" if with_pane) }.compact.to_json)
+  end
+
+  case name
+  when "tab.new" then start.(options["space"].delete_prefix("sp-"), options["name"], false)
+  when "pane.split"
+    beside = $world["terminals"].find { it["pane"] == options["pane"] }
+    start.(beside["space"], beside["tab"], true)
+  when "pane.rename"
+    $world["terminals"].find { it["pane"] == options["pane"] }["pane_name"] = options["name"]
+    save
+    puts "{}"
+  end
+RUBY
+
+FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+  require "json"
+  BIN = __dir__
+  WORLD = File.join(BIN, "world.json")
+  $world = JSON.parse(File.read(WORLD))
+  $args = ARGV.dup
+  $command = $args.shift
+
+  def save = File.write(WORLD, $world.to_json)
+  def record(words) = File.open(File.join(BIN, "calls.log"), "a") { it.puts(words.to_json) }
+  def find(address) = $world["terminals"].find { it["address"] == address } or exit 1
+
+  record(["hc", $command, *$args]) unless %w[get ls read].include?($command)
+  case $command
+  when "get"
+    terminal = find($args.first)
+    status = terminal["status"] && { "state" => terminal["status"] }
+    puts({ "address" => terminal["address"], "created_ms" => terminal["created_ms"], "state" => terminal["state"], "status" => status,
+           "labels" => { "name" => terminal["name"], "agent" => terminal["agent"] }.compact }.compact.to_json)
+  when "ls"
+    key, value = $args[$args.index("--label") + 1].split("=", 2)
+    puts({ "terminals" => $world["terminals"].select { it[key] == value }.map { { "address" => it["address"] } } }.to_json)
+  when "read" then puts find($args.last)["screen"]
+  when "label"
+    exit 1 if $world["broken"].include?("hc label") || ($args[1].start_with?("agent=") && $world["broken"].include?("hc label agent"))
+    key, value = $args[1].split("=", 2)
+    find($args.first)[key] = value
+    save
+  end
+RUBY
+
+FAKE_STATUSLINE = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+  require "json"
+  world = JSON.parse(File.read(__WORLD__))
+  abort "statusline: no status line with a 5h or 7d field on the screen" if world["usage"] == "読めない"
+  puts world["usage"]
+RUBY
+
+FAKE_AGENT = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+  require "json"
+  File.open(File.join(__dir__, "launched.jsonl"), "a") do |file|
+    file.puts({ "agent" => File.basename($0), "argv" => ARGV, "cwd" => Dir.pwd }.to_json)
+  end
+RUBY
+
+RSpec.part do
+  BIN = File.join(Sandbox::DOTFILES, "harness/skills/lead/start-worker/start-worker")
+
+  let(:sandbox) { Sandbox.new }
+  after { sandbox.cleanup }
+
+  before do
+    sandbox.write("bin/herdr-app", FAKE_HERDR_APP, executable: true)
+    sandbox.write("bin/hc", FAKE_HC, executable: true)
+    sandbox.write("bin/claude", FAKE_AGENT, executable: true)
+    sandbox.write("bin/cxgo", FAKE_AGENT, executable: true)
+    sandbox.write(".sandbox-home/.claude/statusline.rb", FAKE_STATUSLINE.sub("__WORLD__", sandbox.path("bin/world.json").inspect), executable: true)
+    File.symlink(BIN, sandbox.path("bin/start-worker"))
+    sandbox.folder("repo")
+    sandbox.folder("worktrees", "repo-b")
+    set_world
+  end
+
+  def lead(name: "mina")
+    { "address" => "t1", "pane" => "p1", "space" => "app", "tab" => "lead", "name" => name, "status" => "idle", "state" => "live", "created_ms" => 1, "screen" => "" }.compact
+  end
+
+  def terminal(address, pane, space: "app", tab: "workers app", name: nil, agent: nil, created: 2, status: "idle", state: "live", screen: "")
+    { "address" => address, "pane" => pane, "space" => space, "tab" => tab, "name" => name, "agent" => agent, "status" => status,
+      "state" => state, "created_ms" => created, "screen" => screen }.compact
+  end
+
+  def set_world(terminals: [lead], characters: { "worker" => ["moss"], "lead" => ["ace"] }, usage: "5h 0% 7d 0%", broken: [], launched: {})
+    sandbox.write("bin/world.json", { "terminals" => terminals, "next" => 9, "usage" => usage, "broken" => broken,
+                                      "launched" => { "status" => "working", "state" => "live", "screen" => "" }.merge(launched) }.to_json)
+    sandbox.write(".sandbox-home/.config/herdr-app/mods/agent-cards/characters.json",
+                  { "characters" => characters.flat_map { |role, names| names.map { |name| { "name" => name, "role" => role } } } }.to_json)
+    %w[bin/calls.log bin/launched.jsonl].each { File.delete(sandbox.path(it)) if File.exist?(sandbox.path(it)) }
+  end
+
+  def start_worker(*args, input: "作業A", env: {})
+    sandbox.run([sandbox.path("bin/start-worker"), *args], input:, env: { "HC_TERMINAL_ID" => "t1", "CLAUDE_GO" => nil }.merge(env))
+  end
+
+  def calls
+    file = sandbox.path("bin/calls.log")
+    File.exist?(file) ? File.readlines(file).map { JSON.parse(it) } : []
+  end
+
+  def do_calls = calls.select { |call| call[0] == "herdr-app" && call[1] == "do" }
+  def do_call(name) = do_calls.find { |call| call[2] == name }
+  def hc_calls = calls.select { |call| call[0] == "hc" }
+  def options_of(call) = call.drop(3).each_slice(2).to_h { |key, value| [key.delete_prefix("--"), value] }
+
+  def launch!
+    call = do_calls.find { |it| %w[tab.new pane.split].include?(it[2]) } or raise "no launch call"
+    sandbox.run(["sh", "-c", JSON.parse(options_of(call)["argv"])[2]])
+    JSON.parse(sandbox.read("bin/launched.jsonl").lines.last)
+  end
+
+  def expect_left_running
+    expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
+    expect(hc_calls.map { |call| call[1] }).to eq %w[label label]
+  end
+
+  requirement "start-worker は、workers タブが無いとき、タブを作って作業者を立て、名前を付ける" do
+    it "タブを作り、名前と agent の札を付け、終わっても届いたとみなす" do
+      set_world(launched: { "status" => "done" })
+      result = start_worker("repo")
+      expect(result.exit_code).to eq(0), result.output
+      expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent claude (usage 0%)\n"
+      expect(options_of(do_call("tab.new")).slice("space", "name", "focus")).to eq("space" => "sp-app", "name" => "workers app", "focus" => "false")
+      expect(options_of(do_call("pane.rename"))).to eq("pane" => "p9", "name" => "moss")
+      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "agent=claude"]]
+      expect(launch!["cwd"]).to eq sandbox.path("repo")
+    end
+  end
+
+  requirement "start-worker は、2体目から4体目を、右・下・下の順にペインを割って立てる" do
+    it "作業者の数で分割の向きと基準のペインを選び、タブは作らない" do
+      workers = [
+        [terminal("t2", "p2", name: "fizz", created: 2)],
+        [terminal("t2", "p2", name: "fizz", created: 2), terminal("t3", "p3", name: "kai", created: 3)],
+        [terminal("t2", "p2", name: "fizz", created: 2), terminal("t3", "p3", name: "kai", created: 3), terminal("t4", "p4", name: "pip", created: 4)],
+      ]
+      expected = [%w[p2 right], %w[p2 down], %w[p3 down]]
+      workers.zip(expected).each do |existing, (pane, direction)|
+        set_world(terminals: [lead, *existing])
+        expect(start_worker("repo").exit_code).to eq 0
+        expect(do_call("tab.new")).to be_nil
+        expect(options_of(do_call("pane.split")).slice("pane", "direction")).to eq("pane" => pane, "direction" => direction)
+      end
+    end
+  end
+
+  requirement "start-worker は、ほかの space の作業者を数えず、同じ space に4体いれば何も立てずに失敗する" do
+    it "別の space に4体いても立て、同じ space に4体いればいる名前を出して断る" do
+      other = (2..5).map { |i| terminal("t#{i}", "p#{i}", space: "web", tab: "workers web", name: "a#{i}", created: i) }
+      set_world(terminals: [lead, *other])
+      expect(start_worker("repo").exit_code).to eq 0
+      full = (2..5).map { |i| terminal("t#{i}", "p#{i}", name: %w[fizz kai pip bo][i - 2], created: i) }
+      set_world(terminals: [lead, *full])
+      result = start_worker("repo")
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to eq "start-worker: app already has 4 workers: fizz, kai, pip, bo\n"
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、作業者かリードの名前に空きが無ければ、何も立てず何も付けずに失敗する" do
+    it "別の space の端末が使っている名前の候補しか無ければ、herdr-app も hc label も呼ばない" do
+      set_world(terminals: [lead, terminal("t2", "p2", space: "web", tab: "workers web", name: "fizz")], characters: { "worker" => ["fizz"], "lead" => ["ace"] })
+      worker = start_worker("repo")
+      expect([worker.exit_code, worker.stderr]).to eq [1, "start-worker: no free worker name\n"]
+      expect(calls).to eq []
+      set_world(terminals: [lead(name: nil), terminal("t2", "p2", space: "web", tab: "lead", name: "zed")], characters: { "worker" => ["moss"], "lead" => ["zed"] })
+      shared = start_worker("repo")
+      expect([shared.exit_code, shared.stderr]).to eq [1, "start-worker: no free lead name\n"]
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、リードに名前が無いとき、リードにも名前を付けてから作業者を立てる" do
+    it "リードのペインと端末に名前を付け、リードの名前を作業者の決まりに入れる" do
+      set_world(terminals: [lead(name: nil)])
+      result = start_worker("repo")
+      expect(result.exit_code).to eq 0
+      expect(result.stderr).to eq "start-worker: named the lead ace\n"
+      expect(calls.map { |call| call[0, 3] }).to eq [["herdr-app", "do", "pane.rename"], ["hc", "label", "t1"], ["herdr-app", "do", "tab.new"],
+                                                     ["herdr-app", "do", "pane.rename"], ["hc", "label", "t9"], ["hc", "label", "t9"]]
+      expect(options_of(do_calls.first)).to eq("pane" => "p1", "name" => "ace")
+      expect(launch!["argv"].last).to start_with("あなたは作業者です。リードは ace（t1）です。")
+    end
+  end
+
+  requirement "start-worker は、herdr の外・知らない端末・無いフォルダ・空の文では、何も立てず理由を出して失敗する" do
+    it "理由を1行に出し、herdr-app も hc も呼ばない" do
+      no_herdr = start_worker("repo", env: { "HC_TERMINAL_ID" => nil })
+      expect([no_herdr.exit_code, no_herdr.stderr]).to eq [1, "start-worker: not inside herdr (HC_TERMINAL_ID is not set)\n"]
+      unknown = start_worker("repo", env: { "HC_TERMINAL_ID" => "t77" })
+      expect([unknown.exit_code, unknown.stderr]).to eq [1, "start-worker: terminal t77 is not in any herdr space\n"]
+      missing = start_worker("nowhere")
+      expect([missing.exit_code, missing.stderr]).to eq [1, "start-worker: no such folder: #{sandbox.path('nowhere')}\n"]
+      empty = start_worker("repo", input: "")
+      expect([empty.exit_code, empty.stderr]).to eq [1, "start-worker: no task on stdin\n"]
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、引数が足りないか知らないとき、使い方の1行を出して失敗する" do
+    it "引数なし・知らない選択肢・多すぎる引数・--frame と --separate だけのとき、同じ使い方の1行を出す" do
+      usage = "start-worker: usage: start-worker [--separate] [--model <alias>] <folder> (start-worker --help)\n"
+      results = [start_worker, start_worker("--x", "repo"), start_worker("a", "b"), start_worker("--frame", "--separate")]
+      expect(results.map { |result| [result.exit_code, result.stderr] }).to all(eq [1, usage])
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、--help で使い方と止まる条件を出して成功で終わる" do
+    it "使い方の行と、何も立てない条件と、止まった時の終わり方を出す" do
+      result = start_worker("--help", env: { "HC_TERMINAL_ID" => nil })
+      expect(result.exit_code).to eq 0
+      expect(result.stdout).to start_with("start-worker - start one worker claude")
+      expect(result.stdout).to include("usage: start-worker [--separate] [--model <alias>] <folder>", "Nothing is started when:",
+                                       "the terminal is left running, nothing is answered or sent again")
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、共有の場所では共有の行を、--separate では分けた場所の行を決まりに入れる" do
+    it "場所を分けた時だけ共有の行を分けた場所の行に替え、連絡先にリードの番号を入れる" do
+      shared = start_worker("repo")
+      expect(shared.exit_code).to eq 0
+      shared_prompt = launch!["argv"].last
+      expect(shared_prompt).to include("あなたは作業者です。リードは mina（t1）です。", "- チェックアウトをほかの作業者と共有している",
+                                       "- ユーザーの見ている space も動かさない。連絡は hc send t1 でする。hc の使い方は hc --skill にある")
+      expect(shared_prompt).not_to include("分けた場所")
+      set_world
+      separate = start_worker("--separate", "worktrees/repo-b")
+      expect(separate.exit_code).to eq 0
+      launched = launch!
+      expect(launched["argv"].last).to include("- ほかの作業者と分けた場所 #{sandbox.path('worktrees/repo-b')} で作業する")
+      expect(launched["argv"].last).not_to include("チェックアウトをほかの作業者と共有している")
+      expect(launched["cwd"]).to eq sandbox.path("worktrees/repo-b")
+    end
+  end
+
+  requirement "start-worker は、作業の文を、引用符・$・バッククォート・改行を変えずに決まりの後ろに付ける" do
+    it "決まりの後ろに、渡した文を変えずに付ける" do
+      task = "it's \"q\" $HOME `x`\n2行目"
+      expect(start_worker("repo", input: task).exit_code).to eq 0
+      prompt = launch!["argv"].last
+      expect(prompt).to start_with("あなたは作業者です。")
+      expect(prompt).to end_with("\n#{task}")
+    end
+  end
+
+  requirement "start-worker は、--model で渡した別名で作業者を起動し、既定の別名は sonnet にする" do
+    it "既定は sonnet で、--model opus なら opus で起動する" do
+      expect(start_worker("repo").exit_code).to eq 0
+      expect(launch!["argv"]).to include("--permission-mode", "auto", "--model", "sonnet")
+      set_world
+      expect(start_worker("--model", "opus", "repo").exit_code).to eq 0
+      expect(launch!["argv"]).to include("--permission-mode", "auto", "--model", "opus")
+    end
+  end
+
+  requirement "start-worker は、--frame で、何も立てずに、名前と連絡先を空欄にした決まりの文を出す" do
+    it "名前と連絡先を空欄にし、共有の行を出して、何も呼ばない" do
+      frame = start_worker("--frame", env: { "HC_TERMINAL_ID" => nil })
+      expect(frame.exit_code).to eq 0
+      expect(frame.stdout).to include("あなたは作業者です。リードは <名前>（<連絡先>）です。", "- チェックアウトをほかの作業者と共有している")
+      expect(frame.stdout).not_to include("hc send")
+      expect(calls).to eq []
+    end
+  end
+
+  requirement "start-worker は、使用量が 50%・70%・90% の段階で、cxgo の人数が目標に届くまで cxgo で起動する" do
+    it "使用量の段階と、同じ space の cxgo の人数で claude と cxgo を選ぶ" do
+      cases = [
+        ["5h 49% 7d 12%", [], "claude", "usage 49%"],
+        ["5h 50% 7d 12%", [], "cxgo", "usage 50%"],
+        ["5h 12% 7d 70%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "claude", created: 3)], "cxgo", "usage 70%"],
+        ["5h 12% 7d 70%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "cxgo", created: 3)], "claude", "usage 70%"],
+        ["5h 90% 7d 12%", [terminal("t2", "p2", name: "fizz", agent: "cxgo", created: 2), terminal("t3", "p3", name: "kai", agent: "cxgo", created: 3)], "cxgo", "usage 90%"],
+      ]
+      cases.each do |usage, existing, agent, reason|
+        set_world(terminals: [lead, *existing], usage:)
+        result = start_worker("repo")
+        expect(result.exit_code).to eq(0), result.output
+        expect(result.stdout.lines.last).to eq "agent #{agent} (#{reason})\n"
+        expect(launch!["agent"]).to eq agent
+        expect(hc_calls.last).to eq ["hc", "label", "t9", "agent=#{agent}"]
+      end
+    end
+  end
+
+  requirement "start-worker は、CLAUDE_GO=1 なら cxgo、使用量が読めないなら理由を出して claude で起動する" do
+    it "CLAUDE_GO=1 では使用量を読まず cxgo にし、読めなければ理由を1行出して claude にする" do
+      set_world(usage: "読めない")
+      forced = start_worker("repo", env: { "CLAUDE_GO" => "1" })
+      expect([forced.exit_code, forced.stderr]).to eq [0, ""]
+      expect(forced.stdout.lines.last).to eq "agent cxgo (CLAUDE_GO=1)\n"
+      expect(launch!["agent"]).to eq "cxgo"
+      set_world(usage: "読めない")
+      unreadable = start_worker("repo")
+      expect(unreadable.exit_code).to eq 0
+      expect(unreadable.stderr).to eq "start-worker: could not read the usage, starting claude: statusline: no status line with a 5h or 7d field on the screen\n"
+      expect(unreadable.stdout.lines.last).to eq "agent claude (usage unreadable)\n"
+      expect(launch!["agent"]).to eq "claude"
+    end
+  end
+
+  requirement "start-worker は、確認で止まる・始まらない・終わると、端末を残し、送り直さず画面の終わりを出して失敗する" do
+    it "3つの止まり方を、端末と画面の終わりを見せ、何も送らず閉じずに失敗する" do
+      set_world(launched: { "status" => "blocked", "screen" => "Do you trust the files in this folder?\n❯ 1. Yes" })
+      blocked = start_worker("repo")
+      expect([blocked.exit_code, blocked.stderr]).to eq [1, "start-worker: t9 (p9) is blocked, maybe on a confirmation. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:\nDo you trust the files in this folder?\n❯ 1. Yes\n"]
+      expect_left_running
+      set_world(launched: { "status" => "idle", "screen" => "waiting" })
+      slow = start_worker("repo", env: { "START_WORKER_WAIT_SECONDS" => "1" })
+      expect([slow.exit_code, slow.stderr]).to eq [1, "start-worker: t9 (p9) did not start working within 1 seconds. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:\nwaiting\n"]
+      expect_left_running
+      set_world(launched: { "status" => nil, "state" => "exited", "screen" => "command not found: claude" })
+      ended = start_worker("repo")
+      expect([ended.exit_code, ended.stderr]).to eq [1, "start-worker: t9 (p9) ended right after it started. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:\ncommand not found: claude\n"]
+      expect_left_running
+    end
+  end
+
+  requirement "start-worker は、名前付けが失敗したら、付いた物を出し、端末を残して失敗する" do
+    it "片方だけの失敗は付いた方を出し、両方失敗ならそう出し、どれも端末を閉じずに失敗する" do
+      cases = [
+        [["herdr-app do pane.rename"], "named moss with hc label only (pane.rename failed)"],
+        [["hc label"], "named moss with pane.rename only (hc label failed)"],
+        [["herdr-app do pane.rename", "hc label"], "could not name moss (pane.rename and hc label both failed)"],
+      ]
+      cases.each do |broken, reason|
+        set_world(broken:)
+        result = start_worker("repo")
+        expect([result.exit_code, result.stderr]).to eq [1, "start-worker: #{reason}. t9 (p9) is left running\n"]
+        expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
+        expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"]]
+      end
+    end
+  end
+
+  requirement "start-worker は、agent の札付けが失敗したら、端末を残して失敗する" do
+    it "名前は付いたまま端末を残し、失敗した札を出して終わる" do
+      set_world(broken: ["hc label agent"])
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: could not label t9 (p9) agent=claude. It is left running\n"]
+      expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
+      expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "agent=claude"]]
+    end
+  end
+
+  requirement "start-worker は、立った端末のペインが herdr-app ls に無いとき、端末の番号を出し、端末を残して失敗する" do
+    it "タブは作られたがペインが引けず、名前も付けず、端末を閉じずに失敗する" do
+      set_world(broken: ["herdr-app ls pane"])
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: started t9, but its pane is not in herdr-app ls. t9 is left running\n"]
+      expect(do_calls.map { |call| call[2] }).to eq ["tab.new"]
+      expect(hc_calls).to be_empty
+    end
+  end
+
+  requirement "start-worker は、herdr-app の命令が失敗したとき、失敗した命令と理由を出して失敗する" do
+    it "タブを作る命令が失敗したら、命令と理由を出し、ほかの札は付けない" do
+      set_world(broken: ["herdr-app do tab.new"])
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: herdr-app do tab.new failed: tab.new failed\n"]
+      expect(do_calls.map { |call| call[2] }).to eq ["tab.new"]
+      expect(hc_calls).to be_empty
+    end
+  end
+end
