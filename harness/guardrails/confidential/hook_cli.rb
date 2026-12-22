@@ -1,20 +1,19 @@
 require_relative "../lib/git_command"
 require_relative "../lib/result"
 require_relative "action_scan"
-require_relative "internal_words"
 
 module Confidential
   class HookCli
     USAGE = <<~TEXT
-      hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push・gh stack push/submit/sync の前に、confidential/scan で秘匿情報と社外秘を調べて止める。
+      hook - guardrails/confidential の Claude Code PreToolUse hook（Bash）。git commit・git push・gh stack push/submit/sync の前に、confidential の検査で秘匿情報と社外秘を調べて止める。
       git commit  ステージした差分（-a のときは変えた追跡ファイル）
       git push    送るコミット（送る元からたどれて、送り先のリモートの追跡ブランチからたどれないコミット）
       gh stack push・submit・sync  今のスタックのブランチからたどれて、送り先のリモートの追跡ブランチからたどれないコミット
       commit・merge・switch など送る物を変える命令の後に、送る命令をつないだ時は、送る物を調べられないので、鍵の有無によらず止める
 
-        調べ方（gitleaks・社内の語・公開かどうか）は scan が持つ。この hook は、Claude の形に直すだけ
+        調べ方（gitleaks・社内の語・公開かどうか）は Scan が持つ。この hook は、Claude の形に直すだけ
         見つけたら、同じ操作を何回打っても止める。誤検知は、gitleaks の .gitleaksignore か行の gitleaks:allow、社外秘の語は行の #{InternalWords::ALLOW_MARK} で通す
-        scan が調べなかった理由（gitleaks が無い・公開か分からない）は、止めずに通して、その旨を出す
+        Scan が調べなかった理由（gitleaks が無い・公開か分からない）は、止めずに通して、その旨を出す
     TEXT
 
     SECRET_ADVICE = "Unstage them and move the values to environment variables or a .gitignore'd file. If it is a real key, revoke it and issue a new one."

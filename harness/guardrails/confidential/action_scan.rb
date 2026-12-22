@@ -1,14 +1,11 @@
-require "json"
 require "open3"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
 require_relative "../lib/stack_push"
-require_relative "report"
+require_relative "scan"
 
 module Confidential
   class ActionScan
-    SCAN = File.join(__dir__, "scan")
-
     def initialize(action, notes)
       @action = action
       @notes = notes
@@ -35,9 +32,9 @@ module Confidential
     end
 
     def scan(args)
-      out, err, = Open3.capture3(SCAN, *args, chdir: root)
-      @notes.concat(err.lines(chomp: true).reject(&:empty?))
-      out.lines.map { JSON.parse(it) }.map { Report::Finding.new(it["kind"], it["key"], it["text"]) }
+      report = Scan.new(root).call(*args)
+      @notes.concat(report.notes)
+      report.findings
     end
 
     def git(*args)

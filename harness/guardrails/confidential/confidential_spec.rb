@@ -482,6 +482,16 @@ RSpec.part do
     end
   end
 
+  requirement "社内の語の一覧が壊れていると、confidential は、理由を出して操作を止める" do
+    it "止める" do
+      words("(\n")
+      stage("doc.md", "概要\n#{WORD}の設計\n")
+      result = hook("git commit -m x")
+      expect(result.exit_code).to eq 2
+      expect(result.stderr).to match(%r{\Aconfidential/hook: .+})
+    end
+  end
+
   requirement "scan の使い方を間違えると、confidential は、使い方を出して終わる" do
     it "終わる" do
       result = scan("range")

@@ -1,8 +1,6 @@
 require "json"
 require "open3"
-require_relative "report"
-require_relative "secrets"
-require_relative "internal_words"
+require_relative "scan"
 
 module Confidential
   class ScanCli
@@ -20,7 +18,6 @@ module Confidential
       終了コード  0 見つからない  1 見つけた  2 秘匿情報を調べられなかった（gitleaks が無い・失敗）  3 git のリポジトリの外  64 使い方の間違い
     TEXT
 
-    EXTRA_PATH = [File.join(Dir.home, ".local/share/mise/shims"), "/opt/homebrew/bin"].join(":")
     OUTSIDE_REPOSITORY = 3
     WRONG_USAGE = 64
 
@@ -32,9 +29,8 @@ module Confidential
       return show_usage if usage_asked?
       return fail_with("usage: scan staged|tracked|range <範囲>...|files [<ファイル>...] (scan --help)", WRONG_USAGE) unless usable?
 
-      extend_path
       return fail_with("outside a git repository", OUTSIDE_REPOSITORY) unless root
-      scan.tap { print_report(it) }.exit_code
+      Scan.new(root).call(@mode, *@rest).tap { print_report(it) }.exit_code
     end
 
     private
@@ -55,26 +51,11 @@ module Confidential
       code
     end
 
-    def extend_path
-      ENV["PATH"] = [ENV["PATH"], EXTRA_PATH].compact.join(":")
-    end
-
     def root
       @root ||= begin
         out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel")
         status.success? ? out.strip : nil
       end
-    end
-
-    def scan
-      Report.new.tap do |report|
-        Secrets.new(@mode, targets, root, report).call
-        InternalWords.new(@mode, targets, root, report).call
-      end
-    end
-
-    def targets
-      @mode == "files" ? @rest.map { File.expand_path(it) }.select { File.file?(it) } : @rest
     end
 
     def print_report(report)
