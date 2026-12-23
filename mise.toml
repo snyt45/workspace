@@ -26,10 +26,13 @@ wait_for = ["packages"]
 run = './scripts/link.rb'
 
 [tasks.herdr-mods]
-description = "herdr-app の mod を herdr-mods.txt の版どおりに入れる"
+description = "herdr-app の mod を ~/work/herdr-mods の今の中身から入れる（無ければ clone する）"
 depends = ["link"]
 wait_for = ["packages"]
-run = './scripts/herdr_mods.rb'
+run = '''
+[ -d ~/work/herdr-mods ] || git clone git@github.com:snyt45/herdr-mods.git ~/work/herdr-mods
+~/work/herdr-mods/install.sh
+'''
 
 [tasks.gh-extensions]
 description = "gh の拡張を gh-extensions.txt の版どおりに入れる"

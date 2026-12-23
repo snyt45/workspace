@@ -91,7 +91,7 @@ brew upgrade
 | `mise run tools` | mise管理ツールのインストール |
 | `mise run link` | シンボリックリンク作成（dotfiles 由来の切れたリンクも掃除） |
 | `mise run system` | macOS 設定・Rosetta・GitHub 認証・portless の proxy（初回のみ） |
-| `mise run herdr-mods` | herdr-app の mod を `herdr-mods.txt` の版どおりに入れる |
+| `mise run herdr-mods` | herdr-app の mod を `~/work/herdr-mods` の今の中身から入れる（無ければ clone する） |
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
 | `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
 | `mise run harness-gems` | `harness/test/run` が使う RSpec を、`harness/test/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |

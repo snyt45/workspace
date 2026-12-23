@@ -1,5 +1,0 @@
-# herdr-app の部品（mod・テーマ・背景）を入れるリポジトリと、その版。scripts/herdr_mods.rb が取ってきて入れ方を走らせる
-# （mise run herdr-mods。mise run setup からも呼ばれる）
-# 1行に: 名前  リポジトリ  コミット  入れ方（取ってきたリポジトリの中で sh -c で走らせる。入れ先は $HERDR_APP_HOME）
-# 版を上げるときは、コミットを書き換えて mise run herdr-mods
-herdr-mods  git@github.com:snyt45/herdr-mods.git  6048373970dcc2bde0b9de89ff99d5c19ac31bf4  ./install.sh

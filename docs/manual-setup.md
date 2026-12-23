@@ -129,7 +129,7 @@ SlimBlade Pro トラックボール用アプリ
 
 ### herdr-app の mod
 
-自分の mod・テーマ・背景は、herdr-mods のリポジトリの `install.sh` が入れる。dotfiles はそのリポジトリと版（コミット）を `herdr-mods.txt` に1行で持つ。`mise run herdr-mods` を打つ（`mise run setup` にも入っている）。入れたコミットは `~/.config/herdr-app/.herdr-mods/` に控え、同じなら入れ直さない。レイアウト・キー・設定は dotfiles に残り、リンクで入る。
+自分の mod・テーマ・背景は `mise run herdr-mods` で入れる（`mise run setup` にも入っている）。mod の説明は `~/work/herdr-mods/README.md` にある。
 
 ### cxgo（OpenCode Go）
 
