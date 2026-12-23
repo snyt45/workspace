@@ -1,8 +1,8 @@
 require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
-require_relative "../lib/stack_push"
 require_relative "scan"
+require_relative "stack_push"
 
 module Confidential
   class ActionScan
@@ -19,11 +19,7 @@ module Confidential
 
     private
 
-    def root
-      return unless File.directory?(@action.dir)
-
-      @root ||= Repo.at(@action.dir)&.dir
-    end
+    def root = @root ||= Repo.at(@action.dir)&.dir
 
     def scan_push
       range = @action.kind == :stack_push ? StackPush.new(@action).range : Push.new(@action).range

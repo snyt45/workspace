@@ -23,7 +23,7 @@ module Confidential
     end
 
     def diff
-      args = @mode == "range" ? ["log", "-p", "--format=", "--diff-merges=remerge", *@targets, "--no-color", "-U0", "--"] : ["diff", "--no-color", "-U0", *DIFF_ARGS.fetch(@mode, @targets)]
+      args = @mode == "range" ? ["log", "-p", "--format=", "--diff-merges=remerge", *@targets, "--no-color", "-U0", "--"] : ["diff", "--no-color", "-U0", *DIFF_ARGS.fetch(@mode)]
       Repo.new(@root).git(*args)
     rescue Repo::Failed => e
       @report.not_checked("git failed, so internal words were not checked (#{e.reason})")

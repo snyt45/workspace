@@ -60,7 +60,7 @@ class GitCommand
   end
 
   def git_action(tokens, dir)
-    return nil unless tokens.shift&.match?(GIT)
+    tokens.shift
 
     until tokens.empty?
       token = tokens.shift
