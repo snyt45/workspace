@@ -550,13 +550,55 @@ describe "statusline" do
     assert_equal [[200_000, "within", true], [200_001, "over", false]], seen
   end
 
+  def prompt(content = "次を頼む", **extra) = { "type" => "user", "message" => { "content" => content } }.merge(extra.transform_keys(&:to_s))
+
+  def reply_tokens(path) = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "reply-tokens", input: JSON.generate("transcript_path" => path), env: sandbox.tokens_env)
+
+  it "reply-tokens はユーザーの最後の発言より後を今回の返事として、合計と並べて systemMessage で出す（道具の結果・差し戻し・通知・要約は区切りにしない）" do
+    call = ->(id, output) { assistant(token_usage(input: 100, cache_read: 900, output:), id:) }
+    path = transcript([
+      prompt, assistant(token_usage(input: 1_000, output: 5_000), id: "earlier"),
+      prompt([{ "type" => "text", "text" => "今回" }], origin: { "kind" => "human" }), call.("a", 1_000),
+      prompt([{ "type" => "tool_result", "content" => "ok" }]), call.("b", 500), call.("b", 500),
+      prompt("Stop hook feedback:", isMeta: true), call.("c", 500),
+      prompt("done", origin: { "kind" => "task-notification" }),
+      prompt("summary", isCompactSummary: true),
+      prompt("sub", isSidechain: true)
+    ])
+    result = reply_tokens(path)
+
+    assert_equal [0, ""], [result.exit_code, result.stderr]
+    assert_equal({ "systemMessage" => "tokens: this reply 5.0k (90% cached) · total 11.0k (68% cached)" }, JSON.parse(result.stdout))
+  end
+
+  it "reply-tokens は最後の返事の本文が記録に書かれるまで待ってから数える" do
+    call = ->(id, type) { { "type" => "assistant", "message" => { "id" => id, "usage" => token_usage(output: 100), "content" => [{ "type" => type }] } } }
+    path = transcript([prompt, call.("a", "tool_use"), prompt([{ "type" => "tool_result" }])])
+    writer = Thread.new do
+      sleep 0.5
+      File.write(path, "#{JSON.generate(call.("b", "text"))}\n", mode: "a")
+    end
+
+    result = reply_tokens(path)
+    writer.join
+
+    assert_includes result.stdout, "this reply 200 "
+  end
+
+  it "reply-tokens は記録か stdin が読めないとき、何も出さずに 0 で終わる" do
+    results = [sandbox.path("nowhere.jsonl"), transcript(["not json"]), nil].map { reply_tokens(it) }
+    results += [sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "reply-tokens", input: "", env: sandbox.tokens_env)]
+
+    assert_equal [[0, "", ""]] * 4, results.map { [it.exit_code, it.stdout, it.stderr] }
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     help = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "--help")
     wrong = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "nope")
     too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "tokens", "a", "b")
 
     assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("tokens [<transcript>]")]
-    assert_equal [1, "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
-    assert_equal [1, "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
   end
 end

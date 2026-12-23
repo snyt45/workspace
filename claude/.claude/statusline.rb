@@ -16,6 +16,9 @@ USAGE = <<~TEXT
                                             (default: the transcript kept by the last status line of this session)
          statusline.rb context [<transcript>] print "context <tokens> <over|within> <limit>": the input tokens of the last reply;
                                             over #{CONTEXT_LIMIT} tokens, the status line shows "#{CONTEXT_MARK}" after the model
+         statusline.rb reply-tokens         Stop hook: from the hook JSON on stdin, print a systemMessage
+                                            "tokens: this reply 182.0k (94% cached) · total 9.2M (96% cached)" (subagents not counted);
+                                            an unreadable transcript prints nothing and exits 0
        statusline.rb pace                 print JSON for start-worker: claude {used, elapsed} percents per window (null when unreadable)
                                           and the cxgo percents saved within the last hour
 TEXT
@@ -50,8 +53,9 @@ SYSTEM_TTL = 5
 TOKEN_FIELDS = %w[input_tokens cache_creation_input_tokens cache_read_input_tokens output_tokens].freeze
 CACHE_INPUT_FIELDS = TOKEN_FIELDS - ["output_tokens"]
 CACHE_READ = "cache_read_input_tokens"
+REPLY_WAIT_SECONDS = 2
 
-Transcript = Struct.new(:totals, :context)
+Transcript = Struct.new(:totals, :context, :reply, :answered)
 
 TranscriptError = Class.new(StandardError)
 
@@ -151,6 +155,8 @@ def main(argv)
     cmd_line(JSON.parse(STDIN.read))
   elsif argv == ["-h"] || argv == ["--help"]
     puts USAGE
+  elsif argv == ["reply-tokens"]
+    cmd_reply_tokens(STDIN.read)
   elsif argv == ["pace"]
     puts JSON.generate("claude" => ClaudeSubscription.pace(Time.now.to_i), "cxgo" => OpenCodeGo.fresh_cache(3600) || {})
   elsif argv.first == "usage" && argv.size <= 2
@@ -160,7 +166,7 @@ def main(argv)
   elsif argv.first == "context" && argv.size <= 2
     cmd_context(argv[1])
   else
-    abort "statusline: usage: statusline.rb [pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
+    abort "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
   end
 end
 
@@ -241,6 +247,47 @@ rescue TranscriptError => e
   abort "statusline: #{e.message}"
 end
 
+def cmd_reply_tokens(input)
+  hook = JSON.parse(input)
+  transcript = read_answered_transcript(hook["transcript_path"])
+  message = "tokens: this reply #{usage_summary(transcript.reply)} · total #{usage_summary(transcript.totals)}"
+  puts JSON.generate("systemMessage" => message)
+rescue TranscriptError, JSON::ParserError
+  nil
+end
+
+def read_answered_transcript(path)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + REPLY_WAIT_SECONDS
+  loop do
+    late = Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    begin
+      transcript = read_transcript(path)
+      return transcript if transcript.answered || late
+    rescue TranscriptError
+      raise if late || !File.file?(path.to_s)
+    end
+    sleep 0.05
+  end
+end
+
+def message_content(entry) = entry["message"].is_a?(Hash) ? entry["message"]["content"] : nil
+
+def answer_text?(entry)
+  content = message_content(entry)
+  entry["type"] == "assistant" && content.is_a?(Array) && content.any? { it.is_a?(Hash) && it["type"] == "text" }
+end
+
+def usage_summary(usage) = "#{compact_tokens(token_total(usage))} (#{cache_percent(usage)}% cached)"
+
+def typed_prompt?(entry)
+  return false unless entry["type"] == "user"
+  return false if entry["isMeta"] || entry["isSidechain"] || entry["isCompactSummary"]
+  return false unless [nil, "human"].include?(entry["origin"].is_a?(Hash) ? entry["origin"]["kind"] : nil)
+
+  content = message_content(entry)
+  content.is_a?(String) || (content.is_a?(Array) && content.none? { it.is_a?(Hash) && it["type"] == "tool_result" })
+end
+
 def over_limit?(context) = context > CONTEXT_LIMIT
 
 def transcript_file(session_id) = File.join(Dir.tmpdir, "statusline-transcript-#{session_id}")
@@ -273,14 +320,20 @@ def read_transcript(path)
   raise TranscriptError, "no transcript file: #{path}" unless path.is_a?(String) && !path.empty? && File.file?(path)
 
   usage = Hash.new(0)
+  reply = Hash.new(0)
   seen = {}
   count = 0
   context = 0
+  answered = false
   File.foreach(path, encoding: "UTF-8") do |line|
     next if line.strip.empty?
 
     entry = JSON.parse(line)
-    next unless entry.is_a?(Hash) && entry["type"] == "assistant"
+    next unless entry.is_a?(Hash)
+
+    reply.clear if typed_prompt?(entry)
+    answered = answer_text?(entry) if %w[user assistant].include?(entry["type"]) && !entry["isSidechain"]
+    next unless entry["type"] == "assistant"
 
     message = entry["message"]
     next unless message.is_a?(Hash)
@@ -298,12 +351,15 @@ def read_transcript(path)
     next if id && seen[id]
 
     seen[id] = true if id
-    present.each { |field| usage[field] += fields[field].to_i }
+    present.each do |field|
+      usage[field] += fields[field].to_i
+      reply[field] += fields[field].to_i
+    end
     count += 1
   end
   raise TranscriptError, "no usage in transcript: #{path}" if count.zero?
 
-  Transcript.new(usage, context)
+  Transcript.new(usage, context, reply, answered)
 rescue JSON::ParserError, ArgumentError, SystemCallError, RangeError => e
   raise TranscriptError, "cannot read transcript #{path}: #{e.message}"
 end
