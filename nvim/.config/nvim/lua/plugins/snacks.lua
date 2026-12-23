@@ -7,8 +7,6 @@ return {
 		image = {},
 		picker = {
 			sources = {
-				gh_issue = {},
-				gh_pr = {},
 				explorer = {
 					hidden = true,
 					ignored = true,

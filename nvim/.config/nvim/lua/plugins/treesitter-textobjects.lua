@@ -20,7 +20,6 @@ return {
 					["@class.outer"] = "V",
 				},
 			},
-			move = { set_jumps = true },
 		})
 
 		local map = vim.keymap.set

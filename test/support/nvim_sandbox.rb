@@ -21,8 +21,14 @@ class NvimSandbox < Sandbox
     io.stdout:write(vim.json.encode(out))
   LUA
 
+  CHECKOUT_CONFIG_HOMES = READ_ONLY_HOMES.merge("XDG_CONFIG_HOME" => File.join(DOTFILES, "nvim/.config"))
+
   def keymaps_on_a_tracked_file
-    result = run(["nvim", "--headless", File.join(DOTFILES, "README.md"), "-c", "lua #{READ_KEYMAPS.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: READ_ONLY_HOMES)
-    JSON.parse(result.stdout, symbolize_names: true).map { Keymap.new(**it) }
+    read_with_checkout_config(READ_KEYMAPS, file: File.join(DOTFILES, "README.md")).map { Keymap.new(**it.transform_keys(&:to_sym)) }
+  end
+
+  def read_with_checkout_config(lua, file: nil)
+    result = run(["nvim", "--headless", *file, "-c", "lua #{lua.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: CHECKOUT_CONFIG_HOMES)
+    JSON.parse(result.stdout)
   end
 end

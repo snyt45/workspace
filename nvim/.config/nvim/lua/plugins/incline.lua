@@ -6,16 +6,8 @@ return {
 		local devicons = require("nvim-web-devicons")
 		local C = require("catppuccin.palettes").get_palette("mocha")
 
-		local set_hl = function()
-			vim.api.nvim_set_hl(0, "InclineNormal", { fg = C.text, bg = C.surface0 })
-			vim.api.nvim_set_hl(0, "InclineNormalNC", { fg = C.overlay1, bg = C.mantle })
-		end
-		set_hl()
-		vim.api.nvim_create_autocmd("ColorScheme", { callback = set_hl })
-
 		require("incline").setup({
 			window = {
-				placement = { vertical = "top", horizontal = "right" },
 				winhighlight = {
 					active = { Normal = "InclineNormal" },
 					inactive = { Normal = "InclineNormalNC" },
