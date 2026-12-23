@@ -531,13 +531,99 @@ describe "statusline" do
     assert_equal [[0, "", ""]] * 6, results.map { [it.exit_code, it.stdout, it.stderr] }
   end
 
+  describe "tool-notice（道具の後に、会話の量を知らせる）" do
+    def tool_reply(size, id, sidechain: false)
+      usage = token_usage(input: 1, cache_read: size - 1)
+      lines = [{ "type" => "thinking" }, { "type" => "tool_use", "id" => "toolu_#{id}" }, { "type" => "tool_use", "id" => "toolu_#{id}b" }]
+      lines.map { { "type" => "assistant", "isSidechain" => sidechain, "message" => { "id" => id, "usage" => usage, "content" => [it] } } }
+    end
+
+    def tool_input(path, id, **extra)
+      JSON.generate({ "hook_event_name" => "PostToolBatch", "transcript_path" => path, "tool_calls" => [{ "tool_use_id" => "toolu_#{id}" }] }.merge(extra.transform_keys(&:to_s)))
+    end
+
+    def tool_notice(input) = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "tool-notice", input:, env: sandbox.tokens_env)
+
+    def told(*sizes)
+      path = transcript(sizes.each_with_index.flat_map { |size, i| size == :compact ? [{ "type" => "system", "subtype" => "compact_boundary" }] : tool_reply(size, "m#{i}") }, name: "#{sizes.join("-")}.jsonl")
+      result = tool_notice(tool_input(path, "m#{sizes.size - 1}b"))
+      assert_equal [0, ""], [result.exit_code, result.stderr]
+      return if result.stdout.empty?
+
+      output = JSON.parse(result.stdout).fetch("hookSpecificOutput")
+      assert_equal "PostToolBatch", output.fetch("hookEventName")
+      output.fetch("additionalContext")
+    end
+
+    let(:delegate) { "大きい物は丸ごと読まずサブエージェントに任せると、会話に入る量が少なくて済む。" }
+    let(:hand_over) { "区切りを付けて引き継ぐ量になっている（引き継ぎ方: リードなら handoff スキルを呼び、ほかは区切りのいい所で新しい会話にする）。" }
+
+    it "10万・15万を初めて超えた時に、今の量と、サブエージェントに任せることを伝える" do
+      assert_equal "会話が10万トークンを超えた（今 100.0k）。#{delegate}", told(90_000, 100_001)
+      assert_equal "会話が15万トークンを超えた（今 151.0k）。#{delegate}", told(140_000, 151_000)
+    end
+
+    it "20万を初めて超えた時に、今の量と、引き継ぐことを伝える" do
+      assert_equal "会話が20万トークンを超えた（今 201.0k）。#{hand_over}", told(190_000, 201_000)
+    end
+
+    it "前の道具の時から2万以上増えていれば、増えた量と今の量を伝える" do
+      assert_equal "会話が前の道具の時から 20.0k 増えた（今 60.0k）。", told(40_000, 60_000)
+    end
+
+    it "複数の節目を超えた時と、超えて2万以上増えた時は、1つにまとめる" do
+      assert_equal "会話が20万トークンを超えた（今 210.0k、前の道具の時から 120.0k 増えた）。#{hand_over}", told(90_000, 210_000)
+    end
+
+    it "節目を超えず、増えた量が2万未満なら、何も出さない（超えた後の回も出さない）" do
+      assert_nil told(80_000, 99_999)
+      assert_nil told(90_000, 100_000)
+      assert_nil told(101_000, 102_000)
+      assert_nil told(201_000, 202_000)
+    end
+
+    it "比べる返事が無い時は節目だけを見て、圧縮の区切りより前の返事とは比べない" do
+      assert_nil told(90_000)
+      assert_equal "会話が10万トークンを超えた（今 120.0k）。#{delegate}", told(120_000)
+      assert_equal "会話が10万トークンを超えた（今 120.0k）。#{delegate}", told(130_000, :compact, 120_000)
+      assert_nil told(20_000, :compact, 60_000)
+    end
+
+    it "今の道具より後の返事と、サブエージェントの行は比べない" do
+      path = transcript(tool_reply(90_000, "a") + tool_reply(300_000, "side", sidechain: true) + tool_reply(101_000, "b") + tool_reply(160_000, "c"))
+
+      assert_includes tool_notice(tool_input(path, "b")).stdout, "10万トークンを超えた（今 101.0k）"
+    end
+
+    it "今の道具の呼び出しが遅れて記録されても、少し待って知らせる" do
+      path = transcript(tool_reply(90_000, "a"))
+      writer = Thread.new do
+        sleep 0.2
+        File.write(path, tool_reply(101_000, "b").map { "#{JSON.generate(it)}\n" }.join, mode: "a")
+      end
+
+      result = tool_notice(tool_input(path, "b"))
+      writer.join
+
+      assert_includes result.stdout, "今 101.0k"
+    end
+
+    it "サブエージェントの中・記録が読めない・今の呼び出しが記録に無い・入力が壊れている時は、何も出さずに 0 で終わる" do
+      path = transcript(tool_reply(90_000, "a") + tool_reply(150_001, "b"))
+      inputs = [tool_input(path, "b", agent_id: "sub"), tool_input(sandbox.path("nowhere.jsonl"), "b"), tool_input(transcript(["not json"], name: "broken.jsonl"), "b"), tool_input(path, "missing"), ""]
+      results = inputs.map { tool_notice(it) }
+
+      assert_equal [[0, "", ""]] * 5, results.map { [it.exit_code, it.stdout, it.stderr] }
+    end
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     help = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "--help")
     wrong = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "nope")
     too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context", "a", "b")
 
     assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("context-notice")]
-    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
-    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | tool-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | tool-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
   end
 end

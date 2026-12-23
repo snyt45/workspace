@@ -4,7 +4,10 @@ require "open3"
 require "tmpdir"
 
 CONTEXT_LIMIT = 200_000
+CONTEXT_MARKS = [CONTEXT_LIMIT, 150_000, 100_000].freeze
+CONTEXT_JUMP = 20_000
 OVER_LIMIT_TEXT = "会話が#{CONTEXT_LIMIT / 10_000}万トークンを超えている"
+HANDOVER = "リードなら handoff スキルを呼び、ほかは区切りのいい所で新しい会話にする"
 
 USAGE = <<~TEXT
   statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
@@ -21,6 +24,9 @@ USAGE = <<~TEXT
          statusline.rb context-notice       UserPromptSubmit hook: from the hook JSON on stdin, over #{CONTEXT_LIMIT} tokens print
                                             additionalContext that tells the AI to hand over (the prompt is not blocked);
                                             otherwise, or with an unreadable transcript, print nothing and exit 0
+       statusline.rb tool-notice          PostToolBatch hook: from the hook JSON on stdin, print additionalContext when the context first
+                                          passed #{CONTEXT_MARKS.reverse.join(" / ")} tokens, or grew by #{CONTEXT_JUMP} or more since the previous
+                                          tool call; inside a subagent, or with an unreadable transcript, print nothing and exit 0
        statusline.rb pace                 print JSON for start-worker: claude {used, elapsed} percents per window (null when unreadable)
                                           and the cxgo percents saved within the last hour
 TEXT
@@ -55,8 +61,11 @@ TOKEN_FIELDS = %w[input_tokens cache_creation_input_tokens cache_read_input_toke
 CACHE_INPUT_FIELDS = TOKEN_FIELDS - ["output_tokens"]
 CACHE_READ = "cache_read_input_tokens"
 REPLY_WAIT_SECONDS = 2
+# 理由: 道具のたびに待つので短くする。待っても記録に無い回は知らせない
+TOOL_WAIT_SECONDS = 0.5
 
-Transcript = Struct.new(:totals, :context, :reply, :answered)
+Transcript = Struct.new(:totals, :context, :reply, :answered, :tool_replies)
+ToolReply = Struct.new(:context, :tool_ids)
 
 TranscriptError = Class.new(StandardError)
 
@@ -147,6 +156,8 @@ def main(argv)
     cmd_reply_tokens(STDIN.read)
   elsif argv == ["context-notice"]
     cmd_context_notice(STDIN.read)
+  elsif argv == ["tool-notice"]
+    cmd_tool_notice(STDIN.read)
   elsif argv == ["pace"]
     puts JSON.generate("claude" => ClaudeSubscription.pace(Time.now.to_i), "cxgo" => OpenCodeGo.fresh_cache(3600) || {})
   elsif argv.first == "usage" && argv.size <= 2
@@ -154,7 +165,7 @@ def main(argv)
   elsif argv.first == "context" && argv.size <= 2
     cmd_context(argv[1])
   else
-    abort "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]"
+    abort "statusline: usage: statusline.rb [reply-tokens | context-notice | tool-notice | pace | usage [<terminal>] | context [<transcript>]]"
   end
 end
 
@@ -241,19 +252,46 @@ def cmd_context_notice(input)
   context = read_transcript(JSON.parse(input)["transcript_path"]).context
   return unless over_limit?(context)
 
-  notice = "#{OVER_LIMIT_TEXT}（今 #{compact_tokens(context)}）。引き継ぐ: リードなら handoff スキルを呼び、ほかは区切りのいい所で新しい会話にする。"
-  puts JSON.generate("hookSpecificOutput" => { "hookEventName" => "UserPromptSubmit", "additionalContext" => notice })
+  notice = "#{OVER_LIMIT_TEXT}（今 #{compact_tokens(context)}）。引き継ぐ: #{HANDOVER}。"
+  print_context("UserPromptSubmit", notice)
 rescue TranscriptError, JSON::ParserError
   nil
 end
 
-def read_answered_transcript(path)
-  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + REPLY_WAIT_SECONDS
+def cmd_tool_notice(input)
+  hook = JSON.parse(input)
+  return if hook["agent_id"]
+
+  ids = Array(hook["tool_calls"]).filter_map { it["tool_use_id"] }
+  called = ->(reply) { reply.tool_ids.intersect?(ids) }
+  replies = read_transcript_until(hook["transcript_path"], TOOL_WAIT_SECONDS) { it.tool_replies.any?(&called) }.tool_replies
+  index = replies.rindex(&called) or return
+  notice = growth_notice(index.zero? ? nil : replies[index - 1].context, replies[index].context)
+  print_context("PostToolBatch", notice) if notice
+rescue TranscriptError, JSON::ParserError
+  nil
+end
+
+def growth_notice(previous, context)
+  mark = CONTEXT_MARKS.find { context > it && previous.to_i <= it }
+  grown = previous && context - previous >= CONTEXT_JUMP ? "前の道具の時から #{compact_tokens(context - previous)} 増えた" : nil
+  return grown && "会話が#{grown}（今 #{compact_tokens(context)}）。" unless mark
+
+  advice = mark == CONTEXT_LIMIT ? "区切りを付けて引き継ぐ量になっている（引き継ぎ方: #{HANDOVER}）。" : "大きい物は丸ごと読まずサブエージェントに任せると、会話に入る量が少なくて済む。"
+  "会話が#{mark / 10_000}万トークンを超えた（#{["今 #{compact_tokens(context)}", grown].compact.join("、")}）。#{advice}"
+end
+
+def print_context(event, text) = puts(JSON.generate("hookSpecificOutput" => { "hookEventName" => event, "additionalContext" => text }))
+
+def read_answered_transcript(path) = read_transcript_until(path, REPLY_WAIT_SECONDS, &:answered)
+
+def read_transcript_until(path, seconds)
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
   loop do
     late = Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     begin
       transcript = read_transcript(path)
-      return transcript if transcript.answered || late
+      return transcript if yield(transcript) || late
     rescue TranscriptError
       raise if late || !File.file?(path.to_s)
     end
@@ -266,6 +304,11 @@ def message_content(entry) = entry["message"].is_a?(Hash) ? entry["message"]["co
 def answer_text?(entry)
   content = message_content(entry)
   entry["type"] == "assistant" && content.is_a?(Array) && content.any? { it.is_a?(Hash) && it["type"] == "text" }
+end
+
+def tool_use_ids(message)
+  content = message["content"]
+  content.is_a?(Array) ? content.filter_map { it["id"] if it.is_a?(Hash) && it["type"] == "tool_use" } : []
 end
 
 def usage_summary(usage) = "#{compact_tokens(token_total(usage))} (#{cache_percent(usage)}% cached)"
@@ -322,6 +365,7 @@ def read_transcript(path)
   count = 0
   context = 0
   answered = false
+  tool_replies = {}
   File.foreach(path, encoding: "UTF-8") do |line|
     next if line.strip.empty?
 
@@ -329,7 +373,10 @@ def read_transcript(path)
     next unless entry.is_a?(Hash)
 
     reply.clear if typed_prompt?(entry)
-    context = 0 if entry["subtype"] == "compact_boundary"
+    if entry["subtype"] == "compact_boundary"
+      context = 0
+      tool_replies.clear
+    end
     answered = answer_text?(entry) if %w[user assistant].include?(entry["type"]) && !entry["isSidechain"]
     next unless entry["type"] == "assistant"
 
@@ -346,6 +393,8 @@ def read_transcript(path)
     context = input if input.positive?
 
     id = message["id"]
+    tools = entry["isSidechain"] ? [] : tool_use_ids(message)
+    (tool_replies[id] ||= ToolReply.new(input, [])).tool_ids.concat(tools) if input.positive? && tools.any?
     next if id && seen[id]
 
     seen[id] = true if id
@@ -357,7 +406,7 @@ def read_transcript(path)
   end
   raise TranscriptError, "no usage in transcript: #{path}" if count.zero?
 
-  Transcript.new(usage, context, reply, answered)
+  Transcript.new(usage, context, reply, answered, tool_replies.values)
 rescue JSON::ParserError, ArgumentError, SystemCallError, RangeError => e
   raise TranscriptError, "cannot read transcript #{path}: #{e.message}"
 end
