@@ -52,6 +52,13 @@ describe "ide" do
     assert_equal "ide: unknown layout: nope (layouts: default default-quad grid grid-full)\n", result.stderr
   end
 
+  it "herdr-app の一覧が null なら、直し方を出し、分けずに 1 で終わる" do
+    sandbox.fake_command("herdr-app", replies: { "ls" => "null" })
+    result = sandbox.run_tool("ide", "default", in_a_herdr_pane: true)
+    assert_equal [1, "ide: herdr-app ls has no spaces. Restart herdr-app and try again\n"], [result.exit_code, result.stderr]
+    assert_empty sandbox.herdr_splits
+  end
+
   it "herdr-app のペインの外（HC_TERMINAL_ID が無い）では、分けずに 1 で終わる" do
     result = sandbox.run_tool("ide", "default")
     assert_equal 1, result.exit_code

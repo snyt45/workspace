@@ -46,7 +46,11 @@ module StartWorker
 
     private
 
-    def spaces = JSON.parse(Shell.capture("herdr-app", "ls")).fetch("spaces")
+    def spaces
+      listing = JSON.parse(Shell.capture("herdr-app", "ls"))
+      raise Failure, "herdr-app ls has no spaces. Restart herdr-app and try again" unless listing
+      listing.fetch("spaces")
+    end
 
     def pane_of(terminal)
       found = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }

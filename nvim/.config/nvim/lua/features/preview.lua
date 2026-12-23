@@ -15,7 +15,7 @@ local function run(argv)
 		return nil, vim.trim(r.stdout .. r.stderr)
 	end
 	local ok, data = pcall(vim.json.decode, r.stdout)
-	return ok and data or {}
+	return ok and type(data) == "table" and data or {}
 end
 
 local function app(command, args)

@@ -100,7 +100,8 @@ def own_pane
   terminal = ENV["HC_TERMINAL_ID"].to_s
   abort "ide: run it inside a herdr-app pane ($HC_TERMINAL_ID is not set)" if terminal.empty?
 
-  spaces = JSON.parse(herdr_app("ls"))["spaces"]
+  spaces = JSON.parse(herdr_app("ls"))&.fetch("spaces")
+  abort "ide: herdr-app ls has no spaces. Restart herdr-app and try again" unless spaces
   entry = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
   abort "ide: terminal #{terminal} is not in herdr-app ls" if entry.nil?
   entry["pane"]

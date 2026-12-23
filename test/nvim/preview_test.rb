@@ -4,9 +4,9 @@ require_relative "../support/nvim_sandbox"
 describe "nvim の Preview（features.preview の toggle）" do
   DOC = ->(kind) { { result: { value: { spaces: [{ tabs: [{ id: "tb1", root: { type: kind, children: [{ id: "p1" }, { id: "p0" }] } }] }] } } }.to_json + "\n" }
 
-  def toggle(sandbox, file:, terminal: "t9", layout: "row")
+  def toggle(sandbox, file:, terminal: "t9", layout: "row", spaces: [{ tabs: [{ id: "tb1", terminals: [{ terminal: "t9", pane: "p1" }] }] }])
     sandbox.fake_command("herdr-app", replies: {
-      "ls" => { spaces: [{ tabs: [{ id: "tb1", terminals: [{ terminal: "t9", pane: "p1" }] }] }] }.to_json,
+      "ls" => (spaces && { spaces: }).to_json,
       "do pane.split" => { pane: "p2" }.to_json,
       "status" => { tab: "tb1" }.to_json
     })
@@ -41,6 +41,13 @@ describe "nvim の Preview（features.preview の toggle）" do
     sandbox = NvimSandbox.new
     toggle(sandbox, file: "memo.md", layout: "column")
     assert_equal "right", herdr_calls(sandbox)[1][2]["direction"]
+    sandbox.cleanup
+  end
+
+  it "herdr-app の一覧が null なら、例外を出さずに警告し、画面を分けない" do
+    sandbox = NvimSandbox.new
+    assert_equal ["この nvim のペインが herdr-app に見つかりません"], toggle(sandbox, file: "memo.md", spaces: nil)
+    assert_equal [%w[ls]], herdr_calls(sandbox)
     sandbox.cleanup
   end
 

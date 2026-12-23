@@ -12,6 +12,7 @@ FAKE_HERDR_APP = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   def record(words) = File.open(File.join(BIN, "calls.log"), "a") { it.puts(words.to_json) }
 
   if ARGV.first == "ls"
+    (puts "null"; exit) if $world["broken"].include?("herdr-app ls")
     spaces = $world["terminals"].group_by { it["space"] }.map do |space, in_space|
       tabs = in_space.group_by { it["tab"] }.map do |tab, in_tab|
         hidden = ->(terminal) { $world["broken"].include?("herdr-app ls pane") && terminal["created_ms"] >= 9 }
@@ -432,6 +433,15 @@ RSpec.part do
       expect([result.exit_code, result.stderr]).to eq [1, "start-worker: could not label t9 (p9) agent=cxgo. It is left running\n"]
       expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
       expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "agent=cxgo"]]
+    end
+  end
+
+  requirement "start-worker は、herdr-app の一覧が null のとき、一覧が無いことと直し方を出し、端末を立てずに失敗する" do
+    it "herdr-app を起動し直すように1行で出し、何も作らない" do
+      set_world(broken: ["herdr-app ls"])
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: herdr-app ls has no spaces. Restart herdr-app and try again\n"]
+      expect([do_calls, hc_calls]).to eq [[], []]
     end
   end
 
