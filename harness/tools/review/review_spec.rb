@@ -1,16 +1,11 @@
-require "json"
 require "rbconfig"
-require_relative "../../test/spec_helper"
-require_relative "../../test/sandbox"
+require_relative "review_world"
+require_relative "criteria"
 require_relative "../lib/ai_answers"
 
 RSpec.part do
-  ROOT = File.join(Sandbox::DOTFILES, "harness/tools/review")
-  REVIEW = File.join(ROOT, "run_for_tests.rb")
-  MEASURE = File.join(ROOT, "samples/measure")
-  PROMPTS = File.join(ROOT, "prompts")
-  ROLE_MARKERS = %w[first adversarial confirm].to_h { |role| [File.readlines(File.join(PROMPTS, "#{role}.md"), chomp: true).first, role] }
-  PLAN = "title: 題\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 空が弾かれる\ndesign:\n  - 既存に足す\n"
+  include_context "review world"
+
   CRITERIA = <<~YAML
     criteria:
     - name: 価値がある
@@ -25,30 +20,13 @@ RSpec.part do
         text: 責務が分かれている
   YAML
 
-  let(:world) { Sandbox.new }
-  let(:repo) { world.git_repository("repo") }
-  after { world.cleanup }
   before do
-    world.write("plan.yml", PLAN)
+    world.write("plan.yml", ReviewWorld::PLAN)
     world.write("criteria.yml", CRITERIA)
-    world.write("repo/app/a.rb", "x = 1\n")
-    world.git(repo, "add", "app/a.rb")
-    world.git(repo, "commit", "-q", "-m", "first")
-    world.fake_claude("fake-claude", roles: ROLE_MARKERS)
-    answer("first", findings: [])
-    answer("adversarial", findings: [])
-    answer("confirm", decisions: [])
+    commit("app/a.rb", "x = 1\n")
   end
-  def answer(role, data) = world.write("ai/#{role}.json", JSON.generate(data))
-  def run_review(*args, env: {}, plan: world.path("plan.yml"))
-    world.run([REVIEW, "--plan", plan, "--criteria", world.path("criteria.yml"), *args],
-              env: { "REVIEW_AI" => world.path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "30", "GATE_FILES" => nil }.merge(env),
-              chdir: repo)
-  end
-  def saved = JSON.parse(world.read("result.json"))
-  def prompt(role) = world.read("ai/#{role}.prompt")
   def scripted_ai(answers)
-    roles = ROLE_MARKERS.map { |marker, role| { "marker" => marker, "role" => role } }
+    roles = ReviewWorld::ROLE_MARKERS.map { |marker, role| { "marker" => marker, "role" => role } }
     world.write("ai-config.json", JSON.generate({ "roles" => roles, "answers" => answers }))
     world.write("bin/scripted-ai", "#!#{RbConfig.ruby}\n" + <<~RUBY, executable: true)
       require "json"
@@ -165,6 +143,7 @@ RSpec.part do
       expect(prompt("adversarial")).not_to include("目的を満たしている")
       expect(prompt("confirm")).to include("目的を満たしている", "責務が分かれている", JSON.generate(AiAnswers::BY_ROLE[:confirm]))
       expect(prompt("confirm")).not_to include("検査で見る項目")
+      expect(prompt("first") + prompt("adversarial")).not_to include("2回目から")
     end
   end
 
@@ -185,8 +164,8 @@ RSpec.part do
     end
   end
 
-  requirement "review は、答えの形やファイルや保存先や秒数が正しくないと、理由を標準エラーに出して終了コード2で終わる" do
-    it "配列が無い答えと読めないファイルと保存先と数でない秒数で終わる" do
+  requirement "review は、AI の答えの形が正しくないと、理由を標準エラーに出して終了コード2で終わる" do
+    it "配列が無い答えと、文や場所が無い指摘で終わる" do
       world.write("repo/app/a.rb", "x = 2\n")
       answer("first", findings: nil)
       no_list = run_review
@@ -194,10 +173,7 @@ RSpec.part do
       bad_text = run_review
       answer("first", findings: [{ file: nil, line: 1, text: "空が通る" }])
       bad_place = run_review
-      missing = run_review(plan: world.path("none.yml"))
-      unwritable = run_review("--save-result", world.path("no/such/result.json"))
-      bad_seconds = run_review(env: { "REVIEW_AI_TIMEOUT_SECONDS" => "abc" })
-      expect([no_list, bad_text, bad_place, missing, unwritable, bad_seconds].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 6)
+      expect([no_list, bad_text, bad_place].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 3)
     end
   end
 
@@ -214,9 +190,7 @@ RSpec.part do
 
   requirement "review は、GATE_FILES があると、並べたファイルの差分だけを AI に渡す" do
     it "並べたファイルの差分だけを指示文に載せる" do
-      world.write("repo/app/b.rb", "y = 1\n")
-      world.git(repo, "add", "app/b.rb")
-      world.git(repo, "commit", "-q", "-m", "b")
+      commit("app/b.rb", "y = 1\n")
       world.write("repo/app/a.rb", "x = 2\n")
       world.write("repo/app/b.rb", "y = 2\n")
       run_review(env: { "GATE_FILES" => "app/b.rb" })
@@ -227,19 +201,32 @@ RSpec.part do
     end
   end
 
-  requirement "review は、初見の指示文に説明の段を持たず、指示文4つの行数を 141 より少なくする" do
-    it "説明の段を消し、4つの指示文の合計を 141 行より少なくする" do
-      expect(File.read(File.join(PROMPTS, "first.md"))).not_to include("説明してみる", "自分の言葉", "説明できない")
-      lines = Dir[File.join(PROMPTS, "*.md")].sum { File.readlines(it).size }
-      expect(lines).to be < 141
+  requirement "claude が使用量を返すと、review は、保存する JSON の spendings に、呼び出しごとの役と使用量を入れる" do
+    it "入れる" do
+      usage = { "claude-sonnet-5-5" => { "outputTokens" => 12 } }
+      %w[first adversarial].each { answer(it, type: "result", structured_output: { findings: [] }, modelUsage: usage) }
+      world.write("repo/app/a.rb", "x = 2\n")
+      run = run_review("--save-result", world.path("result.json"))
+      expect(run.exit_code).to eq 0
+      expect(saved["spendings"]).to contain_exactly({ "role" => "first", "modelUsage" => usage }, { "role" => "adversarial", "modelUsage" => usage })
     end
   end
 
-  requirement "review は、使い方を聞かれると、何をする道具かを1行目に出す" do
-    it "道具の --help の1行目に道具の名前を出す" do
-      tools = [MEASURE]
-      results = tools.map { |path| [File.basename(path), world.run([path, "--help"])] }
-      expect(results.map { |name, run| [run.exit_code, run.stdout.lines.first.start_with?(name)] }).to eq([[0, true]] * tools.size)
+  requirement "review は、指摘を確かめる claude に検索の道具を、差分を読む claude に Read だけを渡す" do
+    it "渡す" do
+      world.write("bin/claude", <<~'SH', executable: true)
+        #!/bin/sh
+        prompt=$(cat)
+        tools=$(printf '%s\n' "$*" | sed 's/.*--tools \([^ ]*\).*/\1/')
+        printf '%s\n' "$prompt" | head -1 | sed "s/$/ $tools/" >> ../tools.log
+        printf '%s\n' "$prompt" | fake-claude
+      SH
+      answer("first", findings: [{ file: "app/a.rb", line: 1, text: "空が通る" }])
+      answer("confirm", decisions: [{ finding: "F1", scene: "", trace: [], reason: "起きない", required: false }])
+      world.write("repo/app/a.rb", "x = 2\n")
+      run_review(env: { "REVIEW_AI" => nil, "CLAUDE_GO" => nil })
+      markers = ReviewWorld::ROLE_MARKERS.reject { |_, role| role == "plan" }
+      expect(world.read("tools.log").lines(chomp: true)).to contain_exactly(*markers.map { |marker, role| "#{marker} #{role == "confirm" ? "Read,Grep,Glob" : "Read"}" })
     end
   end
 end

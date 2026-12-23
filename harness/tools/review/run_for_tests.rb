@@ -9,11 +9,9 @@ options = {}
 begin
   OptionParser.new { |o| %w[plan criteria previous save-result].each { |name| o.on("--#{name}=VALUE") { options[name] = it } } }.parse!
   previous = JSON.parse(File.read(options["previous"], encoding: "UTF-8")) if options["previous"]
-  previous&.fetch("plan")
   repo = options["criteria"] ? Repo.new(Dir.pwd) : Repo.at(Dir.pwd)
   plan = Plan.read(File.read(options["plan"] || ARGV.first.to_s, encoding: "UTF-8"))
   review = if options["criteria"]
-             previous&.fetch("tree")
              change = Change.new(repo, from: "HEAD", tree: repo.tree_now, within: ENV["GATE_FILES"]&.split("\n"))
              Review::DiffReview.new(plan:, change:, previous:, criteria: Review::Criteria.new(options["criteria"]))
            else

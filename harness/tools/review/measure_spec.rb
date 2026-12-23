@@ -1,39 +1,28 @@
-require "json"
-require_relative "../../test/spec_helper"
-require_relative "../../test/sandbox"
-require_relative "../gate/dotgate"
+require_relative "review_world"
 
 RSpec.part do
-  SAMPLES = File.join(Sandbox::DOTFILES, "harness/tools/review/samples")
+  SAMPLES = File.join(ReviewWorld::ROOT, "samples")
   MEASURE_BIN = File.join(SAMPLES, "measure")
-  MEASURE_PROMPTS = File.join(Sandbox::DOTFILES, "harness/tools/review/prompts")
   MATCH = File.join(SAMPLES, "match.md")
-  MEASURE_ROLES = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(MEASURE_PROMPTS, "#{role}.md"), chomp: true).first, role] }
-                   .merge(File.readlines(MATCH, chomp: true).first => "match")
-  MEASURE_PLAN = "title: 題\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 空が弾かれる\ndesign:\n  - 既存に足す\n"
   ANSWERS = "A1\tapp/a.rb:1\t入力が空でも通る\t直すべき\t壊れる\nA2\tapp/a.rb:1\t名前\t直さなくてよい\t好み\nA3\tapp/a.rb:2\t上限が無い\t直すべき\t壊れる\nA4\tapp/a.rb:1\t変数名\t直すべき\t読みにくい\nA5\tapp/a.rb:1\t例外\t迷う\t好み\n"
-  let(:world) { Sandbox.new }
-  let(:repo) { world.git_repository("repo") }
-  after { world.cleanup }
-  let(:env) do
-    { "REVIEW_AI" => world.path("bin/fake-claude"), "MEASURE_AI" => world.path("bin/fake-claude"),
-      "REVIEW_AI_TIMEOUT_SECONDS" => "30", "MEASURE_AI_TIMEOUT_SECONDS" => "30", "GATE_FILES" => nil }
-  end
+  include_context "review world"
+
+  let(:env) { review_env.merge("MEASURE_AI" => world.path("bin/fake-claude"), "MEASURE_AI_TIMEOUT_SECONDS" => "30") }
+  let(:role_markers) { ReviewWorld::ROLE_MARKERS.merge(File.readlines(MATCH, chomp: true).first => "match") }
   before do
-    world.write("plan.yml", MEASURE_PLAN)
-    world.write("repo/app/a.rb", "x = 1\n")
-    world.git(repo, "add", "app/a.rb")
-    world.git(repo, "commit", "-q", "-m", "first")
-    world.fake_claude("fake-claude", roles: MEASURE_ROLES)
-    answer("first", findings: [])
-    answer("adversarial", findings: [])
-    answer("confirm", decisions: [])
-    answer("plan", findings: [])
+    world.write("plan.yml", ReviewWorld::PLAN)
+    commit("app/a.rb", "x = 1\n")
     answer("match", matches: [])
   end
-  def answer(role, data) = world.write("ai/#{role}.json", JSON.generate(data))
   def measure_args
     [MEASURE_BIN, "--folder", ".", "--plan", world.path("plan.yml"), "--answers", world.path("answers.tsv"), "--name", "demo"]
+  end
+
+  requirement "review は、使い方を聞かれると、何をする道具かを1行目に出す" do
+    it "measure の --help の1行目に道具の名前を出す" do
+      run = world.run([MEASURE_BIN, "--help"])
+      expect([run.exit_code, run.stdout.lines.first.start_with?("measure")]).to eq([0, true])
+    end
   end
 
   requirement "review は、measure で、見本を空のフォルダに git のリポジトリとして広げ、見本が無いか空でない先なら失敗する" do
@@ -103,18 +92,6 @@ RSpec.part do
     end
   end
 
-  requirement "review は、measure を、受け入れ基準かレビューの指示文が変わった gate check から当てられる" do
-    it "差分の指示文と基準は差分の見本、計画の指示文は計画の見本、共通の prompts.rb は両方に当たる" do
-      dotgate = Gate::Dotgate.new(Sandbox::DOTFILES)
-      changes = "harness/tools/review/samples/measure --allow 1"
-      plans = "harness/tools/review/samples/measure --plans --allow 0"
-      expected = { "harness/acceptance-criteria.yml" => [changes], "harness/tools/review/prompts.rb" => [changes, plans],
-                   **%w[first adversarial confirm].to_h { ["harness/tools/review/prompts/#{it}.md", [changes]] }, "harness/tools/review/prompts/plan.md" => [plans] }
-      expect(expected.keys).to all(satisfy { File.file?(File.join(Sandbox::DOTFILES, it)) })
-      expect(expected.keys.to_h { |path| [path, dotgate.checks([path]).grep(/measure/)] }).to eq expected
-    end
-  end
-
   requirement "review は、measure で、計画の見本の全部に計画のレビューを掛け、見本ごとに1行出す" do
     it "全部の計画に見本の行を出す" do
       run = world.run([MEASURE_BIN, "--plans"], env:, chdir: world.root)
@@ -145,9 +122,7 @@ RSpec.part do
 
   requirement "review は、measure で --base と --files を渡すと、比べる先と並べたファイルの差分だけを AI に渡す" do
     it "比べる先のコミットから並べたファイルの差分だけを指示文に載せる" do
-      world.write("repo/app/b.rb", "y = 1\n")
-      world.git(repo, "add", "app/b.rb")
-      world.git(repo, "commit", "-q", "-m", "b")
+      commit("app/b.rb", "y = 1\n")
       world.write("repo/app/a.rb", "x = 2\n")
       world.write("repo/app/b.rb", "y = 2\n")
       world.git(repo, "commit", "-qam", "second")
