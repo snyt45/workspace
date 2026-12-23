@@ -3,8 +3,6 @@ require_relative "failed"
 
 module PeekAgent
   Terminal = Data.define(:address, :hc_name, :name, :status, :status_ms, :status_msg, :title, :space, :role) do
-    def since = status_ms ? Time.now.to_f - status_ms / 1000.0 : nil
-
     def what = status == "done" && !status_msg.to_s.empty? ? status_msg.to_s : title.to_s
   end
 

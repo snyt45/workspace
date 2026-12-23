@@ -23,7 +23,6 @@ module AgentFiles
       return [] unless File.exist?(@file)
       File.readlines(@file, chomp: true).filter_map do |line|
         fields = line.split("\t", -1)
-        fields += [fields.last] if fields.size == Entry.members.size - 1
         Entry.new(*fields) if fields.size == Entry.members.size
       end
     end

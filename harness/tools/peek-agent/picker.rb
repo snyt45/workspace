@@ -56,6 +56,6 @@ module PeekAgent
       [paint(labels.join("  "), :dim), lines]
     end
 
-    def since_text(terminal) = terminal.since ? ago(terminal.since) : ""
+    def since_text(terminal) = terminal.status_ms ? ago(Time.now.to_f - terminal.status_ms / 1000.0) : ""
   end
 end

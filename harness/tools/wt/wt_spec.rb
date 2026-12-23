@@ -141,7 +141,7 @@ RSpec.part do
 
   requirement "LANG の無い環境でも、wt は、日本語の値を読み書きする" do
     it "LANG・LC_ALL・LC_CTYPE が無くても、wt info で足した日本語の値が ls の JSON にそのまま出る" do
-      env = { "LANG" => nil, "LC_ALL" => nil, "LC_CTYPE" => nil }
+      env = Sandbox::NO_LOCALE
       added = sandbox.wt("info", "note=日本語の値", env:)
       expect(added).to be_success, added.output
       listed = sandbox.wt("ls", env:)

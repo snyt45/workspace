@@ -1,5 +1,5 @@
-require "open3"
 require_relative "../../lib/hc"
+require_relative "../../lib/repo"
 require_relative "failure"
 
 module HcBg
@@ -31,10 +31,7 @@ module HcBg
 
     private
 
-    def project_folder
-      top, status = Open3.capture2("git", "rev-parse", "--show-toplevel", err: File::NULL)
-      status.success? ? top.chomp : @cwd
-    end
+    def project_folder = Repo.at(@cwd)&.dir || @cwd
 
     def listed(*options) = Hc.json("ls", *options).fetch("terminals")
 

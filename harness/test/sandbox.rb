@@ -18,6 +18,8 @@ class Sandbox
 
   FAKE_TOKEN = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
 
+  NO_LOCALE = %w[LANG LC_ALL LC_CTYPE].to_h { [it, nil] }
+
   Run = Data.define(:stdout, :stderr, :exit_code) do
     def success? = exit_code.zero?
     def output = stdout + stderr

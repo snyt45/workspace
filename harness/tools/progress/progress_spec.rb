@@ -111,8 +111,7 @@ RSpec.part do
       write_list(repo, LIST_TEXT)
       plan_file = write_plan(repo, "3-2-sample.yml", PLAN_TEXT)
       add_worktree(repo, "wt-3-2", { "plan" => { "file" => plan_file, "text" => PLAN_TEXT }, "passed" => "abc" })
-      unset = %w[LANG LC_ALL LC_CTYPE].to_h { |name| [name, nil] }
-      result = progress(repo, env: unset)
+      result = progress(repo, env: Sandbox::NO_LOCALE)
       expect([result.success?, result.stderr]).to eq [true, ""]
       expect(result.stdout).to eq progress(repo, env: { "LANG" => "ja_JP.UTF-8" }).stdout
     end

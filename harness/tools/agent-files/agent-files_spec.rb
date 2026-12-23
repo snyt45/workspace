@@ -71,12 +71,8 @@ RSpec.part do
   end
 
   requirement "同じファイルを add すると、agent-files は、古い行を消して新しい行に置き換える" do
-    it "元のパスの列が無い古い行も同じファイルの行としてまとめ、2回目は新しい側を後ろに置く" do
-      plan_a = sandbox.path("work/plan-a.txt")
-      FileUtils.mkdir_p(state)
-      File.write(history_file, "2026-12-01 09:00\t-\t古い\t#{plan_a}\n")
+    it "2回目は前の行を消して、新しい行を後ろに置く" do
       agent_files("add", "plan-a.txt", "新しい")
-      expect(history.map { [it[2], it[4]] }).to eq [["新しい", plan_a]]
       agent_files("add", "plan-b.txt", "B")
       agent_files("add", "plan-a.txt", "2回目")
       expect(history.map(&:size)).to all(eq 5)
@@ -86,7 +82,7 @@ RSpec.part do
 
   requirement "LANG の無い環境でも、agent-files は、日本語の題を読み書きする" do
     it "LANG・LC_ALL・LC_CTYPE が無くても、日本語の題で2回足すと、2回とも成功して題が残る" do
-      env = { "LANG" => nil, "LC_ALL" => nil, "LC_CTYPE" => nil }
+      env = Sandbox::NO_LOCALE
       results = [agent_files("add", "plan-a.txt", "設計の案", env:), agent_files("add", "plan-b.txt", "次の案", env:)]
       expect(results.map(&:exit_code)).to all(eq(0)), results.map(&:stderr).join
       expect(history.map { it[2] }).to eq %w[設計の案 次の案]
@@ -248,6 +244,7 @@ RSpec.part do
       page = sandbox.path("work/page.html")
       FileUtils.mkdir_p(state)
       File.write(history_file, entry(plan_a, "案A", from: "wren", time: "2026-12-01 09:00") +
+                                  "2026-12-01 09:00\t-\t4列の行\t#{plan_a}\n" +
                                   entry(plan_b, "案B", from: "moss", time: (Time.now - 300).strftime("%Y-%m-%d %H:%M")) +
                                   entry(page, "ページ", time: (Time.now - 120).strftime("%Y-%m-%d %H:%M")))
       result = agent_files

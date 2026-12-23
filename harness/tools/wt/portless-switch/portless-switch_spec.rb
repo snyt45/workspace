@@ -18,12 +18,6 @@ FAKE_PORTLESS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   File.write(file, state.to_json)
 RUBY
 
-FAKE_FZF = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
-  typed, menu = File.read(File.join(__dir__, "typed")), STDIN.read
-  exit 130 if typed == "(Esc)"
-  print menu.lines.find { it.include?(" #{typed} ") }
-RUBY
-
 RSpec.part do
   BIN = File.join(Sandbox::DOTFILES, "harness/tools/wt/portless-switch/portless-switch")
 
@@ -32,7 +26,6 @@ RSpec.part do
 
   before do
     sandbox.write("bin/portless", FAKE_PORTLESS, executable: true)
-    sandbox.write("bin/fzf", FAKE_FZF, executable: true)
     sandbox.write("bin/state.json", base_state.to_json)
     FileUtils.ln_s(BIN, sandbox.path("bin/portless-switch"))
   end
@@ -78,7 +71,7 @@ RSpec.part do
 
   requirement "portless-switch は、URL の名前だけを渡すと、一覧で選ばれた worktree に接続先を変える" do
     it "一覧で b を選ぶ" do
-      sandbox.write("bin/typed", "b")
+      sandbox.fake_command("fzf", reads_input: true, picks: " b ")
       expect(switch("api").stdout).to eq "http://api.localhost -> http://b.api.localhost\n"
       expect(list_lines).to eq ["http://api.localhost -> http://b.api.localhost", "http://web.toypo.localhost -> (not set)"]
     end
@@ -86,7 +79,7 @@ RSpec.part do
 
   requirement "portless-switch は、一覧で選ばずに Esc を押すと、接続先を変えずに失敗で終わる" do
     it "Esc では一覧の選択をやめる" do
-      sandbox.write("bin/typed", "(Esc)")
+      sandbox.fake_command("fzf", reads_input: true, picks: nil)
       result = switch("api")
       expect(result.exit_code).to eq 1
       expect(result.stdout).to eq ""
