@@ -83,6 +83,15 @@ RSpec.part do
     end
   end
 
+  requirement "LANG の無い環境でも、agent-files は、日本語の題を読み書きする" do
+    it "LANG・LC_ALL・LC_CTYPE が無くても、日本語の題で2回足すと、2回とも成功して題が残る" do
+      env = { "LANG" => nil, "LC_ALL" => nil, "LC_CTYPE" => nil }
+      results = [agent_files("add", "plan-a.txt", "設計の案", env:), agent_files("add", "plan-b.txt", "次の案", env:)]
+      expect(results.map(&:exit_code)).to all(eq(0)), results.map(&:stderr).join
+      expect(history.map { it[2] }).to eq %w[設計の案 次の案]
+    end
+  end
+
   requirement "題にタブや改行があるとき、agent-files は、空白に変えて1行に保つ" do
     it "タブと改行を空白にして5つの列のままにする" do
       agent_files("add", "plan-a.txt", "題\tの\n続き")

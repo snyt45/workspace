@@ -139,6 +139,17 @@ RSpec.part do
     end
   end
 
+  requirement "LANG の無い環境でも、wt は、日本語の値を読み書きする" do
+    it "LANG・LC_ALL・LC_CTYPE が無くても、wt info で足した日本語の値が ls の JSON にそのまま出る" do
+      env = { "LANG" => nil, "LC_ALL" => nil, "LC_CTYPE" => nil }
+      added = sandbox.wt("info", "note=日本語の値", env:)
+      expect(added).to be_success, added.output
+      listed = sandbox.wt("ls", env:)
+      expect(listed).to be_success, listed.output
+      expect(listed.json.first["note"]).to eq "日本語の値"
+    end
+  end
+
   requirement "wt は、ls で main を先頭に worktree を並べ、path でブランチのフォルダを出す" do
     it "main だけなら main の1件で、worktree を作ると main の次に並び、path は main とブランチのフォルダを出す" do
       only = sandbox.wt("ls").json

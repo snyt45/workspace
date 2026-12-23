@@ -1,4 +1,4 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
+#!/opt/homebrew/opt/ruby/bin/ruby -EUTF-8
 require_relative "cli"
 
 exit AgentFiles::Cli.new(ARGV).call
