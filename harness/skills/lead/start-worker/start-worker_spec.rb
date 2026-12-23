@@ -304,6 +304,12 @@ RSpec.part do
     end
   end
 
+  requirement "start-worker は、コードを書く前に、リポジトリの CLAUDE.md とリンク先の決まりを読むように、作業者に求める" do
+    it "--frame の決まりにも入れる" do
+      expect(start_worker("--frame").stdout.lines.grep(/コードを書く前に/)).to contain_exactly(include("CLAUDE.md", "リンクされた", "決まりを読む"))
+    end
+  end
+
   requirement "start-worker は、仕事のコードの作業者に、コアのコードで報告して止まる決まりを付ける" do
     it "@merge の行が無いリポジトリに限って止め、連絡する場面にも入れる" do
       rules = start_worker("--frame").stdout
