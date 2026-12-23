@@ -9,7 +9,7 @@ RSpec.part do
   SCRIPTS = File.join(WRITE_DOC, "scripts")
   PROMPTS = File.join(WRITE_DOC, "prompts")
   WORKFLOWS = File.join(WRITE_DOC, "workflows")
-  CHECK_LINE = /\A(ok|ng)  (\S+)  (\d+) ≤ (\d+)  [\d.]+ms(?:  「(.*)」)?\z/
+  CHECK_LINE = /\A(ok|ng)  (\S+)  (\d+) ≤ (\d+)(?:  「(.*)」)?\z/
   Check = Data.define(:ok, :value, :limit, :seen)
   PAGE_URL = "https://example.test/artifact/abc" # workflow_runner.mjs が返す値
   STOP_QUOTE = "止まった所"
@@ -204,8 +204,9 @@ RSpec.part do
     it "ページは書く・初見レビュー・直す、文書と pr は事実を集める所から進む" do
       expect(workflow("readable")["phases"]).to eq ["Draft", "Fresh Eyes", "Polish"]
       expect(workflow("document")["phases"]).to eq ["Gather", "Draft", "Fresh Eyes", "Polish"]
-      expect(workflow("pr", "pr.js")["phases"]).to eq ["Write Doc", "Gather", "Draft", "Fresh Eyes", "Polish", "One Pager"]
-      expect(workflow("pr", "pr.js").dig("result", "onePage")).to eq "/tmp/one.md"
+      pr = workflow("pr", "pr.js")
+      expect(pr["phases"]).to eq ["Write Doc", "Gather", "Draft", "Fresh Eyes", "Polish", "One Pager"]
+      expect(pr.dig("result", "onePage")).to eq "/tmp/one.md"
     end
 
     it "どの役にも、会話の依頼がもう動いていることを伝える同じ1行から渡す" do
@@ -285,7 +286,8 @@ RSpec.part do
       polish = found.dig("prompts", "polish-document")
       expect(polish.index(STOP_QUOTE)).to be < polish.index(WORD_QUOTE)
       expect(found.dig("result", "fresh_eyes", "stops").map { it["kind"] }).to eq %w[stop word]
-      expect(%w[polish-document polish-page].map { |role| (workflow(role == "polish-page" ? "readable" : "document").dig("schemas", role, "required") & %w[fixed unfixed]).size }).to eq [2, 2]
+      required = [found.dig("schemas", "polish-document", "required"), workflow("readable").dig("schemas", "polish-page", "required")]
+      expect(required.map { (it & %w[fixed unfixed]).size }).to eq [2, 2]
     end
   end
 

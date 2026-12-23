@@ -22,16 +22,11 @@ async function writeResearchPage() {
   phase('Polish')
   const polished = await polishPage(page, freshEyes)
 
-  const findings = countFindings(freshEyes, polished)
-
   return {
     url: polished.url,
     question: page.question,
     conclusion: page.conclusion,
-    left: [...polished.left, ...findings.left],
-    findings: findings.counts,
-    fresh_eyes: freshEyes,
-    fresh_eyes_failed: !freshEyes.page_read,
+    ...reviewOutcome(freshEyes, polished),
     page_check: polished.page_check_stdout,
     page_check_ng: failedChecks(polished.page_check_stdout),
   }
@@ -54,12 +49,17 @@ async function writeDocument() {
   const polished = await polishDocument(draft, outline, freshEyes)
   if (!polished.markdown) throw new Error(`直し役が文書を返しませんでした（下書き: ${draft.file}）: ${polished.left.join(' / ')}`)
 
-  const findings = countFindings(freshEyes, polished)
-
   return {
     markdown: polished.markdown,
     chars: polished.markdown.length,
-    left: [...draft.left, ...polished.left, ...findings.left],
+    ...reviewOutcome(freshEyes, polished, draft.left),
+  }
+}
+
+function reviewOutcome(freshEyes, polished, earlierLeft = []) {
+  const findings = countFindings(freshEyes, polished)
+  return {
+    left: [...earlierLeft, ...polished.left, ...findings.left],
     findings: findings.counts,
     fresh_eyes: freshEyes,
     fresh_eyes_failed: !freshEyes.page_read,
@@ -166,6 +166,11 @@ function polishDocument(draft, outline, freshEyes) {
   })
 }
 
+function polishedSchema(ownProperties) {
+  const properties = { ...ownProperties, left: stringList, fixed: numberList, unfixed: unfixedList }
+  return { type: 'object', properties, required: Object.keys(properties) }
+}
+
 function ask(role, values, extraOptions = {}) {
   const { phase: phaseName, schema, model, agentType } = ROLES[role]
   return agent(promptFor(role, values), withModel({ ...(agentType && { agentType }), label: role, phase: phaseName, schema, ...extraOptions }, model))
@@ -192,17 +197,11 @@ function withModel(options, model) {
 }
 
 function combineReviews(freshEyesReview, wordsReview) {
-  const freshEyesRead = wasRead(freshEyesReview)
-  const wordsRead = wasRead(wordsReview)
   return {
-    page_read: freshEyesRead && wordsRead,
-    sections: freshEyesRead ? freshEyesReview.sections : [],
-    stops: [...(freshEyesRead ? freshEyesReview.stops : []), ...(wordsRead ? wordsReview.words.map(wordToStop) : [])],
+    page_read: Boolean(freshEyesReview && wordsReview),
+    sections: freshEyesReview?.sections || [],
+    stops: [...(freshEyesReview?.stops || []), ...(wordsReview?.words.map(wordToStop) || [])],
   }
-}
-
-function wasRead(review) {
-  return Boolean(review) && review.page_read !== false
 }
 
 function wordToStop(word) {
@@ -253,18 +252,10 @@ const numberList = { type: 'array', items: { type: 'integer' } }
 const unfixedList = { type: 'array', items: { type: 'object', properties: { number: { type: 'integer' }, reason: { type: 'string' } }, required: ['number', 'reason'] } }
 const FACTS_SCHEMA = { type: 'object', properties: { facts: stringList }, required: ['facts'] }
 const DRAFT_SCHEMA = { type: 'object', properties: { file: { type: 'string' }, left: stringList }, required: ['file', 'left'] }
-const POLISHED_DOCUMENT_SCHEMA = {
-  type: 'object',
-  properties: { markdown: { type: 'string' }, left: stringList, fixed: numberList, unfixed: unfixedList },
-  required: ['markdown', 'left', 'fixed', 'unfixed'],
-}
+const POLISHED_DOCUMENT_SCHEMA = polishedSchema({ markdown: { type: 'string' } })
 const READERS_SCHEMA = { type: 'object', properties: { stdout: { type: 'string' } }, required: ['stdout'] }
 const PAGE_SCHEMA = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' }, file: { type: 'string' } }, required: ['url', 'question', 'conclusion', 'file'] }
-const POLISHED_PAGE_SCHEMA = {
-  type: 'object',
-  properties: { url: { type: 'string' }, left: stringList, fixed: numberList, unfixed: unfixedList, page_check_stdout: { type: 'string' } },
-  required: ['url', 'left', 'fixed', 'unfixed', 'page_check_stdout'],
-}
+const POLISHED_PAGE_SCHEMA = polishedSchema({ url: { type: 'string' }, page_check_stdout: { type: 'string' } })
 
 const ROLES = {
   'draft-page': { phase: 'Draft', schema: PAGE_SCHEMA, model: 'write', agentType: GENERAL_PURPOSE },

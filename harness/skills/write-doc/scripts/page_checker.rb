@@ -13,7 +13,7 @@ class PageChecker
     上限は gold の実測（2026-12-10「返答を照合する仕組み」https://claude.ai/artifact/8zcYY7yjsnXZXQBX174X1c。
     ユーザーの評価「トップレベル」）。gold より悪くしない上限で、よい値の証明ではない。run1 は読点と数字が上限ちょうど。
     ng はユーザーへの知らせで、ページの良し悪しの判定ではない。
-    検査ごとに1行「ok／ng 名前 実測 ≤ 上限 ms 見た物」。ng が1つでもあれば exit 1
+    検査ごとに1行「ok／ng 名前 実測 ≤ 上限 見た物」。ng が1つでもあれば exit 1
   TEXT
 
   LIMITS = { "最初の文の読点" => 1, "結論の数字" => 2, "本文の字数" => 7677 }
@@ -26,9 +26,8 @@ class PageChecker
   def call
     return show_usage if ["-h", "--help"].include?(@args.first) && @args.size == 1
     return wrong_usage unless @args.size == 1
-    started = MeasuredChecks.clock_ms
     results = measure_all(Page.new(File.read(@args.first, encoding: "UTF-8")))
-    MeasuredChecks.report(results, LIMITS, MeasuredChecks.clock_ms - started, time_note: "HTML を読む時間を含め ")
+    MeasuredChecks.report(results, LIMITS)
     0
   end
 
@@ -46,9 +45,9 @@ class PageChecker
 
   def measure_all(page)
     {
-      "最初の文の読点" => MeasuredChecks.measure { [page.first_sentence.count("、"), page.first_sentence] },
-      "結論の数字" => MeasuredChecks.measure { [page.numbers_in_conclusion.size, page.numbers_in_conclusion.join(" ")] },
-      "本文の字数" => MeasuredChecks.measure { [page.body_chars, ""] },
+      "最初の文の読点" => [page.first_sentence.count("、"), page.first_sentence],
+      "結論の数字" => [page.numbers_in_conclusion.size, page.numbers_in_conclusion.join(" ")],
+      "本文の字数" => [page.body_chars, ""],
     }
   end
 end

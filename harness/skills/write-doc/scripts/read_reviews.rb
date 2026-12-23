@@ -30,12 +30,10 @@ class ReadReviews
     "fresh_eyes" => {
       values: ["ページが答える問い", "この文書の読み手", "節ごとの問い"],
       schema: schema(sections: { type: "array", items: SECTION }, stops: { type: "array", items: STOP }),
-      lists: %w[sections stops],
     },
     "words" => {
       values: [],
       schema: schema(words: { type: "array", items: WORD }),
-      lists: %w[words],
     },
   }
 
@@ -85,7 +83,8 @@ class ReadReviews
   end
 
   def readable?(answer, reader)
-    answer.is_a?(Hash) && reader[:lists].all? { answer[it].is_a?(Array) } && answer["page_read"] != false
+    lists = reader[:schema][:required] - ["page_read"]
+    answer.is_a?(Hash) && lists.all? { answer[it].is_a?(Array) } && answer["page_read"] != false
   end
 
   def prompt(name, reader)
