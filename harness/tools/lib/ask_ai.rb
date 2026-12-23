@@ -18,16 +18,16 @@ module AskAi
     "claude -p --safe-mode --model sonnet --tools #{tools}#{shaped}"
   end
 
-  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, env: {}, dir: Dir.pwd, on_spending: nil)
+  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, dir: Dir.pwd, on_spending: nil)
     command ||= command_with(tools, schema)
-    output, error, status = run(command, prompt, seconds, label, env:, dir:)
+    output, error, status = run(command, prompt, seconds, label, dir:)
     on_spending&.call(envelope_in(output).slice(*SPENDING_KEYS))
     raise Error, "#{label} call failed (#{command}): #{reason_of(output, error, excerpt)}" unless status.success?
     parse(output, label, excerpt)
   end
 
-  def run(command, input, seconds, label, env: {}, dir: Dir.pwd)
-    Open3.popen3(without_go_env(env), command, chdir: dir) do |stdin, stdout, stderr, waiter|
+  def run(command, input, seconds, label, dir:)
+    Open3.popen3(without_go_env, command, chdir: dir) do |stdin, stdout, stderr, waiter|
       writer = Thread.new { stdin.write(input) rescue nil; stdin.close rescue nil }
       out = Thread.new { stdout.read rescue "" }
       err = Thread.new { stderr.read rescue "" }
@@ -40,9 +40,9 @@ module AskAi
     end
   end
 
-  def without_go_env(env = {})
+  def without_go_env
     keys = GO_ENV_KEYS + ENV.keys.grep(GO_ENV_MODEL_KEY)
-    keys.to_h { [it, nil] }.merge(env)
+    keys.to_h { [it, nil] }
   end
 
   def parse(text, label, excerpt)

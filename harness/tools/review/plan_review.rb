@@ -20,8 +20,7 @@ module Review
     def call
       return Result.new(plan: @plan, rechecked: []) if @previous&.nothing_to_ask?
       answer = Review.ask(prompt, repo: @repo, tools: AskAi::SEARCH_TOOLS, schema: @previous ? AiAnswers::PLAN_ROUND : AiAnswers::PLAN_FINDINGS)
-      listed = Review.list_in(answer, "findings")
-      raise AskAi::Error, "no findings array in the AI output: #{answer.to_json[0, 200]}" unless listed.all? { it["place"].is_a?(String) && it["text"].is_a?(String) }
+      listed = Review.list_in(answer, "findings") { it["place"].is_a?(String) && it["text"].is_a?(String) }
       found = listed.each.with_index(1).map { |finding, number| { **finding, "id" => "F#{number}" } }
       Result.new(plan: @plan, findings: found.map { it.slice("id", "place", "text") }, decisions: found.map { decision_of(it) }, rechecked: @previous&.rechecked(Array(answer["previous"])))
     end
@@ -30,8 +29,7 @@ module Review
 
     def prompt
       since = "\n## 前の回からの計画の差分\n\n#{@previous.plan_diff}#{@previous.prompt_section}" if @previous
-      files = @repo ? "\n\n## 範囲に当たるファイル\n\n#{@plan.scope.map { files_in(it) }.join}" : ""
-      "#{Prompts.body('plan', @previous)}\n## 計画\n\n#{@plan.text}#{files}#{since}"
+      "#{Prompts.body('plan', @previous)}\n## 計画\n\n#{@plan.text}\n\n## 範囲に当たるファイル\n\n#{@plan.scope.map { files_in(it) }.join}#{since}"
     end
 
     def files_in(glob)

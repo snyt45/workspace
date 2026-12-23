@@ -524,6 +524,12 @@ RSpec.part do
       expect(File.exist?(world.path("ai/first.prompt"))).to be false
     end
   end
+  requirement "gate は、知らないコマンドを渡すと、使い方の1行を出して失敗する" do
+    it "使い方の1行を出して失敗する" do
+      result = world.gate("unknown")
+      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate start|check|ok|abort|log|merge (gate --help)\n"]
+    end
+  end
   requirement "gate は、計画の範囲か設計が変わると、check で知らせて通す" do
     it "知らせて通す" do
       open_and_change

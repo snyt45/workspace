@@ -12,8 +12,6 @@ RSpec.part do
       items:
       - role: 初見レビュー
         text: 目的を満たしている
-      - role: 検査
-        text: 検査で見る項目
     - name: 変更しやすい
       items:
       - role: 敵対的レビュー
@@ -137,12 +135,11 @@ RSpec.part do
       answer("confirm", decisions: [{ finding: "F1", scene: "", trace: [], reason: "r", required: false }])
       world.write("repo/app/a.rb", "x = 2\n")
       run_review
-      expect(prompt("first")).to include("目的を満たしている", JSON.generate(AiAnswers::BY_ROLE[:first]))
-      expect(prompt("first")).not_to include("責務が分かれている", "検査で見る項目")
-      expect(prompt("adversarial")).to include("責務が分かれている", JSON.generate(AiAnswers::BY_ROLE[:adversarial]))
+      expect(prompt("first")).to include("目的を満たしている", JSON.generate(AiAnswers::FINDINGS))
+      expect(prompt("first")).not_to include("責務が分かれている")
+      expect(prompt("adversarial")).to include("責務が分かれている", JSON.generate(AiAnswers::FINDINGS))
       expect(prompt("adversarial")).not_to include("目的を満たしている")
-      expect(prompt("confirm")).to include("目的を満たしている", "責務が分かれている", JSON.generate(AiAnswers::BY_ROLE[:confirm]))
-      expect(prompt("confirm")).not_to include("検査で見る項目")
+      expect(prompt("confirm")).to include("目的を満たしている", "責務が分かれている", JSON.generate(AiAnswers::DECISIONS))
       expect(prompt("first") + prompt("adversarial")).not_to include("2回目から")
     end
   end

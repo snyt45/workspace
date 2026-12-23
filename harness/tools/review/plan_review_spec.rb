@@ -37,16 +37,6 @@ RSpec.part do
     end
   end
 
-  requirement "review は、計画のレビューで、git のリポジトリでないフォルダでも計画をレビューする" do
-    it "範囲のファイルを省いて続ける" do
-      outside = world.path("outside")
-      Dir.mkdir(outside)
-      world.write("plan.yml", plan)
-      run = run_review(criteria: nil, chdir: outside)
-      expect([run.exit_code, prompt("plan").include?("## 範囲に当たるファイル")]).to eq([0, false])
-    end
-  end
-
   requirement "review は、前の回の必須の指摘が直っていないか答えが無い時、必須の指摘に残して不合格にする" do
     it "直った指摘は通し、残りを不合格にして、直ったかと理由を保存する" do
       result = review(plan, previous_plan: plan(spec: %w[古い 二]), previous_required: %w[甲 乙 丙],

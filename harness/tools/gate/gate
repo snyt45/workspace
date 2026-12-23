@@ -13,7 +13,7 @@ begin
   command, *args = ARGV
   if command.nil? || %w[-h --help].include?(command) || (command == "merge" && %w[-h --help].include?(args.first)) then puts USAGE
   elsif COMMANDS.key?(command) then COMMANDS[command].new(Gate::Work.new).call(*args)
-  else abort "gate: usage: gate start|check|ok|abort|log|merge (gate --help)"
+  else abort "gate: usage: gate #{COMMANDS.keys.join("|")} (gate --help)"
   end
 rescue Gate::Failed => e
   e.message.empty? ? exit(1) : abort("gate: #{e.message}")

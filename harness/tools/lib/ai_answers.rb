@@ -9,7 +9,6 @@ module AiAnswers
 
   FINDINGS = list_of(:findings, file: TEXT, line: WHOLE, text: TEXT)
   DECISIONS = list_of(:decisions, finding: TEXT, scene: TEXT, trace: { type: "array", items: record(file: TEXT, line: WHOLE, quote: TEXT) }, reason: TEXT, required: YES_NO)
-  BY_ROLE = { first: FINDINGS, adversarial: FINDINGS, confirm: DECISIONS }
   ROUND_ANSWERS = { type: "array", items: record(finding: TEXT, fixed: YES_NO, reason: TEXT) }
   CONFIRM_ROUND = record(decisions: DECISIONS[:properties][:decisions], previous: ROUND_ANSWERS)
   PLAN_FINDINGS = list_of(:findings, place: TEXT, text: TEXT, required: YES_NO, reason: TEXT, evidence: TEXT)

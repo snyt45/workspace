@@ -13,7 +13,7 @@ module Review
 
     def of(role) = @items.select { it.fetch("role") == ROLES.fetch(role) }.map { it.fetch("text") }
 
-    def all = @items.select { ROLES.value?(it.fetch("role")) }.map { it.fetch("text") }
+    def all = @items.map { it.fetch("text") }
 
     private
 

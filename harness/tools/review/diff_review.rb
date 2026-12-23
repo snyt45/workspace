@@ -37,8 +37,7 @@ module Review
 
     def find(role, diff, part)
       answer = ask(role, @prompts.reader(role, diff, part, AiAnswers::FINDINGS), AskAi::DEFAULT_TOOLS, AiAnswers::FINDINGS)
-      listed = Review.list_in(answer, "findings")
-      raise AskAi::Error, "no findings array in the AI output: #{answer.to_json[0, 200]}" unless listed.all? { it["file"].is_a?(String) && it["line"].is_a?(Integer) && it["text"].is_a?(String) }
+      listed = Review.list_in(answer, "findings") { it["file"].is_a?(String) && it["line"].is_a?(Integer) && it["text"].is_a?(String) }
       listed.map { { "by" => role.to_s, **it.slice("file", "line", "text") } }
     end
 
