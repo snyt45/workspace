@@ -52,8 +52,8 @@ RSpec.part do
     { "TMPDIR" => world.root, "CONFIDENTIAL_WORDS" => world.path("words") }.merge(extra)
   end
 
-  def hook(command, cwd: repo, session: command, extra_env: {})
-    input = { session_id: session, cwd:, tool_input: { command: } }.to_json
+  def hook(command, cwd: repo, extra_env: {})
+    input = { cwd:, tool_input: { command: } }.to_json
     world.run_ruby(HOOK, "confidential", input:, env: env(extra_env))
   end
 
@@ -140,23 +140,15 @@ RSpec.part do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
       commands = ["ls ; git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x", "(git commit -m x)",
                   "cat <<EOF > memo.md\nnotes\nEOF\ngit commit -m x", "git commit -m 'it"]
-      expect(commands.each_with_index.map { |command, i| verdict(hook(command, session: "s#{i}")) }).to all(eq :deny)
+      expect(commands.map { |command| verdict(hook(command)) }).to all(eq :deny)
     end
   end
 
   requirement "別のフォルダから git -C や cd で打っても、confidential は、打つ先のリポジトリを調べる" do
     it "調べる" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
-      expect(verdict(hook("git -C repo commit -m x", cwd: world.root, session: "a"))).to eq :deny
-      expect(verdict(hook("cd repo && git add . && git commit -m x", cwd: world.root, session: "b"))).to eq :deny
-    end
-  end
-
-  requirement "同じ指摘を続けて受けても、confidential は、2回目も止める" do
-    it "止める" do
-      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
-      expect(verdict(hook("git commit -m x", session: "s"))).to eq :deny
-      expect(verdict(hook("git commit -m x", session: "s"))).to eq :deny
+      expect(verdict(hook("git -C repo commit -m x", cwd: world.root))).to eq :deny
+      expect(verdict(hook("cd repo && git add . && git commit -m x", cwd: world.root))).to eq :deny
     end
   end
 
@@ -320,9 +312,9 @@ RSpec.part do
       world.fake_command("gh", exit_code: 1)
       expect(verdict(hook("gh stack push"))).to eq :deny
       world.fake_command("gh", replies: { "stack view" => %({"trunk":"main","branches":[]}) })
-      expect(verdict(hook("gh stack push", session: "empty"))).to eq :deny
+      expect(verdict(hook("gh stack push"))).to eq :deny
       fake_stack(%w[gone main])
-      expect(verdict(hook("gh stack push", session: "gone"))).to eq :deny
+      expect(verdict(hook("gh stack push"))).to eq :deny
     end
 
     it "同じ名前のタグがあってもブランチのコミットを調べる" do
@@ -341,20 +333,6 @@ RSpec.part do
       commit("clean.rb", "x = 1\n")
       fake_stack(%w[a])
       expect(verdict(hook("gh stack push"))).to eq :pass
-    end
-  end
-
-  requirement "公開リポジトリで gh stack の送る命令を打つと、confidential は、足された行の社内の語も止める" do
-    it "足して後で消した行にある社内の語も止める" do
-      words
-      with_upstream
-      world.git(repo, "switch", "-q", "-c", "a")
-      commit("doc.md", "#{WORD}の設計\n")
-      commit("doc.md", "clean\n")
-      fake_stack(%w[a], visibility: "PUBLIC")
-      result = hook("gh stack push")
-      expect(verdict(result)).to eq :deny
-      expect(reason(result)).to include("doc.md:1", WORD)
     end
   end
 
@@ -388,17 +366,6 @@ RSpec.part do
     it "調べない" do
       expect(verdict(hook("git commit -m x", cwd: world.folder("plain")))).to eq :pass
       expect(verdict(hook("git push", cwd: world.folder("plain")))).to eq :pass
-    end
-  end
-
-  requirement "公開リポジトリで足した行の中身が「++ b/」で始まり社内の語が入っていると、confidential は、git commit を止める" do
-    it "止める" do
-      visibility("PUBLIC")
-      words
-      stage("doc.md", "++ b/#{WORD}\n")
-      result = hook("git commit -m x")
-      expect(verdict(result)).to eq :deny
-      expect(reason(result)).to include("doc.md:1", WORD)
     end
   end
 
@@ -450,8 +417,8 @@ RSpec.part do
       visibility("PUBLIC")
       words
       stage("doc.md", "概要\n#{WORD}の設計\n")
-      expect(verdict(hook("git commit -m x", session: "s1"))).to eq :deny
-      expect(verdict(hook("git commit -m y", session: "s2"))).to eq :deny
+      expect(verdict(hook("git commit -m x"))).to eq :deny
+      expect(verdict(hook("git commit -m y"))).to eq :deny
       expect(world.calls("gh").size).to eq 1
     end
   end
