@@ -44,8 +44,13 @@ module AddedComments
     suffix = suffix_of(File.basename(path))
     return MARKERS_BY_SUFFIX.fetch(suffix, []) unless suffix.empty?
     return [] unless first_line.start_with?(SHEBANG)
-    interpreter = first_line[SHEBANG.size..].split.last.to_s.sub(%r{\A.*/}, "")
-    MARKERS_BY_INTERPRETER.fetch(interpreter, [])
+    MARKERS_BY_INTERPRETER.fetch(interpreter_of(first_line), [])
+  end
+
+  def interpreter_of(shebang)
+    program, *arguments = shebang.delete_prefix(SHEBANG).split
+    name = File.basename(program.to_s)
+    name == "env" ? File.basename(arguments.find { !it.match?(/\A-|=/) }.to_s) : name
   end
 
   # 例: a.rb → .rb、a.tar.gz → .gz、a. → .、.gitconfig → ""、..rb → ""、wt → ""

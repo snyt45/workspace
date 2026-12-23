@@ -52,6 +52,14 @@ RSpec.part do
     end
   end
 
+  requirement "拡張子の無いスクリプトにコメントを足すと、gate は、1行目の引数や env があっても見つける" do
+    it "引数の有り無しと env の有り無しの1行目で、どれも足したコメントを出す" do
+      first_lines = ["#!/opt/ruby/bin/ruby", "#!/opt/ruby/bin/ruby -EUTF-8", "#!/bin/sh -e", "#!/usr/bin/env ruby", "#!/usr/bin/env -S LANG=C ruby -w"]
+      first_lines.each_with_index { |line, index| world.write("repo/tool#{index}", "#{line}\n# 足した\n") }
+      expect(added_comments).to eq first_lines.each_index.map { "tool#{it}:2（# 足した）" }
+    end
+  end
+
   requirement "gate は、理由・例のラベルと shebang と道具への指示のコメントを出さない" do
     it "ラベルの付いたコメントと shebang と道具への指示だけを足すと何も出さない" do
       world.write("repo/app/tool.sh", "x=1\n")
