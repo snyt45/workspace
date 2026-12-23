@@ -1,5 +1,8 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
 harness/** harness/test/run --changed
+npmrc/** /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
+pnpm/** /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
+test/release_age_test.rb /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
 claude/.claude/statusline.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
 test/claude/statusline_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
 mise.toml /opt/homebrew/opt/ruby/bin/ruby test/mise_tasks_test.rb
