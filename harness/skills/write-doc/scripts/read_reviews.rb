@@ -20,7 +20,7 @@ class ReadReviews
   STRING = { type: "string" }
   WORD = { type: "object", properties: { quote: STRING, usual: STRING, why: STRING }, required: %w[quote usual why] }
   STOP = { type: "object", properties: { kind: { type: "string", enum: %w[stop noise flow shape] }, quote: STRING, why: STRING }, required: %w[kind quote why] }
-  SECTION = { type: "object", properties: { title: STRING, can_answer: { type: "boolean" }, answer: STRING }, required: %w[title can_answer answer] }
+  SECTION = { type: "object", properties: { title: STRING, answer: STRING, quote: STRING, missing: STRING }, required: %w[title answer quote missing] }
 
   def self.schema(properties)
     { type: "object", properties: { page_read: { type: "boolean" }, **properties }, required: ["page_read", *properties.keys.map(&:to_s)] }

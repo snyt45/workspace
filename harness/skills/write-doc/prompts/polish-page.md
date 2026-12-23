@@ -23,5 +23,6 @@
 
 - 公開した url
 - 直した指摘の番号（fixed）と、直さなかった指摘の番号と理由（unfixed）
+- 問いごとの番号と結果と理由（answers）
 - 指摘のほかに直せなかった所（left）
 - page_check_stdout

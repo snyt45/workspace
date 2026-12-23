@@ -59,7 +59,7 @@ async function writeDocument() {
 function reviewOutcome(freshEyes, polished, earlierLeft = []) {
   const findings = countFindings(freshEyes, polished)
   return {
-    left: [...earlierLeft, ...polished.left, ...findings.left],
+    left: [...earlierLeft, ...polished.left, ...findings.left, ...questionsLeft(freshEyes, polished)],
     findings: findings.counts,
     fresh_eyes: freshEyes,
     fresh_eyes_failed: !freshEyes.page_read,
@@ -71,11 +71,11 @@ function draftPage() {
 }
 
 function readPage(page) {
-  return readReviews({ 'ページのファイル': page.file, 'ページが答える問い': page.question })
+  return readReviews({ 'ページのファイル': page.file, 'ページが答える問い': page.question }, ['中心の問い'])
 }
 
 function polishPage(page, freshEyes) {
-  return ask('polish-page', { 'ページの url': page.url, '初見レビューの結果': freshEyesAsText(freshEyes) })
+  return ask('polish-page', { 'ページの url': page.url, 'ページが答える問い': page.question, 'ページの結論': page.conclusion, '初見レビューの結果': freshEyesAsText(freshEyes) })
 }
 
 function gatherFacts() {
@@ -117,15 +117,15 @@ function readDocument(draft) {
     '文書のファイル': draft.file,
     'この文書の読み手': request.brief,
     '節ごとの問い': sections.map(section => `- ${section.title}: ${section.decide}`).join('\n'),
-  })
+  }, sections.map(section => section.title))
 }
 
-async function readReviews(values) {
+async function readReviews(values, questions) {
   const input = JSON.stringify({ ...values, モデル: models.read })
   for (let attempt = 0; attempt < 2; attempt++) {
     const reply = await ask('run-readers', { 入力: input })
     const reviews = parseReviews(reply?.stdout)
-    if (reviews) return combineReviews(reviews.fresh_eyes, reviews.words)
+    if (reviews) return combineReviews(reviews.fresh_eyes, reviews.words, questions)
   }
   return combineReviews(null, null)
 }
@@ -155,6 +155,18 @@ function countFindings(freshEyes, polished) {
   return { left, counts: { total: freshEyes.stops.length, fixed: freshEyes.stops.length - left.length, unfixed: left.length - unaccounted.length, unaccounted } }
 }
 
+function questionsLeft(freshEyes, polished) {
+  const replies = new Map((polished.answers || []).map(reply => [reply.number, reply]))
+  return freshEyes.sections.flatMap((section, index) => {
+    const number = index + 1
+    const reply = replies.get(number)
+    const question = `問い${number}「${section.title}」`
+    if (reply?.result === '直さなかった') return [`${question}: ${reply.reason}`]
+    if (reply?.result === '直した' || (reply?.result === '合っていた' && section.quote)) return []
+    return [`${question}: 確かめられなかった（読み手の答え: ${answerAsText(section)}）`]
+  })
+}
+
 function polishDocument(draft, outline, freshEyes) {
   return ask('polish-document', {
     何の文書か: request.brief,
@@ -167,7 +179,7 @@ function polishDocument(draft, outline, freshEyes) {
 }
 
 function polishedSchema(ownProperties) {
-  const properties = { ...ownProperties, left: stringList, fixed: numberList, unfixed: unfixedList }
+  const properties = { ...ownProperties, left: stringList, fixed: numberList, unfixed: unfixedList, answers: answerList }
   return { type: 'object', properties, required: Object.keys(properties) }
 }
 
@@ -196,12 +208,16 @@ function withModel(options, model) {
   return models[model] ? { ...options, model: models[model] } : options
 }
 
-function combineReviews(freshEyesReview, wordsReview) {
+function combineReviews(freshEyesReview, wordsReview, questions) {
   return {
     page_read: Boolean(freshEyesReview && wordsReview),
-    sections: freshEyesReview?.sections || [],
+    sections: freshEyesReview ? answersInOrder(questions, freshEyesReview.sections) : [],
     stops: [...(freshEyesReview?.stops || []), ...(wordsReview?.words.map(wordToStop) || [])],
   }
+}
+
+function answersInOrder(questions, answers) {
+  return questions.map(title => answers.find(answer => answer.title === title) || { title, answer: '', quote: '', missing: '読み手が答えを返さなかった' })
 }
 
 function wordToStop(word) {
@@ -209,11 +225,18 @@ function wordToStop(word) {
 }
 
 function freshEyesAsText(freshEyes) {
-  if (!freshEyes.page_read && !freshEyes.stops.length) return '読めなかった（指摘は無い。止まった所が無かったのではない）'
+  if (!freshEyes.page_read && !freshEyes.stops.length && !freshEyes.sections.length) return '読めなかった（指摘は無い。止まった所が無かったのではない）'
   return `初めて読んだ人の結果:
-${freshEyes.sections.map(section => `- ${section.title}: ${section.can_answer ? '答えられた' : '答えられない'}（${section.answer}）`).join('\n')}
+問いへの答え:
+${freshEyes.sections.map((section, index) => `問い${index + 1}. ${section.title}: ${answerAsText(section)}`).join('\n') || '- 無し'}
 止まった所:
 ${freshEyes.stops.map((stop, index) => `${index + 1}. [${stop.kind}]「${stop.quote}」: ${stop.why}`).join('\n') || '- 無し'}`
+}
+
+function answerAsText(section) {
+  if (section.quote) return `${section.answer}（引用「${section.quote}」）`
+  const notes = [section.answer && `答え: ${section.answer}`, section.missing && `答えるには: ${section.missing}`].filter(Boolean)
+  return `引用なし（${notes.join('。')}）`
 }
 
 function failedChecks(pageCheckStdout) {
@@ -250,6 +273,7 @@ const ROLE_PREFACE = '会話の依頼は、この流れとしてもう動いて�
 const stringList = { type: 'array', items: { type: 'string' } }
 const numberList = { type: 'array', items: { type: 'integer' } }
 const unfixedList = { type: 'array', items: { type: 'object', properties: { number: { type: 'integer' }, reason: { type: 'string' } }, required: ['number', 'reason'] } }
+const answerList = { type: 'array', items: { type: 'object', properties: { number: { type: 'integer' }, result: { type: 'string', enum: ['合っていた', '直した', '直さなかった'] }, reason: { type: 'string' } }, required: ['number', 'result', 'reason'] } }
 const FACTS_SCHEMA = { type: 'object', properties: { facts: stringList }, required: ['facts'] }
 const DRAFT_SCHEMA = { type: 'object', properties: { file: { type: 'string' }, left: stringList }, required: ['file', 'left'] }
 const POLISHED_DOCUMENT_SCHEMA = polishedSchema({ markdown: { type: 'string' } })

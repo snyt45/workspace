@@ -28,11 +28,22 @@ const findings = () => {
   if (failed('dropped')) return { fixed: [1], unfixed: [] }
   return { fixed: Array.from({ length: stops }, (_, i) => i + 1), unfixed: [] }
 }
+const answered = (title, quote) => ({ title, answer: quote && `${title}の答え`, quote, missing: quote ? '' : `${title}に要る事実` })
+const QUESTIONS = scenario.startsWith('document') ? [answered('問題', '問題の引用'), answered('案', '')] : [answered('中心の問い', '結論の引用')]
+const replied = (number, result, reason = '') => ({ number, result, reason })
+const replies = () => {
+  if (failed('question_unfixed')) return [replied(1, '直さなかった', '材料に無い'), replied(2, '直した')]
+  if (failed('question_silent')) return [replied(2, '直した')]
+  if (failed('question_unquoted')) return [replied(1, '合っていた'), replied(2, '合っていた')]
+  return QUESTIONS.map((question, index) => replied(index + 1, question.quote ? '合っていた' : '直した'))
+}
 const readReviews = () => {
   if (failed('null_runner')) return null
   const fresh = failed('null_stops', 'unreadable', 'only_read_failed') ? null : {
     page_read: true,
-    sections: [{ title: '中心の問い', can_answer: true, answer: 'A' }],
+    sections: failed('question_skipped') ? QUESTIONS.slice(1)
+      : failed('question_guessed') ? [{ ...QUESTIONS[0], quote: '', missing: '' }, QUESTIONS[1]]
+      : QUESTIONS,
     stops: scenario.startsWith('document') || scenario === 'only_words_failed' ? [STOP] : [],
   }
   const words = failed('null_words', 'unreadable', 'only_words_failed') ? null : { page_read: true, words: [WORD] }
@@ -47,10 +58,10 @@ const readReviews = () => {
 const answers = {
 'draft-page': () => ({ url: PAGE_URL, question: '何を選ぶか', conclusion: 'Aを選ぶ', file: '/tmp/page.html' }),
 'run-readers': readReviews,
-'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), page_check_stdout: 'ok  x\nng  y' }),
+'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), answers: replies(), page_check_stdout: 'ok  x\nng  y' }),
   'gather-facts': () => ({ facts: ['集めた事実'] }),
   'draft-document': () => ({ file: '/tmp/draft.md', left: ['下書きの残り'] }),
-  'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings() }),
+  'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings(), answers: replies() }),
   writeOnePager: () => ({ path: '/tmp/one.md' }),
 }
 

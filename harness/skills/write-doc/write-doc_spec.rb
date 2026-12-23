@@ -304,6 +304,68 @@ RSpec.part do
     end
   end
 
+  requirement "write-doc は、初見の読み手に、問いごとの自分の答えと、答えを読み取った引用を返させ、答えられたかの真偽は返させない" do
+    it "答えの形に answer・quote・missing を要る物にし、指示で引用できない問いの返し方を言う" do
+      sandbox.fake_command("claude", replies: { "-p" => JSON.generate(READER_ANSWER) })
+      sandbox.run_ruby(File.join(SCRIPTS, "read_reviews.rb"), input: JSON.generate(document), env: { "READ_REVIEWS_SECONDS" => "5" })
+      schemas = sandbox.calls("claude").map { JSON.parse(it[it.index("--json-schema") + 1]) }
+      section = schemas.filter_map { it.dig("properties", "sections", "items") }.first
+      prompts = %w[document page].map { File.read(File.join(PROMPTS, "fresh-eyes-#{it}.md")) }
+
+      expect([section["required"], section["properties"].keys]).to eq [%w[title answer quote missing]] * 2
+      expect(prompts).to all(include("そのまま引用する", "answer と quote を空にし", "何が書いてあれば答えられたか"))
+    end
+  end
+
+  requirement "write-doc は、直し役に問いごとの読み手の答えと引用を渡し、問いごとに3つの結果のどれかを返させる" do
+    it "引用のある答えと、引用の無い問いの足りない物を渡し、answers を要る物にする" do
+      found = workflow("document")
+      page = workflow("readable")
+      results = found.dig("schemas", "polish-document", "properties", "answers", "items", "properties", "result", "enum")
+
+      expect(found.dig("prompts", "polish-document")).to include("問い1. 問題: 問題の答え（引用「問題の引用」）", "問い2. 案: 引用なし（答えるには: 案に要る事実）")
+      expect(page.dig("prompts", "polish-page")).to include("問い1. 中心の問い", "何を選ぶか", "Aを選ぶ")
+      expect(results).to eq %w[合っていた 直した 直さなかった]
+      expect([found.dig("schemas", "polish-document", "required"), page.dig("schemas", "polish-page", "required")]).to all(include("answers"))
+    end
+  end
+
+  requirement "write-doc は、直し役が直さなかった問いを理由と left に出し、合っていた問いと直した問いは出さない" do
+    it "直さなかった問いだけを出し、指摘の数え方は変えない" do
+      unfixed = workflow("document_question_unfixed")["result"]
+      settled = workflow("document")["result"]
+
+      expect(unfixed["left"].grep(/問い\d/)).to eq ["問い1「問題」: 材料に無い"]
+      expect(settled["left"].grep(/問い\d/)).to eq []
+      expect(unfixed["findings"]).to eq settled["findings"]
+    end
+  end
+
+  requirement "write-doc は、返事の無い問いと、引用が空なのに合っていたとされた問いを、確かめられなかった物として left に出す" do
+    it "返事の抜けた問い1と、引用の無い問い2を出す" do
+      left = %w[document_question_silent document_question_unquoted].map { workflow(it).dig("result", "left").grep(/問い\d/) }
+
+      expect(left.map(&:size)).to eq [1, 1]
+      expect(left[0][0]).to start_with "問い1「問題」: 確かめられなかった"
+      expect(left[1][0]).to start_with "問い2「案」: 確かめられなかった"
+    end
+  end
+
+  requirement "write-doc は、読み手が飛ばした問いを直し役が合っていたとしたら、番号をずらさず left に出す" do
+    it "問い1を抜いた読み手でも、問い2の番号を変えずに、問い1を left に出す" do
+      found = workflow("document_question_skipped")
+
+      expect(found.dig("prompts", "polish-document")).to include("問い1. 問題: 引用なし（答えるには: 読み手が答えを返さなかった）", "問い2. 案:")
+      expect(found.dig("result", "left").grep(/問い\d/)).to eq ["問い1「問題」: 確かめられなかった（読み手の答え: 引用なし（答えるには: 読み手が答えを返さなかった））"]
+    end
+  end
+
+  requirement "write-doc は、引用の無い答えも、直し役に渡す" do
+    it "答えがあって引用が空の返事は、答えを残して渡す" do
+      expect(workflow("document_question_guessed").dig("prompts", "polish-document")).to include "問い1. 問題: 引用なし（答え: 問題の答え）"
+    end
+  end
+
   requirement "write-doc は、直し役が空の文書を返すと、空のまま通さずに失敗する" do
     it "下書きのパスを出して失敗する" do
       expect { workflow("document_empty_polish") }.to raise_error(RuntimeError, %r{/tmp/draft.md})
