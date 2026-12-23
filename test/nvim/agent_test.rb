@@ -253,19 +253,63 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
     sandbox.cleanup
   end
 
-  it "同じファイルを別のタブで開いて閉じても、カードは付けたタブに残る" do
+  it "同じファイルを別のタブで開くと、カードは見ているタブの付けた行の下に出る。元のタブに戻ると戻り、タブを閉じても消えない" do
     sandbox = NvimSandbox.new
     out = drive(sandbox, <<~LUA)
+      local visible = #{VISIBLE}
+      local function here()
+        vim.wait(50)
+        vim.cmd("redraw")
+        local w = floats()[1]
+        return {
+          visible(), vim.api.nvim_win_get_tabpage(w) == vim.api.nvim_get_current_tabpage(),
+          vim.api.nvim_win_get_config(w).win == vim.api.nvim_get_current_win(),
+          vim.fn.win_screenpos(w)[1] - 1 > vim.fn.screenpos(0, 2, 1).row and vim.fn.win_screenpos(w)[1] - 1 < vim.fn.screenpos(0, 3, 1).row,
+        }
+      end
+      keys("j,m直して<CR>")
+      vim.cmd("tabnew app.rb")
+      out.new_tab = here()
+      vim.cmd("tabprevious")
+      out.first_tab = here()
+      vim.cmd("tabnext")
+      vim.wait(50)
+      vim.cmd("tabclose")
+      out.after_close = here()
+      out.body = answer_text()
+    LUA
+    assert_equal [1, true, true, true], out["new_tab"]
+    assert_equal [1, true, true, true], out["first_tab"]
+    assert_equal [1, true, true, true], out["after_close"]
+    assert_equal "直して", out["body"]
+    sandbox.cleanup
+  end
+
+  it "カードを付けた窓を閉じても、:only を打ってもコメントは残り、カードの窓を :q で閉じるか x を打つと消える" do
+    sandbox = NvimSandbox.new
+    out = drive(sandbox, <<~LUA)
+      local visible = #{VISIBLE}
+      vim.cmd("vsplit")
       keys(",m直して<CR>")
-      local tab = vim.api.nvim_get_current_tabpage()
+      vim.cmd("close")
+      vim.wait(50)
+      out.kept = visible()
+      vim.cmd("only")
+      vim.wait(50)
+      out.only = visible()
+      vim.api.nvim_set_current_win(floats()[1])
+      vim.cmd("quit")
+      vim.wait(50)
+      out.quit = #card.cards
+      keys(",m直して<CR>")
       vim.cmd("tabnew app.rb")
       vim.wait(50)
-      out.stays = vim.api.nvim_win_get_tabpage(floats()[1]) == tab
-      vim.cmd("tabclose")
+      vim.api.nvim_set_current_win(floats()[1])
+      keys("x")
       vim.wait(50)
-      out.cards = #floats()
+      out.x = { #card.cards, #floats(), marks() }
     LUA
-    assert_equal [true, 1], out.values_at("stays", "cards")
+    assert_equal [1, 1, 0, [0, 0, 0]], out.values_at("kept", "only", "quit", "x")
     sandbox.cleanup
   end
 

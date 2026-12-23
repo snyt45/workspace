@@ -172,14 +172,6 @@ local function scroll_to_fit(origin, last, below, rows)
 	end)
 end
 
-local function origin_in_tab_of(card)
-	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(card.win))) do
-		if vim.api.nvim_win_get_buf(win) == card.buf then
-			return win
-		end
-	end
-end
-
 local function place(card, fit)
 	local win = card.win
 	local first, last = K.rows_of(card)
@@ -189,9 +181,9 @@ local function place(card, fit)
 	if vim.api.nvim_buf_is_loaded(card.buf) and not marked_rows(card) then
 		last = mark_rows(card, first, last)
 	end
-	local origin = origin_in_tab_of(card)
-	vim.api.nvim_win_set_config(win, { hide = card.editing == true or not origin })
-	if not origin then
+	local origin = vim.fn.bufwinid(card.buf)
+	vim.api.nvim_win_set_config(win, { hide = card.editing == true or origin == -1 })
+	if origin == -1 then
 		return
 	end
 	local info = vim.fn.getwininfo(origin)[1]
@@ -206,6 +198,7 @@ local function place(card, fit)
 		relative = "win", win = origin, bufpos = { last, 0 }, row = below + MARGIN, col = MARGIN + 1,
 		width = width, height = height,
 	})
+	card.origin = origin
 	vim.wo[win].winbar = card.heading(card)
 	local rows = height + 2 + 2 * MARGIN
 	card.space = vim.api.nvim_buf_set_extmark(card.buf, NS, last, 0, {
@@ -250,6 +243,33 @@ function K.close(card)
 	end, K.cards)
 end
 
+local function open_window(card)
+	local win = vim.api.nvim_open_win(card.body, false, {
+		relative = "editor", row = 1, col = 2, width = 40, height = 1, style = "minimal", border = "rounded",
+	})
+	card.win = win
+	vim.wo[win].wrap = true
+	vim.wo[win].conceallevel = 2
+	vim.wo[win].concealcursor = "nvic"
+	vim.wo[win].statuscolumn = "%#AskBody# "
+	vim.wo[win].winhighlight = WINHIGHLIGHT
+	vim.api.nvim_create_autocmd("WinClosed", {
+		pattern = tostring(win),
+		once = true,
+		callback = function()
+			local closed_inside = vim.api.nvim_get_current_win() == win
+			vim.schedule(function()
+				if closed_inside and card.origin and vim.api.nvim_win_is_valid(card.origin) then
+					K.close(card)
+				elseif K.alive(card) then
+					open_window(card)
+					place(card, false)
+				end
+			end)
+		end,
+	})
+end
+
 function K.open(card, first, last)
 	local buf = card.buf
 	mark_rows(card, first - 1, last - 1)
@@ -262,15 +282,6 @@ function K.open(card, first, last)
 	vim.bo[body].modifiable = false
 	vim.b[body].ask_card = true
 	card.body = body
-	card.win = vim.api.nvim_open_win(body, false, {
-		relative = "editor", row = 1, col = 2, width = 40, height = 1, style = "minimal", border = "rounded",
-	})
-	local win = card.win
-	vim.wo[win].wrap = true
-	vim.wo[win].conceallevel = 2
-	vim.wo[win].concealcursor = "nvic"
-	vim.wo[win].statuscolumn = "%#AskBody# "
-	vim.wo[win].winhighlight = WINHIGHLIGHT
 	for _, key in ipairs({ "x", "q" }) do
 		vim.keymap.set("n", key, function() K.close(card) end, { buffer = body, nowait = true, desc = "[Ask] カードを消す" })
 	end
@@ -280,16 +291,12 @@ function K.open(card, first, last)
 	vim.api.nvim_create_autocmd({ "WinEnter", "WinLeave" }, {
 		buffer = body,
 		callback = function(ev)
-			if vim.api.nvim_win_is_valid(win) then
-				vim.wo[win].winhighlight = WINHIGHLIGHT .. (ev.event == "WinEnter" and ",FloatBorder:AskBorderFocus" or "")
+			if vim.api.nvim_win_is_valid(card.win) then
+				vim.wo[card.win].winhighlight = WINHIGHLIGHT .. (ev.event == "WinEnter" and ",FloatBorder:AskBorderFocus" or "")
 			end
 		end,
 	})
-	vim.api.nvim_create_autocmd("WinClosed", {
-		pattern = tostring(win),
-		once = true,
-		callback = function() vim.schedule(function() K.close(card) end) end,
-	})
+	open_window(card)
 	K.layout(card, true)
 end
 
@@ -354,7 +361,7 @@ function K.setup()
 		end
 	end
 	vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, { group = group, callback = place_all })
-	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "BufWinLeave" }, {
+	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "BufWinLeave", "TabEnter" }, {
 		group = group,
 		callback = function() vim.schedule(place_all) end,
 	})
