@@ -1,5 +1,4 @@
-require "json"
-require "open3"
+require_relative "../lib/hc"
 require_relative "failed"
 
 module PeekAgent
@@ -15,7 +14,7 @@ module PeekAgent
     end
 
     def live
-      summaries = hc_json("ls", "--json").fetch("terminals").select { shown?(it) }
+      summaries = Hc.json("ls", "--json").fetch("terminals").select { shown?(it) }
       # 理由: hc ls の要約には札の name と title が無いので、1つずつ hc get で読む
       terminals = summaries.map { terminal_of(it.merge(detail_of(it))) }
       raise Failed, "no live terminal to look at" if terminals.empty?
@@ -33,7 +32,7 @@ module PeekAgent
     end
 
     def detail_of(summary)
-      detail = hc_json("get", summary["address"], "--json")
+      detail = Hc.json("get", summary["address"], "--json")
       detail.slice("labels", "title", "status_ms").merge("status_msg" => detail.dig("status", "msg"))
     end
 
@@ -56,12 +55,6 @@ module PeekAgent
     def leads_first(terminals)
       lead_spaces = terminals.select { it.role == "lead" }.map(&:space).uniq
       terminals.sort_by.with_index { |terminal, index| [lead_spaces.index(terminal.space) || lead_spaces.size, terminal.role == "lead" ? 0 : 1, index] }
-    end
-
-    def hc_json(*args)
-      output, status = Open3.capture2("hc", *args)
-      raise Failed, "hc #{args.first} failed" unless status.success?
-      JSON.parse(output)
     end
   end
 end

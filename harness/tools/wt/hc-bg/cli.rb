@@ -1,3 +1,4 @@
+require_relative "../../lib/hc"
 require_relative "background_terminals"
 require_relative "failure"
 require_relative "url_wait"
@@ -25,7 +26,7 @@ module HcBg
       return show_usage if ["-h", "--help"].include?(@command)
       run_command
       0
-    rescue Failure => e
+    rescue Failure, Hc::Failed => e
       warn "hc-bg: #{e.message}"
       1
     end

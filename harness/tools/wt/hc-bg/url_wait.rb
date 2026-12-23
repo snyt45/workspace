@@ -1,6 +1,6 @@
 require "net/http"
+require_relative "../../lib/hc"
 require_relative "failure"
-require_relative "hc"
 
 module HcBg
   class UrlWait

@@ -1,6 +1,5 @@
-require "open3"
 require "tempfile"
-require_relative "failed"
+require_relative "../lib/hc"
 
 module PeekAgent
   class Viewer
@@ -17,8 +16,7 @@ module PeekAgent
 
     # 理由: 読み終えるまで nvim が file を開いているので、exec せず、終わってから消す
     def read
-      text, status = Open3.capture2("hc", "read", "--lines", HISTORY_LINES.to_s, @terminal.address)
-      raise Failed, "hc read failed" unless status.success?
+      text = Hc.call("read", "--lines", HISTORY_LINES.to_s, @terminal.address)
       Tempfile.create(["peek-agent", ".txt"]) do |file|
         file.write(text)
         file.flush

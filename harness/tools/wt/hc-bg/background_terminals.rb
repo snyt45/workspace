@@ -1,7 +1,6 @@
-require "json"
 require "open3"
+require_relative "../../lib/hc"
 require_relative "failure"
-require_relative "hc"
 
 module HcBg
   class BackgroundTerminals
@@ -26,8 +25,8 @@ module HcBg
 
     def stop
       label = label_of(project_folder)
-      Hc.terminals("ls", "--json", "--label", label).each { Hc.call("kill", it["address"]) }
-      Hc.terminals("ls", "--all", "--json", "--label", label).each { Hc.call("rm", it["address"]) }
+      listed("--json", "--label", label).each { Hc.call("kill", it["address"]) }
+      listed("--all", "--json", "--label", label).each { Hc.call("rm", it["address"]) }
     end
 
     private
@@ -37,6 +36,8 @@ module HcBg
       status.success? ? top.chomp : @cwd
     end
 
+    def listed(*options) = Hc.json("ls", *options).fetch("terminals")
+
     def label_of(folder) = "#{LABEL_KEY}=#{folder}"
 
     def run(name, command, cwd:, project:)
@@ -44,9 +45,9 @@ module HcBg
     end
 
     def newest_started_by_hc_bg(name)
-      named = Hc.terminals("ls", "--all", "--json").select { it["name"] == name }
+      named = listed("--all", "--json").select { it["name"] == name }
       # 理由: hc ls の要約にはコマンド（argv）と札（labels）が無いので、1つずつ hc get で読む
-      details = named.map { JSON.parse(Hc.call("get", it["address"])) }
+      details = named.map { Hc.json("get", it["address"]) }
       details.select { it["labels"].key?(LABEL_KEY) }.max_by { it["created_ms"] }
     end
   end

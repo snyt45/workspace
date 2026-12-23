@@ -46,6 +46,15 @@ RSpec.part do
     end
   end
 
+  requirement "lead は、hc の操作が失敗したら、失敗した操作を出して 1 で終わる" do
+    it "hc ls の失敗を、空きが無い時と分けて出す" do
+      sandbox.write(".config/herdr-app/mods/agent-cards/characters.json", { "characters" => CHARACTERS }.to_json)
+      result = sandbox.run_ruby(PICK_NAME, "worker", env: { "HOME" => sandbox.root })
+
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [1, "", "pick_name: hc ls failed\n"]
+    end
+  end
+
   requirement "lead は、--help で使い方を出し、知らない役は 1 で終わる" do
     it "使い方を出して、知らない役を断る" do
       help = sandbox.run_ruby(PICK_NAME, "--help")

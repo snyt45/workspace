@@ -1,3 +1,4 @@
+require_relative "../lib/hc"
 require_relative "failed"
 require_relative "picker"
 require_relative "terminal"
@@ -31,7 +32,7 @@ module PeekAgent
       show(chosen_terminal)
     rescue Cancelled
       1
-    rescue Failed => e
+    rescue Failed, Hc::Failed => e
       warn "peek-agent: #{e.message}"
       1
     end

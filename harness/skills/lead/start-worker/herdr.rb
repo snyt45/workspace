@@ -1,7 +1,7 @@
 require "json"
 require "open3"
+require_relative "../../../tools/lib/hc"
 require_relative "failure"
-require_relative "shell"
 
 module StartWorker
   class Herdr
@@ -24,7 +24,7 @@ module StartWorker
       tab = space["tabs"].find { it["name"].start_with?("workers") }
       return [] unless tab
       terminals = tab["terminals"].map do |terminal|
-        detail = Shell.hc_json("get", terminal["terminal"], "--json")
+        detail = Hc.json("get", terminal["terminal"], "--json")
         { pane: terminal["pane"], created: detail["created_ms"], name: detail.dig("labels", "name") || terminal["terminal"] }
       end
       terminals.sort_by { it[:created] }
@@ -47,7 +47,9 @@ module StartWorker
     private
 
     def spaces
-      listing = JSON.parse(Shell.capture("herdr-app", "ls"))
+      output, status = Open3.capture2("herdr-app", "ls")
+      raise Failure, "herdr-app ls failed" unless status.success?
+      listing = JSON.parse(output)
       raise Failure, "herdr-app ls has no spaces. Restart herdr-app and try again" unless listing
       listing.fetch("spaces")
     end

@@ -14,7 +14,7 @@ RSpec.part do
   let(:fake_network) { File.join(Sandbox::DOTFILES, "harness/tools/agent-files/fake_network.mjs") }
 
   before do
-    sandbox.fake_command("hc", replies: { "get T-own" => JSON.generate("labels" => { "name" => "wren" }) }, then_ruby: %q{exit 1 if ARGV[1] == "T-lost"})
+    sandbox.fake_command("hc", replies: { "get T-own" => JSON.generate("labels" => { "name" => "wren" }) }, then_ruby: %q{abort "hc: no such terminal" if ARGV[1] == "T-lost"})
     sandbox.fake_command("nvim")
     sandbox.fake_command("open")
     { "plan-a.txt" => "# 案A\n", "plan-b.txt" => "# 案B\n", "shot.png" => "png", "run.log" => "log\n",
@@ -59,6 +59,7 @@ RSpec.part do
       ]
       names = %w[plan-a.txt plan-b.txt run.log paper.pdf]
       expect(results.map(&:exit_code)).to all(eq 0)
+      expect(results.map(&:stderr)).to all(eq "")
       expect(results.map(&:stdout)).to eq names.map { "#{work}/#{it}\n" }
       expect(history.map { it[1] }).to eq %w[wren wren - -]
       expect(history.map { it[2] }).to eq %w[案A 案B ログ 論文]

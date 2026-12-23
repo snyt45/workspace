@@ -1,6 +1,5 @@
-require "open3"
+require_relative "../../../tools/lib/hc"
 require_relative "failure"
-require_relative "shell"
 
 module StartWorker
   class Waiter
@@ -16,7 +15,7 @@ module StartWorker
     def call
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @seconds
       loop do
-        detail = Shell.hc_json("get", @terminal, "--json")
+        detail = Hc.json("get", @terminal, "--json")
         state = detail.dig("status", "state")
         return if %w[working done].include?(state)
         problem = problem_of(detail, state, deadline)
@@ -35,9 +34,13 @@ module StartWorker
     end
 
     def stalled(problem)
-      screen, status = Open3.capture2("hc", "read", "--lines", SCREEN_LINES.to_s, @terminal)
-      tail = status.success? ? screen.rstrip : ""
-      raise Failure, ["#{@terminal} (#{@pane}) #{problem}. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:", tail].join("\n")
+      raise Failure, ["#{@terminal} (#{@pane}) #{problem}. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:", screen_tail].join("\n")
+    end
+
+    def screen_tail
+      Hc.call("read", "--lines", SCREEN_LINES.to_s, @terminal).rstrip
+    rescue Hc::Failed
+      ""
     end
   end
 end

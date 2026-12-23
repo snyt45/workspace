@@ -1,4 +1,5 @@
 require "optparse"
+require_relative "../../../tools/lib/hc"
 require_relative "failure"
 require_relative "rules"
 require_relative "starter"
@@ -35,7 +36,7 @@ module StartWorker
       options = parse_options
       options.frame ? print_frame(options) : Starter.new(options, own_terminal: @own_terminal).call
       0
-    rescue Failure => e
+    rescue Failure, Hc::Failed => e
       warn "start-worker: #{e.message}"
       1
     end

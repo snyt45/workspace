@@ -1,6 +1,6 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 require "json"
-require "open3"
+require_relative "../../../tools/lib/hc"
 
 USAGE = <<~TEXT
   pick_name - print a random character name of the role that no live hc terminal has as its name label
@@ -15,9 +15,9 @@ end
 abort "pick_name: usage: pick_name.rb lead|worker" unless ARGV == ["lead"] || ARGV == ["worker"]
 
 def used?(name)
-  terminals, status = Open3.capture2("hc", "ls", "--json", "--label", "name=#{name}")
-  abort "pick_name: hc ls failed" unless status.success?
-  !JSON.parse(terminals)["terminals"].empty?
+  !Hc.json("ls", "--json", "--label", "name=#{name}")["terminals"].empty?
+rescue Hc::Failed => e
+  abort "pick_name: #{e.message}"
 end
 
 characters = JSON.parse(File.read(CHARACTERS))["characters"].select { it["role"] == ARGV.first }

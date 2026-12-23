@@ -1,10 +1,10 @@
 require "json"
+require_relative "../../../tools/lib/hc"
 require_relative "agent_choice"
 require_relative "failure"
 require_relative "herdr"
 require_relative "naming"
 require_relative "rules"
-require_relative "shell"
 require_relative "waiter"
 
 module StartWorker
@@ -57,7 +57,7 @@ module StartWorker
     end
 
     def lead_name_or_new(own_pane)
-      own_name = Shell.hc_json("get", @own_terminal, "--json").dig("labels", "name")
+      own_name = Hc.json("get", @own_terminal, "--json").dig("labels", "name")
       return own_name if own_name
       @naming.free_name("lead").tap { @naming.name_lead(it, own_pane) }
     end

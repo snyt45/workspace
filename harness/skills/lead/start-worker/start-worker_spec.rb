@@ -67,6 +67,7 @@ FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   record(["hc", $command, *$args]) unless %w[get ls read].include?($command)
   case $command
   when "get"
+    exit 1 if $world["broken"].include?("hc get")
     terminal = find($args.first)
     status = terminal["status"] && { "state" => terminal["status"] }
     puts({ "address" => terminal["address"], "created_ms" => terminal["created_ms"], "state" => terminal["state"], "status" => status,
@@ -74,7 +75,9 @@ FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   when "ls"
     key, value = $args[$args.index("--label") + 1].split("=", 2)
     puts({ "terminals" => $world["terminals"].select { it[key] == value }.map { { "address" => it["address"] } } }.to_json)
-  when "read" then puts find($args.last)["screen"]
+  when "read"
+    exit 1 if $world["broken"].include?("hc read")
+    puts find($args.last)["screen"]
   when "label"
     exit 1 if $world["broken"].include?("hc label") || ($args[1].start_with?("agent=") && $world["broken"].include?("hc label agent"))
     key, value = $args[1].split("=", 2)
@@ -381,6 +384,22 @@ RSpec.part do
       set_world(launched: { "status" => nil, "state" => "exited", "screen" => "command not found: claude" })
       ended = start_worker("repo")
       expect([ended.exit_code, ended.stderr]).to eq [1, "start-worker: t9 (p9) ended right after it started. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:\ncommand not found: claude\n"]
+      expect_left_running
+    end
+  end
+
+  requirement "start-worker は、hc の操作が失敗したら、失敗した操作を出して失敗する" do
+    it "hc get が失敗すると、何も立てずに失敗する" do
+      set_world(broken: ["hc get"])
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: hc get failed\n"]
+      expect(do_calls).to be_empty
+    end
+
+    it "止まった端末の画面を hc read で読めなくても、画面を空にして止まった理由を出す" do
+      set_world(broken: ["hc read"], launched: { "status" => "blocked" })
+      result = start_worker("repo")
+      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: t9 (p9) is blocked, maybe on a confirmation. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:\n"]
       expect_left_running
     end
   end

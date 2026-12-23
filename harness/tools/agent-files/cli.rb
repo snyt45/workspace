@@ -1,5 +1,4 @@
-require "json"
-require "open3"
+require_relative "../lib/hc"
 require_relative "failed"
 require_relative "file_kind"
 require_relative "history"
@@ -105,10 +104,9 @@ module AgentFiles
     def own_name
       id = ENV["HC_TERMINAL_ID"].to_s
       return nil if id.empty?
-      out, _, status = Open3.capture3("hc", "get", id)
-      name = status.success? ? JSON.parse(out).dig("labels", "name").to_s : ""
+      name = Hc.json("get", id, err: File::NULL).dig("labels", "name").to_s
       name.empty? ? nil : name
-    rescue JSON::ParserError, Errno::ENOENT
+    rescue Hc::Failed, JSON::ParserError, Errno::ENOENT
       nil
     end
   end
