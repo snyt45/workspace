@@ -33,13 +33,23 @@ vim.api.nvim_create_autocmd("LspAttach", {
 
 local map = vim.keymap.set
 
+local function candidate_or_snippet_or_key(candidate_key, direction, key)
+	if vim.fn.pumvisible() == 1 then
+		return candidate_key
+	end
+	if vim.snippet.active({ direction = direction }) then
+		return "<Cmd>lua vim.snippet.jump(" .. direction .. ")<CR>"
+	end
+	return key
+end
+
 map("i", "<Tab>", function()
-	return vim.fn.pumvisible() == 1 and "<C-n>" or "<Tab>"
-end, { expr = true, desc = "[Completion] 次の候補" })
+	return candidate_or_snippet_or_key("<C-n>", 1, "<Tab>")
+end, { expr = true, desc = "[Completion] 次の候補・次の欄" })
 
 map("i", "<S-Tab>", function()
-	return vim.fn.pumvisible() == 1 and "<C-p>" or "<S-Tab>"
-end, { expr = true, desc = "[Completion] 前の候補" })
+	return candidate_or_snippet_or_key("<C-p>", -1, "<S-Tab>")
+end, { expr = true, desc = "[Completion] 前の候補・前の欄" })
 
 -- 候補が出ていれば確定する。何も選んでいなければ先頭を選んで確定する
 map("i", "<CR>", function()
