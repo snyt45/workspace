@@ -34,6 +34,12 @@ RSpec.part do
     world.run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "read-before-write", input: input.to_json, env:)
   end
 
+  def subagent_hook(file, records: nil, parent: [], dir: "subagents", env: {})
+    transcript(*parent)
+    world.write("transcript/#{dir}/agent-a1.jsonl", records.map { JSON.generate(it) }.join("\n") + "\n") if records
+    hook(file, transcript_path: world.path("transcript.jsonl"), extra: { agent_id: "a1", agent_type: "general-purpose" }, env:)
+  end
+
   def verdict(result)
     return :pass if result.success? && result.output.empty?
     return :deny if result.success? && result.json.dig("hookSpecificOutput", "permissionDecision") == "deny"
@@ -101,14 +107,60 @@ RSpec.part do
     end
   end
 
-  requirement "一時フォルダ・Obsidian の vault・Claude のメモリ・サブエージェントへの書き込みを、read-before-write は、止めない" do
+  requirement "サブエージェントが、合うスキルを読まずにコードを書こうとすると、read-before-write は、書き込みを止めて、読むスキルを理由に出す" do
+    it "止める" do
+      result = subagent_hook(CODE, records: [])
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("design-principles")
+    end
+  end
+
+  requirement "サブエージェントが、合うスキルを読まずに md を書こうとすると、read-before-write は、書き込みを止めて、読むスキルを理由に出す" do
+    it "止める" do
+      result = subagent_hook(MD, records: [])
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("writing-rules", "nihongo")
+    end
+  end
+
+  requirement "サブエージェントが、合うスキルを読んだ後に書こうとすると、read-before-write は、書き込みを止めない" do
     it "止めない" do
-      expect(verdict(hook(world.path("app.rb")))).to eq :pass
-      expect(verdict(hook("/private/tmp/rbw-target.rb"))).to eq :pass
+      records = tool("Skill", { skill: "design-principles" })
+      expect(verdict(subagent_hook(CODE, records:))).to eq :pass
+    end
+  end
+
+  requirement "親の会話だけが合うスキルを読んでいる場合、read-before-write は、サブエージェントの書き込みを止める" do
+    it "止める" do
+      parent = tool("Skill", { skill: "design-principles" })
+      expect(verdict(subagent_hook(CODE, records: [], parent:))).to eq :deny
+    end
+  end
+
+  requirement "Workflow が立てたエージェントの書き込みも、read-before-write は、サブエージェントと同じ決まりで見る" do
+    it "同じ決まりで見る" do
+      dir = "subagents/workflows/wf_1"
+      expect(verdict(subagent_hook(CODE, records: [], dir:))).to eq :deny
+      records = tool("Skill", { skill: "design-principles" })
+      expect(verdict(subagent_hook(CODE, records:, dir:))).to eq :pass
+    end
+  end
+
+  requirement "サブエージェントの会話の記録が見つからない場合、read-before-write は、書き込みを止めない" do
+    it "止めない" do
+      expect(verdict(subagent_hook(CODE))).to eq :pass
+    end
+  end
+
+  requirement "一時フォルダ・Obsidian の vault・Claude のメモリへの書き込みを、read-before-write は、サブエージェントでも止めない" do
+    it "止めない" do
       vault = "/Users/tester/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/note.md"
-      expect(verdict(hook(vault, env: { "HOME" => "/Users/tester" }))).to eq :pass
-      expect(verdict(hook("/Users/tester/.claude/projects/-repo/memory/memo.md"))).to eq :pass
-      expect(verdict(hook(CODE, extra: { agent_id: "a1", agent_type: "general-purpose" }))).to eq :pass
+      memory = "/Users/tester/.claude/projects/-repo/memory/memo.md"
+      env = { "HOME" => "/Users/tester" }
+      [world.path("app.rb"), "/private/tmp/rbw-target.rb", vault, memory].each do |file|
+        expect(verdict(hook(file, env:))).to eq :pass
+        expect(verdict(subagent_hook(file, records: [], env:))).to eq :pass
+      end
     end
   end
 

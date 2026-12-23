@@ -22,16 +22,23 @@ module ReadBeforeWrite
     def call
       path = @hook.dig(:tool_input, :file_path)
       path = File.expand_path(path, @hook[:cwd] || Dir.pwd) if path
-      return Guardrails::Result.none if path.nil? || @hook[:agent_id] || ignored?(path)
+      return Guardrails::Result.none if path.nil? || ignored?(path)
       needed = REQUIRED.select { |need| path.match?(need.pattern) }
       return Guardrails::Result.none if needed.empty?
-      read = Transcript.new(@hook[:transcript_path]).read_items(needed)
+      read = Transcript.new(transcript_path).read_items(needed)
       missing = needed.reject { |need| read.include?(need.name) }
       return Guardrails::Result.none if missing.empty?
       Guardrails::Result.deny("read before write", missing_reason(missing))
     end
 
     private
+
+    def transcript_path
+      conversation = @hook[:transcript_path]
+      agent_id = @hook[:agent_id]
+      return conversation unless agent_id
+      Dir.glob("#{conversation.to_s.delete_suffix('.jsonl')}/subagents/**/agent-#{agent_id}.jsonl").first
+    end
 
     def ignored?(path)
       path.start_with?("#{VAULT}/") ||
