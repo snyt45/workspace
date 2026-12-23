@@ -66,7 +66,6 @@ module ClaudeSubscription
   WINDOW_SECONDS = { "5h" => 5 * 3600, "7d" => 7 * 86_400 }
 
   def self.limits(status) = PLACES.filter_map { |label, place| (percent = status.dig(*place, "used_percentage")) && [label, percent] }.to_h
-  def self.no_limits_reason = nil
 
   # 理由: 止まっていた会話の古い値で戻さないよう、戻る時刻が後の方、同じなら使用量の多い方を残す。渡されない枠は前の値が残る
   def self.remember(status)
@@ -97,11 +96,6 @@ module ClaudeSubscription
   end
 end
 
-module AnthropicApi
-  def self.limits(_status) = {}
-  def self.no_limits_reason = "an Anthropic API key has no 5h or 7d limit (usage is billed per token)"
-end
-
 module OpenCodeGo
   URL = "https://opencode.ai/inference/go/v1/usage"
   CACHE = File.join(Dir.tmpdir, "statusline-go-usage.json")
@@ -116,8 +110,6 @@ module OpenCodeGo
     File.write(CACHE, JSON.generate(fetched)) if fetched.any? rescue nil
     fetched
   end
-
-  def self.no_limits_reason = ("could not read the OpenCode Go usage (is $ANTHROPIC_AUTH_TOKEN set and the API reachable?)" if limits({}).empty?)
 
   def self.fresh_cache(ttl = TTL)
     return unless File.exist?(CACHE) && Time.now - File.mtime(CACHE) < ttl
@@ -144,12 +136,7 @@ module OpenCodeGo
   end
 end
 
-def usage_source(env = ENV)
-  if env["ANTHROPIC_BASE_URL"].to_s.include?("opencode.ai") then OpenCodeGo
-  elsif !env["ANTHROPIC_API_KEY"].to_s.empty? then AnthropicApi
-  else ClaudeSubscription
-  end
-end
+def usage_source(env = ENV) = env["ANTHROPIC_BASE_URL"].to_s.include?("opencode.ai") ? OpenCodeGo : ClaudeSubscription
 
 def main(argv)
   if argv.empty?
@@ -221,8 +208,9 @@ rescue SystemCallError
 end
 
 def cmd_usage(terminal)
-  reason = usage_source.no_limits_reason
-  abort "statusline: #{reason}" if reason
+  if usage_source == OpenCodeGo && OpenCodeGo.limits({}).empty?
+    abort "statusline: could not read the OpenCode Go usage (is $ANTHROPIC_AUTH_TOKEN set and the API reachable?)"
+  end
   screen, error, status = Open3.capture3("hc", "read", "--lines", "0", terminal)
   abort "statusline: hc read #{terminal} failed: #{error.strip}" unless status.success?
   percents = usage_on(screen.force_encoding("UTF-8").lines)

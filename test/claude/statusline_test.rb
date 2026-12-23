@@ -282,24 +282,6 @@ describe "statusline" do
       assert_empty sandbox.calls("curl")
     end
 
-    it "Anthropic API キーの環境では 5h と 7d を出さず、usage は上限が無い理由を出して 1 で終わる" do
-      out = sandbox.line(contract: :api, ctx: 12.5, five_hour: 62.5).gsub(/\e\[[0-9;]*m/, "")
-      result = sandbox.usage(sandbox.screen_line(ctx: 20), contract: :api)
-
-      refute_match(/5h|7d/, out)
-      assert_equal [1, ""], [result.exit_code, result.stdout]
-      assert_match(/\Astatusline: an Anthropic API key has no 5h or 7d limit/, result.stderr)
-    end
-
-    it "ANTHROPIC_BASE_URL が OpenCode Go なら、API キーがあっても Go を使う" do
-      sandbox.fake_go_usage(GO_BODY)
-      env = sandbox.contract_env(:go).merge("ANTHROPIC_API_KEY" => "sk-fake", "TMPDIR" => sandbox.folder("tmp"))
-      sandbox.fake_system_commands
-      out = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, input: "{}", env:).stdout
-
-      assert_includes out, "31%"
-    end
-
     it "usage は、Go の使用量が読めない時（応答の形が違う・トークンが空）は理由を出して 1 で終わる" do
       sandbox.fake_go_usage("null")
       result = sandbox.usage(sandbox.screen_line(five_hour: 31, seven_day: 64), contract: :go)

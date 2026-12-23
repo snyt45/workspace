@@ -20,11 +20,10 @@ class StatuslineSandbox < Sandbox
   # labels: hc get が返す、今の端末のラベル。effort: JSON に渡る努力の水準（nil は渡らない）。on_label: hc label が実行する ruby
   CONTRACTS = {
     subscription: {},
-    api: { "ANTHROPIC_API_KEY" => "sk-fake" },
     go: { "ANTHROPIC_BASE_URL" => "https://opencode.ai/inference/go", "ANTHROPIC_AUTH_TOKEN" => "go-fake-token" }
   }.freeze
   # 理由: 本物の環境の ANTHROPIC_* が混ざると契約の選び方が変わるので、毎回 nil で消してから足す
-  NO_CONTRACT = { "ANTHROPIC_API_KEY" => nil, "ANTHROPIC_BASE_URL" => nil, "ANTHROPIC_AUTH_TOKEN" => nil }.freeze
+  NO_CONTRACT = { "ANTHROPIC_BASE_URL" => nil, "ANTHROPIC_AUTH_TOKEN" => nil }.freeze
 
   def contract_env(contract) = NO_CONTRACT.merge(CONTRACTS.fetch(contract))
 
