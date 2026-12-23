@@ -13,7 +13,6 @@
       "Glob",
       "Read",
       "Edit(./**/*)",
-      "Write",
       "Grep",
       "WebSearch",
       "WebFetch",
