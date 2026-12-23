@@ -19,8 +19,9 @@ module Wt
     def close_spaces_of(folder)
       return unless inside?
       listing, status = Open3.capture2("herdr-app", "ls")
-      return Say.announce("could not list herdr spaces") unless status.success?
-      JSON.parse(listing).fetch("spaces").select { it["folder"] == folder && it["machine"].nil? }.each do |space|
+      spaces = JSON.parse(listing)&.fetch("spaces") if status.success?
+      return Say.announce("could not list herdr spaces") unless spaces
+      spaces.select { it["folder"] == folder && it["machine"].nil? }.each do |space|
         system("herdr-app", "do", "space.close", "--id", space["id"], "--confirmed", "true", out: File::NULL) ||
           Say.announce("could not close the herdr space #{space['id']}")
       end

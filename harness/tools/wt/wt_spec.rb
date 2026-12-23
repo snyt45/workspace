@@ -330,6 +330,19 @@ RSpec.part do
     end
   end
 
+  requirement "wt は、herdr-app の一覧が null のとき、rm で、space を閉じられなかったと知らせ、ブランチまで消して成功で終わる" do
+    it "一覧が null でも、知らせを出して worktree とブランチを消し、exit 0 で終わる" do
+      sandbox.fake_command("herdr-app", replies: { "ls" => "null" })
+      expect(sandbox.wt("new", "feat/x")).to be_success
+      removed = sandbox.wt("rm", "feat/x", env: { "HC_TERMINAL_ID" => "t1" })
+      expect(removed).to be_success, removed.output
+      expect(removed.output).to include "could not list herdr spaces"
+      expect(Dir.exist?(sandbox.path("worktrees/repo/feat-x"))).to be false
+      expect(sandbox.git(sandbox.main, "branch", "--list", "feat/x")).to be_empty
+      expect(sandbox.herdr_calls).to eq []
+    end
+  end
+
   requirement "wt は、herdr の外では space を開かず閉じない" do
     it "HC_TERMINAL_ID が無い時と PATH に herdr-app が無い時は、new も rm も herdr-app を呼ばない" do
       sandbox.fake_command("herdr-app", replies: { "ls" => { "spaces" => [] }.to_json })
