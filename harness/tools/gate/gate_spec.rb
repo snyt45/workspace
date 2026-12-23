@@ -627,6 +627,43 @@ RSpec.part do
       expect(lines.find { it.include?("乙") }).to include("not fixed", "残る")
     end
   end
+  requirement "gate は、レビューが任意の指摘を残して合格すると、場所と文と理由を1件1行で出し、記録の画面にも残す" do
+    it "1件1行で出す" do
+      world.write("ai/first.json", { findings: [{ file: "app/a.txt", line: 1, text: "甲" }, { file: "app/a.txt", line: 2, text: "乙\n  丙" }] }.to_json)
+      world.write("ai/confirm.json", { decisions: [
+        { finding: "F1", scene: "", trace: [], reason: "r1", required: false },
+        { finding: "F2", scene: "", trace: [], reason: "r2\r\nr3", required: false },
+      ] }.to_json)
+      open_and_change
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      lines = result.output.lines(chomp: true).map(&:strip).grep(/optional finding/)
+      expect(lines).to eq ["optional finding: F1 (app/a.txt:1) 甲 (r1)", "optional finding: F2 (app/a.txt:2) 乙 丙 (r2 r3)"]
+      expect(world.gate("ok").exit_code).to eq 0
+      expect(world.gate("log", world.git(repo, "rev-parse", "HEAD").strip).stdout).to include(*lines)
+    end
+  end
+  requirement "gate は、任意の指摘が無く合格すると、レビューの行に合格だけを出す" do
+    it "合格だけを出す" do
+      open_and_change
+      result = world.gate("check")
+      expect(result.output).to match(/^review   ✓ pass\n\n✓ PASSED/)
+    end
+  end
+  requirement "gate は、レビューが不合格の時は、任意の指摘を出さない" do
+    it "出さない" do
+      world.write("ai/first.json", { findings: [{ file: "app/a.txt", line: 1, text: "甲" }, { file: "app/a.txt", line: 1, text: "乙" }] }.to_json)
+      world.write("ai/confirm.json", { decisions: [
+        { finding: "F1", scene: "見る", trace: [{ file: "app/a.txt", line: 1, quote: "changed" }], reason: "r1", required: true },
+        { finding: "F2", scene: "", trace: [], reason: "r2", required: false },
+      ] }.to_json)
+      open_and_change
+      result = world.gate("check")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("required finding: F1")
+      expect(result.output).not_to include("optional finding")
+    end
+  end
   requirement "gate は、社内の語の一覧が壊れていると、check を通さず、理由を1行で出す" do
     it "理由を1行で出す" do
       open_and_change

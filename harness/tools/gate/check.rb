@@ -89,7 +89,7 @@ class Gate::Check
     @reviewing = true
     @review = Review::DiffReview.new(plan: @plan, change: @change, previous: @work.previous_attempt).call
     return @screen.failed("review", *@review.required_lines, *@review.previous_lines) unless @review.passed?
-    @screen.rows("review", "✓ pass", *@review.previous_lines)
+    @screen.rows("review", "✓ pass", *@review.previous_lines, *@review.optional_lines.map { it.gsub(/\s*[\r\n]\s*/, " ") })
   rescue AskAi::Error => e
     @screen.failed("review", "review could not run: #{e.message}")
   end
