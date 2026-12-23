@@ -24,7 +24,10 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 - 新しいリードに替わるときは、自分の space に `tab.new --space <自分の space の id>` で立てる。`/clear` は使わない
 - 最初の指示は `--task` で渡す。返り値の `terminal` が、新しいリードの番号（連絡先）になる
 - 名前は `~/.claude/skills/lead/scripts/pick_name.rb lead` で引き、`pane.rename` と `hc label <番号> name=<名前>` の両方で付ける。何も返らなければ、付けない
-- 自分を閉じるときは、最後のコマンドとして `pane.close --pane <自分のペインの id>` を打つ。タブは閉じない（ユーザーの nvim のペインが同居していることがある）
+- 自分を閉じる前に、自分のタブのほかのペインを見て、何も動いていないシェルだけを `pane.close --pane <ペインの id>` で閉じる。残すと、引き継ぎのたびに `lead` のタブが増える
+  - 何も動いていないシェルは、`ps -o args= -t "$(ps -o tty= -p <pid> | tr -d ' ')"` に `/bin/zsh -l` しか出ない物。`<pid>` は `hc get <番号> --json` の `pid`。裏の作業や Ctrl+Z で止めた nvim も、ここに出る
+  - nvim などが動いているペインは閉じない。ユーザーが使っていることがある
+- 自分を閉じるときは、最後のコマンドとして `pane.close --pane <自分のペインの id>` を打つ。最後のペインなら、タブも一緒に消える
 
 ## 全リードを一度に cxgo に替えるとき
 
