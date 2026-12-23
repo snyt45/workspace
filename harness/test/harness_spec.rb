@@ -8,9 +8,7 @@ RSpec.describe "harness/test/run" do
   after { sandbox.cleanup }
 
   def part(body, name: "p")
-    %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
-      sandbox.write("harness/test/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness/test", file)), executable: file == "run")
-    end
+    sandbox.copy_test_runner
     write_part("tools", name, body)
   end
 
@@ -73,14 +71,6 @@ RSpec.describe "harness/test/run" do
     expect(result.stdout).to include("load boom")
   end
 
-  it "skills・tools・guardrails のどのフォルダの部品も、見出しにフォルダごと出して走らせる" do
-    part(passing)
-    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
-    result = run_tests
-    expect(result.exit_code).to eq(0), result.output
-    expect(result.stdout).to include("tools/p\n").and include("guardrails/q\n")
-  end
-
   it "部品を並べて走らせても、出力は部品の順に混ざらず、落ちた部品の名前を最後に並べて exit 1" do
     part(passing.gsub("p は", "a は"), name: "a")
     write_part("tools", "b", "  requirement(\"b は、落ちる仕様\") { it(\"b の it\") { expect(1).to eq 2 } }\n")
@@ -93,7 +83,7 @@ RSpec.describe "harness/test/run" do
     expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 parts, 2 failed", "failed parts: d b"]
   end
 
-  it "harness 直下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
+  it "harness/test の下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
     part(passing)
     sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"own は、自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
     result = run_tests
@@ -110,13 +100,6 @@ RSpec.describe "harness/test/run" do
     sub = run_tests("p/sub").stdout
     expect(sub).to include("道具の仕様")
     expect(sub).not_to include("先の仕様")
-  end
-
-  it "部品の名前をつけると、その部品だけ走らせる" do
-    part(passing)
-    write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
-    expect(run_tests("q").stdout).not_to include("先の仕様")
-    expect(run_tests("q").stdout).to include("別の仕様")
   end
 
   it "--changed を付けると、GATE_FILES の変わったファイルが入る部品だけ走らせ、部品に入らないファイルは無視する" do

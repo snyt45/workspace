@@ -114,6 +114,12 @@ RUBY
 
   def read(relative) = File.read(path(relative))
 
+  def copy_test_runner
+    %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
+      write("harness/test/#{file}", File.read(File.join(DOTFILES, "harness/test", file)), executable: file == "run")
+    end
+  end
+
   def fake_command(name, replies: {}, exit_code: 0, reads_input: false, picks: nil, then_ruby: "")
     write("bin/#{name}", "#{FAKE_COMMAND}#{then_ruby}\nexit #{exit_code}\n", executable: true)
     write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)

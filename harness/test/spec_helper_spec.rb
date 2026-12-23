@@ -6,9 +6,7 @@ RSpec.part do
   after { sandbox.cleanup }
 
   def run_with(sentence, name: "p", inside_part: true)
-    %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
-      sandbox.write("harness/test/#{file}", File.read(File.join(Sandbox::DOTFILES, "harness/test", file)), executable: file == "run")
-    end
+    sandbox.copy_test_runner
     body = "  requirement(#{sentence.inspect}) { it(\"x\") { expect(1).to eq 1 } }\n"
     group = inside_part ? "RSpec.part" : "RSpec.describe \"x\""
     sandbox.write("harness/tools/#{name}/#{name}_spec.rb", "require_relative \"../../test/spec_helper\"\n\n#{group} do\n#{body}end\n")
