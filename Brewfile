@@ -38,6 +38,3 @@ cask "tableplus"
 cask "tailscale-app"
 cask "termius"
 cask "zoom"
-
-# フォント
-cask "font-dotgothic16" # herdr-mods の承認の窓（approve）とお知らせ（notice）の字
