@@ -381,6 +381,26 @@ RSpec.part do
     end
   end
 
+  requirement "write-doc は、ページの書き役と直し役に、書く前と直す前に手本を読ませる" do
+    it "手本のファイルを名指しし、書き役には合わせる所を、直し役には消さない物を言う" do
+      draft, polish = %w[draft polish].map { File.read(File.join(PROMPTS, "#{it}-page.md")) }
+      examples = Regexp.escape("~/.claude/skills/writing-rules/examples.md")
+      expect(draft).to match(/^- 書く前に .*#{examples}.*を読んで、.*合わせる$/)
+      expect(polish).to match(/^- 直す前に .*#{examples}.*を読む。.*直す時に消さない$/)
+    end
+  end
+
+  requirement "write-doc は、好評だったページの形の手本を2つ、型・評価・効いたこと・骨組みをそろえて持つ" do
+    it "2つの節に4つがそろい、URL と手元のパスが無い" do
+      sections = File.read(File.join(Sandbox::DOTFILES, "harness/skills/writing-rules/examples.md")).split(/^## /)
+      found = ["1列で、結論・表・実際に起きた例・手順の順に並べたページ", "題が問いで、冒頭が答えで、実際のコマンドと出力の枠で見せるページ"]
+        .map { |title| sections.find { it.start_with?("#{title}\n") }.to_s }
+
+      expect(found).to all(include("\n型: ", "\n読み手の評価:", "\n効いたこと: ", "\n```text\n"))
+      expect(found.grep(%r{https?://|~/|/Users/})).to eq []
+    end
+  end
+
   requirement "write-doc は、workflow と指示の md が読ませる md を、全部置いておく" do
     it "workflow が名指す prompts と、prompts が指す prompts が、全部ある" do
       sources = Dir[File.join(WORKFLOWS, "*.js")].map { File.read(it) }

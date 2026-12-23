@@ -4,6 +4,7 @@
 - 先に Artifact の read（action: "read"、url、path なし）で今の版を読み、結果が示すファイルを直して、url を付けて publish する
 - 調べ直さず、ページにある事実だけで直す
 - 直す前に ~/.claude/skills/write-doc/prompts/follow-writing-rules.md を読み、従う
+- 直す前に ~/.claude/skills/writing-rules/examples.md（ユーザーが分かりやすいと言った手本）を読む。ページにある実例と手本に合う順番は、直す時に消さない
 - 「初見レビューの結果」を、~/.claude/skills/write-doc/prompts/fix-findings.md の決まりで直す
 
 ## 初見レビューが読めなかった場合
