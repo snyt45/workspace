@@ -25,15 +25,32 @@ module AddedComments
   INTERPOLATION = '#{'
   BODY_START = %r{\A[#/*\- ]+}
 
-  def added(before, after, path, first_line: first_line(after))
-    markers = markers_for(path, first_line)
+  SCHEMA_START = "# == Schema Information"
+  # 例: "#"、"# Table name: users"、"# Indexes"、"#  name(名前)  :string  not null"、"#  index_users_on_name  (name)"
+  SCHEMA_LINE = /\A(\#\z|\#\ (Table|Database)\ name:\ |\#\ (Indexes|Foreign\ Keys)\z|
+                    \#\ \ \S.*?\ +:[a-z][a-z0-9_.]*(\([\d,\ ]*\))?(\ {2}|\z)|\#\ \ \S+\ {2,}\()/x
+
+  def added(before, after, path, file_text: nil)
+    markers = markers_for(path, first_line(file_text || after))
+    schema = schema_line_numbers(after)
+    listed = schema_line_numbers(file_text.to_s).map { strip_indent(lines_of(file_text)[it - 1]) }.to_set
     added_lines(before, after).filter_map do |number, line|
+      next if schema.include?(number) || listed.include?(line)
       body = comment_body(line, markers)
       Comment.new(line, number, body) if body
     end
   end
 
   def plain?(comment) = !LABEL.match?(comment.body) && !TOOL_DIRECTIVE.match?(comment.body)
+
+  def schema_line_numbers(text)
+    inside = false
+    lines_of(text).each.with_index(1).filter_map do |line, number|
+      stripped = strip_indent(line)
+      inside = stripped == SCHEMA_START || (inside && SCHEMA_LINE.match?(stripped))
+      number if inside
+    end.to_set
+  end
 
   def markers_for(path, first_line)
     suffix = suffix_of(File.basename(path))

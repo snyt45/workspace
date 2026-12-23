@@ -68,6 +68,16 @@ RSpec.part do
     end
   end
 
+  requirement "annotate が書くテーブルの一覧なら、comment は、何も出さない" do
+    it "出さない" do
+      schema = "# == Schema Information\n#\n# Table name: users\n#\n#  id  :bigint  not null\n#\n"
+      written = write_file("user.rb", "#{schema}class User\nend\n")
+      world.write("user.rb", "#{schema.sub("#  id", "#  period  :int4range\n#  id")}class User\nend\n")
+      edited = edit("user.rb", "#  id  :bigint  not null", "#  period  :int4range\n#  id  :bigint  not null")
+      expect([verdict(written), verdict(edited)]).to eq [:pass, :pass]
+    end
+  end
+
   requirement "shebang や道具への指示のコメントなら、comment は、何も出さない" do
     it "出さない" do
       expect(verdict(edit("a.sh", "", "#!/bin/sh\n# shellcheck disable=SC2086\n"))).to eq :pass

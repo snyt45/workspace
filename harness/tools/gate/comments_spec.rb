@@ -35,6 +35,41 @@ RSpec.part do
     end
   end
 
+  requirement "gate は、annotate が書くテーブルの一覧を足しても書き直しても出さず、人が書いたコメントだけを出す" do
+    schema = <<~RUBY
+      # == Schema Information
+      #
+      # Table name: staff_roles
+      #
+      #  id                              :bigint           not null, primary key
+      #  all_permissions(true なら全権限) :boolean          default(FALSE), not null
+      #  role_name                       :string(25)       not null
+      #
+      # Indexes
+      #
+      #  index_staff_roles_on_store_id  (store_id) UNIQUE
+      #
+      # Foreign Keys
+      #
+      #  fk_rails_...  (store_id => stores.id) ON DELETE => cascade
+      #
+    RUBY
+
+    it "一覧を足しても、カラムを足して書き直しても、何も出さない" do
+      world.write("repo/app/role.rb", "#{schema}class Role\nend\n")
+      added = added_comments
+      world.git(repo, "add", "app/role.rb")
+      world.git(repo, "commit", "-q", "-m", "role")
+      world.write("repo/app/role.rb", "#{schema.sub("#  role_name", "#  level(段階（0: 低い）)          :integer          not null\n#  role_name")}class Role\nend\n")
+      expect([added, added_comments]).to eq [[], []]
+    end
+
+    it "一覧のすぐ下とクラスの中に人が足したコメントは出す" do
+      world.write("repo/app/role.rb", "#{schema}# 店ごとの役割\nclass Role\n  #  権限  は配列\nend\n")
+      expect(added_comments).to eq ["app/role.rb:17（# 店ごとの役割）", "app/role.rb:19（#  権限  は配列）"]
+    end
+  end
+
   requirement "gate は、並べたファイルのコメントだけを出し、空なら何も出さない" do
     it "並べたファイルの足したコメントだけを出し、空なら何も出さない" do
       world.write("repo/app/b.rb", "x = 1\n")
