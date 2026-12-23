@@ -113,26 +113,16 @@ RSpec.part do
     end
   end
 
-  requirement "引用の中の書き方は、reply は、調べない" do
+  requirement "引用と表の中の書き方は、reply は、調べない" do
     it "通す" do
       expect(verdict(reply_hook("> 結論から言うと、**動きます**。"))).to eq :pass
-    end
-  end
-
-  requirement "表の中の書き方は、reply は、調べない" do
-    it "通す" do
       expect(verdict(reply_hook("| 結論から言うと | **動く** |"))).to eq :pass
     end
   end
 
-  requirement "インラインコードの中の決まり文句は、reply は、調べない" do
+  requirement "インラインコードの中の決まり文句と太字は、reply は、調べない" do
     it "通す" do
       expect(verdict(reply_hook("`参考になれば` は探しました。"))).to eq :pass
-    end
-  end
-
-  requirement "インラインコードの中の太字は、reply は、調べない" do
-    it "通す" do
       expect(verdict(reply_hook("原因は `**キャッシュ**` の置き換えでした。"))).to eq :pass
     end
   end

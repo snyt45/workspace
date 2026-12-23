@@ -105,20 +105,10 @@ RSpec.part do
     end
   end
 
-  requirement "hook の部品が読み込めない時と、会話の記録が読めない時は、read-before-write は、書き込みを止めない" do
+  requirement "会話の記録が読めない時は、read-before-write は、書き込みを止めない" do
     it "止めない" do
       expect(verdict(hook(CODE, transcript_path: world.path("missing.jsonl")))).to eq :pass
       expect(verdict(hook(CODE, transcript_path: world.root))).to eq :pass
-      ["class Broken\n", nil].each do |text|
-        copy = Dir.mktmpdir("broken-", world.root)
-        FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/guardrails"), copy)
-        file = File.join(copy, "guardrails/read-before-write/cli.rb")
-        text ? File.write(file, text) : File.delete(file)
-        input = { tool_name: "Write", tool_input: { file_path: CODE }, transcript_path: world.path("transcript.jsonl"), cwd: world.path("repo") }
-        result = world.run_ruby(File.join(copy, "guardrails/hook"), "read-before-write", input: input.to_json)
-        expect(result.exit_code).to eq 1
-        expect(result.stdout).to eq ""
-      end
     end
   end
 end

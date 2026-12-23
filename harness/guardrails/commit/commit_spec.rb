@@ -22,6 +22,15 @@ class CommitWorld < Sandbox
 
   def judge(command, cwd: @repo) = hook_result({ tool_input: { command: }, cwd: })
 
+  def repository(name, gated)
+    dir = git_repository(name)
+    write("#{name}/a.txt", "a")
+    write("#{name}/.gate", "harness/** harness/test/run\n") if gated
+    git(dir, "add", ".")
+    git(dir, "commit", "-q", "-m", "first")
+    dir
+  end
+
   private
 
   def hook_result(payload)
@@ -32,15 +41,6 @@ class CommitWorld < Sandbox
     return [:pass, ""] if result.success? && result.stderr.empty?
 
     [:broken, result.output]
-  end
-
-  def repository(name, gated)
-    dir = git_repository(name)
-    write("#{name}/a.txt", "a")
-    write("#{name}/.gate", "harness/** harness/test/run\n") if gated
-    git(dir, "add", ".")
-    git(dir, "commit", "-q", "-m", "first")
-    dir
   end
 
   def open_gate
@@ -54,11 +54,20 @@ RSpec.part do
 
   def world_options = {}
 
+  # 例: { "git push" => [:ask, ["origin"], 2] } は、確認の文の1行目に origin と件数の 2 がある
+  def expect_questions(checks)
+    checks.each do |command, (verdict, pieces, count)|
+      actual, reason = world.judge(command)
+      head = reason.lines.first.to_s
+      ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/))
+      expect([command, actual, ok]).to eq [command, verdict, true]
+    end
+  end
+
   requirement "commit は、gate が開いているか .gate があるリポジトリで、書き方が違っても git commit を止める" do
     let(:world_options) { { open: true } }
     it "止める" do
-      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
-      closed = CommitWorld.new(gated: true)
+      closed = world.repository("closed", true)
       open_commands = [["git add . && git commit -m x", world.repo], ["git -C repo commit -m x", world.root]]
       variants = [
         "git commit -m x", "GIT_AUTHOR_NAME=x git commit -m x", "git -c user.name=x commit -m x", "git add . ; git commit -m x",
@@ -66,17 +75,13 @@ RSpec.part do
         "echo $((1 << 2))\ngit commit -m x", "cat <<EOF > memo.md\nnotes\nEOF\ngit commit -m x", "git commit -m 'it",
       ]
       expect(open_commands.map { |command, folder| world.judge(command, cwd: folder).first }).to eq [:stop] * 2
-      expect(variants.map { closed.judge(it).first }).to eq [:stop] * variants.size
-    ensure
-      closed&.cleanup
+      expect(variants.map { world.judge(it, cwd: closed).first }).to eq [:stop] * variants.size
     end
   end
 
   requirement "commit は、引用符や heredoc 本文と、commit・push でない命令と、.gate も gate も無い所の git commit を止めない" do
     let(:world_options) { { gated: true, open: true } }
     it "止めない" do
-      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
-      closed = CommitWorld.new
       commands = [
         %q(echo "run git commit after ok"),
         "cat <<'EOF' > memo.md\nnext: git commit -m x\ngit commit -m y\nEOF",
@@ -85,46 +90,29 @@ RSpec.part do
       outside = ["cd other && git commit -m x"]
       expect(commands.map { world.judge(it).first }).to eq [:pass] * commands.size
       expect(outside.map { world.judge(it, cwd: world.root).first }).to eq [:pass]
-      expect(closed.judge("git commit -m x").first).to eq :pass
-    ensure
-      closed&.cleanup
+      expect(world.judge("git commit -m x", cwd: world.path("other")).first).to eq :pass
     end
   end
 
   requirement "commit は、main へ届く push だけに、送る先と件数を添えて確認を出す" do
     let(:world_options) { { gated: true, unsent: 2 } }
     it "確認を出す" do
-      world # 先に作る（HOME の保存と復元の順を、後始末と逆にしない）
-      feature = CommitWorld.new(branch: "feature", unsent: 3)
       remote = world.git(world.repo, "remote")
       branch = world.git(world.repo, "branch", "--show-current")
-      main_checks = {
+      expect_questions({
         "git push" => [:ask, [remote, branch], 2], "git push origin main" => [:ask, [remote, branch], 2],
         "git push --all" => [:ask, [Push::ALL_BRANCHES, remote, branch], 2],
         "git push --tags" => [:pass, [], nil], "gh stack push" => [:pass, [], nil],
-      }
-      main_checks.each do |command, (verdict, pieces, count)|
-        actual, reason = world.judge(command)
-        head = reason.lines.first.to_s
-        ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/)) &&
-             true
-        expect([command, actual, ok]).to eq [command, verdict, true]
-      end
-      feature_checks = {
-        "git push --delete origin main" => [:ask, ["delete", remote, branch], 0],
-        "git push origin refs/heads/*:refs/heads/*" => [:ask, ["refs/heads/*", remote, branch], nil],
-        "git push origin refs/heads/*:refs/heads/main" => [:ask, ["refs/heads/*", remote, branch], nil],
-        "git push origin feature:main" => [:ask, ["feature", remote, branch], 3],
+      })
+      world.git(world.repo, "checkout", "-q", "-b", "feature")
+      world.git(world.repo, "commit", "-q", "--allow-empty", "-m", "未送信2")
+      expect_questions({
+        "git push --delete origin main" => [:ask, ["delete", remote, "main"], 0],
+        "git push origin refs/heads/*:refs/heads/*" => [:ask, ["refs/heads/*", remote, "main"], nil],
+        "git push origin refs/heads/*:refs/heads/main" => [:ask, ["refs/heads/*", remote, "main"], nil],
+        "git push origin feature:main" => [:ask, ["feature", remote, "main"], 3],
         "git push -u origin feature" => [:pass, [], nil],
-      }
-      feature_checks.each do |command, (verdict, pieces, count)|
-        actual, reason = feature.judge(command)
-        head = reason.lines.first.to_s
-        ok = pieces.all? { head.include?(it) } && (count.nil? || head.match?(/(?<!\d)#{count}(?!\d)/))
-        expect([command, actual, ok]).to eq [command, verdict, true]
-      end
-    ensure
-      feature&.cleanup
+      })
     end
   end
 
