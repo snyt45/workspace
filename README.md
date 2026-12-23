@@ -9,9 +9,12 @@
 
 ### 1. リストア手順
 
-1. システム環境設定 > 一般 > 転送またはリセット > すべてのコンテンツと設定を消去
-2. Mac をアクティブ化するために Wi-Fi を選択し、再起動をクリックします。
-3. 再起動後、セットアップアシスタントに従って Mac をセットアップしてください。
+1. 消去する前に、次の2つのファイルを Mac の外にコピーする（.gitignore 済みで GitHub に無いため、消去すると作り直しになる）
+   - `~/.dotfiles/harness/guardrails/command/production-words`
+   - `~/.dotfiles/harness/guardrails/confidential/internal-words`
+2. システム環境設定 > 一般 > 転送またはリセット > すべてのコンテンツと設定を消去
+3. Mac をアクティブ化するために Wi-Fi を選択し、再起動をクリックします。
+4. 再起動後、セットアップアシスタントに従って Mac をセットアップしてください。
 
 ### 2. 必須インストール
 
@@ -38,6 +41,9 @@ cd $HOME/.dotfiles
 ### 4. setup の前の準備
 
 - GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
+- 消去の前にコピーしたファイルを元の場所に戻す。戻したファイルは、下の「見本から作る」を飛ばす（`cp` を打つと、戻した `production-words` が見本で上書きされる）
+  - `production-words` は `harness/guardrails/command/`
+  - `internal-words` は `harness/guardrails/confidential/`
 - guardrails/command の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
 
 ```sh
