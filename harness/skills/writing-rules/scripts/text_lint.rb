@@ -1,5 +1,3 @@
-require_relative "lines"
-
 module Lint
   class TextLint
     PROCESS = %w[
@@ -22,8 +20,6 @@ module Lint
     LONG = 80
     COMMAS = 4
 
-    include Lines
-
     def initialize(name, text)
       @name = name
       @text = text
@@ -37,14 +33,15 @@ module Lint
       found = []
       notes = Hash.new { |hash, note| hash[note] = [] }
       in_code = false
-      lines(@text).each.with_index(1) do |raw, n|
+      ["", *@text.split(/\r\n|\r|\n/)].each_cons(2).with_index(1) do |(previous, raw), n|
         line = raw.sub(/[[:space:]]+\z/, "")
         if lstripped(line).start_with?("```")
           in_code = !in_code
           next
         end
-        next if in_code || blank?(line) || lstripped(line).start_with?("#")
+        next if in_code || line.empty? || lstripped(line).start_with?("#")
 
+        found << [n, "箇条書きの直後に空行が無い: この行が前の項目に入る。間に空行を入れる"] if list_followed_by_text?(previous, raw)
         plain = strip_inline(line)
         found.concat(word_findings(plain).map { [n, it] })
         found.concat(wording_findings(plain).map { [n, it] }) unless line.match?(QUOTE)
@@ -55,7 +52,6 @@ module Lint
           found.concat(sentence_findings(plain).map { [n, it] })
         end
       end
-      found.concat(list_followed_by_text)
       notes.each do |note, at|
         found << [at.first, "表のマスに同じ注記「#{note}」が #{at.size} 回: その注記を列にする"] if at.size >= REPEAT
       end
@@ -90,23 +86,15 @@ module Lint
       end
     end
 
-    def list_followed_by_text
-      found = []
-      in_code = false
-      lines(@text).each_cons(2).with_index(2) do |(previous, line), n|
-        in_code = !in_code if lstripped(previous).start_with?("```")
-        next if in_code || blank?(line) || !previous.match?(LIST_ITEM)
-        next if line.match?(LIST_ITEM) || line.start_with?(" ", "\t") || lstripped(line).start_with?("|", "#", "```", "<")
-
-        found << [n, "箇条書きの直後に空行が無い: この行が前の項目に入る。間に空行を入れる"]
-      end
-      found
+    def list_followed_by_text?(previous, line)
+      previous.match?(LIST_ITEM) && !line.match?(LIST_ITEM) && !line.start_with?(" ", "\t") && !lstripped(line).start_with?("|", "<")
     end
 
     def strip_inline(line)
       line.gsub(/<[^>]+>/, "").gsub(/`[^`]*`/, "X").gsub(/\[([^\]]*)\]\([^)]*\)/, '\1').gsub(%r{https?://[^[:space:]]+}, "URL")
     end
 
+    def lstripped(line) = line.sub(/\A[[:space:]]+/, "")
     def matches(text, pattern) = text.to_enum(:scan, pattern).map { Regexp.last_match(0) }
   end
 end

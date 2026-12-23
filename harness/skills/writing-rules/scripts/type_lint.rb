@@ -1,15 +1,13 @@
-require_relative "lines"
-
 module Lint
   class TypeLint
     TYPES = File.expand_path("../types", File.dirname(File.realpath(__FILE__)))
 
-    include Lines
+    HEADING = /\A[[:space:]]*(#|\*\*|<b>)/
 
     def initialize(name, kind, text)
       @name = name
       @kind = kind
-      @all = lines(text)
+      @all = text.split(/\r\n|\r|\n/)
     end
 
     def messages
@@ -18,6 +16,8 @@ module Lint
     end
 
     private
+
+    def label(line) = line.gsub(%r{[#*<>/b[:space:]]}, "")
 
     def labels = @all.select { it.match?(HEADING) }.map { label(it) }
 
