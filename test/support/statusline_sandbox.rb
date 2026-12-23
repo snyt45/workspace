@@ -1,5 +1,4 @@
 require "json"
-require "shellwords"
 require_relative "sandbox"
 
 class StatuslineSandbox < Sandbox
@@ -51,14 +50,6 @@ class StatuslineSandbox < Sandbox
 
   def tokens_env(env = {})
     contract_env(:subscription).merge("TMPDIR" => folder("tmp"), "CLAUDE_CODE_SESSION_ID" => nil).merge(env)
-  end
-
-  def tokens(*args, env: {})
-    run_ruby(STATUSLINE, "tokens", *args, env: tokens_env(env))
-  end
-
-  def tokens_via_shell(env: {})
-    run(["sh", "-c", "#{Shellwords.escape(RbConfig.ruby)} #{Shellwords.escape(STATUSLINE)} tokens"], env: tokens_env(env))
   end
 
   # 裏で付けるので、hc label が呼ばれるのを少し待つ（呼ばれないことを確かめるときは、同じだけ待って空を確かめる）

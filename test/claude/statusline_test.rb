@@ -16,8 +16,6 @@ describe "statusline" do
 
   def transcript(entries, name: "transcript.jsonl") = sandbox.write_transcript(entries, name:)
 
-  def plain(text) = text.gsub(/\e\[[0-9;]*m/, "")
-
   it "JSON からモデルと各欄を「名前 棒 N%」で並べ、渡されない欄は出さない（幅が取れなければ 1 段・棒10）" do
     expected = " Opus 5.5 \e[2m│\e[0m ctx \e[38;2;63;200;80m█▎░░░░░░░░ 12%\e[0m " \
                "\e[2m│\e[0m 5h \e[38;2;255;150;60m██████▎░░░ 62%\e[0m " \
@@ -316,118 +314,60 @@ describe "statusline" do
     end
   end
 
-  it "使用量とキャッシュの当たりを、disk の後ろに棒なしの tok 欄で出し、契約では分けない" do
-    fields = token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567)
-    path = transcript([
-      { "type" => "user", "message" => { "usage" => token_usage(input: 9_999_999) } },
-      assistant(fields, id: "msg_same"),
-      assistant(fields, id: "msg_same"),
-      { "type" => "assistant", "message" => { "id" => "msg_no_usage" } },
-      assistant({}, id: "msg_empty_usage")
-    ])
-    out = sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: path)
-    tok = plain(out).split("│").last.strip
+  def context(*args, env: {}) = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context", *args, env: sandbox.tokens_env(env))
 
-    assert_equal "tok 1.2M 92%", tok
-    refute_match(/[█▏▎▍▌▋▊▉░]/, tok)
-    assert_match(/\e\[2m│\e\[0m tok 1\.2M 92% \z/, out)
+  def reply_message(path) = JSON.parse(reply_tokens(path).stdout).fetch("systemMessage")
 
-    sandbox.fake_go_usage({ "usage" => { "rolling" => { "percent" => 31 }, "weekly" => { "percent" => 64 } } }.to_json)
-    [:subscription, :api, :go].each do |contract|
-      assert_includes plain(sandbox.line(contract:, ctx: 12.5, transcript: path)), "│ tok 1.2M 92% ", contract.to_s
-    end
+  def context_notice(input) = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context-notice", input:, env: sandbox.tokens_env)
+
+  def notice_for(path) = context_notice(JSON.generate("hook_event_name" => "UserPromptSubmit", "transcript_path" => path))
+
+  def sized(size, name: "context#{size}.jsonl")
+    transcript([
+      assistant(token_usage(input: 250_000), id: "earlier"),
+      assistant(token_usage(input: 1, cache_creation: 2, cache_read: size - 3, output: 9_000), id: "last"),
+      assistant(token_usage, id: "api_error")
+    ], name:)
   end
 
-  it "量の単位は元の量で決め、1,000 未満はそのまま、1,000 以上は k、1,000,000 以上は M で小数1桁に四捨五入する" do
-    { 999 => "999", 1_000 => "1.0k", 12_345 => "12.3k", 1_000_000 => "1.0M", 1_250_000 => "1.3M" }.each do |amount, shown|
-      path = transcript([assistant(token_usage(input: amount), id: "msg_#{amount}")], name: "t#{amount}.jsonl")
-      assert_includes plain(sandbox.line(ctx: 12.5, transcript: path)), "│ tok #{shown} 0% ", amount.to_s
-    end
-
-    boundary = transcript([assistant(token_usage(input: 999_950), id: "msg_boundary")], name: "boundary.jsonl")
-    assert_includes plain(sandbox.line(ctx: 12.5, transcript: boundary)), "│ tok 1000.0k 0% "
-  end
-
-  it "キャッシュの割合は100倍して整数に四捨五入し、分母が 0 なら 0% にする" do
-    two_thirds = transcript([assistant(token_usage(cache_creation: 1, cache_read: 2, output: 1), id: "two_thirds")], name: "two_thirds.jsonl")
-    zero_input = transcript([assistant(token_usage(output: 5), id: "zero_input")], name: "zero_input.jsonl")
-    all_cache = transcript([assistant(token_usage(input: 1, cache_read: 99), id: "all_cache")], name: "all_cache.jsonl")
-    half = transcript([assistant(token_usage(input: 7, cache_read: 1), id: "half")], name: "half.jsonl")
-
-    assert_includes plain(sandbox.line(ctx: 12.5, transcript: two_thirds)), "│ tok 4 67% "
-    assert_includes plain(sandbox.line(ctx: 12.5, transcript: zero_input)), "│ tok 5 0% "
-    assert_includes plain(sandbox.line(ctx: 12.5, transcript: all_cache)), "│ tok 100 99% "
-    assert_includes plain(sandbox.line(ctx: 12.5, transcript: half)), "│ tok 8 13% "
-  end
-
-  it "記録が無い・読めない・usage が1つも無い時は tok を出さず、ほかの欄はそのまま出す" do
+  it "ステータス行は、会話が 20 万トークンを超えていても、超えた印と tok を出さず、記録なしの時と同じ表示にする" do
     expected = sandbox.line(ctx: 12.5, five_hour: 62.5)
-    no_usage = transcript([
-      { "type" => "user", "message" => { "usage" => token_usage(input: 100) } },
-      { "type" => "assistant", "message" => { "id" => "msg_missing" } },
-      assistant({}, id: "msg_empty")
-    ], name: "no_usage.jsonl")
-    paths = [
-      sandbox.path("nowhere.jsonl"),
-      transcript(["not json"], name: "broken.jsonl"),
-      no_usage,
-      transcript([], name: "empty.jsonl"),
-      sandbox.folder("a_folder"),
-      123,
-      transcript([%({"type":"assistant","message":{"id":"msg_overflow","usage":{"input_tokens":1e400}}})], name: "overflow.jsonl")
-    ]
 
-    paths.each { assert_equal expected, sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: it), it }
-    assert_equal expected, sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: "")
+    assert_equal expected, sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: sized(300_000))
   end
 
-  it "ステータス行は stdin の transcript_path を session_id の一時ファイルに残し、tokens は引数なしでそれを読む" do
-    path = transcript([assistant(token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567))])
-    sandbox.line(transcript: path, session_id: "session-A")
-    state = sandbox.path("tmp", "statusline-transcript-session-A")
-
-    assert_equal path, File.read(state)
-
-    result = sandbox.tokens(env: { "CLAUDE_CODE_SESSION_ID" => "session-A" })
-    assert_equal [0, "tokens 1234567 cache 92%\n", ""], [result.exit_code, result.stdout, result.stderr]
-  end
-
-  it "親の違う起動（sh の子）からも、tokens は CLAUDE_CODE_SESSION_ID の一時ファイルを読める" do
-    path = transcript([assistant(token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567))])
+  it "ステータス行は stdin の transcript_path を session_id の一時ファイルに残し、context は引数なしでそれを読む" do
+    path = sized(150_000)
     sandbox.line(transcript: path, session_id: "session-A")
 
-    result = sandbox.tokens_via_shell(env: { "CLAUDE_CODE_SESSION_ID" => "session-A" })
-    assert_equal [0, "tokens 1234567 cache 92%\n"], [result.exit_code, result.stdout]
+    assert_equal path, File.read(sandbox.path("tmp", "statusline-transcript-session-A"))
+
+    result = context(env: { "CLAUDE_CODE_SESSION_ID" => "session-A" })
+    assert_equal [0, "context 150000 within 200000\n", ""], [result.exit_code, result.stdout, result.stderr]
   end
 
-  it "一時ファイルに書けない session_id でも、ほかの欄と tok はそのまま出す" do
-    path = transcript([assistant(token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567))])
-    expected = plain(sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: path))
-    out = plain(sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: path, session_id: "no_such_folder/session"))
+  it "一時ファイルに書けない session_id でも、ステータス行は同じ表示を出す" do
+    expected = sandbox.line(ctx: 12.5, five_hour: 62.5)
 
-    assert_equal expected, out
-    assert_includes out, "tok 1.2M 92%"
+    assert_equal expected, sandbox.line(ctx: 12.5, five_hour: 62.5, transcript: sized(1_000), session_id: "no_such_folder/session")
   end
 
-  it "2段の形でも、tok は disk の後（2段目の最後）に出る" do
-    path = transcript([assistant(token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567))])
-    lines = plain(sandbox.line(cols: 60, ctx: 12.5, five_hour: 62.5, transcript: path)).split("\n")
+  it "context は、最後の返事の入力トークンが 20 万を超えた時だけ over と出す（積み上げや出力では超えない）" do
+    seen = [200_000, 200_001].map { context(sized(it)).stdout }
 
-    assert_equal 2, lines.size
-    refute_includes lines.first, "tok"
-    assert_match(/│ disk [^│]+ │ tok 1\.2M 92% \z/, lines.last)
+    assert_equal ["context 200000 within 200000\n", "context 200001 over 200000\n"], seen
   end
 
-  it "tokens は空の状態ファイルと読めない状態ファイルに、それぞれ理由を出して 1 で終わる" do
+  it "context は空の状態ファイルと読めない状態ファイルに、それぞれ理由を出して 1 で終わる" do
     empty_state = sandbox.write("tmp/statusline-transcript-session-empty", "\n")
-    empty = sandbox.tokens(env: { "CLAUDE_CODE_SESSION_ID" => "session-empty" })
+    empty = context(env: { "CLAUDE_CODE_SESSION_ID" => "session-empty" })
     assert_equal [1, ""], [empty.exit_code, empty.stdout]
     assert_equal "statusline: no transcript path recorded for this session: #{empty_state}\n", empty.stderr
 
     unreadable_state = sandbox.write("tmp/statusline-transcript-session-locked", "/tmp/some.jsonl\n")
     File.chmod(0o000, unreadable_state)
     begin
-      locked = sandbox.tokens(env: { "CLAUDE_CODE_SESSION_ID" => "session-locked" })
+      locked = context(env: { "CLAUDE_CODE_SESSION_ID" => "session-locked" })
     ensure
       File.chmod(0o600, unreadable_state)
     end
@@ -435,7 +375,7 @@ describe "statusline" do
     assert_match(/\Astatusline: cannot read recorded transcript: #{Regexp.escape(unreadable_state)} /, locked.stderr)
 
     bad_state = sandbox.write("tmp/statusline-transcript-session-bad", "\xFF\n".b)
-    bad = sandbox.tokens(env: { "CLAUDE_CODE_SESSION_ID" => "session-bad" })
+    bad = context(env: { "CLAUDE_CODE_SESSION_ID" => "session-bad" })
     assert_equal [1, ""], [bad.exit_code, bad.stdout]
     assert_match(/\Astatusline: cannot read recorded transcript: #{Regexp.escape(bad_state)} \(invalid byte sequence in UTF-8\)/, bad.stderr)
   end
@@ -451,57 +391,37 @@ describe "statusline" do
     assert_empty Dir[sandbox.path("tmp", "statusline-transcript-*")]
   end
 
-  it "tokens <transcript> は量を丸めず、usage の無い欄は 0 と数え、同じ message.id は1回だけ数える" do
-    first = token_usage(input: 3_000, cache_creation: 500, cache_read: 7_000, output: 1_500)
-    second = { "input_tokens" => 200, "cache_read_input_tokens" => 300, "output_tokens" => 100 }
-    no_id = { "type" => "assistant", "message" => { "usage" => token_usage(output: 40) } }
-    path = transcript([
-      "",
-      "[]",
-      assistant(first, id: "msg_a"),
-      assistant(first, id: "msg_a"),
-      assistant(second, id: "msg_b"),
-      no_id,
-      { "type" => "assistant", "message" => [] },
-      { "type" => "assistant", "message" => { "id" => "msg_bad_fields", "usage" => [] } },
-      { "type" => "user", "message" => { "usage" => token_usage(input: 999_999) } }
-    ])
-    result = sandbox.tokens(path)
-
-    assert_equal [0, "tokens 12640 cache 66%\n", ""], [result.exit_code, result.stdout, result.stderr]
-  end
-
-  it "tokens は読めない記録・usage の無い記録・鍵の無い呼び出しに、理由を出して 1 で終わる" do
+  it "context は読めない記録・usage の無い記録・鍵の無い呼び出しに、理由を出して 1 で終わる" do
     missing_path = sandbox.path("nowhere.jsonl")
-    missing = sandbox.tokens(missing_path)
+    missing = context(missing_path)
     assert_equal [1, "", "statusline: no transcript file: #{missing_path}\n"], [missing.exit_code, missing.stdout, missing.stderr]
 
     broken_path = transcript(["not json"], name: "broken.jsonl")
-    broken = sandbox.tokens(broken_path)
+    broken = context(broken_path)
     assert_equal [1, ""], [broken.exit_code, broken.stdout]
     assert_match(/\Astatusline: cannot read transcript #{Regexp.escape(broken_path)}: /, broken.stderr)
 
     no_usage_path = transcript([{ "type" => "user", "message" => {} }, assistant({}, id: "empty")], name: "no_usage.jsonl")
-    no_usage = sandbox.tokens(no_usage_path)
+    no_usage = context(no_usage_path)
     assert_equal [1, "", "statusline: no usage in transcript: #{no_usage_path}\n"], [no_usage.exit_code, no_usage.stdout, no_usage.stderr]
 
-    no_env = sandbox.tokens
+    no_env = context
     assert_equal [1, ""], [no_env.exit_code, no_env.stdout]
     assert_match(/\Astatusline: CLAUDE_CODE_SESSION_ID is not set/, no_env.stderr)
 
-    no_state = sandbox.tokens(env: { "CLAUDE_CODE_SESSION_ID" => "session-none" })
+    no_state = context(env: { "CLAUDE_CODE_SESSION_ID" => "session-none" })
     assert_equal [1, ""], [no_state.exit_code, no_state.stdout]
     assert_match(/\Astatusline: no recorded transcript for this session: /, no_state.stderr)
 
     invalid_path = sandbox.write("invalid_utf8.jsonl", "\xFF\n".b)
-    invalid = sandbox.tokens(invalid_path)
+    invalid = context(invalid_path)
     assert_equal [1, ""], [invalid.exit_code, invalid.stdout]
     assert_match(/\Astatusline: cannot read transcript #{Regexp.escape(invalid_path)}: invalid byte sequence in UTF-8/, invalid.stderr)
 
     locked_path = transcript([assistant(token_usage(input: 1))], name: "locked.jsonl")
     File.chmod(0o000, locked_path)
     begin
-      locked = sandbox.tokens(locked_path)
+      locked = context(locked_path)
     ensure
       File.chmod(0o600, locked_path)
     end
@@ -509,48 +429,13 @@ describe "statusline" do
     assert_match(/\Astatusline: cannot read transcript #{Regexp.escape(locked_path)}: /, locked.stderr)
 
     overflow_path = transcript([%({"type":"assistant","message":{"id":"msg_overflow","usage":{"input_tokens":1e400}}})], name: "overflow_tokens.jsonl")
-    overflow = sandbox.tokens(overflow_path)
+    overflow = context(overflow_path)
     assert_equal [1, "", "statusline: cannot read transcript #{overflow_path}: Infinity\n"], [overflow.exit_code, overflow.stdout, overflow.stderr]
   end
 
-  it "tok の欄があっても、usage は 5h と 7d を同じに読み、画面の端で切れた判定も同じに働く" do
-    path = transcript([assistant(token_usage(input: 100_000, cache_read: 1_100_000, output: 34_567))])
-    whole = sandbox.screen_line(ctx: 20, five_hour: 47, seven_day: 56, transcript: path)
-    assert_includes whole, "tok 1.2M 92%"
-    assert_equal "5h 47% 7d 56%\n", sandbox.usage(whole).stdout
-
-    cut = ->(at) { "#{whole[/\A.*?#{Regexp.escape(at)}/]}…" }
-    inside_tok = sandbox.usage(cut.("tok 1.2M 9"))
-    assert_equal [0, "5h 47% 7d 56%\n"], [inside_tok.exit_code, inside_tok.stdout]
-
-    before_seven_day = sandbox.usage(cut.("47% "))
-    assert_equal [1, "statusline: the status line is cut off on the screen: 5h 47% 7d ?\n"],
-                 [before_seven_day.exit_code, before_seven_day.stderr]
-
-    without_seven_day = sandbox.screen_line(five_hour: 47, transcript: path)
-    assert_equal "5h 47% 7d 0%\n", sandbox.usage(without_seven_day).stdout
-
-    assert_equal "5h 47% 7d 0%\n", sandbox.usage(" Opus 5.5 │ 5h 47% │ tok 1.2M 92…").stdout
-  end
-
-  it "最後の返事の入力トークンが 20 万を超えた時だけ、ステータス行のモデルの後ろに欄が足され、context は over と出す（積み上げや出力では超えない）" do
-    seen = [200_000, 200_001].map do |size|
-      path = transcript([
-        assistant(token_usage(input: 150_000), id: "earlier"),
-        assistant(token_usage(input: 1, cache_creation: 2, cache_read: size - 3, output: 9_000), id: "last"),
-        assistant(token_usage, id: "api_error")
-      ], name: "context#{size}.jsonl")
-      after_model = plain(sandbox.line(ctx: 12.5, transcript: path, session_id: "s#{size}")).split("│")[1].strip
-      env = sandbox.tokens_env("CLAUDE_CODE_SESSION_ID" => "s#{size}")
-      given, recorded = [[path], []].map { |args| sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context", *args, env:).stdout.split }
-      assert_equal given, recorded
-      [given[1].to_i, given[2], after_model.start_with?("ctx")]
-    end
-
-    assert_equal [[200_000, "within", true], [200_001, "over", false]], seen
-  end
-
   def prompt(content = "次を頼む", **extra) = { "type" => "user", "message" => { "content" => content } }.merge(extra.transform_keys(&:to_s))
+
+  def call_with_text(usage) = { "type" => "assistant", "message" => { "usage" => usage, "content" => [{ "type" => "text" }] } }
 
   def reply_tokens(path) = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "reply-tokens", input: JSON.generate("transcript_path" => path), env: sandbox.tokens_env)
 
@@ -568,7 +453,7 @@ describe "statusline" do
     result = reply_tokens(path)
 
     assert_equal [0, ""], [result.exit_code, result.stderr]
-    assert_equal({ "systemMessage" => "tokens: this reply 5.0k (90% cached) · total 11.0k (68% cached)" }, JSON.parse(result.stdout))
+    assert_equal({ "systemMessage" => "tokens: this reply 5.0k (90% cached) · total 11.0k (68% cached) · context 1.0k" }, JSON.parse(result.stdout))
   end
 
   it "reply-tokens は作業中に届いたユーザーの発言も区切りにし、作業中に届いた通知は区切りにしない" do
@@ -601,13 +486,76 @@ describe "statusline" do
     assert_equal [[0, "", ""]] * 4, results.map { [it.exit_code, it.stdout, it.stderr] }
   end
 
+  it "reply-tokens は会話が 20 万トークンを超えている間だけ、同じ行に超えたことと引き継ぐことを足す" do
+    within, over = [200_000, 200_001].map { reply_message(sized(it)) }
+
+    assert_match(/ · context 200\.0k\z/, within)
+    assert_match(/\Atokens: this reply .+ · total .+ · context 200\.0k ⚠ 会話が20万トークンを超えている。引き継ぐ\z/, over)
+  end
+
+  it "reply-tokens は同じ message.id を1回だけ数え、usage の無い欄は 0 と数える" do
+    first = token_usage(input: 3_000, cache_creation: 500, cache_read: 7_000, output: 1_500)
+    second = { "input_tokens" => 200, "cache_read_input_tokens" => 300, "output_tokens" => 100 }
+    path = transcript([
+      "", "[]", assistant(first, id: "msg_a"), assistant(first, id: "msg_a"), assistant(second, id: "msg_b"),
+      { "type" => "assistant", "message" => { "usage" => token_usage(output: 40) } },
+      { "type" => "assistant", "message" => [] },
+      { "type" => "assistant", "message" => { "id" => "msg_bad_fields", "usage" => [] } },
+      { "type" => "user", "message" => { "usage" => token_usage(input: 999_999) } },
+      { "type" => "assistant", "message" => { "content" => [{ "type" => "text" }] } }
+    ])
+
+    assert_includes reply_message(path), "total 12.6k (66% cached)"
+  end
+
+  it "量の単位は元の量で決め、1,000 未満はそのまま、1,000 以上は k、1,000,000 以上は M で小数1桁に四捨五入する" do
+    { 999 => "999", 1_000 => "1.0k", 12_345 => "12.3k", 999_950 => "1000.0k", 1_000_000 => "1.0M", 1_250_000 => "1.3M" }.each do |amount, shown|
+      path = transcript([prompt, call_with_text(token_usage(input: amount))], name: "t#{amount}.jsonl")
+      assert_includes reply_message(path), "total #{shown} (0% cached)", amount.to_s
+    end
+  end
+
+  it "キャッシュの割合は100倍して整数に四捨五入し、分母が 0 なら 0% にする" do
+    { { cache_creation: 1, cache_read: 2, output: 1 } => "4 (67% cached)", { output: 5 } => "5 (0% cached)",
+      { input: 1, cache_read: 99 } => "100 (99% cached)", { input: 7, cache_read: 1 } => "8 (13% cached)" }.each_with_index do |(usage, shown), i|
+      path = transcript([prompt, call_with_text(token_usage(**usage))], name: "ratio#{i}.jsonl")
+      assert_includes reply_message(path), "total #{shown}", shown
+    end
+  end
+
+  it "context-notice は会話が 20 万トークンを超えている間、会話の量と引き継ぐことを、止めずに AI への追加の文脈として出す" do
+    result = notice_for(sized(250_000))
+
+    assert_equal [0, ""], [result.exit_code, result.stderr]
+    assert_equal({ "hookSpecificOutput" => { "hookEventName" => "UserPromptSubmit",
+                                             "additionalContext" => "会話が20万トークンを超えている（今 250.0k）。引き継ぐ: リードなら handoff スキルを呼び、ほかは区切りのいい所で新しい会話にする。" } },
+                 JSON.parse(result.stdout))
+  end
+
+  it "context-notice は、圧縮の区切りの後に返事が記録されるまでは、圧縮前の量で超えたと伝えず、後の返事が超えればまた伝える" do
+    boundary = { "type" => "system", "subtype" => "compact_boundary", "isSidechain" => false }
+    summary = prompt("summary", isCompactSummary: true)
+    compacted = [assistant(token_usage(input: 250_000), id: "before"), boundary, summary]
+    again = compacted + [assistant(token_usage(input: 210_000), id: "after")]
+
+    assert_equal "", notice_for(transcript(compacted, name: "compacted.jsonl")).stdout
+    assert_includes notice_for(transcript(again, name: "again.jsonl")).stdout, "今 210.0k"
+  end
+
+  it "context-notice は 20 万トークン以下の間と、記録か stdin が読めない時は、何も出さずに 0 で終わる" do
+    paths = [sized(200_000), sandbox.path("nowhere.jsonl"), transcript(["not json"], name: "broken.jsonl"), transcript([], name: "empty.jsonl"), nil]
+    results = paths.map { notice_for(it) } + [context_notice("")]
+
+    assert_equal [[0, "", ""]] * 6, results.map { [it.exit_code, it.stdout, it.stderr] }
+  end
+
   it "--help で使い方を出し、知らない引数は道具の名前つきの文で 1 で終わる" do
     help = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "--help")
     wrong = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "nope")
-    too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "tokens", "a", "b")
+    too_many = sandbox.run_ruby(StatuslineSandbox::STATUSLINE, "context", "a", "b")
 
-    assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("tokens [<transcript>]")]
-    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
-    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
+    assert_equal [0, true, true], [help.exit_code, help.stdout.include?("usage: statusline.rb"), help.stdout.include?("context-notice")]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [wrong.exit_code, wrong.stderr]
+    assert_equal [1, "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]\n"], [too_many.exit_code, too_many.stderr]
   end
 end

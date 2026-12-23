@@ -1,5 +1,7 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
 harness/** harness/test/run --changed
+claude/.claude/statusline.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
+test/claude/statusline_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
 # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
 harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1

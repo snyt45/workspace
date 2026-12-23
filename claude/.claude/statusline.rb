@@ -4,7 +4,7 @@ require "open3"
 require "tmpdir"
 
 CONTEXT_LIMIT = 200_000
-CONTEXT_MARK = "over #{CONTEXT_LIMIT / 1000}k"
+OVER_LIMIT_TEXT = "会話が#{CONTEXT_LIMIT / 10_000}万トークンを超えている"
 
 USAGE = <<~TEXT
   statusline - the status line of Claude Code: model │ ctx │ 5h │ 7d, each field "name bar N%"; the layout (rows, bar width) shrinks to fit the hc terminal width (see LAYOUTS)
@@ -12,13 +12,15 @@ USAGE = <<~TEXT
          statusline.rb usage [<terminal>]   print "5h 47% 7d 56%" read from the status line on the hc screen
                                             (default $HC_TERMINAL_ID; a 5h or 7d field Claude Code did not show reads as 0%;
                                             one cut off at the edge of the screen is an error: exit 1, "7d ?" on stderr)
-         statusline.rb tokens [<transcript>] print "tokens 1234567 cache 92%" from a transcript
-                                            (default: the transcript kept by the last status line of this session)
-         statusline.rb context [<transcript>] print "context <tokens> <over|within> <limit>": the input tokens of the last reply;
-                                            over #{CONTEXT_LIMIT} tokens, the status line shows "#{CONTEXT_MARK}" after the model
+         statusline.rb context [<transcript>] print "context <tokens> <over|within> <limit>": the input tokens of the last reply
+                                            (0 right after a compaction, until the next reply)
          statusline.rb reply-tokens         Stop hook: from the hook JSON on stdin, print a systemMessage
-                                            "tokens: this reply 182.0k (94% cached) · total 9.2M (96% cached)" (subagents not counted);
+                                            "tokens: this reply 182.0k (94% cached) · total 9.2M (96% cached) · context 150.0k" (subagents not counted),
+                                            with a request to hand over when the context is over #{CONTEXT_LIMIT} tokens;
                                             an unreadable transcript prints nothing and exits 0
+         statusline.rb context-notice       UserPromptSubmit hook: from the hook JSON on stdin, over #{CONTEXT_LIMIT} tokens print
+                                            additionalContext that tells the AI to hand over (the prompt is not blocked);
+                                            otherwise, or with an unreadable transcript, print nothing and exit 0
        statusline.rb pace                 print JSON for start-worker: claude {used, elapsed} percents per window (null when unreadable)
                                           and the cxgo percents saved within the last hour
 TEXT
@@ -43,8 +45,7 @@ CTX_PLACE = %w[context_window]
 USAGE_LABELS = %w[5h 7d]
 MAIN_LABELS = %w[ctx 5h 7d].freeze
 SYSTEM_LABELS = %w[cpu mem disk].freeze
-TAIL_LABELS = %w[tok].freeze
-DISPLAY_ORDER = MAIN_LABELS + SYSTEM_LABELS + TAIL_LABELS
+DISPLAY_ORDER = MAIN_LABELS + SYSTEM_LABELS
 SHOWN_AFTER = USAGE_LABELS.to_h { |label| [label, DISPLAY_ORDER.drop(DISPLAY_ORDER.index(label) + 1)] }
 UNREADABLE = "?"
 DISK = "/System/Volumes/Data"
@@ -157,16 +158,16 @@ def main(argv)
     puts USAGE
   elsif argv == ["reply-tokens"]
     cmd_reply_tokens(STDIN.read)
+  elsif argv == ["context-notice"]
+    cmd_context_notice(STDIN.read)
   elsif argv == ["pace"]
     puts JSON.generate("claude" => ClaudeSubscription.pace(Time.now.to_i), "cxgo" => OpenCodeGo.fresh_cache(3600) || {})
   elsif argv.first == "usage" && argv.size <= 2
     cmd_usage(argv[1] || ENV["HC_TERMINAL_ID"] || abort("statusline: $HC_TERMINAL_ID is not set (run inside a hc terminal)"))
-  elsif argv.first == "tokens" && argv.size <= 2
-    cmd_tokens(argv[1])
   elsif argv.first == "context" && argv.size <= 2
     cmd_context(argv[1])
   else
-    abort "statusline: usage: statusline.rb [reply-tokens | pace | usage [<terminal>] | tokens [<transcript>] | context [<transcript>]]"
+    abort "statusline: usage: statusline.rb [reply-tokens | context-notice | pace | usage [<terminal>] | context [<transcript>]]"
   end
 end
 
@@ -181,16 +182,14 @@ def cmd_line(status)
   fields.merge!(usage_source.limits(status))
   ClaudeSubscription.remember(status) if usage_source == ClaudeSubscription
   fields.merge!(system_percents)
-  fields.merge!(transcript_fields(transcript))
   cols = terminal&.fetch("cols", nil)
   rows = LAYOUTS.map { render(it, model, fields) }.find { |laid_out| cols.nil? || laid_out.map { visible_width(it) }.max <= cols }
   print((rows || render(LAYOUTS.last, model, fields)).join("\n"))
 end
 
 def render(layout, model, fields)
-  first = [model, fields["over"]].compact + MAIN_LABELS.filter_map { |label| field(label, fields[label], layout[:main]) if fields.key?(label) }
+  first = [model] + MAIN_LABELS.filter_map { |label| field(label, fields[label], layout[:main]) if fields.key?(label) }
   second = SYSTEM_LABELS.filter_map { |label| field(label, fields[label], layout[:system]) if fields.key?(label) }
-  second += TAIL_LABELS.filter_map { fields[it] if fields.key?(it) }
   layout[:rows] == 1 ? [row(first + second)] : [row(first), row(second)].reject { it.empty? }
 end
 
@@ -233,13 +232,6 @@ def cmd_usage(terminal)
   puts shown
 end
 
-def cmd_tokens(transcript)
-  usage = read_transcript(transcript || recorded_transcript).totals
-  puts "tokens #{token_total(usage)} cache #{cache_percent(usage)}%"
-rescue TranscriptError => e
-  abort "statusline: #{e.message}"
-end
-
 def cmd_context(transcript)
   context = read_transcript(transcript || recorded_transcript).context
   puts "context #{context} #{over_limit?(context) ? "over" : "within"} #{CONTEXT_LIMIT}"
@@ -250,8 +242,19 @@ end
 def cmd_reply_tokens(input)
   hook = JSON.parse(input)
   transcript = read_answered_transcript(hook["transcript_path"])
-  message = "tokens: this reply #{usage_summary(transcript.reply)} · total #{usage_summary(transcript.totals)}"
+  message = "tokens: this reply #{usage_summary(transcript.reply)} · total #{usage_summary(transcript.totals)} · context #{compact_tokens(transcript.context)}"
+  message += " ⚠ #{OVER_LIMIT_TEXT}。引き継ぐ" if over_limit?(transcript.context)
   puts JSON.generate("systemMessage" => message)
+rescue TranscriptError, JSON::ParserError
+  nil
+end
+
+def cmd_context_notice(input)
+  context = read_transcript(JSON.parse(input)["transcript_path"]).context
+  return unless over_limit?(context)
+
+  notice = "#{OVER_LIMIT_TEXT}（今 #{compact_tokens(context)}）。引き継ぐ: リードなら handoff スキルを呼び、ほかは区切りのいい所で新しい会話にする。"
+  puts JSON.generate("hookSpecificOutput" => { "hookEventName" => "UserPromptSubmit", "additionalContext" => notice })
 rescue TranscriptError, JSON::ParserError
   nil
 end
@@ -338,6 +341,7 @@ def read_transcript(path)
     next unless entry.is_a?(Hash)
 
     reply.clear if typed_prompt?(entry)
+    context = 0 if entry["subtype"] == "compact_boundary"
     answered = answer_text?(entry) if %w[user assistant].include?(entry["type"]) && !entry["isSidechain"]
     next unless entry["type"] == "assistant"
 
@@ -375,16 +379,6 @@ def token_total(usage) = TOKEN_FIELDS.sum { usage[it] }
 def cache_percent(usage)
   input = CACHE_INPUT_FIELDS.sum { usage[it] }
   input.zero? ? 0 : (usage[CACHE_READ] * 200 + input) / (2 * input)
-end
-
-def transcript_fields(path)
-  transcript = read_transcript(path)
-  usage = transcript.totals
-  fields = { "tok" => "tok #{compact_tokens(token_total(usage))} #{cache_percent(usage)}%" }
-  fields["over"] = "#{color(100)}#{CONTEXT_MARK}#{RESET}" if over_limit?(transcript.context)
-  fields
-rescue TranscriptError
-  {}
 end
 
 def compact_tokens(count)
