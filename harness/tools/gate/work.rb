@@ -47,8 +47,7 @@ class Gate::Work
   end
 
   def own_change
-    paths = carried.is_a?(Hash) ? carried.keys : carried
-    Change.new(@repo, from: "HEAD", tree: @repo.tree_without(paths, @repo.tree_now))
+    Change.new(@repo, from: "HEAD", tree: @repo.tree_without(carried, @repo.tree_now))
   end
 
   def previous_attempt = @records.previous_attempt(plan_file, @repo.head, attempts)&.then { it if @repo.try("cat-file", "-e", it["tree"].to_s) }
