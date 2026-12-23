@@ -17,6 +17,10 @@ test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/context_t
 nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
 test/nvim/preview_plugin_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
 test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
+scripts/system.sh /opt/homebrew/opt/ruby/bin/ruby test/scripts/system_test.rb
+test/scripts/system_test.rb /opt/homebrew/opt/ruby/bin/ruby test/scripts/system_test.rb
+zsh/.zshrc.d/history.zsh /opt/homebrew/opt/ruby/bin/ruby test/zsh/history_test.rb
+test/zsh/history_test.rb /opt/homebrew/opt/ruby/bin/ruby test/zsh/history_test.rb
 # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
 harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1
