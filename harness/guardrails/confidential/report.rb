@@ -23,7 +23,5 @@ module Confidential
     end
 
     def unchecked? = !@unchecked.empty?
-
-    def problems = findings.map(&:text) + (unchecked? ? notes : [])
   end
 end

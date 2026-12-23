@@ -9,7 +9,6 @@ class GateWorld < Sandbox
   SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
   PURPOSE = "目的"
-  attr_accessor :without_gitleaks
   def initialize
     super
     repo = git_repository("repo")
@@ -39,8 +38,7 @@ class GateWorld < Sandbox
     write("bin/fake-claude", script.sub("\n", "\n#{rewrite}\n"), executable: true)
   end
   def env
-    path_env = @without_gitleaks ? [path("bin"), "/usr/bin", "/bin"].join(":") : "#{path('bin')}:#{ENV['PATH']}"
-    { "PATH" => path_env, "CONFIDENTIAL_WORDS" => path("no-words"), "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
+    { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
   end
   def gate(*args, at: repo) = run([GATE, *args], env:, chdir: at)
   private
@@ -218,46 +216,6 @@ RSpec.part do
       commit_in(side)
       world.git(repo, "worktree", "remove", side)
       expect(world.gate("log").stdout).to include(GateWorld::TITLE, "side")
-    end
-  end
-  requirement "gate は、変えたファイルに秘密情報があると、check を通さず、値は出さずに場所を知らせる" do
-    it "止める" do
-      secret = Sandbox::FAKE_TOKEN
-      open_and_change("TOKEN = \"#{secret}\"\n")
-      world.write("repo/app/new.txt", "TOKEN = \"#{secret}\"\n")
-      result = world.gate("check")
-      expect(result.exit_code).to eq 1
-      expect(result.output).to include("app/a.txt:1", "app/new.txt:1")
-      expect(result.output).not_to include(secret)
-    end
-  end
-  requirement "gate は、秘密情報の検査で変えたファイルだけを調べ、変えていないファイルの鍵では止めない" do
-    it "変えていないファイルの鍵では止めない" do
-      world.write("repo/app/b.txt", "TOKEN = \"#{Sandbox::FAKE_TOKEN}\"\n")
-      world.git(repo, "add", "app/b.txt")
-      world.git(repo, "commit", "-q", "-m", "old secret")
-      open_and_change
-      result = world.gate("check")
-      expect(result.exit_code).to eq 0
-      expect(result.output).not_to include("app/b.txt")
-    end
-  end
-  requirement "gate は、秘密情報を調べられないと、check を通さず、調べられなかったと知らせる" do
-    it "止める" do
-      world.without_gitleaks = true
-      open_and_change("TOKEN = \"#{Sandbox::FAKE_TOKEN}\"\n")
-      result = world.gate("check")
-      expect(result.exit_code).to eq 1
-      expect(result.output).to include("gitleaks")
-      expect(result.output).not_to include(Sandbox::FAKE_TOKEN)
-    end
-    it "gitleaks が失敗しても止める" do
-      world.fake_command("gitleaks", exit_code: 2, then_ruby: "warn \"gitleaks-broke\"")
-      open_and_change("TOKEN = \"#{Sandbox::FAKE_TOKEN}\"\n")
-      result = world.gate("check")
-      expect(result.exit_code).to eq 1
-      expect(result.output).to include("gitleaks-broke")
-      expect(result.output).not_to include(Sandbox::FAKE_TOKEN)
     end
   end
   requirement "gate は、範囲のファイルにコメントを足すと、check を通さず、足した場所を知らせる" do
@@ -662,18 +620,6 @@ RSpec.part do
       expect(result.exit_code).to eq 1
       expect(result.output).to include("required finding: F1")
       expect(result.output).not_to include("optional finding")
-    end
-  end
-  requirement "gate は、社内の語の一覧が壊れていると、check を通さず、理由を1行で出す" do
-    it "理由を1行で出す" do
-      open_and_change
-      world.write("no-words", "(\n")
-      result = world.gate("check")
-      expect(result.exit_code).to eq 1
-      expect(result.output).to include("✗ secrets", "could not check")
-      expect(result.output.lines.grep(/could not check/).size).to eq 1
-      expect(result.output).not_to include(".rb:")
-      expect(world.gate("ok").exit_code).to eq 1
     end
   end
   requirement "gate は、範囲の外の変更か .gate の検査の失敗があると、review を呼ばずに止める" do

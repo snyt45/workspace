@@ -1,4 +1,4 @@
-# guardrails/confidential の scan（hook と gate が呼ぶ）が読む、社外秘の語の一覧の見本。公開リポジトリのときだけ調べる。
+# guardrails/confidential の scan（hook が呼ぶ）が読む、社外秘の語の一覧の見本。公開リポジトリのときだけ調べる。
 # 使い方: このファイルを同じフォルダ（harness/guardrails/confidential）に internal-words という名前で写し、下の例を本物の語に書き換える。
 #   cp internal-words.sample internal-words && chmod 600 internal-words
 # internal-words は .gitignore 済みで、GitHub には上がらない（このファイルだけが上がる）。

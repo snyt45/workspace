@@ -1,7 +1,6 @@
 require_relative "../review/diff_review"
 require_relative "comments"
 require_relative "screen"
-require_relative "../../guardrails/confidential/scan"
 require_relative "work"
 
 class Gate::Check
@@ -59,24 +58,16 @@ class Gate::Check
   end
 
   def check_rows
-    secrets = @screen.check("secrets") { secrets_problems }
     commented = @screen.check("comments") { comment_problems }
     @screen.rows("checks", *(comments & @work.approved_comments).map { "    approved: #{it}" })
     commands = @work.dotgate.checks(@change.paths).map { |command| @screen.check(command) { output_when_failed(command) } }
-    secrets && commented && commands.all?
+    commented && commands.all?
   end
 
   def comment_problems
     found = comments
     @work.approve_comments(found) if @approving
     found - @work.approved_comments
-  end
-
-  def secrets_problems
-    paths = @change.paths.map { File.join(@work.repo.dir, it) }
-    Confidential::Scan.new(@work.repo.dir).call("files", *paths).problems
-  rescue StandardError => e
-    ["could not check: #{e.message.lines.first.to_s.strip}"]
   end
 
   def output_when_failed(command)

@@ -54,14 +54,6 @@ RSpec.part do
     world.git(repo, "switch", "-q", "main")
   end
 
-  def gate_problems
-    script = 'require ARGV[0]; puts Confidential::Scan.new(ARGV[1]).call("files", File.join(ARGV[1], "doc.md")).problems'
-    scan = File.join(DOTFILES, "harness/guardrails/confidential/scan")
-    result = world.run([RbConfig.ruby, "-e", script, scan, repo], env: env)
-    expect(result.stderr).to be_empty
-    result.stdout.lines(chomp: true)
-  end
-
   def env(extra = {})
     { "TMPDIR" => world.root, "CONFIDENTIAL_WORDS" => world.path("words") }.merge(extra)
   end
@@ -516,21 +508,11 @@ RSpec.part do
     end
   end
 
-  requirement "社内の語の一覧があり、公開かどうか分からないと、confidential は、gate check の検査を理由を出して不合格にする" do
-    it "不合格になる" do
-      words
-      world.fake_command("gh", exit_code: 1)
-      remote
-      expect(gate_problems).to include(a_string_including("cannot tell whether the repository is public"))
-    end
-  end
-
   requirement "リモートの無いリポジトリでは、confidential は、公開でないとして、社内の語を調べずに通す" do
     it "gh を呼ばずに通す" do
       words
       world.fake_command("gh", exit_code: 1)
       stage("doc.md", "#{WORD}の設計\n")
-      expect(gate_problems).to be_empty
       expect(verdict(hook("git commit -m x"))).to eq :pass
       expect(world.calls("gh")).to be_empty
     end
