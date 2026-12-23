@@ -12,7 +12,7 @@
 
 ## 直して公開した後の、最後の仕事
 
-- ~/.claude/skills/write-doc/prompts/read-page.md の読み方で、公開されたページを保存する
+- Artifact の read（action: "read"、url: 今回の値の「ページの url」、paths: ["index.html"]）で、公開されたページを保存する
 - 保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる
 
 ```

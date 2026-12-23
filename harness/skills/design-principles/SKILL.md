@@ -98,15 +98,6 @@ AI で作ったコードは、やりたいことは動いていても、知識�
 
 例：
 - 名詞を落とさない命名（`count` ではなく `point_record_count`）
-- 筋書きがそのまま `call` になる形（review）:
-  ```ruby
-  def call   # Cli: 差分を調べ、結果を保存し、合否を出す
-    return show_usage if usage_asked?
-    result = review_changes
-    save_result(result)
-    report(result)
-  end
-  ```
 
 ## レビューするとき
 

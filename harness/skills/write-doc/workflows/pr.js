@@ -60,7 +60,7 @@ ${description.markdown}
 const request = args || {}
 const baseBranch = request.base || 'main'
 const onePagePath = request.onePage || defaultOnePagePath(request.repo || '')
-const PR_WRITING_RULES = '- まだ push していない変更は書かない\n- 経緯は書かない。今の差分が何をするかだけ\n- 見出しは ##'
+const PR_WRITING_RULES = '- 見出しは ##'
 
 const DEFAULT_SECTIONS = [
   {
