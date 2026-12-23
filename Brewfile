@@ -2,9 +2,12 @@
 tap "anomalyco/tap"
 
 # CLI ツール
+brew "awscli"
 brew "fd"
 brew "fzf"
 brew "gh"
+brew "git"
+brew "kubernetes-cli"
 brew "lazydocker"
 brew "lazygit"
 brew "libpq" # toypo-api の .wt.sh が db:prepare の psql に使う
@@ -16,6 +19,7 @@ brew "ruby" # dotfiles の道具・hook・テストの Ruby（1行目の #!/opt/
 brew "pure"
 brew "zoxide"
 brew "tree-sitter-cli"
+brew "uv"
 brew "zsh-autosuggestions"
 
 # アプリケーション
@@ -26,10 +30,12 @@ cask "docker-desktop"
 cask "dockdoor"
 cask "dropbox"
 cask "flux-app"
+cask "gather"
 cask "google-chrome"
 cask "google-japanese-ime"
 cask "karabiner-elements"
 cask "herdr-app"
+cask "obsidian"
 cask "raycast"
 cask "scroll-reverser"
 cask "slack"
