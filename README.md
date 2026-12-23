@@ -5,21 +5,6 @@
 - MacBookPro(M4)
 - macOS 27 系
 
-## 構成
-
-| レイヤー | ツール |
-|----------|--------|
-| エージェントマルチプレクサ | herdr-app |
-| エディタ(CLI) | Neovim |
-| Git UI (TUI) | lazygit / lazydocker |
-| PRレビュー | diffview-plus.nvim + gitsigns |
-| AIコーディング | Claude Code (`cx`) |
-| シェル | zsh + pure |
-| 検索 | fzf, ripgrep, fd |
-| バージョン管理 | mise |
-| キーリマッパー | karabiner |
-| ウィンドウマネージャー | Spaceman |
-
 ## セットアップ
 
 ### 1. リストア手順
@@ -47,9 +32,10 @@ brew install git mise
 
 ```sh
 git clone https://github.com/snyt45/workspace.git $HOME/.dotfiles
+cd $HOME/.dotfiles
 ```
 
-### 4. setup の前に2つ
+### 4. setup の前の準備
 
 - GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
 - guardrails/command の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
@@ -64,9 +50,14 @@ cp harness/guardrails/command/production-words.sample harness/guardrails/command
 ### 5. セットアップ
 
 ```sh
-cd $HOME/.dotfiles
 mise trust
 mise run setup
+```
+
+終わったら Mac を再起動し、nvim が使う ruby-lsp を入れる（もう入っていても害は無い。再起動の前は mise の Ruby が使われず、別の Ruby に入ってしまう）。
+
+```sh
+cd $HOME/.dotfiles && gem install ruby-lsp
 ```
 
 ### 6. 手動セットアップ
@@ -98,20 +89,15 @@ brew upgrade
 | `mise run test` | リポジトリのテスト（`*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |
 
-`packages`（`brew bundle`。Brewfile 全体の版が上がる）を呼ぶのは `setup` だけ。ほかのタスクは `wait_for` で、`setup` の中で走る時の順番だけ決めている。単独で打つと、前提の物（`gh` や `npm` など）が無ければ、そのコマンドが「見つからない」と出て止まる。
+## シンボリックリンク
 
-道具とテストは Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`、Brewfile の `ruby`）で動くので、`packages` の後でないと動かない。`mise.toml` の ruby は、dotfiles の中で打つ `ruby` と、nvim の ruby-lsp が使う。版は Homebrew の Ruby とそろえる。
+`mise run link` で張る。どのファイルをどこへリンクするかは `scripts/link.rb --help`。
 
-## シンボリックリンクの仕組み
-
-`scripts/link.rb` は、dotfiles の各パッケージのファイルを `$HOME` の同じ場所へファイル単位でリンクし、dotfiles から消えたファイルの切れたリンクを掃除する。決まりの全部は `scripts/link.rb --help`。
-
-- dotfiles直下のディレクトリは、`scripts/link.rb` の `NOT_PACKAGES`（リンクしないフォルダ）と隠しフォルダ（`.git` など）以外すべて `$HOME` へリンクされる（stow規約: 各パッケージは `$HOME` 相対パスで配置）
-- スキル: `claude/.claude/skills/` に置き（`harness/skills/` へ移した物は、そこへの相対リンクを置く）、`~/.claude/skills` へリンクする（外部由来は vendor 方式: 上流からコピーして取り込み、更新は再コピー）
+- スキル: `claude/.claude/skills/` に置く（`harness/skills/` へ移した物は、そこへの相対リンクを置く）。外部由来は vendor 方式で、上流からコピーして取り込み、更新は再コピー
   - `gh-stack` は、`github/gh-stack` の v0.3.0 のタグの `skills/gh-stack` を写した物
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）
 
 ## ハーネス
 
-ハーネスは、AI が作るコードや文書を、計画を開き、確かめ、コミットして取り込むまでの1本のレールに載せる、モデルの外で動く枠組み。4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届くまでを扱う。何をする物かと部品の一覧は [harness/README.md](harness/README.md) にある。
+ハーネスは、AI が作るコードや文書を、計画を開き、確かめ、コミットして取り込むまでの1本のレールに載せる、モデルの外で動く枠組み。詳しくは [harness/README.md](harness/README.md)。

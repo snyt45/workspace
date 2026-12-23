@@ -3,7 +3,7 @@
 このドキュメントは、自動化できない設定項目をまとめたものです。  
 `mise run setup` 実行後に、このガイドに従って設定を行ってください。
 
-## 📦 手動インストールが必要なアプリ
+## 📦 手動で入れるアプリ
 
 ### Amphetamine
 
@@ -17,6 +17,9 @@ Anker PowerConf C300 Web カメラ用アプリ
 
 - **ダウンロード**: https://us.ankerwork.com/pages/download-software
 - **選択**: Mac 版をダウンロード
+- **設定**
+  - 解像度: 720P
+  - 画角とフレーム: 78°
 
 ### CleanShot X
 
@@ -24,6 +27,9 @@ Anker PowerConf C300 Web カメラ用アプリ
 
 - **ダウンロード**: https://licenses.cleanshot.com/download/cleanshotx
 - **備考**: ライセンスキーが必要
+- **設定**
+  - 初回設定で macOS のスクリーンショットショートカットを無効化
+  - Settings > General > Startup: ON
 
 ### KensingtonWorks
 
@@ -31,18 +37,22 @@ SlimBlade Pro トラックボール用アプリ
 
 - **ダウンロード**: https://www.kensington.com/ja-jp/p/製品/コントロール/トラックボール/slimblade-proトラックボール3/
 - **場所**: ページ下部「マニュアル＆サポート」>「Kensington Konnect Trackballs for Mac 1.0.0」
+- **ボタン設定**
+  - 左上: バック
+  - 右上: フォワード
+- **ポインター設定**
+  - 加速を有効化
+  - デフォルトの速度: +2
 
 ## ⚙️ アプリケーション設定
 
-### 主要アプリ
+### Google Chrome
 
-#### Google Chrome
-
-- 規定のブラウザに設定
+- 既定のブラウザに設定
 - 各アカウントでサインイン
 - 設定 > プライバシーとセキュリティ > 広告プライバシー > 広告のトピック > OFF
 
-#### Google 日本語入力
+### Google 日本語入力
 
 - **入力ソースの設定**
   - システム環境設定 > キーボード > 入力ソース > 編集
@@ -57,11 +67,11 @@ SlimBlade Pro トラックボール用アプリ
   - 右上の IME アイコン > 環境設定 > 一般
     - スペースの入力: 半角
 
-#### Karabiner Elements
+### Karabiner Elements
 
 - アプリを起動して権限を許可
 
-#### Scroll Reverser
+### Scroll Reverser
 
 - **基本設定**
   - アクセシビリティのアクセスを有効化
@@ -72,64 +82,43 @@ SlimBlade Pro トラックボール用アプリ
 - **自動起動**
   - アプリ > ログイン時に開始にチェック
 
-#### SlimBlade Pro（KensingtonWorks）
-
-- **ボタン設定**
-  - 左上: バック
-  - 右上: フォワード
-- **ポインター設定**
-  - 加速を有効化
-  - デフォルトの速度: +2
-
-### その他のアプリ
-
-#### Ankerwork
-
-- 解像度: 720P
-- 画角とフレーム: 78°
-
-#### CleanShot X
-
-- 初回設定で macOS のスクリーンショットショートカットを無効化
-- Settings > General > Startup: ON
-
-#### Docker Desktop
+### Docker Desktop
 
 - 起動後、Settings > General > Start Docker Desktop when you sign in: ON
 
-#### Dropbox
+### Dropbox
 
 - ファイルの同期方法: ローカル
 - PC バックアップ: スキップ
 
-#### Raycast
+### Raycast
 
 - ホットキー設定（Option+Space）
 - Spotlight のホットキーを無効化
 
-#### Slack
+### Slack
 
 - 各ワークスペースにサインイン
 
-#### Zoom
+### Zoom
 
 - ビデオ: ミーティング参加時にビデオをオフ
 - オーディオ: ミーティング参加時にマイクをミュート
 - 背景とエフェクト: ぼかしに設定
 
-#### 1Password
+### 1Password
 
 1Passwordアプリを開いてアカウントにログイン
 
 ## 🖥️ 開発環境
 
-### dotfiles の中の Ruby
-
-`mise.toml` の `[tools] ruby` は、dotfiles の中で打つ `ruby` と、.rb を nvim で開いたときの ruby_lsp が使う。道具は Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`）で動くので、Homebrew の Ruby の版が上がったら、`mise.toml` の版も同じにする。`mise run tools` で入り、ruby-lsp は `~/.default-gems` から一緒に入る。入っていなければ `cd ~/.dotfiles && gem install ruby-lsp` を打つ。
-
 ### herdr-app の mod
 
-自分の mod・レイアウト・テーマ・背景は `mise run herdr-mods` で入れる（`mise run setup` にも入っている）。mod の字のフォントは、`brew bundle --file ~/work/herdr-mods/Brewfile` で入れる。mod の説明は `~/work/herdr-mods/README.md` にある。
+mod の字のフォントを入れる。
+
+```sh
+brew bundle --file ~/work/herdr-mods/Brewfile
+```
 
 ### cxgo（OpenCode Go）
 
@@ -138,7 +127,3 @@ SlimBlade Pro トラックボール用アプリ
 ```sh
 security add-generic-password -a "$USER" -s OPENCODE_GO_KEY -w
 ```
-
-### ハーネス
-
-ハーネスを使う前に、README の「4. setup の前に2つ」のとおりに準備し、`mise run setup` を流す。

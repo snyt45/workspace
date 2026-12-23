@@ -1,4 +1,5 @@
 [tools]
+# Homebrew の Ruby の版が上がったら、ここも同じ版にする
 ruby = "4.0.10"
 
 [tasks.setup]
