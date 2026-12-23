@@ -1,4 +1,4 @@
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class LinkSandbox < Sandbox
   LINK = File.join(DOTFILES, "scripts/link.rb")

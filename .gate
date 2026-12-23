@@ -22,6 +22,7 @@ harness/tools/review/prompts/confirm.md harness/tools/review/samples/measure --a
 harness/tools/review/prompts.rb harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/plan.md harness/tools/review/samples/measure --plans --allow 0
 harness/tools/review/prompts.rb harness/tools/review/samples/measure --plans --allow 0
+test/support/** scripts/run_tests.rb
 @merge harness/test/run
 @merge scripts/run_tests.rb
 @cleanup wt rm

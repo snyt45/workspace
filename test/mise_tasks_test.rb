@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/sandbox"
+require_relative "../harness/test/sandbox"
 
 describe "mise.toml のタスク" do
   tasks = File.read(File.join(Sandbox::DOTFILES, "mise.toml")).split(/^\[tasks\.([\w-]+)\]\n/).drop(1).each_slice(2).to_h do |name, body|

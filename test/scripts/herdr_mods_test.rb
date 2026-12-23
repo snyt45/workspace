@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "../support/sandbox"
+require_relative "../../harness/test/sandbox"
 
 describe "mise run herdr-mods" do
   task = File.read(File.join(Sandbox::DOTFILES, "mise.toml"))[/^\[tasks\.herdr-mods\]\n.*?^run = '''\n(.*?)^'''/m, 1]

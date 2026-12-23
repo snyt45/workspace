@@ -1,5 +1,5 @@
 require "json"
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class NvimSandbox < Sandbox
   Keymap = Data.define(:mode, :lhs, :scope)

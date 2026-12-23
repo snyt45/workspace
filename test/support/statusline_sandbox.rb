@@ -1,5 +1,5 @@
 require "json"
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class StatuslineSandbox < Sandbox
   STATUSLINE = File.join(DOTFILES, "claude/.claude/statusline.rb")

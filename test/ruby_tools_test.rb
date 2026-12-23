@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/sandbox"
+require_relative "../harness/test/sandbox"
 
 describe "Ruby の道具" do
   shebangs = ["#!/opt/homebrew/opt/ruby/bin/ruby", "#!/opt/homebrew/opt/ruby/bin/ruby -EUTF-8"]

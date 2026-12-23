@@ -1,4 +1,4 @@
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class ObsidianLinkSandbox < Sandbox
   HOOK = File.join(DOTFILES, "claude/.claude/hooks/obsidian_link/obsidian_link.rb")

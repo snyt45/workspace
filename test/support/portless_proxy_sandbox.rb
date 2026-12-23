@@ -1,4 +1,4 @@
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class PortlessProxySandbox < Sandbox
   INSTALL = File.join(DOTFILES, "scripts/portless-proxy/install.sh")

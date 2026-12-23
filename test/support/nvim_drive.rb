@@ -1,4 +1,4 @@
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 module NvimDrive
   ANSWER = { result: "これは答えです", session_id: "sess-1", is_error: false }.to_json

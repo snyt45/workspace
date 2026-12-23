@@ -1,5 +1,5 @@
 require "fileutils"
-require_relative "sandbox"
+require_relative "../../harness/test/sandbox"
 
 class RunTestsSandbox < Sandbox
   RUN_TESTS = File.join(DOTFILES, "scripts/run_tests.rb")

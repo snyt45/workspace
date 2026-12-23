@@ -1,5 +1,5 @@
 require "minitest/autorun"
-require_relative "support/sandbox"
+require_relative "../harness/test/sandbox"
 
 describe "Sandbox のホームと後始末" do
   let(:sandbox) { Sandbox.new }
