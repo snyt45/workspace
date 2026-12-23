@@ -1,7 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "ENABLE_LSP_TOOL": "1",
     "CLAUDE_CODE_WEB_SEARCH_MODEL": "haiku"
   },
   "attribution": {
@@ -231,19 +230,10 @@
     "type": "command",
     "command": "~/.claude/statusline.rb"
   },
-  "enabledPlugins": {
-    "ruby-lsp@claude-plugins-official": true
-  },
   "outputStyle": "Concise",
   "language": "ja",
   "effortLevel": "high",
   "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "medium"
-    },
     "claude-fable-5-2": {
       "effortLevel": "high"
     },
