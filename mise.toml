@@ -1,5 +1,5 @@
 [tools]
-ruby = "3.3.14"
+ruby = "4.0.10"
 
 [tasks.setup]
 description = "全セットアップ実行"

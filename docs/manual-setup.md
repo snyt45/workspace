@@ -123,9 +123,9 @@ SlimBlade Pro トラックボール用アプリ
 
 ## 🖥️ 開発環境
 
-### dotfiles の中の Ruby（nvim の ruby_lsp 用）
+### dotfiles の中の Ruby
 
-`mise.toml` の `[tools] ruby` は、dotfiles の .rb を nvim で開いたときの ruby_lsp のためだけにある（道具は Homebrew の Ruby、`#!/opt/homebrew/opt/ruby/bin/ruby` で動く）。`mise run tools` で入り、ruby-lsp は `~/.default-gems` から一緒に入る。入っていなければ `cd ~/.dotfiles && gem install ruby-lsp` を打つ。
+`mise.toml` の `[tools] ruby` は、dotfiles の中で打つ `ruby` と、.rb を nvim で開いたときの ruby_lsp が使う。道具は Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`）で動くので、Homebrew の Ruby の版が上がったら、`mise.toml` の版も同じにする。`mise run tools` で入り、ruby-lsp は `~/.default-gems` から一緒に入る。入っていなければ `cd ~/.dotfiles && gem install ruby-lsp` を打つ。
 
 ### herdr-app の mod
 

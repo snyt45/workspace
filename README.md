@@ -100,7 +100,7 @@ brew upgrade
 
 `packages`（`brew bundle`。Brewfile 全体の版が上がる）を呼ぶのは `setup` だけ。ほかのタスクは `wait_for` で、`setup` の中で走る時の順番だけ決めている。単独で打つと、前提の物（`gh` や `npm` など）が無ければ、そのコマンドが「見つからない」と出て止まる。
 
-道具とテストは Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`、Brewfile の `ruby`）で動くので、`packages` の後でないと動かない。`mise.toml` の ruby は、nvim の ruby-lsp を dotfiles の中で動かすためだけに入れている。
+道具とテストは Homebrew の Ruby（`#!/opt/homebrew/opt/ruby/bin/ruby`、Brewfile の `ruby`）で動くので、`packages` の後でないと動かない。`mise.toml` の ruby は、dotfiles の中で打つ `ruby` と、nvim の ruby-lsp が使う。版は Homebrew の Ruby とそろえる。
 
 ## シンボリックリンクの仕組み
 

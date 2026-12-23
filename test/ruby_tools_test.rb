@@ -11,6 +11,13 @@ describe "Ruby の道具" do
     assert_equal [], ruby_tools.reject { shebangs.include?(File.foreach(it).first.chomp) && File.executable?(it) }
   end
 
+  it "dotfiles の中で打つ ruby（mise.toml）は、Homebrew の Ruby と同じ系を使う" do
+    mise = File.read(File.join(Sandbox::DOTFILES, "mise.toml"))[/^ruby = "(\d+\.\d+)/, 1]
+    homebrew = `/opt/homebrew/opt/ruby/bin/ruby -e 'print RUBY_VERSION'`[/\A\d+\.\d+/]
+
+    assert_equal homebrew, mise
+  end
+
   it "hook とステータス行の登録に Ruby の場所を書かない（1行目に任せる）" do
     settings = File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))
 
