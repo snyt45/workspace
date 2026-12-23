@@ -15,22 +15,29 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
 
 ## 成果物が基準に届くまで
 
-1. 計画を開く（lead）: 計画を YAML（title・purpose・spec・scope・design）で書き、worktree を作って、そこで `gate start <計画.yml>` を打つ。`gate start` は計画を AI にレビューさせ、必須の指摘があれば開かない。開いたら worker に渡す。計画の書き方は [write-plan](skills/write-plan) にある
-2. 作る（worker）: 計画に沿って作る
-3. 確かめる（worker）: `gate check`。落ちたら直して打ち直し、通ったら lead に報告する
-   - title・purpose・spec を開いた時から変えると落ちる。直す時は lead が `gate abort` してから `gate start` で開き直す
-   - 差分のレビューの不合格が合計3回になると、次の check は断られる。worker は lead に知らせて止まり、lead が計画を見直して開き直す（`gate abort` → `gate start`）。開き直すと0から数え直しになる
-   - 足したコメントがあると落ちる。ユーザーが残してよいと言ったコメントは、lead が `gate check --approve-comments` で通す
-   - worker のブランチに main を merge か rebase してコミットが増えた時は、開き直さずに check を打ち直す
-4. コミットする（lead）: 差分をユーザーに見せ、承認をもらってから、その worktree で `gate ok` を打つ。check が通した差分だけがコミットされ、gate が閉じる
-   - 承認されなければ、lead が直す所を worker に伝える。gate は開いたままで、worker が直して check から繰り返す
-   - `gate ok` が断られたら、worker が check を打ち直す。差分が変わった時は、承認からやり直す
-5. main に入れる（lead）: リポジトリで分かれる
-   - main の作業場所の `.gate` に `@merge` の行があるリポジトリ（今は dotfiles）: main の作業場所で `gate merge <ブランチ>` を打つ。成功すると、後片付けで worktree が消える
-     - main に入る前に落ちた: その worktree で直す計画を `gate start` し、`gate ok` まで進めてから、`gate merge` を打ち直す
-     - main に入った後の後片付けで落ちた: worktree が残るので、原因を直して `wt rm <ブランチ>` で消す
-     - どちらも、出力は共通の git フォルダ（`git rev-parse --git-common-dir`）の `gate/merge.log` に残る
-   - 行が無い: ユーザーに push の承認をもらい、push して PR にする
+番号は図の番号。
+
+1. 依頼する（ユーザー）
+2. 計画を開く（lead）: 計画を YAML（title・purpose・spec・scope・design）で書き、worktree を作って `gate start <計画.yml>` を打つ。AI の計画のレビューに必須の指摘が無ければ開くので、worker に渡す。計画の書き方は [write-plan](skills/write-plan)
+3. 作る（worker）
+4. 確かめる（worker）: `gate check`。通ったら lead に報告する。ブランチに main を merge か rebase してコミットが増えた時は、開き直さずに打ち直す（取り込まなくても、7 の `gate merge` が rebase する）
+5. 承認する（ユーザー）: lead が差分を見せて、コミットしてよいか聞く
+6. コミットする（lead）: worktree で `gate ok`。check が通した差分だけがコミットされ、gate が閉じる
+7. main に入れる（lead）: main の作業場所の `.gate` に `@merge` の行があるリポジトリ（今は dotfiles）は、そこで `gate merge <ブランチ>` を打つと、main に入り worktree が消える。行が無いリポジトリは、ユーザーに push の承認をもらい、push して PR にする
+
+通らなかった時は次のとおり。
+
+| 番号とコマンド | 通らなかった時 | 誰が何をするか |
+|---|---|---|
+| 2 `gate start` | 開かない | lead が出た理由を直して打ち直す。前の gate が開いたままなら、`gate ok` か `gate abort` で閉じる |
+| 4 `gate check` | title・purpose・spec が開いた時から変わった | worker が知らせ、lead が `gate abort` → `gate start` で開き直す |
+| 4 `gate check` | scope の外の変更、検査、レビューで落ちた | worker が直して打ち直す。scope を足すのは lead |
+| 4 `gate check` | 足したコメントがある | worker が消す。ユーザーが残してよいと言ったら、lead が `gate check --approve-comments` |
+| 4 `gate check` | レビューの不合格が合計3回（ほかの失敗は数えない） | worker は知らせて止まる。lead が計画を見直して開き直すと、0回に戻る |
+| 5 承認 | 承認されない | lead が直す所を worker に伝える。gate は開いたままで、check からやり直す |
+| 6 `gate ok` | 断られた | worker が check を打ち直す。差分が変わったら承認からやり直す |
+| 7 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
+| 7 `gate merge` | 後片付けで落ちた（main には入っている） | lead が原因を直して `wt rm <ブランチ>`。出力は同じ所 |
 
 各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`glob コマンド` の行）と、`gate merge` が流すコマンド（`@merge`・`@cleanup` の行）は、リポジトリ直下の `.gate` に書く。閉じた計画の記録は `gate log` で読める。
 
