@@ -10,9 +10,9 @@ module AgentFiles
     include FzfList
 
     HEAD_LINES = 60
-    # 理由: herdr-app にプレビューを出す手順は nvim の preview.lua が持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
+    # 理由: herdr-app にプレビューを出す手順は herdr-mods の nvim プラグインが持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
     # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
-    TOGGLE_PREVIEW = "lua require('features.preview').toggle()"
+    SHOW_PREVIEW = "HerdrPreview"
     KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "mdx" => :cyan, "html" => :yellow, "pdf" => :magenta }
     FileKind::IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
     NARROW_COLUMNS = 100
@@ -79,7 +79,7 @@ module AgentFiles
       if FileKind::OPENED_BY_MACOS.include?(kind) || (!in_herdr && FileKind::IMAGES.include?(kind))
         exec("open", path)
       elsif in_herdr && (FileKind::MARKDOWN + FileKind::IMAGES).include?(kind)
-        exec("nvim", "--headless", "-R", "-c", TOGGLE_PREVIEW, "-c", "qa!", path)
+        exec("nvim", "--headless", "-R", "-c", SHOW_PREVIEW, "-c", "qa!", path)
       else
         exec("nvim", "-R", path)
       end

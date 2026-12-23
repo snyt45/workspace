@@ -277,7 +277,7 @@ RSpec.part do
       File.write(history_file, entry(shot, "画像"))
       agent_files(pick: "画像", env: { "HC_TERMINAL_ID" => "T-own" })
       agent_files(pick: "画像")
-      expect(sandbox.calls("nvim")).to eq [["--headless", "-R", "-c", "lua require('features.preview').toggle()", "-c", "qa!", shot]]
+      expect(sandbox.calls("nvim")).to eq [["--headless", "-R", "-c", "HerdrPreview", "-c", "qa!", shot]]
       expect(sandbox.calls("open")).to eq [[shot]]
     end
   end
@@ -299,7 +299,7 @@ RSpec.part do
       agent_files(pick: "MDX", env: { "HC_TERMINAL_ID" => "T-own" })
       agent_files(pick: "MDX")
       expect(sandbox.calls("nvim")).to eq [
-        ["--headless", "-R", "-c", "lua require('features.preview').toggle()", "-c", "qa!", mdx],
+        ["--headless", "-R", "-c", "HerdrPreview", "-c", "qa!", mdx],
         ["-R", mdx],
       ]
     end

@@ -28,7 +28,10 @@ class NvimSandbox < Sandbox
   end
 
   def read_with_checkout_config(lua, file: nil)
-    result = run(["nvim", "--headless", *file, "-c", "lua #{lua.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: CHECKOUT_CONFIG_HOMES)
-    JSON.parse(result.stdout)
+    JSON.parse(run_with_checkout_config(lua, file:).stdout)
+  end
+
+  def run_with_checkout_config(lua, file: nil)
+    run(["nvim", "--headless", *file, "-c", "lua #{lua.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: CHECKOUT_CONFIG_HOMES)
   end
 end
