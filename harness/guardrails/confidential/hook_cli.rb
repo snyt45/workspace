@@ -33,7 +33,7 @@ module Confidential
     def notes_result
       return Guardrails::Result.none if @notes.empty?
 
-      Guardrails::Result.notify(@notes.join(" / "))
+      Guardrails::Result.notify(@notes.uniq.join(" / "))
     end
 
     def block_result(findings)

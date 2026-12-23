@@ -6,8 +6,16 @@ RSpec.part do
     it "引き継ぐ" do
       commit, push = GitCommand.new("cd /a && git -C b commit -am x; git push", "/start").actions
 
-      expect([commit.kind, commit.dir, commit.all]).to eq([:commit, "/a/b", true])
+      expect([commit.kind, commit.dir]).to eq([:commit, "/a/b"])
       expect([push.kind, push.dir]).to eq([:push, "/a"])
+    end
+  end
+
+  requirement "git_command は、env に続けて打った git commit と git push を、env の無い時と同じに読む" do
+    it "読む" do
+      prefixed = ["env A=1 git commit -m x", "env -i A=1 git push origin main", "A=1 /usr/bin/env B=2 git push"]
+      plain = ["git commit -m x", "git push origin main", "git push"]
+      expect(prefixed.map { GitCommand.new(it, "/a").actions }).to eq(plain.map { GitCommand.new(it, "/a").actions })
     end
   end
 

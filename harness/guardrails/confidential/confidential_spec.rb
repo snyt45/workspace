@@ -84,12 +84,54 @@ RSpec.part do
     end
   end
 
-  requirement "git commit -a を打つと、confidential は、ステージしていない追跡ファイルの変更も調べる" do
-    it "調べる" do
+  requirement "git commit を打つと、confidential は、打ち方に関わらず、ステージした変更とまだの変更の両方を調べる" do
+    it "ステージしていない追跡ファイルの変更を調べる" do
       commit("config.rb", "TOKEN = nil\n")
       world.write("repo/config.rb", "TOKEN = \"#{KEY}\"\n")
-      expect(verdict(hook("git commit -am x"))).to eq :deny
-      expect(verdict(hook("git commit -m x"))).to eq :pass
+      ["git commit -m x", "git commit -am x", "git commit config.rb -m x"].each do |command|
+        expect(reason(hook(command))).to include("config.rb:1")
+      end
+      world.git(repo, "add", "config.rb")
+      expect(reason(hook("git commit -m y")).scan("config.rb:1").size).to eq 1
+    end
+
+    it "ステージした後に手元で消した鍵も調べる" do
+      commit("config.rb", "TOKEN = nil\n")
+      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
+      world.write("repo/config.rb", "TOKEN = nil\n")
+      expect(reason(hook("git commit -m x"))).to include("config.rb:1")
+    end
+  end
+
+  requirement "git add と git commit をつなぐと、confidential は、add の引数に関わらず、新しいファイルも全部調べる" do
+    it "別のフォルダから打っても、ファイルと行を示す" do
+      commit("config.rb", "TOKEN = nil\n")
+      world.write("repo/sub/key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(reason(hook("git -C repo add config.rb && git -C repo commit -m x", cwd: world.root))).to include("sub/key.rb:1")
+      expect(reason(hook("cd repo/sub && git stage . && git commit -m x", cwd: world.root))).to include("sub/key.rb:1")
+    end
+
+    it ".gitignore にあるファイルは調べない" do
+      commit(".gitignore", "key.rb\n")
+      world.write("repo/key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git add . && git commit -m x"))).to eq :pass
+    end
+  end
+
+  requirement "git add をつながない git commit では、confidential は、追跡していない新しいファイルを調べない" do
+    it "調べない" do
+      commit("config.rb", "TOKEN = nil\n")
+      world.write("repo/key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("git commit -am x"))).to eq :pass
+    end
+  end
+
+  requirement "最初のコミットの前は、confidential は、ステージした変更と、add をつないだ時の新しいファイルを調べる" do
+    it "調べる" do
+      world.write("repo/key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(reason(hook("git add . && git commit -m x"))).to include("key.rb:1")
+      stage("key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(reason(hook("git commit key.rb -m x"))).to include("key.rb:1")
     end
   end
 

@@ -1,11 +1,14 @@
 require_relative "shell_lexer"
 
 class GitCommand
-  Action = Data.define(:kind, :dir, :all, :args)
+  Action = Data.define(:kind, :dir, :args, :added) do
+    def initialize(kind:, dir:, args:, added: false) = super
+  end
 
   PREFIXES = %w[if elif while until then do else { ! time command exec].freeze
   GIT = %r{\A(?:.*/)?git\z}
   GH = %r{\A(?:.*/)?gh\z}
+  ENV_COMMAND = %r{\A(?:.*/)?env\z}
   STACK_PUSHERS = %w[push submit sync].freeze
   HEAD_MOVERS = %w[merge rebase cherry-pick revert am pull reset switch checkout].freeze
   PUSHES = %i[push stack_push].freeze
@@ -15,7 +18,7 @@ class GitCommand
     @start_dir = start_dir
   end
 
-  # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b, all), push(a)]
+  # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b), push(a)]
   def actions = in_order.reject { it.kind == :move }.uniq
 
   def push_after_move? = in_order.map(&:kind).drop_while { PUSHES.include?(it) }.intersect?(PUSHES)
@@ -24,6 +27,7 @@ class GitCommand
 
   def in_order
     dir = @start_dir
+    @added = false
     segments.filter_map do |tokens|
       drop_prefixes(tokens)
       if tokens.first == "cd" && tokens[1]
@@ -43,7 +47,16 @@ class GitCommand
   def split_roughly = @command.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
 
   def drop_prefixes(tokens)
-    tokens.shift while tokens.first&.match?(/\A\w+=/) || PREFIXES.include?(tokens.first)
+    loop do
+      if tokens.first&.match?(ENV_COMMAND)
+        tokens.shift
+        tokens.shift while tokens.first&.start_with?("-")
+      elsif tokens.first&.match?(/\A\w+=/) || PREFIXES.include?(tokens.first)
+        tokens.shift
+      else
+        break
+      end
+    end
   end
 
   def git_action(tokens, dir)
@@ -63,9 +76,12 @@ class GitCommand
 
   def subcommand_action(subcommand, args, dir)
     case subcommand
-    when "commit" then Action.new(:commit, dir, args.any? { it == "--all" || it.match?(/\A-[a-zA-Z]*a/) }, args)
-    when "push" then Action.new(:push, dir, false, args)
-    when *HEAD_MOVERS then Action.new(:move, dir, false, args)
+    when "add", "stage"
+      @added = true
+      nil
+    when "commit" then Action.new(:commit, dir, args, @added)
+    when "push" then Action.new(:push, dir, args)
+    when *HEAD_MOVERS then Action.new(:move, dir, args)
     end
   end
 
@@ -74,6 +90,6 @@ class GitCommand
 
     tokens.shift
     subcommand, command, *args = tokens
-    Action.new(:stack_push, dir, false, args) if subcommand == "stack" && STACK_PUSHERS.include?(command)
+    Action.new(:stack_push, dir, args) if subcommand == "stack" && STACK_PUSHERS.include?(command)
   end
 end
