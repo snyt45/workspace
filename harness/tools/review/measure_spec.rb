@@ -1,6 +1,7 @@
 require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
+require_relative "../gate/dotgate"
 
 RSpec.part do
   SAMPLES = File.join(Sandbox::DOTFILES, "harness/tools/review/samples")
@@ -81,6 +82,36 @@ RSpec.part do
       expect(run.stdout).to include("ログが無い")
       expect(recounted.exit_code).to eq 0
       expect(recounted.stdout).to eq run.stdout
+    end
+  end
+
+  requirement "review は、measure に --allow で数を渡されると、全部の見本の見逃しの合計か誤りの合計が渡された数を超えた時に終了コード1で終わる" do
+    def keep_sample(folder, name, kind, required)
+      finding = { id: "F1", file: "app/a.rb", line: 1, text: "指摘", required: }
+      world.write("#{folder}/#{name}.match.json", JSON.generate(name:, seconds: 1.0, rows: [{ id: "A1", kind: }], findings: [finding], matches: { "F1" => "A1" }))
+    end
+
+    def exit_code(kept, *allow) = world.run([MEASURE_BIN, "--recount", world.path(kept), *allow], chdir: world.root).exit_code
+
+    it "必須で見つからない直すべき行と、必須にした直さなくてよい行を、見本をまたいで別々に数える" do
+      { "missed" => ["直すべき", false], "wrong" => ["直さなくてよい", true] }.each do |folder, (kind, required)|
+        %w[one two].each { |name| keep_sample(folder, name, kind, required) }
+        keep_sample("mixed", folder, kind, required)
+      end
+      expect(%w[missed wrong].map { |kept| [exit_code(kept, "--allow", "1"), exit_code(kept, "--allow", "2"), exit_code(kept)] }).to eq [[1, 0, 0]] * 2
+      expect(exit_code("mixed", "--allow", "1")).to eq 0
+    end
+  end
+
+  requirement "review は、measure を、受け入れ基準かレビューの指示文が変わった gate check から当てられる" do
+    it "差分の指示文と基準は差分の見本、計画の指示文は計画の見本、共通の prompts.rb は両方に当たる" do
+      dotgate = Gate::Dotgate.new(Sandbox::DOTFILES)
+      changes = "harness/tools/review/samples/measure --allow 1"
+      plans = "harness/tools/review/samples/measure --plans --allow 0"
+      expected = { "harness/acceptance-criteria.yml" => [changes], "harness/tools/review/prompts.rb" => [changes, plans],
+                   **%w[first adversarial confirm].to_h { ["harness/tools/review/prompts/#{it}.md", [changes]] }, "harness/tools/review/prompts/plan.md" => [plans] }
+      expect(expected.keys).to all(satisfy { File.file?(File.join(Sandbox::DOTFILES, it)) })
+      expect(expected.keys.to_h { |path| [path, dotgate.checks([path]).grep(/measure/)] }).to eq expected
     end
   end
 
