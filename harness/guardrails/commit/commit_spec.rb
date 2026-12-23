@@ -100,7 +100,7 @@ RSpec.part do
       branch = world.git(world.repo, "branch", "--show-current")
       main_checks = {
         "git push" => [:ask, [remote, branch], 2], "git push origin main" => [:ask, [remote, branch], 2],
-        "git push --all" => [:ask, [Commit::Push::ALL_BRANCHES, remote, branch], 2],
+        "git push --all" => [:ask, [Push::ALL_BRANCHES, remote, branch], 2],
         "git push --tags" => [:pass, [], nil], "gh stack push" => [:pass, [], nil],
       }
       main_checks.each do |command, (verdict, pieces, count)|
@@ -125,6 +125,55 @@ RSpec.part do
       end
     ensure
       feature&.cleanup
+    end
+  end
+
+  requirement "main とほかのブランチがある時に git push --branches を打つと、commit は、--all と同じ確認を出す" do
+    let(:world_options) { { unsent: 2 } }
+    it "確認を出す" do
+      world.git(world.repo, "checkout", "-q", "-b", "feature")
+      answer = world.judge("git push --branches origin")
+      expect(answer).to eq world.judge("git push --all origin")
+      expect(answer.first).to eq :ask
+    end
+  end
+
+  requirement "リモートにも main がある時に「git push origin :」を打つと、commit は、main への push の確認を出す" do
+    let(:world_options) { { unsent: 2 } }
+    it "確認を出す" do
+      ["git push origin :", "git push origin +:"].each do |command|
+        verdict, reason = world.judge(command)
+        expect([command, verdict]).to eq [command, :ask]
+        expect(reason).to include("push to main (refs/heads/main → origin/main, 2 commit(s))")
+      end
+    end
+  end
+
+  requirement "リモートに main が無い時に「git push origin :」を打つと、commit は、main への push の確認を出さない" do
+    let(:world_options) { { branch: "feature", unsent: 1 } }
+    it "通す" do
+      world.git(world.repo, "push", "-q", "origin", "feature")
+      world.git(world.repo, "update-ref", "-d", "refs/remotes/origin/main")
+      expect(world.judge("git push origin :")).to eq [:pass, ""]
+    end
+  end
+
+  requirement "リモートの名前を打たない push では、commit は、--repo か git の設定で決まる実際の送り先の名前を確認に出す" do
+    it "送り先を出す" do
+      expect(world.judge("git push --repo=fork").last).to include("→ fork/main")
+      %w[branch.main.remote remote.pushDefault branch.main.pushRemote].zip(%w[up shared fork]).each do |key, name|
+        world.git(world.repo, "config", key, name)
+        expect([key, world.judge("git push").last]).to match [key, include("→ #{name}/main")]
+      end
+    end
+
+    it "送り先に HEAD が無くても、origin の既定ブランチと main への push は確認を出す" do
+      world.git(world.repo, "push", "-q", "origin", "main:master")
+      world.git(world.repo, "remote", "set-head", "origin", "master")
+      world.git(world.repo, "config", "remote.pushDefault", "fork")
+      expect(world.judge("git push fork main").last).to include("→ fork/main")
+      world.git(world.repo, "checkout", "-q", "-b", "master")
+      expect(world.judge("git push").last).to include("push to master (master → fork/master")
     end
   end
 

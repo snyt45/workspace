@@ -34,7 +34,7 @@ module Commit
     end
 
     def push_question
-      actions.select { it.kind == :push }.filter_map { Push.new(it).question }.first
+      actions.select { it.kind == :push }.filter_map { PushQuestion.new(it).question }.first
     end
 
     def actions = @actions ||= GitCommand.new(tool_input[:command].to_s, cwd).actions

@@ -1,45 +1,54 @@
 require_relative "../lib/push"
 
 module Commit
-  class Push
-    ALL_BRANCHES = ::Push::ALL_BRANCHES
-
+  class PushQuestion
     def initialize(action)
       @dir = action.dir
-      @push = ::Push.new(action)
+      @push = Push.new(action)
       @folder = @push.repo
     end
 
     def question
       return unless File.directory?(@dir)
 
-      source, = @push.destinations.find { |_source, destination| reaches_default?(destination) }
+      source, default = default_push
       return unless source
 
-      "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{unsent_count(source)} commit(s))"
+      "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{unsent_count(source, default)} commit(s))"
     end
 
     private
 
     def remote
-      @push.remote
+      @remote ||= @push.remote
     end
 
-    def default
-      @default ||= begin
-        head = @folder&.try("rev-parse", "--abbrev-ref", "#{remote}/HEAD")
-        head && head != "#{remote}/HEAD" ? head.delete_prefix("#{remote}/") : "main"
+    def default_push
+      @push.destinations.each do |source, destination|
+        default = defaults.find { reaches?(destination, it) }
+        return [source, default] if default
       end
+      nil
     end
 
-    def reaches_default?(destination)
-      destination == default || (destination.include?("*") && File.fnmatch(destination, default))
+    # 理由: git remote add で足した送り先には HEAD が無い。origin の既定ブランチと main の両方で確認を出す
+    def defaults
+      @defaults ||= head_of(remote) ? [head_of(remote)] : [head_of("origin"), "main"].compact.uniq
     end
 
-    def unsent_count(source)
+    def head_of(name)
+      head = @folder&.try("rev-parse", "--abbrev-ref", "#{name}/HEAD")
+      head.delete_prefix("#{name}/") if head && head != "#{name}/HEAD"
+    end
+
+    def reaches?(destination, branch)
+      destination == branch || (destination.include?("*") && File.fnmatch(destination, branch))
+    end
+
+    def unsent_count(source, default)
       return "0" if source.empty?
 
-      range = source == ALL_BRANCHES ? ["--branches", *@push.remote_excludes(remote)] : ["#{remote}/#{default}..#{source}"]
+      range = source == Push::ALL_BRANCHES ? ["--branches", *@push.remote_excludes(remote)] : ["#{remote}/#{default}..#{source}"]
       @folder&.try("rev-list", "--count", *range) || "unknown"
     end
   end

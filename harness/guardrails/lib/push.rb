@@ -4,7 +4,7 @@ class Push
   attr_reader :repo
 
   OPTIONS_WITH_VALUE = %w[-o --push-option --repo --receive-pack --exec].freeze
-  ALL = %w[--all --mirror].freeze
+  ALL = %w[--all --branches --mirror].freeze
   DELETE = %w[--delete -d].freeze
   ALL_BRANCHES = "all branches"
 
@@ -15,24 +15,24 @@ class Push
   end
 
   def destinations
-    return [[ALL_BRANCHES, "*"]] if (ALL & @args).any?
+    return [[ALL_BRANCHES, "*"]] if all_branches?
     return [] if refspecs.empty? && @args.include?("--tags")
     return [[current, current]] if refspecs.empty?
     return refspecs.map { ["", it.delete_prefix("refs/heads/")] } if delete?
 
-    refspecs.map { source_and_destination(it) }
+    refspecs.flat_map { matching?(it) ? matching_pairs : [source_and_destination(it)] }
   end
 
   def range
     range_for(range_selectors)
   end
 
-  def range_for(sources, remote: range_remote)
+  def range_for(sources, remote: self.remote)
     [*sources, *remote_excludes(remote)] unless sources.empty?
   end
 
   def remote
-    positional.first || "origin"
+    positional.first || option("--repo") || default_remote
   end
 
   def remote_excludes(remote)
@@ -59,20 +59,21 @@ class Push
 
   private
 
-  def range_remote
-    positional.first ||
-      option("--repo") ||
-      default_remote
-  end
-
   def current
     @current ||= @repo&.try("rev-parse", "--abbrev-ref", "HEAD").to_s
   end
 
-  def matching_branches(remote)
-    local = refnames("refs/heads")
+  def all_branches?
+    (ALL & @args).any?
+  end
+
+  def matching?(refspec)
+    refspec.delete_prefix("+") == ":"
+  end
+
+  def matching_pairs
     present = refnames("refs/remotes/#{remote}").map { it.delete_prefix("refs/remotes/#{remote}/") }
-    local.select { |ref| present.include?(ref.delete_prefix("refs/heads/")) }
+    refnames("refs/heads").map { [it, it.delete_prefix("refs/heads/")] }.select { |_ref, name| present.include?(name) }
   end
 
   def refnames(prefix)
@@ -104,14 +105,12 @@ class Push
   end
 
   def range_selectors
-    all = @args.include?("--all") || @args.include?("--branches")
+    every = @args.include?("--mirror") ? "--all" : ("--branches" if all_branches?)
     selectors = [
-      ("--branches" if all),
-      ("--all" if @args.include?("--mirror")),
+      every,
       ("--tags" if @args.include?("--tags"))
     ].compact
     sources = destinations.map(&:first).reject { it.empty? || it == ALL_BRANCHES }
-    sources += matching_branches(range_remote) if refspecs.any? { it.delete_prefix("+") == ":" }
     return selectors if sources.empty?
     return (selectors + %w[--branches --tags]).uniq if sources.any? { !readable?(it) }
 
