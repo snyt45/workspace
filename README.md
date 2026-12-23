@@ -9,7 +9,7 @@
 
 ### 1. リストア手順
 
-1. 消去する前に、次の2つのファイルを Mac の外にコピーする（.gitignore 済みで GitHub に無いため、消去すると作り直しになる）
+1. 消去する前に、次の2つのファイルを Mac の外にコピーし、コピーした先で開けることを確かめる（.gitignore 済みで GitHub に無いため、消去すると作り直しになる。無いファイルは飛ばす）
    - `~/.dotfiles/harness/guardrails/command/production-words`
    - `~/.dotfiles/harness/guardrails/confidential/internal-words`
 2. システム環境設定 > 一般 > 転送またはリセット > すべてのコンテンツと設定を消去
@@ -41,17 +41,18 @@ cd $HOME/.dotfiles
 ### 4. setup の前の準備
 
 - GitHub に SSH の鍵を登録する（非公開の herdr-mods のリポジトリを `git@github.com:` で取るため。登録していないと `mise run herdr-mods` が止まる）
-- 消去の前にコピーしたファイルを元の場所に戻す。戻したファイルは、下の「見本から作る」を飛ばす（`cp` を打つと、戻した `production-words` が見本で上書きされる）
-  - `production-words` は `harness/guardrails/command/`
-  - `internal-words` は `harness/guardrails/confidential/`
-- guardrails/command の本番の語を、見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
+- 消去の前にコピーしたファイルを、元のパスに戻す
+  - `~/.dotfiles/harness/guardrails/command/production-words`
+  - `~/.dotfiles/harness/guardrails/confidential/internal-words`
+- `production-words` を戻していない時だけ、guardrails/command の本番の語を見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
 
 ```sh
+# production-words を戻した時は、打たない（見本で上書きされる）
 cp harness/guardrails/command/production-words.sample harness/guardrails/command/production-words
 # 開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
 ```
 
-- guardrails/confidential の社外秘の語（公開リポジトリへの commit・push で止める語）は、見本から作る（`harness/guardrails/confidential/internal-words` は .gitignore 済み。無いか空なら社外秘は見ない。秘匿情報は gitleaks が常に見る）。書き方は `internal-words.sample` の先頭
+- `internal-words` を戻していない時だけ、guardrails/confidential の社外秘の語（公開リポジトリへの commit・push で止める語）を見本から作る（`harness/guardrails/confidential/internal-words` は .gitignore 済み。無いか空なら社外秘は見ない。秘匿情報は gitleaks が常に見る）。書き方は `internal-words.sample` の先頭
 
 ### 5. セットアップ
 
