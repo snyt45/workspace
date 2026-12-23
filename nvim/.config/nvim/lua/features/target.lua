@@ -1,16 +1,58 @@
 -- 利用者が指した行: どのファイルのどの範囲か（バッファの名前、diffview、選択範囲、path:行 の形）。
 local M = {}
 
-local function diffview_file(buf)
+local function current_view()
 	local ok, view = pcall(function()
 		return require("diffview.lib").get_current_view()
 	end)
-	local layout = ok and view and (view.cur_layout or (view.cur_entry and view.cur_entry.layout))
+	return ok and view or nil
+end
+
+local function diffview_file(buf)
+	local view = current_view()
+	local layout = view and (view.cur_layout or (view.cur_entry and view.cur_entry.layout))
 	for _, file in ipairs(layout and layout:files() or {}) do
 		if file.bufnr == buf then
 			return file
 		end
 	end
+end
+
+function M.in_diff()
+	return current_view() ~= nil
+end
+
+function M.is_diff_buffer(buf)
+	return vim.startswith(vim.api.nvim_buf_get_name(buf), "diffview://")
+end
+
+local function entry_of(view, file, buf)
+	local found
+	for _, entry in view.files:iter() do
+		if view.adapter.ctx.toplevel .. "/" .. entry.path == file then
+			for _, side in ipairs(entry.layout:files()) do
+				if side.bufnr == buf then
+					return entry
+				end
+			end
+			found = found or entry
+		end
+	end
+	return found
+end
+
+function M.show_in_diff(file, buf)
+	local view = current_view()
+	local entry = view and view.set_file and view.files and entry_of(view, file, buf)
+	if not entry then
+		return false
+	end
+	view:set_file(entry, true)
+	vim.wait(5000, function()
+		local swap = view:set_file_in_flight()
+		return view.cur_entry == entry and (not swap or swap:is_done())
+	end, 20)
+	return true
 end
 
 function M.where(buf)
@@ -52,7 +94,7 @@ end
 
 function M.file_of(buf)
 	local root, rel = M.where(buf)
-	return rel ~= "(名前なし)" and (root .. "/" .. rel) or nil
+	return rel ~= "(名前なし)" and not vim.startswith(rel, "diffview://") and (root .. "/" .. rel) or nil
 end
 
 return M

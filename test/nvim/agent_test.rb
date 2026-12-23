@@ -56,7 +56,7 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
     sandbox.cleanup
   end
 
-  it ",m は行の下に ❯ のカードを付け、同じ行でもう一度打つと編集になる。,M で消せる" do
+  it ",m は行の下に ❯ のカードを付け、同じ行でもう一度打つと編集になる" do
     sandbox = NvimSandbox.new
     out = drive(sandbox, <<~LUA)
       local answers = { "直して", "直して2" }
@@ -69,26 +69,25 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
       keys(",m")
       out.edited = answer_text()
       out.asked = asked
-      vim.ui.select = function(items, _, done)
-        out.listed = #items
-        done(items[1])
-      end
-      local step = 0
-      local select = vim.ui.select
-      vim.ui.select = function(items, opts, done)
-        step = step + 1
-        if step == 1 then return select(items, opts, done) end
-        done("delete")
-      end
       keys(",M")
-      out.after_delete = #floats()
+      out.after_list = messages
     LUA
     assert_equal [1, "直して"], out.values_at("cards", "body")
     assert_includes out["header"], "❯"
     assert_includes out["header"], "2"
     assert_equal ["", "直して"], out["asked"]
     assert_equal "直して2", out["edited"]
-    assert_equal [1, 0], out.values_at("listed", "after_delete")
+    sandbox.cleanup
+  end
+
+  it "コメントが1つも無い時の ,M は、一覧を開かずに知らせる" do
+    sandbox = NvimSandbox.new
+    out = drive(sandbox, <<~LUA)
+      keys(",M")
+      out.messages = messages
+      out.floats = #floats()
+    LUA
+    assert_equal [["no comments"], 0], out.values_at("messages", "floats")
     sandbox.cleanup
   end
 
@@ -224,35 +223,6 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
     sandbox.cleanup
   end
 
-  it "別のファイルを開いたまま ,M でコメントを直しても、カードは別のファイルの上に出ない。直した中身は戻ると出る" do
-    sandbox = NvimSandbox.new
-    out = drive(sandbox, <<~LUA)
-      local visible = #{VISIBLE}
-      keys(",m最初<CR>")
-      vim.cmd("edit other.rb")
-      vim.wait(50)
-      local real_input = card.input
-      vim.ui.select = function(items, _, done) done(items[1]) end
-      card.input = function(_, done) done("更新") end
-      keys(",M")
-      vim.wait(50)
-      out.on_other = visible()
-      vim.cmd("buffer app.rb")
-      vim.wait(50)
-      out.back = visible()
-      out.body = answer_text()
-      card.input = function(opts, done)
-        real_input(opts, done)
-        vim.wait(50)
-        out.editing = visible()
-      end
-      keys(",m<CR>")
-    LUA
-    assert_equal [0, 1, "更新"], out.values_at("on_other", "back", "body")
-    assert_equal 1, out["editing"], "入力欄の後ろにカードが出ている"
-    sandbox.cleanup
-  end
-
   it "同じファイルを別のタブで開くと、カードは見ているタブの付けた行の下に出る。元のタブに戻ると戻り、タブを閉じても消えない" do
     sandbox = NvimSandbox.new
     out = drive(sandbox, <<~LUA)
@@ -361,5 +331,287 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
     LUA
     assert_equal "\e[200~app.rb:3 直して\e[201~\r", pasted(sandbox)
     sandbox.cleanup
+  end
+end
+
+describe "nvim の ,M（コメントの一覧から、付けた行へ飛ぶ）" do
+  HELPERS = <<~LUA
+    vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
+    vim.o.columns = 160
+    vim.o.lines = 50
+    local card = require("features.card")
+    local out = {}
+    local function keys(k) vim.api.nvim_feedkeys(vim.keycode(k), "x", false) end
+    local function comment(file, line, text)
+      vim.cmd("edit " .. file)
+      vim.api.nvim_win_set_cursor(0, { line, 0 })
+      card.input = function(_, done) done(text) end
+      keys(",m")
+    end
+    local function picker() return Snacks.picker.get()[1] end
+    local function open_list()
+      keys(",M")
+      vim.wait(5000, function()
+        local p = picker()
+        return p ~= nil and vim.api.nvim_get_current_win() == p.input.win.win and #p:items() == #card.cards and p:current() ~= nil
+      end, 20)
+    end
+    local function choose(text)
+      for i, item in ipairs(picker():items()) do
+        if item.text:find(text, 1, true) then picker().list:view(i) end
+      end
+    end
+    local function here()
+      vim.wait(300)
+      vim.cmd("redraw")
+      local line = vim.fn.line(".")
+      local below = false
+      for _, c in ipairs(card.cards) do
+        if c.buf == vim.api.nvim_get_current_buf() and card.rows_of(c) == line - 1 and not vim.api.nvim_win_get_config(c.win).hide then
+          local top = vim.fn.win_screenpos(c.win)[1] - 1
+          local row = vim.fn.screenpos(0, line, 1).row
+          below = top > row and top <= row + 3
+        end
+      end
+      return { vim.fs.basename(vim.api.nvim_buf_get_name(0)), line, below }
+    end
+    local function left()
+      return { picker() ~= nil, vim.tbl_map(function(c) return c.text end, card.cards), picker() and #picker():items() or 0 }
+    end
+  LUA
+
+  before do
+    @sandbox = NvimSandbox.new
+    @repo = @sandbox.git_repository("repo")
+    %w[one.txt two.txt].each { |file| write(file, (1..30).map { |n| "#{file} line #{n}\n" }.join) }
+    @sandbox.git(@repo, "add", ".")
+    @sandbox.git(@repo, "commit", "-q", "-m", "first")
+  end
+
+  after { @sandbox.cleanup }
+
+  def write(file, text) = File.write(File.join(@repo, file), text)
+
+  def nvim(steps)
+    script = @sandbox.write("list.lua", "#{HELPERS}\n#{steps}\nio.stdout:write(vim.json.encode(out))\n")
+    @sandbox.read_with_checkout_config("dofile([[#{script}]])", chdir: @repo)
+  end
+
+  it "Enter は、選んだコメントのファイルの付けた行へ移り、カードは行の下に出る。:bd したファイルも開き直す" do
+    out = nvim(<<~LUA)
+      comment("one.txt", 12, "一つ目")
+      comment("two.txt", 20, "二つ目")
+      open_list()
+      choose("一つ目")
+      keys("<CR>")
+      out.first = here()
+      vim.cmd("bdelete")
+      vim.cmd("edit two.txt")
+      open_list()
+      choose("一つ目")
+      keys("<CR>")
+      out.reopened = here()
+      out.listed = vim.bo.buflisted
+    LUA
+    assert_equal ["one.txt", 12, true], out["first"]
+    assert_equal ["one.txt", 12, true], out["reopened"]
+    assert out["listed"], ":bd したバッファがバッファの一覧に戻っていない"
+  end
+
+  it "差分の画面で Enter を押すと、差分の画面のままファイルが切り替わり、付けた行へ移る" do
+    %w[one.txt two.txt].each { write(it, File.read(File.join(@repo, it)).sub("line 3\n", "changed\n")) }
+    out = nvim(<<~LUA)
+      vim.cmd("DiffviewOpen")
+      local lib = require("diffview.lib")
+      local view = lib.get_current_view()
+      local function shown(name)
+        vim.wait(5000, function() return vim.fs.basename(vim.api.nvim_buf_get_name(0)) == name end, 20)
+        vim.wait(500)
+      end
+      local function switch(name, line, text)
+        view:set_file_by_path(name, true)
+        shown(name)
+        vim.api.nvim_win_set_cursor(0, { line, 0 })
+        card.input = function(_, done) done(text) end
+        keys(",m")
+      end
+      vim.wait(5000, function() return view.files:len() == 2 and view.cur_entry ~= nil end, 20)
+      switch("one.txt", 12, "一つ目")
+      switch("two.txt", 20, "二つ目")
+      open_list()
+      choose("一つ目")
+      keys("<CR>")
+      shown("one.txt")
+      out.first = here()
+      out.same_view = lib.get_current_view() == view
+      out.entry = view.cur_entry.path
+      out.tabs = #vim.api.nvim_list_tabpages()
+      open_list()
+      choose("二つ目")
+      keys("<CR>")
+      shown("two.txt")
+      out.second = here()
+    LUA
+    assert_equal ["one.txt", 12, true], out["first"]
+    assert_equal ["two.txt", 20, true], out["second"]
+    assert_equal [true, "one.txt", 2], out.values_at("same_view", "entry", "tabs")
+  end
+
+  it "Ctrl+e は付けた行へ移り、今のコメントが入った入力欄を開く" do
+    out = nvim(<<~LUA)
+      comment("one.txt", 12, "一つ目")
+      vim.cmd("edit two.txt")
+      local real_input = require("features.card").input
+      card.input = function(opts, done)
+        out.at = { vim.fs.basename(vim.api.nvim_buf_get_name(0)), vim.fn.line(".") }
+        out.default = opts.default
+        done("直した")
+      end
+      open_list()
+      keys("<C-e>")
+      vim.wait(3000, function() return out.default ~= nil end, 20)
+      out.after = here()
+      out.body = card.cards[1].text
+    LUA
+    assert_equal [["one.txt", 12], "一つ目"], out.values_at("at", "default")
+    assert_equal ["one.txt", 12, true], out["after"]
+    assert_equal "直した", out["body"]
+  end
+
+  it "Ctrl+x は選んだコメントを消し、一覧は残りを出したまま。Tab で複数選ぶとまとめて消え、最後を消すと閉じる" do
+    out = nvim(<<~LUA)
+      comment("one.txt", 3, "一つ目")
+      comment("one.txt", 12, "二つ目")
+      comment("two.txt", 5, "三つ目")
+      comment("two.txt", 20, "四つ目")
+      open_list()
+      choose("二つ目")
+      keys("<C-x>")
+      vim.wait(3000, function() return #picker():items() == 3 end, 20)
+      out.one = left()
+      choose("一つ目")
+      keys("<Tab>")
+      vim.wait(100)
+      choose("三つ目")
+      keys("<Tab>")
+      vim.wait(100)
+      keys("<C-x>")
+      vim.wait(3000, function() return #picker():items() == 1 end, 20)
+      out.many = left()
+      keys("<C-x>")
+      vim.wait(3000, function() return picker() == nil end, 20)
+      out.last = left()
+    LUA
+    assert_equal [true, ["一つ目", "三つ目", "四つ目"], 3], out["one"]
+    assert_equal [true, ["四つ目"], 1], out["many"]
+    assert_equal [false, [], 0], out["last"]
+  end
+
+  it "一覧は、選んでいるコメントのコードを隣に見せ、使えるキーを枠に出す。プレビューにカードは乗らない" do
+    out = nvim(<<~LUA)
+      comment("one.txt", 12, "一つ目")
+      vim.cmd("edit two.txt")
+      open_list()
+      local p = picker()
+      vim.wait(3000, function()
+        local buf = p.preview.win.buf
+        return buf ~= nil and table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), " "):find("one.txt line 12", 1, true) ~= nil
+      end, 20)
+      vim.wait(200)
+      out.line = vim.api.nvim_win_get_cursor(p.preview.win.win)[1]
+      out.code = vim.api.nvim_buf_get_lines(p.preview.win.buf, 11, 12, false)[1]
+      out.title = p.title
+      out.card_hidden = vim.api.nvim_win_get_config(card.cards[1].win).hide
+    LUA
+    assert_equal [12, "one.txt line 12", true], out.values_at("line", "code", "card_hidden")
+    %w[Enter Ctrl+e Ctrl+x Tab].each { assert_includes out["title"], it }
+  end
+
+  WAIT_FOR_DIFF = <<~LUA
+    local lib = require("diffview.lib")
+    local function diff(command)
+      vim.cmd(command)
+      local view = lib.get_current_view()
+      vim.wait(5000, function() return view.cur_entry ~= nil and vim.api.nvim_buf_get_name(0) ~= "" end, 20)
+      vim.wait(500)
+      return view
+    end
+    local function jump_to(text)
+      open_list()
+      choose(text)
+      keys("<CR>")
+      vim.wait(1500)
+    end
+  LUA
+
+  def commit_change(file, text)
+    write(file, text)
+    @sandbox.git(@repo, "commit", "-q", "-am", "change")
+  end
+
+  def numbered(name) = (1..30).map { |n| "#{name} line #{n}\n" }.join
+
+  it "差分に付けたバッファが出ない時は、差分の画面を残し、新しいタブで付けたバッファを開く" do
+    commit_change("one.txt", "added\n#{numbered("one.txt")}")
+    out = nvim(<<~LUA)
+      #{WAIT_FOR_DIFF}
+      comment("one.txt", 13, "一つ目")
+      vim.api.nvim_buf_set_lines(0, 0, 0, false, { "more" })
+      vim.cmd("write")
+      vim.cmd("edit two.txt")
+      local view = diff("DiffviewOpen HEAD~1..HEAD")
+      jump_to("一つ目")
+      out.at = here()
+      out.text = vim.api.nvim_get_current_line()
+      out.view_alive = vim.api.nvim_tabpage_is_valid(view.tabpage) and lib.get_current_view() == nil
+      out.window = { vim.wo.diff, vim.wo.winfixbuf }
+    LUA
+    assert_equal [["one.txt", 14, true], "one.txt line 12", true], out.values_at("at", "text", "view_alive")
+    assert_equal [false, false], out["window"]
+  end
+
+  it "DiffviewFileHistory の画面では、差分の窓を変えず、別のタブで開く" do
+    commit_change("one.txt", numbered("one.txt").sub("line 3\n", "changed\n"))
+    out = nvim(<<~LUA)
+      #{WAIT_FOR_DIFF}
+      comment("two.txt", 20, "二つ目")
+      vim.cmd("edit one.txt")
+      local view = diff("DiffviewFileHistory one.txt")
+      jump_to("二つ目")
+      out.at = here()
+      out.view_alive = vim.api.nvim_tabpage_is_valid(view.tabpage) and lib.get_current_view() == nil
+      out.errors = vim.v.errmsg
+    LUA
+    assert_equal [["two.txt", 20, true], true, ""], out.values_at("at", "view_alive", "errors")
+  end
+
+  it "差分の版のバッファに付けたコメントは、どの窓にも出ていなくても、作業ツリーでなくそのバッファへ移る" do
+    commit_change("one.txt", "added\n#{numbered("one.txt")}")
+    commit_change("two.txt", "added\n#{numbered("two.txt")}")
+    @sandbox.git(@repo, "reset", "-q", "--soft", "HEAD~2")
+    @sandbox.git(@repo, "commit", "-q", "-m", "both")
+    write("one.txt", "more\nmore\n#{numbered("one.txt")}")
+    out = nvim(<<~LUA)
+      #{WAIT_FOR_DIFF}
+      local view = diff("DiffviewOpen HEAD~1..HEAD")
+      view:set_file_by_path("one.txt", true)
+      vim.wait(1500)
+      local buf = vim.api.nvim_get_current_buf()
+      vim.api.nvim_win_set_cursor(0, { 13, 0 })
+      card.input = function(_, done) done("版の上") end
+      keys(",m")
+      view:set_file_by_path("two.txt", true)
+      vim.wait(1500)
+      vim.cmd("tabfirst")
+      jump_to("版の上")
+      out.same_buffer = vim.api.nvim_get_current_buf() == buf
+      out.text = vim.api.nvim_get_current_line()
+      local asked = false
+      card.input = function() asked = true end
+      vim.api.nvim_win_set_cursor(0, { 20, 0 })
+      keys(",m")
+      out.asked = asked
+    LUA
+    assert_equal [true, "one.txt line 12", false], out.values_at("same_buffer", "text", "asked"), "差分の画面の外の版のバッファは、参照するファイルが無い"
   end
 end

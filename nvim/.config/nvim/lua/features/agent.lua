@@ -62,26 +62,119 @@ local function comment(mode)
 	end)
 end
 
+local function put_cursor(win, card)
+	vim.api.nvim_set_current_win(win)
+	local first = K.rows_of(card)
+	vim.api.nvim_win_set_cursor(win, { math.min(first + 1, vim.api.nvim_buf_line_count(0)), 0 })
+	vim.cmd("normal! zv")
+	K.layout(card, true)
+end
+
+local function jump(card)
+	local win = vim.fn.bufwinid(card.buf)
+	if win == -1 and Target.show_in_diff(card.file, card.buf) then
+		win = vim.fn.bufwinid(card.buf)
+	end
+	if win == -1 then
+		if Target.in_diff() then
+			vim.cmd("tabnew")
+			vim.bo.bufhidden = "wipe"
+			vim.wo.winfixbuf = false
+		end
+		if not Target.is_diff_buffer(card.buf) then
+			vim.bo[card.buf].buflisted = true
+		end
+		vim.cmd.buffer(card.buf)
+		win = vim.api.nvim_get_current_win()
+	end
+	put_cursor(win, card)
+end
+
+local function label(card)
+	return ("%s:%s  %s"):format(vim.fn.fnamemodify(card.file, ":~:."), K.span(card), vim.split(card.text, "\n")[1])
+end
+
+local function code_of(card)
+	if vim.api.nvim_buf_is_loaded(card.buf) then
+		return vim.api.nvim_buf_get_lines(card.buf, 0, -1, false)
+	end
+	return vim.fn.filereadable(card.file) == 1 and vim.fn.readfile(card.file) or {}
+end
+
+local function list_item(card)
+	local first, last = K.rows_of(card)
+	local lines = code_of(card)
+	return {
+		text = label(card),
+		preview = { text = table.concat(lines, "\n"), ft = vim.filetype.match({ filename = card.file }) },
+		pos = { first + 1, 0 },
+		end_pos = { last + 1, #(lines[last + 1] or "") },
+	}
+end
+
 local function list_comments()
-	local list = comments()
-	if #list == 0 then
+	K.leave("n", vim.api.nvim_get_current_buf())
+	if #comments() == 0 then
 		return vim.notify("no comments")
 	end
-	local function label(card)
-		return ("%s:%s  %s"):format(vim.fn.fnamemodify(card.file, ":~:."), K.span(card), vim.split(card.text, "\n")[1])
-	end
-	vim.ui.select(list, { prompt = "❯", format_item = label }, function(card)
+	-- 理由: picker:selected は item を写して返すので、カードは item に持たせず番号で引く
+	local listed = {}
+	local function go(picker, item, after)
+		picker:close()
+		local card = item and listed[item.id]
 		if not card then
 			return
 		end
-		vim.ui.select({ "edit", "delete" }, { prompt = "❯" }, function(action)
-			if action == "edit" then
-				edit_comment(card)
-			elseif action == "delete" then
-				K.close(card)
+		vim.schedule(function()
+			if K.alive(card) then
+				jump(card)
+				if after then
+					after(card)
+				end
 			end
 		end)
-	end)
+	end
+	Snacks.picker.pick({
+		title = "Enter:移る Ctrl+e:直す Ctrl+x:消す Tab:選ぶ",
+		finder = function()
+			listed = comments()
+			local items = {}
+			for id, card in ipairs(listed) do
+				items[id] = list_item(card)
+				items[id].id = id
+			end
+			return items
+		end,
+		format = function(item)
+			return { { item.text } }
+		end,
+		preview = "preview",
+		confirm = function(picker, item)
+			go(picker, item)
+		end,
+		actions = {
+			comment_edit = function(picker, item)
+				go(picker, item, edit_comment)
+			end,
+			comment_delete = function(picker)
+				for _, item in ipairs(picker:selected({ fallback = true })) do
+					K.close(listed[item.id])
+				end
+				if #comments() == 0 then
+					return picker:close()
+				end
+				picker.list:set_selected()
+				picker:refresh()
+			end,
+		},
+		win = {
+			input = { keys = {
+				["<C-e>"] = { "comment_edit", mode = { "n", "i" } },
+				["<C-x>"] = { "comment_delete", mode = { "n", "i" } },
+			} },
+			list = { keys = { ["<C-e>"] = "comment_edit", ["<C-x>"] = "comment_delete" } },
+		},
+	})
 end
 
 local function reference_of(card, agent)
@@ -158,7 +251,7 @@ function M.setup()
 			comment(mode)
 		end, { desc = "[Agent] 行にコメントを付けて溜める（" .. K.SCOPE[mode] .. "）" })
 	end
-	vim.keymap.set("n", "<leader>M", list_comments, { desc = "[Agent] 溜めたコメントの一覧（編集・削除）" })
+	vim.keymap.set("n", "<leader>M", list_comments, { desc = "[Agent] 溜めたコメントの一覧（移動・編集・削除）" })
 	vim.keymap.set("n", "<leader>s", function()
 		send_comments(true)
 	end, { desc = "[Agent] 溜めたコメントをまとめて送る" })
