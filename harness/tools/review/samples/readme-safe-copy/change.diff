@@ -1,0 +1,23 @@
+diff --git a/README.md b/README.md
+index 5df6fed..cbff121 100644
+--- a/README.md
++++ b/README.md
+@@ -2,14 +2,16 @@
+ 
+ ## 手順
+ 
+-1. 会員の一覧を、見本から作る
++1. 会員の一覧を、見本から作る。一覧がもうある時は、上書きしない
+ 
+ ```sh
+-cp data/members.csv.sample data/members.csv
++cp -n data/members.csv.sample data/members.csv
+ ```
+ 
+ 2. テストを流す
+ 
+ ```sh
+ ruby -Ilib -Itest test/loan_test.rb
++ruby -Ilib -Itest test/library_test.rb
++ruby -Ilib -Itest test/member_test.rb
+ ```
