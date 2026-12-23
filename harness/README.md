@@ -99,7 +99,7 @@ guardrails:
 
 - [command](guardrails/command): 本番を指すコマンド、適用や一括更新のコマンド、広すぎる削除を止める
 - [commit](guardrails/commit): gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す
-- [confidential](guardrails/confidential): 秘密情報か社内の言葉がある commit・push を止める
+- [confidential](guardrails/confidential): 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする
 - [comment](guardrails/comment): 編集で足されたコメントを知らせる（止めない）
 - [reply](guardrails/reply): 根拠の無い「確かめた」と、書き方の決まりから外れた返事を差し戻す
 - [read-before-write](guardrails/read-before-write): 品質のスキルを読む前の書き込みを止める

@@ -6,6 +6,7 @@ module Confidential
   class InternalWords
     ALLOW_MARK = "confidential:allow".freeze
     WORDS_FILE = ENV.fetch("CONFIDENTIAL_WORDS") { File.join(__dir__, "internal-words") }
+    VISIBILITY_FIX = "Make `gh repo view --json visibility` succeed (fix `gh auth login` or use a GitHub remote), then push again."
 
     def initialize(mode, targets, root, report)
       @mode = mode
@@ -18,7 +19,7 @@ module Confidential
       return if patterns.empty?
 
       visibility = RepositoryVisibility.new(@root).call
-      return @report.not_checked("cannot tell whether the repository is public, so internal words were not checked") if visibility.nil?
+      return @report.not_checked("cannot tell whether the repository is public, so internal words were not checked", VISIBILITY_FIX) if visibility.nil?
       return unless visibility == "PUBLIC"
 
       lines = AddedLines.new(@mode, @targets, @root, @report).call.reject { it.text.include?(ALLOW_MARK) }

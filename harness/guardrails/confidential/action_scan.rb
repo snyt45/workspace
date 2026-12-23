@@ -10,6 +10,7 @@ module Confidential
     def initialize(action, notes)
       @action = action
       @notes = notes
+      @reports = []
     end
 
     def call
@@ -17,6 +18,8 @@ module Confidential
 
       GitCommand::PUSHES.include?(@action.kind) ? scan_push : scan_commit
     end
+
+    def unchecked_push = GitCommand::PUSHES.include?(@action.kind) ? @reports.flat_map(&:unchecked) : []
 
     private
 
@@ -50,6 +53,7 @@ module Confidential
     def scan(*args)
       report = Scan.new(root).call(*args)
       @notes.concat(report.notes)
+      @reports << report
       report.findings
     end
   end

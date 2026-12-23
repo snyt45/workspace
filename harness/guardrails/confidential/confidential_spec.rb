@@ -25,8 +25,10 @@ RSpec.part do
   def fake_stack(names, visibility: "PRIVATE")
     branches = names.map { { "name" => it, "isMerged" => false } }
     reply = JSON.generate("trunk" => "main", "currentBranch" => names.last, "branches" => branches)
+    replies = { "stack view" => reply }
+    replies["repo view"] = %({"visibility":"#{visibility}"}) if visibility
     remote
-    world.fake_command("gh", replies: { "stack view" => reply, "repo view" => %({"visibility":"#{visibility}"}) })
+    world.fake_command("gh", replies:)
   end
 
   def stage(file, text)
@@ -62,6 +64,10 @@ RSpec.part do
 
   def env(extra = {})
     { "TMPDIR" => world.root, "CONFIDENTIAL_WORDS" => world.path("words") }.merge(extra)
+  end
+
+  def without_gitleaks
+    { "HOME" => world.root, "PATH" => [world.path("bin"), File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(":") }
   end
 
   def hook(command, cwd: repo, extra_env: {})
@@ -500,7 +506,7 @@ RSpec.part do
     end
   end
 
-  requirement "公開かどうか分からないとき、confidential は、社内の語を調べずに、知らせて通す" do
+  requirement "git commit で公開かどうか分からないとき、confidential は、社内の語を調べずに、知らせて通す" do
     it "知らせて通す" do
       remote
       world.fake_command("gh", exit_code: 1)
@@ -539,22 +545,98 @@ RSpec.part do
     end
   end
 
-  requirement "gitleaks が無いとき、confidential は、鍵を調べなかった理由を出して、止めない" do
+  requirement "git commit では、gitleaks が無いとき、confidential は、鍵を調べなかった理由を出して、止めない" do
     it "止めない" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
-      missing = { "HOME" => world.root, "PATH" => [world.path("bin"), File.dirname(RbConfig.ruby), "/usr/bin", "/bin"].join(":") }
-      result = hook("git commit -m x", extra_env: missing)
+      result = hook("git commit -m x", extra_env: without_gitleaks)
       expect(verdict(result)).to eq :notify
     end
   end
 
-  requirement "gitleaks が失敗すると、confidential は、鍵を調べなかった理由を出して、止めない" do
+  requirement "git commit では、gitleaks が失敗すると、confidential は、鍵を調べなかった理由を出して、止めない" do
     it "止めない" do
       stage("config.rb", "TOKEN = \"#{KEY}\"\n")
       world.fake_command("gitleaks", exit_code: 2, then_ruby: "warn \"gitleaks-broke\"")
       result = hook("git commit -m x")
       expect(verdict(result)).to eq :notify
       expect(result.json["systemMessage"]).to include("gitleaks-broke")
+    end
+  end
+
+  requirement "gitleaks が無いか失敗すると、confidential は、git push と gh stack の送る命令を、理由を出して止める" do
+    it "gitleaks が無いとき" do
+      with_upstream
+      results = ["git push", "gh stack push"].map { hook(it, extra_env: without_gitleaks) }
+      expect(results.map { verdict(it) }).to eq %i[deny deny]
+      expect(results.map { reason(it) }).to all(include("gitleaks is not installed"))
+    end
+
+    it "gitleaks が失敗したとき" do
+      with_upstream
+      world.fake_command("gh", exit_code: 1)
+      world.fake_command("gitleaks", exit_code: 2, then_ruby: "warn \"gitleaks-broke\"")
+      results = ["git push", "gh stack push"].map { hook(it) }
+      expect(results.map { verdict(it) }).to eq %i[deny deny]
+      expect(results.map { reason(it) }).to all(include("gitleaks-broke"))
+    end
+  end
+
+  requirement "社内の語の一覧があり公開かどうか分からないとき、confidential は、git push と gh stack の送る命令を、理由を出して止める" do
+    it "git push を止める" do
+      words
+      remote
+      world.fake_command("gh", exit_code: 1)
+      with_upstream
+      result = hook("git push")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("cannot tell whether the repository is public")
+    end
+
+    it "gh stack の送る命令を止める" do
+      words
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "a")
+      commit("clean.rb", "x = 1\n")
+      fake_stack(%w[a], visibility: nil)
+      result = hook("gh stack push")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("cannot tell whether the repository is public")
+    end
+  end
+
+  requirement "調べられない push を止めるとき、confidential は、見つかったとは書かず、直すことを1つ書く" do
+    it "鍵の検査と社内の語の検査のどちらも、見つかったとは書かない" do
+      with_upstream
+      missing = hook("git push", extra_env: without_gitleaks)
+      expect(verdict(missing)).to eq :deny
+      expect(reason(missing)).not_to include("Possible secrets", "Internal words", "finding")
+      expect(reason(missing)).to include("Make gitleaks succeed", "mise use -g gitleaks")
+
+      words
+      remote
+      world.fake_command("gh", exit_code: 1)
+      unclear = hook("git push")
+      expect(verdict(unclear)).to eq :deny
+      expect(reason(unclear)).not_to include("Possible secrets", "Internal words", "finding")
+      expect(reason(unclear)).to include("gh repo view --json visibility", "gh auth login")
+    end
+  end
+
+  requirement "非公開のリポジトリか社内の語の一覧が無いとき、confidential は、push を通す" do
+    it "語の一覧が無ければ、公開かどうかが分からなくても通す" do
+      with_upstream
+      remote
+      world.fake_command("gh", exit_code: 1)
+      expect(verdict(hook("git push"))).to eq :pass
+      expect(world.calls("gh")).to be_empty
+    end
+
+    it "非公開のリポジトリなら、社内の語を調べずに通す" do
+      with_upstream
+      visibility("PRIVATE")
+      words
+      commit("doc.md", "#{WORD}の設計\n")
+      expect(verdict(hook("git push"))).to eq :pass
     end
   end
 
