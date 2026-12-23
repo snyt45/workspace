@@ -20,7 +20,7 @@
 - 並びが日付順になり、上から読むだけで探せるようになった
 
 決めてほしいこと
-main に入れてよいか
+コミットしてよいか（gate ok）。続けて main に入る
 
 Status: 2 working · 1 to merge · 0 blocked | 1 waiting on you
 ```
