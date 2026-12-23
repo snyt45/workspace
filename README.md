@@ -47,9 +47,9 @@ cd $HOME/.dotfiles
 - `production-words` を戻していない時だけ、guardrails/command の本番の語を見本から作る（無いか空のあいだは、Claude Code の Bash が全部止まる。`production-words` は .gitignore 済みで GitHub には上がらない。書き方は `production-words.sample` の先頭）
 
 ```sh
-# production-words を戻した時は、打たない（見本で上書きされる）
-cp harness/guardrails/command/production-words.sample harness/guardrails/command/production-words
-# 開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
+# 戻した production-words がある時は、打っても上書きしない（-n）
+cp -n harness/guardrails/command/production-words.sample harness/guardrails/command/production-words
+# 見本から作った時は、開いて、見本の例を本物のクラスタ名・AWS アカウント ID に書き換える
 ```
 
 - `internal-words` を戻していない時だけ、guardrails/confidential の社外秘の語（公開リポジトリへの commit・push で止める語）を見本から作る（`harness/guardrails/confidential/internal-words` は .gitignore 済み。無いか空なら社外秘は見ない。秘匿情報は gitleaks が常に見る）。書き方は `internal-words.sample` の先頭
