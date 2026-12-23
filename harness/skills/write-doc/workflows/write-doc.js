@@ -5,8 +5,8 @@ export const meta = {
   phases: [
     { title: 'Gather', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす。research には無い）' },
     { title: 'Draft', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く（research は、依頼文から 1 体が調べて Artifact に書く）' },
-    { title: 'Fresh Eyes', detail: '会話を見ていない読み手が、下書きだけを読む。言葉だけを見る読み手も並べて走らせる' },
-    { title: 'Polish', detail: '止まった所と言葉の指摘を事実だけで直し、上限の中に収める（research は、直した後に公開したページへ page_check を当て、ng は返り値に入れる。止めない）' },
+    { title: 'Fresh Eyes', detail: '会話を見ていない読み手が、下書きだけを読む。実例と順番を見る読み手も並べて走らせる' },
+    { title: 'Polish', detail: '止まった所と、実例と順番の指摘を事実だけで直し、上限の中に収める（research は、直した後に公開したページへ page_check を当て、ng は返り値に入れる。止めない）' },
   ],
 }
 
@@ -125,7 +125,7 @@ async function readReviews(values, questions) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const reply = await ask('run-readers', { 入力: input })
     const reviews = parseReviews(reply?.stdout)
-    if (reviews) return combineReviews(reviews.fresh_eyes, reviews.words, questions)
+    if (reviews) return combineReviews(reviews.fresh_eyes, reviews.examples_order, questions)
   }
   return combineReviews(null, null)
 }
@@ -133,7 +133,7 @@ async function readReviews(values, questions) {
 function parseReviews(stdout) {
   try {
     const reviews = JSON.parse(stdout)
-    const count = (reviews.fresh_eyes?.stops.length || 0) + (reviews.words?.words.length || 0)
+    const count = (reviews.fresh_eyes?.stops.length || 0) + (reviews.examples_order?.findings.length || 0)
     return reviews.tool === 'read_reviews' && reviews.count === count ? reviews : null
   } catch {
     return null
@@ -208,20 +208,16 @@ function withModel(options, model) {
   return models[model] ? { ...options, model: models[model] } : options
 }
 
-function combineReviews(freshEyesReview, wordsReview, questions) {
+function combineReviews(freshEyesReview, examplesOrderReview, questions) {
   return {
-    page_read: Boolean(freshEyesReview && wordsReview),
+    page_read: Boolean(freshEyesReview && examplesOrderReview),
     sections: freshEyesReview ? answersInOrder(questions, freshEyesReview.sections) : [],
-    stops: [...(freshEyesReview?.stops || []), ...(wordsReview?.words.map(wordToStop) || [])],
+    stops: [...(freshEyesReview?.stops || []), ...(examplesOrderReview?.findings || [])],
   }
 }
 
 function answersInOrder(questions, answers) {
   return questions.map(title => answers.find(answer => answer.title === title) || { title, answer: '', quote: '', missing: '読み手が答えを返さなかった' })
-}
-
-function wordToStop(word) {
-  return { kind: 'word', quote: word.quote, why: `${word.why}（普通の呼び名: ${word.usual}）` }
 }
 
 function freshEyesAsText(freshEyes) {

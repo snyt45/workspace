@@ -13,9 +13,9 @@ RSpec.part do
   Check = Data.define(:ok, :value, :limit, :seen)
   PAGE_URL = "https://example.test/artifact/abc" # workflow_runner.mjs が返す値
   STOP_QUOTE = "止まった所"
-  WORD_QUOTE = "指紋"
+  ORDER_QUOTE = "後ろの答え"
   REASON = "的外れ" # workflow_runner.mjs の直し役が、直さなかった理由として返す値
-  READER_ANSWER = { page_read: true, sections: [], stops: [{ kind: "stop", quote: "q", why: "w" }], words: [{ quote: "a", usual: "b", why: "c" }] }
+  READER_ANSWER = { page_read: true, sections: [], stops: [{ kind: "stop", quote: "q", why: "w" }], findings: [{ kind: "order", quote: "a", why: "c" }] }
 
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
@@ -125,7 +125,7 @@ RSpec.part do
       result = read_reviews(values).json
       seen = sandbox.read("seen")
 
-      expect([result["count"], result.dig("fresh_eyes", "stops", 0, "quote"), result.dig("words", "words", 0, "quote")]).to eq [2, "q", "a"]
+      expect([result["count"], result.dig("fresh_eyes", "stops", 0, "quote"), result.dig("examples_order", "findings", 0, "quote")]).to eq [2, "q", "a"]
       expect(["# 本文の行", "レビューする人", "- 何を守るか"].reject { seen.include?(it) }).to eq []
       expect(seen).not_to include values["文書のファイル"]
 
@@ -134,6 +134,47 @@ RSpec.part do
       page_seen = sandbox.read("seen").delete_prefix(seen)
       expect(page_seen).to include("ページの本文", "何か")
       expect(page_seen).not_to include(".hidden", "secret()")
+    end
+  end
+
+  requirement "write-doc は、2人目の読み手に、実例の無い所と順番の悪い所だけを返させ、言い換えや呼び名は返させない" do
+    it "答えの形の kind を example と order に絞り、指示で言葉の指摘を禁じる" do
+      sandbox.fake_command("claude", replies: { "-p" => JSON.generate(READER_ANSWER) })
+      sandbox.run_ruby(File.join(SCRIPTS, "read_reviews.rb"), input: JSON.generate(document), env: { "READ_REVIEWS_SECONDS" => "5" })
+      schemas = sandbox.calls("claude").map { JSON.parse(it[it.index("--json-schema") + 1]) }
+      finding = schemas.filter_map { it.dig("properties", "findings", "items") }.first
+
+      expect([finding["required"], finding.dig("properties", "kind", "enum")]).to eq [%w[kind quote why], %w[example order]]
+      expect(File.read(File.join(PROMPTS, "review-examples-order.md"))).to match(/^- 言葉の言い換えや呼び名は返さない/)
+    end
+  end
+
+  requirement "write-doc は、2人目の読み手に、初見の読み手と同じ問いと、文書の読み手を渡す" do
+    it "2人の入力の両方に、問いと読み手が入る" do
+      reader_script("File.write(File.join(__dir__, '..', \"seen-\#{$$}\"), STDIN.read)\nprint File.read(File.join(__dir__, '..', 'answer'))\n")
+      read_reviews(document.merge("この文書の読み手" => "レビューする人", "節ごとの問い" => "- 何を守るか"))
+      seen = Dir[sandbox.path("seen-*")].map { File.read(it) }
+
+      expect(seen.size).to eq 2
+      expect(seen).to all(include("レビューする人", "- 何を守るか"))
+    end
+  end
+
+  requirement "write-doc は、直し役に、実例は事実の中から足して作らせず、順番は並びを変えて直させる" do
+    it "直し方の指示に3つがあり、構成を変えてよい指摘に order が入り、word の節は無い" do
+      rules = File.read(File.join(PROMPTS, "fix-findings.md"))
+
+      expect(rules).to match(/^  - example は、.*事実.*中の実例を、引用された所の近くに足す/)
+      expect(rules).to match(/^  - example に合う実例が事実の中に無ければ、実例を作らず、unfixed に理由を入れる/)
+      expect(rules).to match(/^  - order は、文・段落・節の並びを変えて直す/)
+      expect(rules).to include "shape と order の指摘がある所だけ"
+      expect(rules).not_to include "word"
+    end
+  end
+
+  requirement "write-doc は、日本語として不自然な言葉を、直し役に文書全体を読んで直させる" do
+    it "指摘された所のほかも読んで直す行が、直し方の指示にある" do
+      expect(File.read(File.join(PROMPTS, "fix-findings.md"))).to match(/^- 指摘された所のほかに、.*全体を.*読み、日本語として不自然な所.*直す$/)
     end
   end
 
@@ -155,7 +196,7 @@ RSpec.part do
         sandbox.fake_command("reader", replies: { "" => reply })
         before = sandbox.calls("reader").size
         result = read_reviews(document).json
-        [result["fresh_eyes"], result["words"], result["count"], sandbox.calls("reader").size - before]
+        [result["fresh_eyes"], result["examples_order"], result["count"], sandbox.calls("reader").size - before]
       end
       expect(outcomes).to eq [[nil, nil, 0, 4]] * 3
     end
@@ -246,7 +287,7 @@ RSpec.part do
       input = JSON.generate(readers_input("document").merge("文書のファイル" => sandbox.write("draft.md", "# 下書き\n"), "節ごとの問い" => question))
       command = File.read(File.join(PROMPTS, "run-readers.md"))[/^```\n(.*?)^```/m, 1]
         .sub("~/.claude/skills/write-doc/scripts/read_reviews.rb", File.join(SCRIPTS, "read_reviews.rb")).sub("（入力）") { input }
-      sandbox.write("answer", JSON.generate(READER_ANSWER.merge(stops: [], words: [])))
+      sandbox.write("answer", JSON.generate(READER_ANSWER.merge(stops: [], findings: [])))
       run = sandbox.run(["bash", "-c", command], env: { "READ_REVIEWS_COMMAND" => "cat >> #{sandbox.path('seen')}; cat #{sandbox.path('answer')}" })
 
       expect([run.success?, run.stderr, run.json["tool"]]).to eq [true, "", "read_reviews"]
@@ -268,15 +309,15 @@ RSpec.part do
 
   requirement "write-doc は、片方の読み手だけ読めなかった時、もう片方の指摘を直し役に渡す" do
     it "どちらか一方が null でも、残った指摘を渡し、両方 null なら指摘を渡さない" do
-      partial = { "only_words_failed" => ["stop"], "only_read_failed" => ["word"] }
+      partial = { "only_examples_order_failed" => ["stop"], "only_read_failed" => ["order"] }
       partial.each do |scenario, kinds|
         found = workflow(scenario)
         expect([found.dig("result", "fresh_eyes_failed"), found.dig("result", "fresh_eyes", "stops").map { it["kind"] }]).to eq [true, kinds]
-        expect(found.dig("prompts", "polish-page")).to include(kinds == ["stop"] ? STOP_QUOTE : WORD_QUOTE)
+        expect(found.dig("prompts", "polish-page")).to include(kinds == ["stop"] ? STOP_QUOTE : ORDER_QUOTE)
       end
       both = workflow("unreadable")
       expect([both.dig("result", "fresh_eyes_failed"), both.dig("result", "fresh_eyes", "stops")]).to eq [true, []]
-      expect(both.dig("prompts", "polish-page")).not_to include WORD_QUOTE
+      expect(both.dig("prompts", "polish-page")).not_to include ORDER_QUOTE
     end
   end
 
@@ -284,8 +325,8 @@ RSpec.part do
     it "2人の指摘を順に渡し、直し役の答えの形に fixed と unfixed を要る物にする" do
       found = workflow("document")
       polish = found.dig("prompts", "polish-document")
-      expect(polish.index(STOP_QUOTE)).to be < polish.index(WORD_QUOTE)
-      expect(found.dig("result", "fresh_eyes", "stops").map { it["kind"] }).to eq %w[stop word]
+      expect(polish.index(STOP_QUOTE)).to be < polish.index(ORDER_QUOTE)
+      expect(found.dig("result", "fresh_eyes", "stops").map { it["kind"] }).to eq %w[stop order]
       required = [found.dig("schemas", "polish-document", "required"), workflow("readable").dig("schemas", "polish-page", "required")]
       expect(required.map { (it & %w[fixed unfixed]).size }).to eq [2, 2]
     end
@@ -300,7 +341,7 @@ RSpec.part do
       expect(partly["left"]).to include("下書きの残り", "直しの残り")
       expect(partly["findings"]).to eq({ "total" => 2, "fixed" => 1, "unfixed" => 1, "unaccounted" => [] })
       expect(dropped.dig("findings", "unaccounted")).to eq [2]
-      expect(dropped["left"].grep(/#{WORD_QUOTE}/)).not_to be_empty
+      expect(dropped["left"].grep(/#{ORDER_QUOTE}/)).not_to be_empty
     end
   end
 

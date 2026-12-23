@@ -5,7 +5,7 @@ const [file, scenario] = process.argv.slice(2)
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
 const PAGE_URL = 'https://example.test/artifact/abc'
-const WORD = { quote: '指紋', usual: 'ハッシュ値', why: '別の物に読める' }
+const ORDER = { kind: 'order', quote: '後ろの答え', why: '答えが後ろにある' }
 const STOP = { kind: 'stop', quote: '止まった所', why: '分からない' }
 const SECTIONS = [
   { id: 'A', title: '問題', decide: '困りごとを言う', shape: '文', needs: ['今の挙動'] },
@@ -44,12 +44,12 @@ const readReviews = () => {
     sections: failed('question_skipped') ? QUESTIONS.slice(1)
       : failed('question_guessed') ? [{ ...QUESTIONS[0], quote: '', missing: '' }, QUESTIONS[1]]
       : QUESTIONS,
-    stops: scenario.startsWith('document') || scenario === 'only_words_failed' ? [STOP] : [],
+    stops: scenario.startsWith('document') || scenario === 'only_examples_order_failed' ? [STOP] : [],
   }
-  const words = failed('null_words', 'unreadable', 'only_words_failed') ? null : { page_read: true, words: [WORD] }
-  const count = (fresh?.stops.length || 0) + (words?.words.length || 0)
+  const examplesOrder = failed('unreadable', 'only_examples_order_failed') ? null : { page_read: true, findings: [ORDER] }
+  const count = (fresh?.stops.length || 0) + (examplesOrder?.findings.length || 0)
   if (failed('broken_runner')) return { stdout: '読み手の代わりに別の仕事をした' }
-  const reply = { tool: 'read_reviews', count, fresh_eyes: fresh, words, errors: [] }
+  const reply = { tool: 'read_reviews', count, fresh_eyes: fresh, examples_order: examplesOrder, errors: [] }
   if (failed('wrong_count')) reply.count = count + 1
   if (failed('wrong_tool')) reply.tool = 'other'
   return { stdout: JSON.stringify(reply) }
