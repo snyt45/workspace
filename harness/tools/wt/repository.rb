@@ -1,4 +1,5 @@
 require "fileutils"
+require_relative "../lib/worktree_list"
 require_relative "failure"
 require_relative "say"
 require_relative "git"
@@ -13,9 +14,9 @@ module Wt
     end
 
     def worktrees
-      blocks = Git.output(main_checkout, "worktree", "list", "--porcelain").split("\n\n")
-      blocks.map { Worktree.new(it[/^worktree (.*)$/, 1], it[%r{^branch refs/heads/(.*)$}, 1]) }
-            .select { it.branch && it.path != main_checkout }
+      WorktreeList.parse(Git.output(main_checkout, "worktree", "list", "--porcelain"))
+                  .map { Worktree.new(it.path, it.branch) }
+                  .select { it.branch && it.path != main_checkout }
     end
 
     def worktree_of(branch) = worktrees.find { it.branch == branch }

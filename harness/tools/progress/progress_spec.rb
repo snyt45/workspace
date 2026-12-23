@@ -29,9 +29,9 @@ RSpec.part do
 
   def git_dir(dir) = sandbox.git(dir, "rev-parse", "--absolute-git-dir")
 
-  def write_list(repo, text, path: LIST) = sandbox.write(File.join("repo", path), text)
+  def write_list(repo, text, path: LIST) = sandbox.write(File.join(File.basename(repo), path), text)
 
-  def write_plan(repo, name, text, folder: PLANS) = sandbox.write(File.join("repo", folder, name), text)
+  def write_plan(repo, name, text, folder: PLANS) = sandbox.write(File.join(File.basename(repo), folder, name), text)
 
   def add_worktree(repo, folder, gate)
     path = sandbox.path(folder)
@@ -174,7 +174,7 @@ RSpec.part do
   end
 
   requirement "progress は、読めない計画が1つ混ざっても、残りの計画とまとまりを出す" do
-    it "出す" do
+    it "既定と違う一覧と計画のフォルダを --list と --plans で渡しても読み、読めない物だけ飛ばす" do
       write_list(repo, ["## 順番", "", "### 4. もう一つのまとまり", "", "なぜ: 別の理由", "", "- [ ] 4-1 壊れた側 — 説明", "- [ ] 4-2 読める側 — 説明", ""].join("\n"), path: "plans/order.md")
       write_plan(repo, "4-1-broken.yml", "title: [\n", folder: "plans/order")
       write_plan(repo, "4-2-good.yml", PLAN_TEXT, folder: "plans/order")
@@ -305,7 +305,7 @@ RSpec.part do
       expect(run_progress(repo)["groups"].first["items"].first["state"]).to eq "todo"
       expect(snapshot - before_ok).to be_empty
       plain = sandbox.folder("plain")
-      sandbox.write(File.join("plain", LIST), File.read(File.join(repo, LIST)))
+      write_list(plain, File.read(File.join(repo, LIST)))
       before = snapshot
       result = progress(plain)
       expect([result.success?, result.stderr]).to eq [false, "progress: git worktree list failed in #{plain}\n"]
