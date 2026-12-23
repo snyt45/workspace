@@ -23,7 +23,7 @@ module ReadBeforeWrite
 
     def trace?(line, need)
       line.include?("<command-name>/#{need.name}</command-name>") ||
-        line.match?(/"name"\s*:\s*"Skill"/) ||
+        (line.match?(/"name"\s*:\s*"Skill"/) && line.match?(%r{"skill"\s*:\s*"/?#{Regexp.escape(need.name)}"})) ||
         (line.match?(/"name"\s*:\s*"Read"/) && line.include?(read_suffix(need.file)))
     end
 

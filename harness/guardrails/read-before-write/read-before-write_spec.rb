@@ -87,10 +87,17 @@ RSpec.part do
       skill_md = tool("Read", { file_path: "/Users/tester/.claude/skills/design-principles/SKILL.md" })
       slash = [record("<command-message>design-principles</command-message>\n<command-name>/design-principles</command-name>")]
       expect([skill, skill_md, slash].map { |records| verdict(hook(CODE, records:)) }).to all(eq :pass)
-      md = tool("Skill", { skill: "writing-rules" }) + tool("Skill", { skill: "nihongo" })
+      md = tool("Skill", { skill: "writing-rules" }) + tool("Skill", { skill: "/nihongo" })
       expect(verdict(hook(MD, records: md))).to eq :pass
       ears = tool("Read", { file_path: "/Users/tester/.claude/skills/write-plan/ears.md" })
       expect(verdict(hook(PLAN, records: ears))).to eq :pass
+    end
+  end
+
+  requirement "別のスキルを、引数に品質のスキルの名前を入れて呼んだだけの会話では、read-before-write は、最初の書き込みを止める" do
+    it "止める" do
+      records = tool("Skill", { skill: "lead", args: "design-principles を読んで直す" })
+      expect(verdict(hook(CODE, records:))).to eq :deny
     end
   end
 
