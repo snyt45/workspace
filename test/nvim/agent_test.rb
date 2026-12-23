@@ -191,4 +191,131 @@ describe "nvim の ,a ,A ,m ,M ,s ,S（Claude Code へ送る・コメントを�
     assert_equal [true, 2], out.values_at("back", "cards")
     sandbox.cleanup
   end
+
+  VISIBLE = "function() return #vim.tbl_filter(function(w) return not vim.api.nvim_win_get_config(w).hide end, floats()) end"
+
+  it "カードは付けたファイルにだけ出て、同じ窓で別のファイルを開くと隠れ、戻ると付けた行の下に出る。隠れている間も送れる" do
+    sandbox = NvimSandbox.new
+    fake_hc(sandbox)
+    out = drive(sandbox, <<~LUA)
+      vim.env.HC_TERMINAL_ID = "t9"
+      local visible = #{VISIBLE}
+      keys("j,m直して<CR>")
+      vim.wait(50)
+      out.before = visible()
+      vim.cmd("edit other.rb")
+      vim.wait(50)
+      out.on_other = visible()
+      vim.cmd("buffer app.rb")
+      vim.wait(50)
+      vim.cmd("redraw")
+      out.back = visible()
+      out.line = vim.fn.screenpos(0, 2, 1).row
+      out.top = vim.fn.win_screenpos(floats()[1])[1] - 1
+      out.next_line = vim.fn.screenpos(0, 3, 1).row
+      vim.cmd("buffer other.rb")
+      vim.wait(50)
+      keys(",s")
+      #{paste_done(sandbox)}
+    LUA
+    assert_equal [1, 0, 1], out.values_at("before", "on_other", "back")
+    assert out["top"].between?(out["line"] + 1, out["next_line"] - 1), "カードが付けた行の下に無い: #{out}"
+    assert_equal "\e[200~app.rb:2 直して\e[201~\r", pasted(sandbox)
+    sandbox.cleanup
+  end
+
+  it "別のファイルを開いたまま ,M でコメントを直しても、カードは別のファイルの上に出ない。直した中身は戻ると出る" do
+    sandbox = NvimSandbox.new
+    out = drive(sandbox, <<~LUA)
+      local visible = #{VISIBLE}
+      keys(",m最初<CR>")
+      vim.cmd("edit other.rb")
+      vim.wait(50)
+      local real_input = card.input
+      vim.ui.select = function(items, _, done) done(items[1]) end
+      card.input = function(_, done) done("更新") end
+      keys(",M")
+      vim.wait(50)
+      out.on_other = visible()
+      vim.cmd("buffer app.rb")
+      vim.wait(50)
+      out.back = visible()
+      out.body = answer_text()
+      card.input = function(opts, done)
+        real_input(opts, done)
+        vim.wait(50)
+        out.editing = visible()
+      end
+      keys(",m<CR>")
+    LUA
+    assert_equal [0, 1, "更新"], out.values_at("on_other", "back", "body")
+    assert_equal 1, out["editing"], "入力欄の後ろにカードが出ている"
+    sandbox.cleanup
+  end
+
+  it "同じファイルを別のタブで開いて閉じても、カードは付けたタブに残る" do
+    sandbox = NvimSandbox.new
+    out = drive(sandbox, <<~LUA)
+      keys(",m直して<CR>")
+      local tab = vim.api.nvim_get_current_tabpage()
+      vim.cmd("tabnew app.rb")
+      vim.wait(50)
+      out.stays = vim.api.nvim_win_get_tabpage(floats()[1]) == tab
+      vim.cmd("tabclose")
+      vim.wait(50)
+      out.cards = #floats()
+    LUA
+    assert_equal [true, 1], out.values_at("stays", "cards")
+    sandbox.cleanup
+  end
+
+  it "カードを付けたファイルを :bd で閉じると隠れ、開き直すと付けた行に戻る。閉じている間も送れる" do
+    sandbox = NvimSandbox.new
+    fake_hc(sandbox)
+    out = drive(sandbox, <<~LUA)
+      vim.env.HC_TERMINAL_ID = "t9"
+      local visible = #{VISIBLE}
+      vim.cmd("edit other.rb | edit app.rb")
+      keys("j,m直して<CR>")
+      vim.cmd("bdelete")
+      vim.wait(50)
+      out.closed = visible()
+      vim.cmd("edit app.rb")
+      vim.wait(50)
+      out.reopened = visible()
+      out.header = vim.wo[floats()[1]].winbar
+      out.marks = marks()
+      vim.cmd("edit!")
+      vim.wait(50)
+      out.reloaded = marks()
+      vim.cmd("bdelete")
+      vim.wait(50)
+      keys(",s")
+      #{paste_done(sandbox)}
+    LUA
+    assert_equal [0, 1], out.values_at("closed", "reopened")
+    assert_includes out["header"], "2"
+    assert_equal [2, 2], out.values_at("marks", "reloaded"), "行の色か、カードの分の空きが戻っていない"
+    assert_equal "\e[200~app.rb:2 直して\e[201~\r", pasted(sandbox)
+    sandbox.cleanup
+  end
+
+  it ":bd の後に別のタブで開き直して上に行を足しても、送る参照は付けた行を指す" do
+    sandbox = NvimSandbox.new
+    fake_hc(sandbox)
+    drive(sandbox, <<~LUA)
+      vim.env.HC_TERMINAL_ID = "t9"
+      vim.cmd("edit other.rb | edit app.rb")
+      keys("j,m直して<CR>")
+      vim.cmd("bdelete")
+      vim.wait(50)
+      vim.cmd("tabnew app.rb")
+      vim.wait(50)
+      vim.api.nvim_buf_set_lines(0, 0, 0, false, { "new" })
+      keys(",s")
+      #{paste_done(sandbox)}
+    LUA
+    assert_equal "\e[200~app.rb:3 直して\e[201~\r", pasted(sandbox)
+    sandbox.cleanup
+  end
 end

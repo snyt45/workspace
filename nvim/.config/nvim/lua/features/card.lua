@@ -111,11 +111,33 @@ function K.input(opts, on_done)
 	vim.cmd(opts.default and "startinsert!" or "startinsert")
 end
 
-function K.rows_of(card)
+local function marked_rows(card)
 	local ok, pos = pcall(vim.api.nvim_buf_get_extmark_by_id, card.buf, NS, card.range, { details = true })
 	if ok and pos[1] then
 		return pos[1], pos[3].end_row
 	end
+end
+
+function K.rows_of(card)
+	local first, last = marked_rows(card)
+	if first then
+		return first, last
+	end
+	return unpack(card.unloaded_rows or {})
+end
+
+local function mark_rows(card, first, last)
+	local bottom = vim.api.nvim_buf_line_count(card.buf) - 1
+	first, last = math.min(first, bottom), math.min(last, bottom)
+	card.range = vim.api.nvim_buf_set_extmark(card.buf, NS, first, 0, {
+		id = card.range,
+		end_row = last,
+		end_col = #vim.api.nvim_buf_get_lines(card.buf, last, last + 1, false)[1],
+		end_right_gravity = true,
+		line_hl_group = "AskRange",
+		number_hl_group = "AskRangeNr",
+	})
+	return last
 end
 
 function K.span(card)
@@ -150,11 +172,26 @@ local function scroll_to_fit(origin, last, below, rows)
 	end)
 end
 
+local function origin_in_tab_of(card)
+	for _, win in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(card.win))) do
+		if vim.api.nvim_win_get_buf(win) == card.buf then
+			return win
+		end
+	end
+end
+
 local function place(card, fit)
 	local win = card.win
-	local _, last = K.rows_of(card)
-	local origin = vim.fn.bufwinid(card.buf)
-	if not (win and vim.api.nvim_win_is_valid(win) and last and origin ~= -1) then
+	local first, last = K.rows_of(card)
+	if not (win and vim.api.nvim_win_is_valid(win) and last) then
+		return
+	end
+	if vim.api.nvim_buf_is_loaded(card.buf) and not marked_rows(card) then
+		last = mark_rows(card, first, last)
+	end
+	local origin = origin_in_tab_of(card)
+	vim.api.nvim_win_set_config(win, { hide = card.editing == true or not origin })
+	if not origin then
 		return
 	end
 	local info = vim.fn.getwininfo(origin)[1]
@@ -189,9 +226,8 @@ function K.layout(card, fit)
 end
 
 function K.hide(card, hidden)
-	if card.win and vim.api.nvim_win_is_valid(card.win) then
-		vim.api.nvim_win_set_config(card.win, { hide = hidden })
-	end
+	card.editing = hidden
+	place(card, false)
 end
 
 function K.close(card)
@@ -216,14 +252,9 @@ end
 
 function K.open(card, first, last)
 	local buf = card.buf
-	card.range = vim.api.nvim_buf_set_extmark(buf, NS, first - 1, 0, {
-		end_row = last - 1,
-		end_col = #(vim.api.nvim_buf_get_lines(buf, last - 1, last, false)[1] or ""),
-		end_right_gravity = true,
-		line_hl_group = "AskRange",
-		number_hl_group = "AskRangeNr",
-	})
+	mark_rows(card, first - 1, last - 1)
 	table.insert(K.cards, card)
+	vim.api.nvim_create_autocmd("BufUnload", { buffer = buf, callback = function() card.unloaded_rows = { K.rows_of(card) } end })
 	vim.api.nvim_create_autocmd("BufWipeout", { buffer = buf, once = true, callback = function() K.close(card) end })
 
 	local body = vim.api.nvim_create_buf(false, true)
@@ -317,13 +348,15 @@ function K.setup()
 	ready = true
 	local group = vim.api.nvim_create_augroup("ask", {})
 	vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = define_highlights })
-	vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, {
+	local function place_all()
+		for _, card in ipairs(K.cards) do
+			place(card, false)
+		end
+	end
+	vim.api.nvim_create_autocmd({ "VimResized", "WinResized" }, { group = group, callback = place_all })
+	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "BufWinLeave" }, {
 		group = group,
-		callback = function()
-			for _, card in ipairs(K.cards) do
-				K.layout(card, false)
-			end
-		end,
+		callback = function() vim.schedule(place_all) end,
 	})
 end
 
