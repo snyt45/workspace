@@ -571,6 +571,15 @@ describe "statusline" do
     assert_equal({ "systemMessage" => "tokens: this reply 5.0k (90% cached) · total 11.0k (68% cached)" }, JSON.parse(result.stdout))
   end
 
+  it "reply-tokens は作業中に届いたユーザーの発言も区切りにし、作業中に届いた通知は区切りにしない" do
+    queued = ->(kind) { { "type" => "attachment", "attachment" => { "type" => "queued_command", "prompt" => "次", "origin" => { "kind" => kind } } } }
+    call = ->(id) { assistant(token_usage(output: 1_000), id:) }
+    result = reply_tokens(transcript([prompt, call.("a"), queued.("human"), call.("b"), queued.("task-notification"), call.("c")]))
+
+    assert_includes result.stdout, "this reply 2.0k "
+    assert_includes result.stdout, "total 3.0k "
+  end
+
   it "reply-tokens は最後の返事の本文が記録に書かれるまで待ってから数える" do
     call = ->(id, type) { { "type" => "assistant", "message" => { "id" => id, "usage" => token_usage(output: 100), "content" => [{ "type" => type }] } } }
     path = transcript([prompt, call.("a", "tool_use"), prompt([{ "type" => "tool_result" }])])

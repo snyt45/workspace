@@ -279,7 +279,13 @@ end
 
 def usage_summary(usage) = "#{compact_tokens(token_total(usage))} (#{cache_percent(usage)}% cached)"
 
+def queued_prompt?(entry)
+  queued = entry["attachment"]
+  queued.is_a?(Hash) && queued["type"] == "queued_command" && queued["origin"].is_a?(Hash) && queued["origin"]["kind"] == "human"
+end
+
 def typed_prompt?(entry)
+  return queued_prompt?(entry) if entry["type"] == "attachment"
   return false unless entry["type"] == "user"
   return false if entry["isMeta"] || entry["isSidechain"] || entry["isCompactSummary"]
   return false unless [nil, "human"].include?(entry["origin"].is_a?(Hash) ? entry["origin"]["kind"] : nil)
