@@ -146,6 +146,52 @@ RSpec.part do
     end
   end
 
+  requirement "main にいて「git push origin @」を打つと、commit は、main への push の確認を出す" do
+    let(:world_options) { { unsent: 2 } }
+    it "確認を出す" do
+      expect_questions({ "git push origin @" => [:ask, ["push to main (main → origin/main, 2 commit(s))"], nil] })
+    end
+  end
+
+  requirement "送り先を heads/main と書いた push を打つと、commit は、main への push の確認を出す" do
+    let(:world_options) { { branch: "feature", unsent: 1 } }
+    it "確認を出す" do
+      expect_questions({
+        "git push origin feature:heads/main" => [:ask, ["push to main (feature → origin/main, 1 commit(s))"], nil],
+        "git push --delete origin heads/main" => [:ask, ["push to main (delete → origin/main, 0 commit(s))"], nil],
+      })
+    end
+  end
+
+  requirement "「--al」「--branc」「--mirr」のように省略して全ブランチを送ると、commit は、main への push の確認を出す" do
+    let(:world_options) { { branch: "feature", unsent: 2 } }
+    it "確認を出す" do
+      asked = [:ask, ["push to main (all branches → origin/main, 2 commit(s))"], nil]
+      expect_questions(%w[--al --branc --mirr].to_h { ["git push #{it} origin", asked] })
+    end
+  end
+
+  requirement "push.default が matching でリモートにも main があると、commit は、引数の無い push に確認を出す" do
+    let(:world_options) { { unsent: 2 } }
+    it "確認を出す" do
+      world.git(world.repo, "checkout", "-q", "-b", "feature")
+      world.git(world.repo, "config", "push.default", "matching")
+      asked = [:ask, ["push to main (refs/heads/main → origin/main, 2 commit(s))"], nil]
+      expect_questions({ "git push" => asked, "git push origin" => asked })
+    end
+  end
+
+  requirement "push.default が upstream で上流が main だと、commit は、引数の無い push に確認を出す" do
+    let(:world_options) { { branch: "topic", unsent: 1 } }
+    it "確認を出す" do
+      world.git(world.repo, "branch", "-q", "--set-upstream-to", "origin/main")
+      %w[upstream tracking].each do |value|
+        world.git(world.repo, "config", "push.default", value)
+        expect_questions({ "git push" => [:ask, ["push to main (topic → origin/main, 1 commit(s))"], nil], "git push --tag" => [:pass, [], nil] })
+      end
+    end
+  end
+
   requirement "リモートの名前を打たない push では、commit は、--repo か git の設定で決まる実際の送り先の名前を確認に出す" do
     it "送り先を出す" do
       expect(world.judge("git push --repo=fork").last).to include("→ fork/main")

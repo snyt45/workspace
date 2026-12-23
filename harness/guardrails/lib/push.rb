@@ -16,11 +16,11 @@ class Push
 
   def destinations
     return [[ALL_BRANCHES, "*"]] if all_branches?
-    return [] if refspecs.empty? && @args.include?("--tags")
-    return [[current, current]] if refspecs.empty?
-    return refspecs.map { ["", it.delete_prefix("refs/heads/")] } if delete?
+    return [] if refspecs.empty? && given?("--tags")
+    return refspecs.map { ["", branch_name(it)] } if delete? && !refspecs.empty?
 
-    refspecs.flat_map { matching?(it) ? matching_pairs : [source_and_destination(it)] }
+    sent = refspecs.empty? ? [default_refspec] : refspecs
+    sent.flat_map { matching?(it) ? matching_pairs : [source_and_destination(it)] }
   end
 
   def range
@@ -40,10 +40,7 @@ class Push
   end
 
   def default_remote
-    @repo&.try("config", "--get", "branch.#{current}.pushRemote") ||
-      @repo&.try("config", "--get", "remote.pushDefault") ||
-      @repo&.try("config", "--get", "branch.#{current}.remote") ||
-      "origin"
+    config("branch.#{current}.pushRemote") || config("remote.pushDefault") || config("branch.#{current}.remote") || "origin"
   end
 
   def option(name)
@@ -63,8 +60,33 @@ class Push
     @current ||= @repo&.try("rev-parse", "--abbrev-ref", "HEAD").to_s
   end
 
+  def config(key)
+    @repo&.try("config", "--get", key)
+  end
+
   def all_branches?
-    (ALL & @args).any?
+    ALL.any? { given?(it) }
+  end
+
+  # 理由: git は長いオプションを、ほかと区別できる所まで省略しても受け付ける
+  def given?(option)
+    @args.any? { it.length > 2 && it.start_with?("--") && option.start_with?(it) }
+  end
+
+  def default_refspec
+    case config("push.default")
+    when "matching" then ":"
+    when "upstream", "tracking" then "HEAD:#{config("branch.#{current}.merge") || 'HEAD'}"
+    else "HEAD"
+    end
+  end
+
+  def branch_name(ref)
+    ref.sub(%r{\A(refs/)?heads/}, "")
+  end
+
+  def head?(name)
+    %w[HEAD @].include?(name)
   end
 
   def matching?(refspec)
@@ -99,16 +121,16 @@ class Push
 
   def source_and_destination(refspec)
     source, destination = refspec.delete_prefix("+").split(":", 2)
-    source = current if source == "HEAD"
-    destination = (destination || source).delete_prefix("refs/heads/")
-    [source.to_s, destination == "HEAD" ? current : destination]
+    source = current if head?(source)
+    destination = branch_name(destination || source)
+    [source.to_s, head?(destination) ? current : destination]
   end
 
   def range_selectors
-    every = @args.include?("--mirror") ? "--all" : ("--branches" if all_branches?)
+    every = given?("--mirror") ? "--all" : ("--branches" if all_branches?)
     selectors = [
       every,
-      ("--tags" if @args.include?("--tags"))
+      ("--tags" if given?("--tags"))
     ].compact
     sources = destinations.map(&:first).reject { it.empty? || it == ALL_BRANCHES }
     return selectors if sources.empty?
