@@ -3,6 +3,7 @@ require "fileutils"
 require "json"
 require "open3"
 require "tmpdir"
+require_relative "../../tools/lib/repo"
 
 module Confidential
   class RepositoryVisibility
@@ -13,12 +14,16 @@ module Confidential
     end
 
     def call
+      return "PRIVATE" unless remote?
+
       cached || ask_github
-    rescue Errno::ENOENT, JSON::ParserError
+    rescue Errno::ENOENT, JSON::ParserError, Repo::Failed
       nil
     end
 
     private
+
+    def remote? = !Repo.new(@root).git("remote").strip.empty?
 
     def cached
       JSON.parse(File.read(cache_file))["visibility"] if File.exist?(cache_file) && Time.now - File.mtime(cache_file) < TTL_SECONDS

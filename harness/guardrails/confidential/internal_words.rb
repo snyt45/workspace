@@ -18,7 +18,7 @@ module Confidential
       return if patterns.empty?
 
       visibility = RepositoryVisibility.new(@root).call
-      return @report.note("cannot tell whether the repository is public, so internal words were not checked") if visibility.nil?
+      return @report.not_checked("cannot tell whether the repository is public, so internal words were not checked") if visibility.nil?
       return unless visibility == "PUBLIC"
 
       lines = AddedLines.new(@mode, @targets, @root, @report).call.reject { it.text.include?(ALLOW_MARK) }
