@@ -249,8 +249,9 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
         out.prompts = prompts
       LUA
       assert_equal "これは答えです", out["first"], "最初の答えは指示なしで始まるはず"
-      assert_equal "これは答えです\n\n✦ 日本語にして", out["waiting"], "待つ間も前の答えと送った指示が見える"
-      assert_equal "これは答えです\n\n✦ 日本語にして\n続きの答えです", out["answer"]
+      first_line = "▸ ✦ #{question || "この行の説明"}"
+      assert_equal "#{first_line}\n▾ ✦ 日本語にして", out["waiting"], "前の質問は畳まれ、送った指示が見える"
+      assert_equal "#{first_line}\n▾ ✦ 日本語にして\n続きの答えです", out["answer"]
       assert_includes out["header"], question if question
       refute_includes out["header"], "日本語にして"
       assert_equal 1, out["cards"]
@@ -334,6 +335,94 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
     end
   end
 
+  describe "続けて聞いたカードの開け閉め" do
+    def folding_steps(sandbox, *questions)
+      <<~LUA
+        local questions = { #{questions.map(&:to_json).join(", ")} }
+        card.input = function(_, done) done(table.remove(questions, 1)) end
+        local function body() return vim.api.nvim_win_get_buf(floats()[1]) end
+        local function row() return vim.api.nvim_win_get_cursor(floats()[1])[1] end
+        local function height() return vim.api.nvim_win_get_height(floats()[1]) end
+        local function enter_at(line)
+          vim.api.nvim_win_set_cursor(0, { line, 0 })
+          keys("<CR>")
+        end
+        local asked = 0
+        local function ask_more()
+          asked = asked + 1
+          keys("i")
+          vim.wait(5000, function() return answer_text():find("答え" .. asked, 1, true) ~= nil end, 20)
+        end
+        keys("j,k")
+        waited("これは答えです")
+        keys(",k")
+      LUA
+    end
+
+    def numbered
+      <<~RUBY
+        if ARGV.include?('--resume')
+          count = File.join(BIN, "resumes")
+          n = File.exist?(count) ? File.read(count).to_i + 1 : 1
+          File.write(count, n.to_s)
+          require "json"
+          print({ result: "答え\#{n}", session_id: "sess-1", is_error: false }.to_json)
+          exit
+        end
+      RUBY
+    end
+
+    it "質問の行の Enter で開け閉めし、自分で開いた質問は次の質問の後も開いたまま。答えの行の Enter は何もしない" do
+      sandbox = NvimSandbox.new
+      out = drive(sandbox, <<~LUA, claude_runs: numbered)
+        #{folding_steps(sandbox, "二つ目", "三つ目")}
+        ask_more()
+        out.closed_height = height()
+        enter_at(1)
+        out.opened, out.opened_row, out.opened_height = answer_text(), row(), height()
+        enter_at(2)
+        out.on_answer = answer_text()
+        ask_more()
+        out.third = answer_text()
+        enter_at(1)
+        out.closed, out.closed_row = answer_text(), row()
+      LUA
+      assert_equal "▾ ✦ この行の説明\nこれは答えです\n\n▾ ✦ 二つ目\n答え1", out["opened"]
+      assert_equal 1, out["opened_row"]
+      assert_operator out["opened_height"], :>, out["closed_height"]
+      assert_equal out["opened"], out["on_answer"]
+      assert_equal "▾ ✦ この行の説明\nこれは答えです\n\n▸ ✦ 二つ目\n▾ ✦ 三つ目\n答え2", out["third"]
+      assert_equal "▸ ✦ この行の説明\n▸ ✦ 二つ目\n▾ ✦ 三つ目\n答え2", out["closed"]
+      assert_equal 1, out["closed_row"]
+      sandbox.cleanup
+    end
+
+    it "何行もある質問は、畳むと1行目と … だけ、開くと全文。質問が1つだけの間の Enter は何もしない" do
+      sandbox = NvimSandbox.new
+      out = drive(sandbox, <<~LUA, claude_runs: numbered)
+        #{folding_steps(sandbox, "上の行
+下の行", "次")}
+        enter_at(1)
+        out.single = answer_text()
+        ask_more()
+        out.opened = answer_text()
+        ask_more()
+        out.closed = answer_text()
+        enter_at(2)
+        out.reopened = answer_text()
+        enter_at(3)
+        out.from_second_line, out.row = answer_text(), row()
+      LUA
+      assert_equal "これは答えです", out["single"]
+      assert_equal "▸ ✦ この行の説明\n▾ ✦ 上の行\n    下の行\n答え1", out["opened"]
+      assert_equal "▸ ✦ この行の説明\n▸ ✦ 上の行 …\n▾ ✦ 次\n答え2", out["closed"]
+      assert_equal "▸ ✦ この行の説明\n▾ ✦ 上の行\n    下の行\n答え1\n\n▾ ✦ 次\n答え2", out["reopened"]
+      assert_equal out["closed"], out["from_second_line"]
+      assert_equal 2, out["row"]
+      sandbox.cleanup
+    end
+  end
+
   it "続きの失敗は、カードの中に赤で1行出る。その後 x で消える" do
     sandbox = NvimSandbox.new
     failed = "if ARGV.include?('--resume') then print #{{ result: "boom\nmore", is_error: true }.to_json.dump}; exit; end"
@@ -348,16 +437,23 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       keys("x")
       out.floats = #floats()
     LUA
-    assert_equal "これは答えです\n\n✦ 続けて\n\nclaude failed: boom", out["card"]
+    assert_equal "▸ ✦ この行の説明\n▾ ✦ 続けて\n\nclaude failed: boom", out["card"]
     assert_equal 0, out["floats"]
     sandbox.cleanup
   end
 
-  it "i で会話が伸びても、カードはコードにも別のカードにも重ならない。上限を超えたらカードの中でスクロールする" do
+  it "i で会話が伸びても、質問を開け閉めしても、カードはコードにも別のカードにも重ならない。上限を超えたらカードの中でスクロールする" do
     sandbox = NvimSandbox.new
-    long = { result: (1..9).map { |n| "- 項目#{n}: Neovim では ask.lua の EXPLAIN を使って、行の説明を頼む。答えは日本語の Markdown で、短く返ります。" }.join("\n"),
-             session_id: "sess-1", is_error: false }.to_json
-    out = drive(sandbox, <<~LUA, claude_prints: long)
+    numbered = <<~RUBY
+      require "json"
+      count = File.join(BIN, "asks")
+      n = File.exist?(count) ? File.read(count).to_i + 1 : 1
+      File.write(count, n.to_s)
+      items = (1..30).map { "- 回\#{n}の項目\#{it}" }.join("\\n")
+      print({ result: n == 2 ? "短い答え" : items, session_id: "sess-1", is_error: false }.to_json)
+      exit
+    RUBY
+    out = drive(sandbox, <<~LUA, claude_runs: numbered)
       vim.o.columns = 100
       vim.o.lines = 50
       local text = {}
@@ -366,52 +462,69 @@ describe "nvim の ,k と ,K（別の Claude に聞く）" do
       local code_window = vim.api.nvim_get_current_win()
       card.input = function(_, done) done("続けて") end
       local function card_text(w) return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), "\\n") end
-      local function answers_in(w) return select(2, card_text(w):gsub("項目9", "")) end
-      local function wait_answers(w, n) vim.wait(5000, function() return answers_in(w) >= n end, 20) end
-      vim.api.nvim_win_set_cursor(0, { 12, 0 })
-      keys(",k")
-      local first = floats()[1]
-      wait_answers(first, 1)
-      vim.api.nvim_win_set_cursor(0, { 16, 0 })
-      keys(",k")
-      wait_answers(floats()[2], 1)
-      vim.api.nvim_win_set_cursor(0, { 12, 0 })
+      local function wait_text(w, part) vim.wait(5000, function() return card_text(w):find(part, 1, true) ~= nil end, 20) end
       local function back_to_code()
         vim.wait(5000, function() return vim.api.nvim_get_current_win() == code_window end, 20)
       end
-      for n = 2, 3 do
+      local function enter_card()
         back_to_code()
-        vim.api.nvim_win_set_cursor(0, { 12, 0 })
+        vim.api.nvim_win_set_cursor(0, { 4, 0 })
         keys(",k")
+      end
+      vim.api.nvim_win_set_cursor(0, { 4, 0 })
+      keys(",k")
+      local first = floats()[1]
+      wait_text(first, "回1の項目30")
+      vim.api.nvim_win_set_cursor(0, { 8, 0 })
+      keys(",k")
+      local second = vim.tbl_filter(function(w) return w ~= first end, floats())[1]
+      wait_text(second, "短い答え")
+      for _, n in ipairs({ 3, 4 }) do
+        enter_card()
         keys("i")
-        wait_answers(first, n)
+        wait_text(first, "回" .. n .. "の項目30")
         keys(",k")
       end
-      vim.wait(100)
-      back_to_code()
-      vim.cmd("redraw")
-      local spans = {}
-      for _, w in ipairs(floats()) do
-        local top = vim.fn.win_screenpos(w)[1] - 1
-        spans[#spans + 1] = { top, top + vim.api.nvim_win_get_height(w) + 1 }
+      local function measure()
+        vim.wait(100)
+        back_to_code()
+        vim.api.nvim_win_set_cursor(0, { 4, 0 })
+        vim.cmd("redraw")
+        local seen = { spans = {}, code_rows = {}, height = vim.api.nvim_win_get_height(first),
+          content = vim.api.nvim_win_text_height(first, {}).all, in_code = vim.api.nvim_get_current_win() == code_window }
+        for _, w in ipairs({ first, second }) do
+          local top = vim.fn.win_screenpos(w)[1]
+          seen.spans[#seen.spans + 1] = { top, top + vim.api.nvim_win_get_height(w) + 1 }
+        end
+        for l = 1, 24 do
+          local row = vim.fn.screenpos(0, l, 1).row
+          if row > 0 then seen.code_rows[#seen.code_rows + 1] = row end
+        end
+        return seen
       end
-      out.spans = spans
-      out.code_rows = {}
-      out.window_moved = vim.api.nvim_get_current_win() ~= code_window
-      out.current_buffer_lines = vim.api.nvim_buf_line_count(0)
-      for l = 1, out.window_moved and 0 or 24 do
-        local row = vim.fn.screenpos(0, l, 1).row
-        if row > 0 then out.code_rows[#out.code_rows + 1] = row end
+      local function enter_first_question()
+        enter_card()
+        vim.api.nvim_win_set_cursor(0, { 1, 0 })
+        keys("<CR>")
+        keys(",k")
       end
-      out.heights = vim.tbl_map(vim.api.nvim_win_get_height, floats())
+      out.grown = measure()
+      enter_first_question()
+      out.opened = measure()
+      out.opened_text = card_text(first)
+      enter_first_question()
+      out.closed = measure()
     LUA
-    refute out["window_moved"], "窓がずれた: 測る前の今の窓が、コードの窓ではなくカードの窓（行数 #{out["current_buffer_lines"]}）"
-    spans = out["spans"].sort
-    assert_equal 2, spans.size
-    spans.each_cons(2) { |a, b| assert_operator a[1], :<, b[0], "カードどうしが重なっている: #{spans} code=#{out["code_rows"]} h=#{out["heights"]}" }
-    spans.each do |top, bottom|
-      hidden = out["code_rows"].select { it.between?(top, bottom) }
-      assert_equal [], hidden, "カードがコードの行に重なっている: #{spans} #{out['code_rows']}"
+    assert_includes out["opened_text"], "回1の項目30"
+    assert_operator out["opened"]["content"], :>, out["grown"]["content"]
+    out.values_at("grown", "opened", "closed").each do |seen|
+      assert seen["in_code"], "測る時の今の窓がコードの窓ではない: #{seen}"
+      assert_operator seen["content"], :>, seen["height"], "カードが上限を超えていない: #{seen}"
+      first, second = seen["spans"]
+      assert_operator first[1], :<, second[0], "カードどうしが重なっている: #{seen}"
+      seen["spans"].each do |top, bottom|
+        assert_equal [], seen["code_rows"].select { it.between?(top, bottom) }, "カードがコードの行に重なっている: #{seen}"
+      end
     end
     sandbox.cleanup
   end

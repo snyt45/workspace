@@ -30,6 +30,9 @@ test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/review_te
 nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
 test/nvim/agent_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
 test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
+nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
+test/nvim/ask_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
+test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
 # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
 harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1
