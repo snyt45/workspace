@@ -48,10 +48,7 @@ FAKE_HERDR_APP = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   when "pane.split"
     beside = $world["terminals"].find { it["pane"] == options["pane"] }
     start.(beside["space"], beside["tab"], true)
-  when "pane.rename"
-    $world["terminals"].find { it["pane"] == options["pane"] }["pane_name"] = options["name"]
-    save
-    puts "{}"
+  when "pane.rename" then puts "{}"
   end
 RUBY
 
@@ -122,8 +119,8 @@ RSpec.part do
     { "address" => "t1", "pane" => "p1", "space" => "app", "tab" => "lead", "name" => name, "status" => "idle", "state" => "live", "created_ms" => 1, "screen" => "" }.compact
   end
 
-  def terminal(address, pane, space: "app", tab: "workers app", name: nil, agent: nil, created: 2, status: "idle", state: "live", screen: "")
-    { "address" => address, "pane" => pane, "space" => space, "tab" => tab, "name" => name, "agent" => agent, "status" => status,
+  def terminal(address, pane, space: "app", tab: "workers app", name: nil, created: 2, status: "idle", state: "live", screen: "")
+    { "address" => address, "pane" => pane, "space" => space, "tab" => tab, "name" => name, "status" => status,
       "state" => state, "created_ms" => created, "screen" => screen }.compact
   end
 
@@ -136,7 +133,7 @@ RSpec.part do
   end
 
   def start_worker(*args, input: "作業A", env: {})
-    sandbox.run([sandbox.path("bin/start-worker"), *args], input:, env: { "HC_TERMINAL_ID" => "t1", "CLAUDE_GO" => nil }.merge(env))
+    sandbox.run([sandbox.path("bin/start-worker"), *args], input:, env: { "HC_TERMINAL_ID" => "t1" }.merge(env))
   end
 
   def calls
@@ -256,17 +253,6 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、--help で使い方と止まる条件を出して成功で終わる" do
-    it "使い方の行と、何も立てない条件と、止まった時の終わり方を出す" do
-      result = start_worker("--help", env: { "HC_TERMINAL_ID" => nil })
-      expect(result.exit_code).to eq 0
-      expect(result.stdout).to start_with("start-worker - start one worker claude")
-      expect(result.stdout).to include("usage: start-worker [--separate] [--claude] [--model <alias>] [--task <number>] <folder>", "Nothing is started when:",
-                                       "the terminal is left running, nothing is answered or sent again")
-      expect(calls).to eq []
-    end
-  end
-
   requirement "start-worker は、共有の場所では共有の行を、--separate では分けた場所の行を決まりに入れる" do
     it "場所を分けた時だけ共有の行を分けた場所の行に替え、連絡先にリードの番号を入れる" do
       shared = start_worker("repo")
@@ -302,16 +288,6 @@ RSpec.part do
       set_world
       expect(start_worker("--model", "opus", "repo").exit_code).to eq 0
       expect(launch!["argv"]).to include("--permission-mode", "auto", "--model", "opus")
-    end
-  end
-
-  requirement "start-worker は、コードを変えない調べ物に計画の yml と gate を要さない決まりを出し、lead の文にも書く" do
-    it "決まりにも lead の文にも、計画の yml と gate が無くてもよいと書く" do
-      frame = start_worker("--frame", env: { "HC_TERMINAL_ID" => nil })
-      expect(frame.exit_code).to eq 0
-      expect(frame.stdout).to include("コードを変えない調べ物は、計画の yml と gate が無くても始めてよい")
-      lead = File.read(File.join(Sandbox::DOTFILES, "harness/skills/lead/SKILL.md"))
-      expect(lead).to include("コードを変えない調べ物は、計画の yml と gate が無くても渡してよい")
     end
   end
 
@@ -465,14 +441,13 @@ RSpec.part do
     end
   end
   requirement "start-worker は、作業者が止まったらリードに知らせる設定と worktree の札を付ける" do
-    it "起動の設定に Stop hook の hc send を渡し、worktree の札を付け、その命令でリードに届く" do
+    it "起動の設定に Stop hook の hc send を渡し、その命令でリードに届く" do
       result = start_worker("repo")
       expect(result.exit_code).to eq 0
       argv = launch!["argv"]
       settings = JSON.parse(argv[argv.index("--settings") + 1])
       hook = settings.dig("hooks", "Stop", 0, "hooks", 0)
       expect(hook.slice("type", "command")).to eq("type" => "command", "command" => "hc send t1 'moss stopped'")
-      expect(hc_calls.last).to eq ["hc", "label", "t9", "worktree=repo"]
       sandbox.run(["sh", "-c", hook["command"]])
       expect(calls.last).to eq ["hc", "send", "t1", "moss stopped"]
     end

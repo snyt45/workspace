@@ -1,10 +1,11 @@
 require "optparse"
 require_relative "failure"
-require_relative "options"
 require_relative "rules"
 require_relative "starter"
 
 module StartWorker
+  Options = Data.define(:frame, :separate, :claude, :model, :task, :folder)
+
   class Cli
     USAGE = <<~TEXT
       start-worker - start one worker claude in this herdr space, with a name and the worker rules
@@ -54,7 +55,6 @@ module StartWorker
       raise Failure, USAGE_LINE if @args.any? { |arg| arg.start_with?("-") && !OPTION_NAMES.include?(arg) }
       found = { frame: false, separate: false, claude: false, model: "sonnet", task: nil }
       parser = OptionParser.new do |o|
-        o.require_exact = true
         FLAGS.each { |flag| o.on("--#{flag}") { found[flag] = true } }
         VALUE_OPTIONS.each { |flag| o.on("--#{flag} VALUE") { found[flag] = it } }
       end
