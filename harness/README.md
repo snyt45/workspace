@@ -45,7 +45,9 @@ gate の外では、guardrails が操作の前後や返事の時に自動で動�
 
 ## 受け入れ基準
 
-4つの基準を確認項目に分けた物が受け入れ基準で、差分のレビューはこれに照らして指摘を出す。確認項目は [acceptance-criteria.yml](acceptance-criteria.yml) にある。コードや文章の細かい基準は、design-principles・writing-rules・nihongo のスキルが持つ。
+![受け入れ基準の使われ方と守られ方](criteria-flow.svg)
+
+確認項目の全文は [acceptance-criteria.yml](acceptance-criteria.yml) にある。コードや文章の細かい基準は、design-principles・writing-rules・nihongo のスキルが持つ。
 
 ## レビュー
 
