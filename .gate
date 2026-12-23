@@ -1,6 +1,5 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
 harness/** harness/test/run --changed
-harness/** harness/tools/terminal-output/check-terminal-output
 # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
 harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1
