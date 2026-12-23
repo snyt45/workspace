@@ -39,8 +39,8 @@ class Push
     ["--not", "--remotes=#{remote}"]
   end
 
-  def default_remote
-    config("branch.#{current}.pushRemote") || config("remote.pushDefault") || config("branch.#{current}.remote") || "origin"
+  def default_remote(branch = current)
+    config("branch.#{branch}.pushRemote") || config("remote.pushDefault") || config("branch.#{branch}.remote") || "origin"
   end
 
   def option(name)

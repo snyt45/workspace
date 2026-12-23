@@ -2,6 +2,7 @@ require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
 require_relative "scan"
+require_relative "stack_link"
 require_relative "stack_push"
 
 module Confidential
@@ -22,8 +23,16 @@ module Confidential
     def root = @root ||= Repo.at(@action.dir)&.dir
 
     def scan_push
-      range = @action.kind == :stack_push ? StackPush.new(@action).range : Push.new(@action).range
+      range = reader.new(@action).range
       range ? scan("range", *range) : []
+    end
+
+    def reader
+      case @action.kind
+      when :stack_push then StackPush
+      when :stack_link then StackLink
+      else Push
+      end
     end
 
     def scan_commit

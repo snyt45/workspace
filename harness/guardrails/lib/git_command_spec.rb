@@ -39,8 +39,16 @@ RSpec.part do
         [[:stack_push, "/a", %w[--auto]]],
         [[:stack_push, "/a", %w[--remote=fork]]]
       ])
-      skipped = ["gh stack view", "gh stack init", "gh stack add b", "gh stack link a", "gh pr list"]
+      skipped = ["gh stack view", "gh stack init", "gh stack add b", "gh stack merge 1", "gh pr list"]
       expect(skipped.map { GitCommand.new(it, "/a").actions }).to all(eq [])
+    end
+  end
+
+  requirement "git_command は、gh stack link を、引数を持つ別の Action として読む" do
+    it "読む" do
+      link = GitCommand.new("cd /a && gh stack link --base main x 12", "/start").actions
+
+      expect(link.map { [it.kind, it.dir, it.args] }).to eq([[:stack_link, "/a", %w[--base main x 12]]])
     end
   end
 
@@ -55,7 +63,7 @@ RSpec.part do
 
   requirement "git_command は、送る物を変える命令の後に送る命令があるかを答える" do
     it "答える" do
-      after = ["git commit -m x && git push", "git push && git commit -m x && git push", "git merge a; gh stack push", "git switch b && git push"]
+      after = ["git commit -m x && git push", "git push && git commit -m x && git push", "git merge a; gh stack push", "git switch b && git push", "git commit -m x && gh stack link a"]
       not_after = ["git push && git commit -m x", "git push; gh stack push", "git add . && git push", "git commit -m x"]
       expect(after.map { GitCommand.new(it, "/a").push_after_move? }).to all(be true)
       expect(not_after.map { GitCommand.new(it, "/a").push_after_move? }).to all(be false)

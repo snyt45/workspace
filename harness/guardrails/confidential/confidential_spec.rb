@@ -348,6 +348,71 @@ RSpec.part do
     end
   end
 
+  requirement "gh stack link を打つと、confidential は、引数のブランチのコミットを調べる" do
+    it "スタックに載っていないブランチも、番号や URL や値を取るオプションと混ぜても調べる" do
+      with_upstream
+      feature_with_key
+      commands = ["gh stack link a feature", "gh stack link 7 48 feature", "gh stack link --base main --open feature 12",
+                  "gh stack link https://github.com/example/repo/pull/1 feature"]
+      world.git(repo, "branch", "a")
+      expect(commands.map { verdict(hook(it)) }).to all(eq :deny)
+    end
+
+    it "引数に無いブランチ、PR の番号、URL、--base の値では止めない" do
+      with_upstream
+      feature_with_key
+      world.git(repo, "branch", "a")
+      commands = ["gh stack link 41 42", "gh stack link https://github.com/example/repo/pull/1 https://github.com/example/repo/pull/2",
+                  "gh stack link a 12", "gh stack link --base feature a 12", "gh stack link --base=feature a 12"]
+      expect(commands.map { verdict(hook(it)) }).to all(eq :pass)
+    end
+
+    it "番号と同じ名前のブランチは調べる" do
+      with_upstream
+      world.git(repo, "switch", "-q", "-c", "42")
+      commit("key.rb", "TOKEN = \"#{KEY}\"\n")
+      expect(verdict(hook("gh stack link 41 42"))).to eq :deny
+    end
+
+    it "名前を読めない引数があるときは、手元の全部のブランチを調べる" do
+      with_upstream
+      feature_with_key
+      commands = ["gh stack link $BRANCH 12", "gh stack link $(git branch --show-current) 12", "git branch new feature && gh stack link new 12"]
+      expect(commands.map { verdict(hook(it)) }).to all(eq :deny)
+    end
+
+    it "--remote か、最初のブランチの送り先の追跡ブランチで範囲を決める" do
+      with_upstream
+      feature_with_key
+      world.git(world.folder("fork.git"), "init", "-q", "--bare", "-b", "main")
+      world.git(repo, "remote", "add", "fork", world.path("fork.git"))
+      world.git(repo, "push", "-q", "fork", "feature")
+      expect(verdict(hook("gh stack link feature 12"))).to eq :deny
+      expect(verdict(hook("gh stack link --remote fork feature 12"))).to eq :pass
+      world.git(repo, "config", "branch.feature.pushRemote", "fork")
+      expect(verdict(hook("gh stack link feature 12"))).to eq :pass
+    end
+
+    it "送る物を変える命令の後につなぐと、止める" do
+      with_upstream
+      expect(reason(hook("git commit -m x && gh stack link a b"))).to include("separate command")
+    end
+  end
+
+  requirement "gh stack の送る・マージ・取り消しの命令には、confidential は、調べるだけでなく、設定の ask で毎回確認を出させる" do
+    let(:permissions) { JSON.parse(File.read(File.join(DOTFILES, "claude/.claude/settings.json")))["permissions"] }
+
+    def matching(list, command)
+      permissions[list].grep(/\ABash\((.*)\)\z/) { $1 }.select { File.fnmatch?(it, command) || it == "#{command} *" }
+    end
+
+    it "引数の無い形も有る形も ask に当たり、allow に当たらない" do
+      commands = %w[push submit sync link merge unstack delete].flat_map { ["gh stack #{it}", "gh stack #{it} --remote x"] }
+      expect(commands.reject { matching("ask", it).any? }).to be_empty
+      expect(commands.select { matching("allow", it).any? }).to be_empty
+    end
+  end
+
   requirement "送る物を変える命令の後に送る命令をつなぐと、confidential は、鍵が無くても止める" do
     it "git push も gh stack push も止め、分けて打つように伝える" do
       with_upstream

@@ -11,7 +11,7 @@ class GitCommand
   ENV_COMMAND = %r{\A(?:.*/)?env\z}
   STACK_PUSHERS = %w[push submit sync].freeze
   HEAD_MOVERS = %w[merge rebase cherry-pick revert am pull reset switch checkout].freeze
-  PUSHES = %i[push stack_push].freeze
+  PUSHES = %i[push stack_push stack_link].freeze
 
   def initialize(command, start_dir)
     @command = command
@@ -90,6 +90,9 @@ class GitCommand
 
     tokens.shift
     subcommand, command, *args = tokens
-    Action.new(:stack_push, dir, args) if subcommand == "stack" && STACK_PUSHERS.include?(command)
+    return nil unless subcommand == "stack"
+    return Action.new(:stack_link, dir, args) if command == "link"
+
+    Action.new(:stack_push, dir, args) if STACK_PUSHERS.include?(command)
   end
 end
