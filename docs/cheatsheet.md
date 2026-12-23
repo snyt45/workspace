@@ -277,7 +277,7 @@ leader = `,`
 
 | コマンド | 説明 |
 |----------|------|
-| `:ReviewStart [base]` | レビューモード開始 + Diffview 自動起動 |
+| `:ReviewStart [base]` | いまのブランチと base の差分を Diffview で開く。base を省くと、比べる相手を一覧から選ぶ |
 | `:ReviewEnd` | レビューモード終了 + Diffview を閉じる |
 
 ### メッセージ (ui2)

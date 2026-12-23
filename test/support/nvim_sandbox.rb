@@ -27,11 +27,11 @@ class NvimSandbox < Sandbox
     read_with_checkout_config(READ_KEYMAPS, file: File.join(DOTFILES, "README.md")).map { Keymap.new(**it.transform_keys(&:to_sym)) }
   end
 
-  def read_with_checkout_config(lua, file: nil)
-    JSON.parse(run_with_checkout_config(lua, file:).stdout)
+  def read_with_checkout_config(lua, file: nil, chdir: DOTFILES)
+    JSON.parse(run_with_checkout_config(lua, file:, chdir:).stdout)
   end
 
-  def run_with_checkout_config(lua, file: nil)
-    run(["nvim", "--headless", *file, "-c", "lua #{lua.tr("\n", ' ')}", "+qa"], chdir: DOTFILES, env: CHECKOUT_CONFIG_HOMES)
+  def run_with_checkout_config(lua, file: nil, chdir: DOTFILES)
+    run(["nvim", "--headless", *file, "-c", "lua #{lua.tr("\n", ' ')}", "+qa"], chdir:, env: CHECKOUT_CONFIG_HOMES)
   end
 end

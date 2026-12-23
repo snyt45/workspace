@@ -11,38 +11,32 @@ local function start_with(base)
 	M.code_diff()
 end
 
--- "origin/foo" のような remote ref を local branch 名に変換 (detached HEAD 回避のため)
-local function to_local_branch(branch)
-	local remotes = vim.fn.systemlist("git remote")
-	for _, remote in ipairs(remotes) do
-		local prefix = remote .. "/"
-		if branch:sub(1, #prefix) == prefix then
-			return branch:sub(#prefix + 1)
-		end
-	end
-	return branch
+local function refs(...)
+	local format = "--format=%(refname:short)%09%(objectname:short)%09%(HEAD)%09%(contents:subject)"
+	return vim.tbl_map(function(line)
+		local branch, commit, head, msg = line:match("^(.-)\t(.-)\t(.-)\t(.*)$")
+		return { text = branch .. " " .. msg, branch = branch, commit = commit, msg = msg, current = head == "*", cwd = vim.fn.getcwd() }
+	end, vim.fn.systemlist({ "git", "for-each-ref", "--sort=-committerdate", format, ... }))
+end
+
+local function bases()
+	local others = vim.tbl_filter(function(ref) return not ref.current end, refs("refs/heads"))
+	return vim.list_extend(refs("refs/remotes/origin/main"), others)
 end
 
 vim.api.nvim_create_user_command("ReviewStart", function(opts)
-	if opts.args and opts.args ~= "" then
+	if opts.args ~= "" then
 		start_with(opts.args)
 		return
 	end
-	Snacks.picker.git_branches({
+	Snacks.picker.pick({
+		title = "いまのブランチと比べる相手",
+		items = bases(),
+		format = "git_branch",
+		preview = "git_log",
 		confirm = function(picker, item)
 			picker:close()
-			if not item or not item.branch then return end
-			local local_name = to_local_branch(item.branch)
-			local result = vim.system({ "git", "switch", local_name }):wait()
-			if result.code ~= 0 then
-				vim.notify("switch failed: " .. (result.stderr or ""), vim.log.levels.ERROR)
-				return
-			end
-			vim.notify("Switched to: " .. local_name)
-			vim.ui.input({ prompt = "Compare base: ", default = "origin/main" }, function(base)
-				if not base or base == "" then return end
-				start_with(base)
-			end)
+			if item then start_with(item.branch) end
 		end,
 	})
 end, { nargs = "?", desc = "[Review] レビューモード開始" })
