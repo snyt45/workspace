@@ -27,7 +27,7 @@ module Commit
       actions.select { it.kind == :commit }.each do |commit|
         repo = Repo.at(commit.dir) or next
         work = Gate::Work.new(repo.dir)
-        return "while gate \"#{work.plan.title}\" is open, do not git commit. When done, stop uncommitted and report the gate check result. gate ok commits after the user's ok" if work.open?
+        return "while gate \"#{work.plan.title}\" is open, do not git commit. When done, stop uncommitted and report the gate check result to the lead. The lead commits with gate ok" if work.open?
         return GATE_STEPS if Gate::Dotgate.in?(repo.dir)
       end
       nil

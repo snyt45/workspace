@@ -79,6 +79,15 @@ RSpec.part do
     end
   end
 
+  requirement "commit は、gate が開いている時、未コミットのまま gate check の結果をリードに報告するよう伝える" do
+    let(:world_options) { { open: true } }
+    it "ユーザーの ok が要るとは言わない" do
+      reason = world.judge("git commit -m x").last
+      expect(reason).to include("stop uncommitted and report the gate check result to the lead")
+      expect(reason).not_to include("user")
+    end
+  end
+
   requirement "commit は、引用符や heredoc 本文と、commit・push でない命令と、.gate も gate も無い所の git commit を止めない" do
     let(:world_options) { { gated: true, open: true } }
     it "止めない" do

@@ -17,10 +17,10 @@
 結果: 一覧の並びを直した
 
 変わったこと
-- 並びが日付順になり、上から読むだけで探せるようになった
+- 並びが日付順になり、上から読むだけで探せるようになった。main に入れた
 
 決めてほしいこと
-コミットしてよいか（gate ok）。続けて main に入る
+push してよいか
 
-Status: 2 working · 1 to merge · 0 blocked | 1 waiting on you
+Status: 2 working · 0 to merge · 0 blocked | 1 waiting on you
 ```

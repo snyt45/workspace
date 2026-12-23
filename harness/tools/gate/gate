@@ -2,7 +2,7 @@
 %w[start check ok abort log merge].each { require_relative it }
 
 USAGE = <<~TEXT
-  gate - commit only the diff the user has seen, one small piece of work at a time
+  gate - commit only the diff that check passed, one small piece of work at a time
   usage: gate start <plan.yml> | check [--approve-comments] | ok | abort | log [<commit>] | merge <branch>
   start reviews a plan and opens it; changes outside its scope at that time are left alone. check prints the rows plan, files, checks and review, and stops at the first row with ✗; a passing review lists its optional findings; after three failed reviews, abort and start again. check --approve-comments passes the comments added now, until they change. ok commits the tree that check passed. abort closes the plan. log lists finished plans, or prints the checks of one commit. merge, run in the main checkout, rebases a branch whose gate is closed, runs the @merge commands in its worktree, merges it with ff-only, and runs the @cleanup commands with the branch name added.
   .gate at the repository top: "glob command" lines for check, "@merge command" and "@cleanup command" lines for merge.

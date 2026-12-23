@@ -4,7 +4,7 @@
 
 ## リードがスタックを作るとき
 
-- 1コミットごとに gate を通し、差分の ok をもらって `gate ok` でコミットする
+- 1コミットごとに gate を通して `gate ok` でコミットする
 - 全体のテストは CI に任せる
 - 1ブランチに1つの worktree にする
   - なぜ: 1つの PR が、1つのブランチ・worktree・左の space と対応し、`:ReviewStart` と space の一覧で PR ごとに見られる
@@ -46,7 +46,7 @@ gh stack rebase --upstack --no-trunk
 ぶつかったら、次の順にする。取り込みの `cherry-pick` でぶつかった時も同じ順で、手順3は `git cherry-pick --continue` で続ける。
 
 1. ファイルを直す
-2. 直した差分（`git diff`）をユーザーに見せ、ok をもらう
+2. 直した差分（`git diff`）を自分で読む
 3. `git add <直したファイル>` して、`gh stack rebase --continue` で続ける
 4. 積み直しが終わったら、`.gate` の行のうち、直したファイルに当たる検査を流す
 
@@ -57,5 +57,5 @@ gh stack rebase --upstack --no-trunk
 1. `git reset --soft <まとめる最初のコミット>^`
 2. `gate start <計画>`。計画の scope には、戻した差分の全部を入れる
 3. `gate check`
-4. 差分の ok をもらって `gate ok`
+4. `gate ok`
 5. 上にブランチがあれば積み直す
