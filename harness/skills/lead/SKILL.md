@@ -11,7 +11,7 @@ description: リードとして働く。頼まれたことを作業に分け、�
 
 - `$HC_TERMINAL_ID` があれば、同じフォルダの `herdr.md` を読む
 - `command -v wt` が通れば、同じフォルダの `wt.md` を読む
-- 最初の指示で渡されたタスクファイルと、計画の一覧（`docs/plans/` の md）を読む
+- 最初の指示で渡されたタスクファイルと、計画の一覧（`docs/plans/` の md）を読み、push していないコミットを `git log origin/main..main` で見る
 - 依頼を受けた時に session-chronicler の「開く」を呼ぶ。済ませた時に「閉じる」を呼ぶ
 - いる作業者、分けてある環境、使用量を見る
 
