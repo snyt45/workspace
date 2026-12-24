@@ -31,7 +31,7 @@ module StartWorker
       prompt = "#{@rules.text(lead:)}\n#{task}"
       terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_worker(terminal, pane, agent: choice.agent, worktree: File.basename(folder), task: @options.task)
+      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(folder), task: @options.task)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end
@@ -67,7 +67,8 @@ module StartWorker
       JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} --settings #{quote(settings)} #{quote(prompt)}"])
     end
 
-    def stop_command(worker_name) = "hc send #{@own_terminal} '#{worker_name} stopped'"
+    # 理由: リードは引き継ぎで替わるので、送り先は命令に書き込まず、止まった時に作業者の端末の lead の札から引く。札が付く前に失敗して残った作業者は、立てたリードに送る
+    def stop_command(worker_name) = %(hc send "$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels.lead // "#{@own_terminal}"')" '#{worker_name} stopped')
 
     def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
   end

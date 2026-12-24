@@ -71,13 +71,14 @@ FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     terminal = find($args.first)
     status = terminal["status"] && { "state" => terminal["status"] }
     puts({ "address" => terminal["address"], "created_ms" => terminal["created_ms"], "state" => terminal["state"], "status" => status,
-           "labels" => { "name" => terminal["name"], "agent" => terminal["agent"] }.compact }.compact.to_json)
+           "labels" => terminal.slice("name", "agent", "lead") }.compact.to_json)
   when "ls"
     key, value = $args[$args.index("--label") + 1].split("=", 2)
     puts({ "terminals" => $world["terminals"].select { it[key] == value }.map { { "address" => it["address"] } } }.to_json)
   when "read"
     exit 1 if $world["broken"].include?("hc read")
     puts find($args.last)["screen"]
+  when "send" then find($args.first)
   when "label"
     exit 1 if $world["broken"].include?("hc label") || ($args[1].start_with?("agent=") && $world["broken"].include?("hc label agent"))
     key, value = $args[1].split("=", 2)
@@ -157,7 +158,7 @@ RSpec.part do
 
   def expect_left_running
     expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
-    expect(hc_calls.map { |call| call[1] }).to eq %w[label label label]
+    expect(hc_calls.map { |call| call[1] }).to eq %w[label label label label]
   end
 
   requirement "start-worker は、workers タブが無いとき、タブを作って作業者を立て、名前を付ける" do
@@ -168,7 +169,7 @@ RSpec.part do
       expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent cxgo (claude の使用量か戻る時刻が読めない: statusline.rb pace が失敗 (cxgo の枠も不明): exit 1)\n"
       expect(options_of(do_call("tab.new")).slice("space", "name", "focus")).to eq("space" => "sp-app", "name" => "workers app", "focus" => "false")
       expect(options_of(do_call("pane.rename"))).to eq("pane" => "p9", "name" => "moss")
-      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"]]
+      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "lead=t1"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"]]
       expect(launch!["cwd"]).to eq sandbox.path("repo")
     end
   end
@@ -226,7 +227,7 @@ RSpec.part do
       expect(result.exit_code).to eq 0
       expect(result.stderr).to eq "start-worker: named the lead ace\n"
       expect(calls.map { |call| call[0, 3] }).to eq [["herdr-app", "do", "pane.rename"], ["hc", "label", "t1"], ["herdr-app", "do", "tab.new"],
-                                                     ["herdr-app", "do", "pane.rename"], ["hc", "label", "t9"], ["hc", "label", "t9"], ["hc", "label", "t9"]]
+                                                     ["herdr-app", "do", "pane.rename"], ["hc", "label", "t9"], ["hc", "label", "t9"], ["hc", "label", "t9"], ["hc", "label", "t9"]]
       expect(options_of(do_calls.first)).to eq("pane" => "p1", "name" => "ace")
       expect(launch!["argv"].last).to start_with("あなたは作業者です。リードは ace（t1）です。")
     end
@@ -442,7 +443,7 @@ RSpec.part do
       result = start_worker("repo")
       expect([result.exit_code, result.stderr]).to eq [1, "start-worker: could not label t9 (p9) agent=cxgo. It is left running\n"]
       expect(do_calls.map { |call| call[2] }).to eq %w[tab.new pane.rename]
-      expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "agent=cxgo"]]
+      expect(hc_calls).to eq [["hc", "label", "t9", "name=moss"], ["hc", "label", "t9", "lead=t1"], ["hc", "label", "t9", "agent=cxgo"]]
     end
   end
 
@@ -475,14 +476,37 @@ RSpec.part do
     end
   end
   requirement "start-worker は、作業者が止まったらリードに知らせる設定と worktree の札を付ける" do
-    it "起動の設定に Stop hook の hc send を渡し、その命令でリードに届く" do
-      result = start_worker("repo")
-      expect(result.exit_code).to eq 0
+    def stop_hook
       argv = launch!["argv"]
-      settings = JSON.parse(argv[argv.index("--settings") + 1])
-      hook = settings.dig("hooks", "Stop", 0, "hooks", 0)
-      expect(hook.slice("type", "command")).to eq("type" => "command", "command" => "hc send t1 'moss stopped'")
-      sandbox.run(["sh", "-c", hook["command"]])
+      JSON.parse(argv[argv.index("--settings") + 1]).dig("hooks", "Stop", 0, "hooks", 0)
+    end
+
+    def stop(command) = sandbox.run(["sh", "-c", command], env: { "HC_TERMINAL_ID" => "t9" })
+
+    it "起動の設定に Stop hook を渡し、その命令で立てたリードに届く" do
+      expect(start_worker("repo").exit_code).to eq 0
+      expect(stop_hook["type"]).to eq "command"
+      expect(stop(stop_hook["command"]).exit_code).to eq 0
+      expect(calls.last).to eq ["hc", "send", "t1", "moss stopped"]
+    end
+
+    it "引き継ぎの手順のコマンドで送り先を替えると、同じ命令で新しいリードに届く" do
+      expect(start_worker("repo").exit_code).to eq 0
+      world = JSON.parse(sandbox.read("bin/world.json"))
+      world["terminals"].reject! { it["address"] == "t1" }
+      world["terminals"] << terminal("t5", "p5", tab: "lead", name: "nova")
+      sandbox.write("bin/world.json", world.to_json)
+      handoff = File.read(File.join(Sandbox::DOTFILES, "harness/skills/lead/handoff/SKILL.md"))
+      command = handoff[/`(hc ls .*--label lead=.*)`/, 1].sub("<自分の番号>", "t1").sub("<新しいリードの番号>", "t5")
+      expect(sandbox.run(["sh", "-c", command]).exit_code).to eq 0
+      expect(stop(stop_hook["command"]).exit_code).to eq 0
+      expect(calls.last).to eq ["hc", "send", "t5", "moss stopped"]
+    end
+
+    it "札を付ける前に失敗して残った作業者の知らせは、立てたリードに届く" do
+      set_world(broken: ["hc label"])
+      expect(start_worker("repo").exit_code).to eq 1
+      expect(stop(stop_hook["command"]).exit_code).to eq 0
       expect(calls.last).to eq ["hc", "send", "t1", "moss stopped"]
     end
 
@@ -493,7 +517,7 @@ RSpec.part do
       set_world
       without_task = start_worker("repo")
       expect(without_task.exit_code).to eq(0), without_task.output
-      expect(hc_calls.map { |call| call.last }).to eq %w[name=moss agent=cxgo worktree=repo]
+      expect(hc_calls.map { |call| call.last }).to eq %w[name=moss lead=t1 agent=cxgo worktree=repo]
     end
   end
 
