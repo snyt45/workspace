@@ -1,5 +1,6 @@
 require "shellwords"
 require_relative "../lib/worktree_list"
+require_relative "tick"
 require_relative "work"
 
 class Gate::Merge
@@ -12,6 +13,7 @@ class Gate::Merge
     stage("rebase") { rebase_on_target }
     @dotgate.merge_steps.each { |command| stage(command) { run(@side.repo.dir, *Shellwords.split(command)) } }
     stage("merge") { fast_forward }
+    Gate::Tick.new(@main.records).call(@branch, @commits)
     @dotgate.cleanup_steps.each { |command| stage(command) { run(@main.repo.dir, *Shellwords.split(command), @branch) } }
     puts "merged: #{@merged}"
   end
@@ -58,7 +60,9 @@ class Gate::Merge
 
   def fast_forward
     find_checkouts
+    before = @main.repo.head
     run(@main.repo.dir, "git", "merge", "--ff-only", "-q", @tested)
+    @commits = @main.repo.git("log", "--reverse", "--format=%h %s", "#{before}..#{@tested}").lines(chomp: true).map { it.split(" ", 2) }
     @merged = @main.repo.git("log", "-1", "--format=%h %s").strip
   end
 end

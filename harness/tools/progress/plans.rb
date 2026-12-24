@@ -1,4 +1,5 @@
 require_relative "../lib/plan"
+require_relative "../lib/plan_list_format"
 require_relative "skip"
 
 module Progress
@@ -15,9 +16,7 @@ module Progress
       Progress.skip(what, e.message)
     end
 
-    def number_in(file)
-      File.basename(file.to_s).sub(/\.ya?ml\z/i, "")[/\A[A-Za-z0-9]+-[A-Za-z0-9]+/]
-    end
+    def number_in(file) = PlanListFormat.number_in(file)
 
     def number_titled(title)
       file = files_by_title[title]

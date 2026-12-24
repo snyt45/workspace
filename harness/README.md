@@ -26,7 +26,7 @@ AI モデルそのものではなく、その外側で動く枠組み。AI が�
 
 dotfiles の道（`@merge` の行があるリポジトリ。今は dotfiles）:
 
-7. main に入れる（lead）: main の作業場所で `gate merge <ブランチ>` を打つと、main に入り worktree が消える。入れた後に報告する
+7. main に入れる（lead）: main の作業場所で `gate merge <ブランチ>` を打つと、main に入り、計画の一覧の行に印が付き、worktree が消える。入れた後に報告する
 8. push を決める（ユーザー）
 9. push する（lead）
 

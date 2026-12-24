@@ -53,6 +53,8 @@ class Gate::Records
     []
   end
 
+  def passed_on(branch, &on_error) = readable(&on_error).reverse.select { it["branch"] == branch && it["outcome"] == "ok" }
+
   def screens(commit)
     found = all.reverse.find { it["commit"]&.start_with?(commit) }
     raise Gate::Failed, "no record: #{commit}" unless found

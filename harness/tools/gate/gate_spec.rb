@@ -24,7 +24,7 @@ class GateWorld < Sandbox
   end
   def repo = path("repo")
   def plan(name = "app.yml", **changes)
-    fields = { title: TITLE, purpose: PURPOSE, scope: SCOPES.fetch(name), spec: "仕様", design: "設計" }.merge(changes)
+    fields = { title: TITLE, purpose: PURPOSE, scope: SCOPES.fetch(name, %w[app/**]), spec: "仕様", design: "設計" }.merge(changes)
     write(name, "title: \"#{fields[:title]}\"\npurpose: #{fields[:purpose]}\nscope:\n#{fields[:scope].map { "  - #{it}" }.join("\n")}\nspec:\n  - #{fields[:spec]}\ndesign:\n  - #{fields[:design]}\n")
   end
   def review_fails!
@@ -395,6 +395,106 @@ RSpec.part do
       expect([ok.exit_code, ok.stderr, abort_plan.exit_code, abort_plan.stderr]).to eq [1, "gate: usage: gate ok\n", 1, "gate: usage: gate abort\n"]
       expect(world.git(repo, "rev-parse", "HEAD")).to eq head
       expect(world.gate("ok").exit_code).to eq 0
+    end
+  end
+  def list_file = world.path("docs/plans/topic.md")
+  def list_text = File.read(list_file, encoding: "UTF-8")
+  def write_list(*rows) = world.write("docs/plans/topic.md", ["# 題", "", "- [ ] 1-1 順番の外", "", "## 順番", "", "### 1. まとまり", "", *rows, "", "## 次の作業", "", "- [ ] 1-2 順番の外", ""].join("\n"))
+  def title_of(number) = "題 #{number.tr('-', '.')}"
+  def commit_plan(side, number, content: "#{number}\n")
+    file = "docs/plans/topic/#{number}-a.yml"
+    world.plan(file, title: title_of(number))
+    expect(world.gate("start", "../#{file}", at: side).exit_code).to eq 0
+    world.write("side/app/a.txt", content)
+    expect(world.gate("check", at: side).exit_code).to eq 0
+    expect(world.gate("ok", at: side).exit_code).to eq 0
+  end
+  def side_to_merge
+    world.git(repo, "checkout", "-q", "-b", "trunk")
+    prepare_merge
+    add_side
+  end
+  def hash_of(number) = world.git(repo, "log", "--format=%h", "--fixed-strings", "--grep=#{title_of(number)}")
+  def merge_cleaned
+    result = world.gate("merge", "side")
+    expect([result.exit_code, world.read("wt.ran")]).to eq [0, "rm side\n"]
+    result.stdout
+  end
+  requirement "gate は、merge で取り込むと、一覧の同じ番号の行に、印と取り込んだ後のハッシュを付ける" do
+    it "rebase の後のハッシュを添えて知らせ、ほかの行は変えない" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      world.git(repo, "commit", "-q", "--allow-empty", "-m", "ahead")
+      before_rebase = world.git(side, "log", "-1", "--format=%h")
+      write_list("- [ ] 1-10 似た番号 — 説明", "- [ ] 1-1 作る — 説明", "- [ ] 1-2 次 — 説明")
+      before = list_text
+      out = merge_cleaned
+      expect(hash_of("1-1")).not_to eq before_rebase
+      expect(list_text).to eq before.sub("- [ ] 1-1 作る — 説明", "- [x] 1-1 作る — 説明（#{hash_of('1-1')}）")
+      expect(out).to include("ticked: 1-1 in #{list_file}\n")
+    end
+    it "計画が2つあれば、2つの行にそれぞれのハッシュを付ける" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      commit_plan(side, "1-2")
+      write_list("- [ ] 1-1 作る", "- [ ] 1-2 次")
+      merge_cleaned
+      expect(list_text).to include("- [x] 1-1 作る（#{hash_of('1-1')}）\n- [x] 1-2 次（#{hash_of('1-2')}）\n")
+    end
+    it "同じ計画のコミットが2つあれば、後のハッシュを付ける" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      commit_plan(side, "1-1", content: "again\n")
+      write_list("- [ ] 1-1 作る")
+      merge_cleaned
+      expect(list_text).to include("- [x] 1-1 作る（#{world.git(repo, 'log', '-1', '--format=%h')}）\n")
+    end
+  end
+  requirement "gate は、merge で印を付ける行が無いと、一覧を変えずに取り込み、付けなかった計画を出す" do
+    it "番号の行が一覧に無い" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      write_list("- [ ] 1-10 似た番号")
+      before = list_text
+      expect(merge_cleaned).to include("not ticked: #{world.path('docs/plans/topic/1-1-a.yml')} (no line 1-1 in #{list_file})\n")
+      expect(list_text).to eq before
+    end
+    it "一覧の md が無い" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      expect(merge_cleaned).to match(/^not ticked: .*1-1-a\.yml \(No such file.*topic\.md\)$/)
+      expect(File.exist?(list_file)).to be false
+    end
+  end
+  requirement "gate は、merge で行がもう済みなら、一覧を変えない" do
+    it "一覧を変えず、何も知らせない" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      write_list("- [x] 1-1 作る（abc1234）")
+      before = list_text
+      expect(merge_cleaned).not_to include("ticked")
+      expect(list_text).to eq before
+    end
+  end
+  requirement "gate は、merge で一覧に書き込めないと、理由を出して後片付けまで進め、成功で終わる" do
+    it "理由を1行で出す" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      write_list("- [ ] 1-1 作る")
+      File.chmod(0o444, list_file)
+      expect(merge_cleaned).to match(/^not ticked: .*1-1-a\.yml \(Permission denied.*topic\.md\)$/)
+      expect(list_text).to include("- [ ] 1-1 作る\n")
+    end
+  end
+  requirement "gate は、merge が main に入る前に止まると、一覧を変えない" do
+    it "一覧を変えない" do
+      side = side_to_merge
+      commit_plan(side, "1-1")
+      write_list("- [ ] 1-1 作る")
+      before = list_text
+      world.write("fail", "")
+      expect(world.gate("merge", "side").exit_code).to eq 1
+      expect(list_text).to eq before
     end
   end
   requirement "gate は、log に2つ以上の引数を渡すと、使い方の1行を出して失敗する" do
