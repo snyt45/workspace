@@ -4,9 +4,8 @@ require_relative "work"
 class Gate::Merge
   def initialize(work) = (@main, @dotgate, @log = work, work.dotgate, work.records.merge_log)
 
-  def call(*args)
-    raise Gate::Failed, "usage: gate merge <branch>" unless args.size == 1
-    @branch = args.first
+  def call(branch)
+    @branch = branch
     stage("start") { find_checkouts }
     stage("check") { check_ready }
     stage("rebase") { rebase_on_target }

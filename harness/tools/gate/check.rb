@@ -14,7 +14,6 @@ class Gate::Check
   end
 
   def call(*args)
-    raise Gate::Failed, "usage: gate check [#{APPROVE}]" unless (args - [APPROVE]).empty?
     raise Gate::Failed, "#{MAX_FAILURES} failures. ask the lead to look at the plan again, then gate abort and gate start" if @work.failures >= MAX_FAILURES
     @approving = args.include?(APPROVE)
     @plan = @work.plan_now

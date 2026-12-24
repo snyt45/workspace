@@ -366,18 +366,41 @@ RSpec.part do
       expect(world.git(repo, "status", "--short")).to include("app/a.txt")
     end
   end
-  requirement "gate は、merge に -h か --help を渡すと、使い方を出して 0 で終わる" do
+  requirement "gate は、どのコマンドでも -h か --help を渡すと、使い方を出し、計画もコミットも変えずに 0 で終わる" do
     it "使い方を出す" do
-      %w[-h --help].each do |flag|
-        result = world.gate("merge", flag)
-        expect([result.exit_code, result.stderr]).to eq [0, ""]
+      open_and_change
+      expect(world.gate("check").exit_code).to eq 0
+      head = world.git(repo, "rev-parse", "HEAD")
+      [%w[start -h], %w[check --help], %w[ok --help], %w[abort -h], %w[log --help], %w[merge -h], %w[merge --help]].each do |args|
+        result = world.gate(*args)
+        expect([args, result.exit_code, result.stderr]).to eq [args, 0, ""]
         expect(result.stdout).to include("usage: gate start <plan.yml>")
       end
+      expect(world.git(repo, "rev-parse", "HEAD")).to eq head
+      expect(world.gate("ok").exit_code).to eq 0
       none = world.gate("merge")
       two = world.gate("merge", "a", "b")
       expect([none.exit_code, two.exit_code]).to eq [1, 1]
       expect(none.stderr).to include("usage: gate merge <branch>")
       expect(two.stderr).to include("usage: gate merge <branch>")
+    end
+  end
+  requirement "gate は、ok と abort に余分な引数を渡すと、使い方の1行を出して失敗し、コミットも計画を閉じることもしない" do
+    it "使い方の1行を出して失敗する" do
+      open_and_change
+      expect(world.gate("check").exit_code).to eq 0
+      head = world.git(repo, "rev-parse", "HEAD")
+      ok = world.gate("ok", "-m", "msg")
+      abort_plan = world.gate("abort", "now")
+      expect([ok.exit_code, ok.stderr, abort_plan.exit_code, abort_plan.stderr]).to eq [1, "gate: usage: gate ok\n", 1, "gate: usage: gate abort\n"]
+      expect(world.git(repo, "rev-parse", "HEAD")).to eq head
+      expect(world.gate("ok").exit_code).to eq 0
+    end
+  end
+  requirement "gate は、log に2つ以上の引数を渡すと、使い方の1行を出して失敗する" do
+    it "使い方の1行を出して失敗する" do
+      result = world.gate("log", "a", "b")
+      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate log [<commit>]\n"]
     end
   end
   requirement "gate は、merge で、gate ok の済んだブランチを @cleanup まで順に通し、main の作業場所の今のブランチに取り込む" do
@@ -475,9 +498,6 @@ RSpec.part do
       result = world.gate("check", "--unknown")
       expect(result.exit_code).to eq 1
       expect(result.stderr).to include("usage: gate check [--approve-comments]")
-      help = world.gate("check", "--help")
-      expect(help.exit_code).to eq 1
-      expect(help.stderr).to include("usage: gate check [--approve-comments]")
       expect(attempts).to eq []
       expect(File.exist?(world.path("ai/first.prompt"))).to be false
     end

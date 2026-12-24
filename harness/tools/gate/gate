@@ -1,19 +1,30 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 %w[start check ok abort log merge].each { require_relative it }
 
+Command = Data.define(:runner, :form, :takes)
+COMMANDS = {
+  "start" => Command.new(Gate::Start, "<plan.yml>", -> { it.size == 1 && !it.first.start_with?("-") }),
+  "check" => Command.new(Gate::Check, "[#{Gate::Check::APPROVE}]", -> { (it - [Gate::Check::APPROVE]).empty? }),
+  "ok" => Command.new(Gate::Ok, "", -> { it.empty? }),
+  "abort" => Command.new(Gate::Abort, "", -> { it.empty? }),
+  "log" => Command.new(Gate::Log, "[<commit>]", -> { it.size <= 1 }),
+  "merge" => Command.new(Gate::Merge, "<branch>", -> { it.size == 1 })
+}
 USAGE = <<~TEXT
   gate - commit only the diff that check passed, one small piece of work at a time
-  usage: gate start <plan.yml> | check [--approve-comments] | ok | abort | log [<commit>] | merge <branch>
+  usage: gate #{COMMANDS.map { |name, command| "#{name} #{command.form}".rstrip }.join(" | ")}
   start reviews a plan and opens it; changes outside its scope at that time are left alone. check prints the rows plan, files, checks and review, and stops at the first row with ✗; a passing review lists its optional findings; after three failed reviews, abort and start again. check --approve-comments passes the comments added now, until they change. ok commits the tree that check passed. abort closes the plan. log lists finished plans, or prints the checks of one commit. merge, run in the main checkout, rebases a branch whose gate is closed, runs the @merge commands in its worktree, merges it with ff-only, and runs the @cleanup commands with the branch name added.
   .gate at the repository top: "glob command" lines for check, "@merge command" and "@cleanup command" lines for merge.
 TEXT
 
-COMMANDS = { "start" => Gate::Start, "check" => Gate::Check, "ok" => Gate::Ok, "abort" => Gate::Abort, "log" => Gate::Log, "merge" => Gate::Merge }
+HELP = %w[-h --help]
 begin
-  command, *args = ARGV
-  if command.nil? || %w[-h --help].include?(command) || (command == "merge" && %w[-h --help].include?(args.first)) then puts USAGE
-  elsif COMMANDS.key?(command) then COMMANDS[command].new(Gate::Work.new).call(*args)
-  else abort "gate: usage: gate #{COMMANDS.keys.join("|")} (gate --help)"
+  name, *args = ARGV
+  command = COMMANDS[name]
+  if name.nil? || HELP.include?(name) || (command && args.intersect?(HELP)) then puts USAGE
+  elsif !command then abort "gate: usage: gate #{COMMANDS.keys.join("|")} (gate --help)"
+  elsif !command.takes.(args) then abort "gate: usage: gate #{name} #{command.form}".rstrip
+  else command.runner.new(Gate::Work.new).call(*args)
   end
 rescue Gate::Failed => e
   e.message.empty? ? exit(1) : abort("gate: #{e.message}")

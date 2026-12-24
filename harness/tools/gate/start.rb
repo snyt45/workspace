@@ -4,10 +4,9 @@ require_relative "work"
 class Gate::Start
   def initialize(work) = @work = work
 
-  def call(*args)
-    raise Gate::Failed, "usage: gate start <plan.yml>" unless args.size == 1 && !args.first.start_with?("-")
+  def call(plan_file)
     raise Gate::Failed, "already open: #{@work.plan.title} (gate ok or gate abort first)" if @work.open?
-    file = File.expand_path(args.first, @work.folder)
+    file = File.expand_path(plan_file, @work.folder)
     plan = readable_plan(file)
     review = reviewed(file, plan)
     raise Gate::Failed, ["plan review found a required issue; not opened", *review.previous_lines, *review.required_lines].join("\n") unless review.passed?
