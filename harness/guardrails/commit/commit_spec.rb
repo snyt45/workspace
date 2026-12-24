@@ -1,7 +1,7 @@
 require "json"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
-require_relative "push"
+require_relative "push_question"
 require_relative "../../tools/gate/work"
 
 class CommitWorld < Sandbox

@@ -1,7 +1,7 @@
 require_relative "../lib/git_command"
 require_relative "../lib/result"
 require_relative "../../tools/gate/work"
-require_relative "push"
+require_relative "push_question"
 
 module Commit
   class Cli
