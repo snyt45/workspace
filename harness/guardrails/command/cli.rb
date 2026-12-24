@@ -10,8 +10,9 @@ module Command
 
     BY_USER = "is run by the user. Up to a dry run or a sandbox read"
     BULK_BY_USER = "is run by the user (the app and the tools go up together)"
-    COMMAND_START = "(?:^|[[:space:]&;|])"
-    WORD_END = "(?:[[:space:]]|$)"
+    COMMAND_START = "(?:^|[[:space:]&;|()])"
+    WORD_END = "(?:[[:space:]&;|)<>]|$)"
+    QUOTING = /\\\n|\$(?=['"])|['"\\]/
     TOOL_OPTIONS = /(?:[[:space:]]+-[^[:space:];&|]+(?:[[:space:]]+(?:"[^"]*"|'[^']*'|[^-[:space:];&|][^[:space:];&|]*))?)*/
 
     RUN_BY_USER = [
@@ -19,7 +20,7 @@ module Command
       ["kubectl apply", /#{COMMAND_START}kubectl#{TOOL_OPTIONS}[[:space:]]+apply#{WORD_END}/, BY_USER],
       ["terraform apply", /#{COMMAND_START}terraform#{TOOL_OPTIONS}[[:space:]]+apply#{WORD_END}/, BY_USER],
       ["--apply", /(?:^|[[:space:]])--apply#{WORD_END}/, BY_USER],
-      ["brew bundle / brew upgrade", /#{COMMAND_START}brew[[:space:]]+(?:bundle(?![[:space:]]+(?:check|list)#{WORD_END})|upgrade)#{WORD_END}/, BULK_BY_USER],
+      ["brew bundle / brew upgrade", /#{COMMAND_START}brew[[:space:]]+(?:bundle(?![[:space:]]+(?:check|list)\b)|upgrade)#{WORD_END}/, BULK_BY_USER],
       ["mise run setup / packages / tools", /#{COMMAND_START}mise[[:space:]]+(?:run|r)[[:space:]]+(?:setup|packages|tools)#{WORD_END}/, BULK_BY_USER]
     ].freeze
 
@@ -51,7 +52,7 @@ module Command
     end
 
     def run_by_user_reason
-      name, _pattern, by = RUN_BY_USER.find { |_name, pattern, _by| command.match?(pattern) }
+      name, _pattern, by = RUN_BY_USER.find { |_name, pattern, _by| command.match?(pattern) || unquoted_command.match?(pattern) }
       "#{name} #{by}" if name
     end
 
@@ -62,6 +63,10 @@ module Command
 
     def command
       @command ||= ExecutedText.new(@hook.dig(:tool_input, :command).to_s).rest
+    end
+
+    def unquoted_command
+      @unquoted_command ||= command.gsub("\\n", " ").gsub(QUOTING, "")
     end
 
     def production_words

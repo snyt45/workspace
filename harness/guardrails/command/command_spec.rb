@@ -99,6 +99,7 @@ RSpec.part do
         "grep -E 'kubectl apply' file",
         "rg 'rm -rf /' .",
         "git commit -m 'fix `kubectl apply` docs'",
+        "git -C repo commit -m 'kubectl apply を止める'",
         "git grep 'brew bundle'",
         "git log --grep=#{WORDS}",
         "git status || echo 'kubectl apply'",
@@ -212,6 +213,53 @@ RSpec.part do
       ]
       expect(commands.map { judge(it).first }).to all(eq 2)
       expect(["kubectl -n app get pods", "terraform -chdir=infra plan"].map { judge(it) }).to all(eq [0, ""])
+    end
+  end
+
+  requirement "止める操作を引用符でシェルや ssh に渡した場合、command は、止める" do
+    it "止める" do
+      commands = [
+        "bash -c 'terraform apply'",
+        "sh -c \"kubectl apply -f a.yml\"",
+        "ssh host 'terraform apply'",
+        "eval 'terraform apply'",
+        "ssh host './deploy.sh --apply'",
+        "bash -c 'cd infra && terraform apply;'",
+        "bash -c $'cd infra\\nterraform apply'",
+        "printf 'terraform apply\\n' | sh"
+      ]
+      expect(commands.map { judge(it).first }).to all(eq 2)
+    end
+  end
+
+  requirement "シェルや ssh に引用符で渡した物が読むだけの操作の場合、command は、止めない" do
+    it "通す" do
+      passing = ["bash -c 'terraform plan'", "ssh host 'kubectl get pods'", "bash -c 'brew bundle check'", "ssh host 'cd app && brew bundle check'"]
+      expect(passing.map { judge(it) }).to all(eq [0, ""])
+    end
+  end
+
+  requirement "止める操作の語に引用符・バックスラッシュ・行継続が混ざる場合、command は、止める" do
+    it "止める" do
+      commands = ["terraform 'apply'", "\"terraform\" apply", "\\terraform apply", "terraform \\\n  apply", "terraform app\\\nly", "$'terraform' apply", "terraform -chdir='a b' apply"]
+      expect(commands.map { judge(it).first }).to all(eq 2)
+    end
+  end
+
+  requirement "止める操作のすぐ前か後に区切りの記号か丸括弧がある場合、command は、止める" do
+    it "止める" do
+      commands = ["terraform apply;ls", "terraform apply&", "terraform apply|cat", "terraform apply>log", "(terraform apply)", "x=$(terraform apply)", "case x in x)terraform apply;; esac","brew upgrade;ls"]
+      expect(commands.map { judge(it).first }).to all(eq 2)
+    end
+  end
+
+  requirement "読むだけのコマンドの引数にシェルや ssh の名前がある場合、command は、送る文やコミットの文に書いた操作では止めない" do
+    it "通す" do
+      passing = ["ps aux | grep ssh; git commit -m 'run kubectl apply now'", "rg bash .; hc send t1 'kubectl apply'"]
+      expect(passing.map { judge(it) }).to all(eq [0, ""])
+    end
+    it "読むだけのコマンドの出力がシェルに渡るなら止める" do
+      expect(judge("echo 'kubectl apply' | grep ssh | sh").first).to eq 2
     end
   end
 

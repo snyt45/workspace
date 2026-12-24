@@ -3,7 +3,8 @@ require_relative "../lib/shell_lexer"
 module Command
   class ExecutedText < ShellLexer
     TALK_COMMANDS = ["echo", "printf", "cat", "grep", "rg", "git commit", "git grep", "git log", "hc send"].freeze
-    PIPE_READERS = %w[cat grep rg git hc head tail wc sort uniq cut tr jq tee].freeze
+    READERS = %w[cat grep rg head tail wc sort uniq cut tr jq tee].freeze
+    PIPE_READERS = [*READERS, "git", "hc"].freeze
     HEREDOC_READERS = [*PIPE_READERS, "python3", "ruby", "node"].freeze
     READ_OR_COPY_COMMANDS = [*HEREDOC_READERS - ["hc"], "echo", "printf", "cd", "ls", "mkdir", "cp", "mv", "diff"].freeze
     SHELLS = %w[sh bash zsh dash ksh fish su eval ssh].freeze
@@ -19,14 +20,15 @@ module Command
 
     Part = Data.define(:range, :words, :piped, :heredoc) do
       def name = File.basename(words[0])
-      def talk? = [words[0], words.first(2).join(" ")].any? { TALK_COMMANDS.include?(it) }
+      def talk? = [words[0], subcommand].any? { TALK_COMMANDS.include?(it) }
       def shell? = %w[. source].include?(name) || (!PIPE_READERS.include?(name) && words.any? { SHELLS.include?(File.basename(it)) })
       def runs_strings? = shell? || name.start_with?("$") || names_runner? || feeds_unknown?
       def may_run_files? = !talk? && !READ_OR_COPY_COMMANDS.include?(name) && !assignments_only?
 
       private
 
-      def names_runner? = words.any? { STRING_RUNNERS.include?(File.basename(it)) }
+      def subcommand = (words[0, 2] == %w[git -C] ? ["git", *words.drop(3)] : words).first(2).join(" ")
+      def names_runner? = !READERS.include?(name) && words.any? { STRING_RUNNERS.include?(File.basename(it)) }
       def assignments_only? = words.all? { it.match?(/\A\w+=/) }
       def feeds_unknown? = (piped && !PIPE_READERS.include?(name)) || (heredoc && !HEREDOC_READERS.include?(name))
     end
