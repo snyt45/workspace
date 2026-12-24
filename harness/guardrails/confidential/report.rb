@@ -1,5 +1,3 @@
-require "json"
-
 module Confidential
   class Report
     Finding = Data.define(:kind, :key, :text)
@@ -21,7 +19,5 @@ module Confidential
       note(text)
       @unchecked << Unchecked.new(text, fix)
     end
-
-    def unchecked? = !@unchecked.empty?
   end
 end
