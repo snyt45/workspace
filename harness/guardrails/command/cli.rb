@@ -1,4 +1,5 @@
 require_relative "../lib/result"
+require_relative "executed_text"
 require_relative "wide_rm"
 
 module Command
@@ -11,13 +12,14 @@ module Command
     BULK_BY_USER = "is run by the user (the app and the tools go up together)"
     COMMAND_START = "(?:^|[[:space:]&;|])"
     WORD_END = "(?:[[:space:]]|$)"
+    TOOL_OPTIONS = /(?:[[:space:]]+-[^[:space:];&|]+(?:[[:space:]]+(?:"[^"]*"|'[^']*'|[^-[:space:];&|][^[:space:];&|]*))?)*/
 
     RUN_BY_USER = [
-      ["kubectl config", /#{COMMAND_START}kubectl[[:space:]]+config#{WORD_END}/, BY_USER],
-      ["kubectl apply", /#{COMMAND_START}kubectl[[:space:]]+apply#{WORD_END}/, BY_USER],
-      ["terraform apply", /#{COMMAND_START}terraform[[:space:]]+apply#{WORD_END}/, BY_USER],
+      ["kubectl config", /#{COMMAND_START}kubectl#{TOOL_OPTIONS}[[:space:]]+config#{WORD_END}/, BY_USER],
+      ["kubectl apply", /#{COMMAND_START}kubectl#{TOOL_OPTIONS}[[:space:]]+apply#{WORD_END}/, BY_USER],
+      ["terraform apply", /#{COMMAND_START}terraform#{TOOL_OPTIONS}[[:space:]]+apply#{WORD_END}/, BY_USER],
       ["--apply", /(?:^|[[:space:]])--apply#{WORD_END}/, BY_USER],
-      ["brew bundle / brew upgrade", /#{COMMAND_START}brew[[:space:]]+(?:bundle|upgrade)#{WORD_END}/, BULK_BY_USER],
+      ["brew bundle / brew upgrade", /#{COMMAND_START}brew[[:space:]]+(?:bundle(?![[:space:]]+(?:check|list)#{WORD_END})|upgrade)#{WORD_END}/, BULK_BY_USER],
       ["mise run setup / packages / tools", /#{COMMAND_START}mise[[:space:]]+(?:run|r)[[:space:]]+(?:setup|packages|tools)#{WORD_END}/, BULK_BY_USER]
     ].freeze
 
@@ -59,7 +61,7 @@ module Command
     end
 
     def command
-      @command ||= @hook.dig(:tool_input, :command).to_s
+      @command ||= ExecutedText.new(@hook.dig(:tool_input, :command).to_s).rest
     end
 
     def production_words
