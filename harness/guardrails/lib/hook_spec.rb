@@ -42,9 +42,9 @@ RSpec.part do
     it "出す" do
       expect(hook("-h").stdout).to eq hook("--help").stdout
       expect(hook("--help").stdout).to include("usage: hook <部品>")
-      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply read-before-write]
+      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply read-before-write report-files]
       expect(hook("--help").stdout).to include("部品: #{Guardrails::HookCli::PARTS.keys.join(' ')}")
-      %w[command commit comment confidential reply read-before-write].each do |part|
+      %w[command commit comment confidential reply read-before-write report-files].each do |part|
         result = hook(part, "--help")
         expect(result.exit_code).to eq 0
         expect(result.stdout).to start_with("hook - guardrails/#{part} ")
@@ -63,9 +63,10 @@ RSpec.part do
         "comment" => '{"tool_name":"Other","tool_input":{"foo":"bar"}}',
         "confidential" => '{"tool_input":1}',
         "reply" => "{}",
-        "read-before-write" => '{"tool_name":"Edit","tool_input":1}'
+        "read-before-write" => '{"tool_name":"Edit","tool_input":1}',
+        "report-files" => '{"tool_name":"Bash","tool_input":1}'
       }
-      %w[command commit comment confidential reply read-before-write].each do |part|
+      %w[command commit comment confidential reply read-before-write report-files].each do |part|
         ["JSON ではない", part_errors.fetch(part)].each do |input|
           result = hook(part, input:)
           expect(result.exit_code).to eq(%w[command commit confidential].include?(part) ? 2 : 1)
@@ -109,6 +110,24 @@ RSpec.part do
           expect(loose.stderr).to include("comment/hook:")
         end
       end
+    end
+  end
+
+  requirement "report-files が失敗した場合、hook は、報告を止めずに失敗を表示する" do
+    it "止めない" do
+      ["class Broken\n", nil].each do |text|
+        result = broken_hook("report-files/cli.rb", "report-files", text:)
+        expect(result.exit_code).to eq 1
+        expect(result.stderr).to include("report-files/hook:")
+        expect(result.stdout).to eq ""
+      end
+    end
+  end
+
+  requirement "hook は、report-files を settings.json に登録しない" do
+    it "登録しない" do
+      settings = File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))
+      expect(settings).not_to include("report-files")
     end
   end
 

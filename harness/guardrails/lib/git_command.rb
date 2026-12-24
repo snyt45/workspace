@@ -13,6 +13,19 @@ class GitCommand
   HEAD_MOVERS = %w[merge rebase cherry-pick revert am pull reset switch checkout].freeze
   PUSHES = %i[push stack_push stack_link].freeze
 
+  def self.drop_prefixes(tokens)
+    loop do
+      if tokens.first&.match?(ENV_COMMAND)
+        tokens.shift
+        tokens.shift while tokens.first&.start_with?("-")
+      elsif tokens.first&.match?(/\A\w+=/) || PREFIXES.include?(tokens.first)
+        tokens.shift
+      else
+        break
+      end
+    end
+  end
+
   def initialize(command, start_dir)
     @command = command
     @start_dir = start_dir
@@ -29,7 +42,7 @@ class GitCommand
     dir = @start_dir
     @added = false
     segments.filter_map do |tokens|
-      drop_prefixes(tokens)
+      self.class.drop_prefixes(tokens)
       if tokens.first == "cd" && tokens[1]
         dir = File.expand_path(tokens[1], dir)
         next
@@ -45,19 +58,6 @@ class GitCommand
   end
 
   def split_roughly = @command.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
-
-  def drop_prefixes(tokens)
-    loop do
-      if tokens.first&.match?(ENV_COMMAND)
-        tokens.shift
-        tokens.shift while tokens.first&.start_with?("-")
-      elsif tokens.first&.match?(/\A\w+=/) || PREFIXES.include?(tokens.first)
-        tokens.shift
-      else
-        break
-      end
-    end
-  end
 
   def git_action(tokens, dir)
     tokens.shift

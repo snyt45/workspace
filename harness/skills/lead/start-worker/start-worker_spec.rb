@@ -521,4 +521,33 @@ RSpec.part do
     end
   end
 
+  requirement "start-worker は、作業者に渡す設定に report-files の PreToolUse Bash hook を入れ、無いパスの報告を止める" do
+    def worker_hooks
+      argv = launch!["argv"]
+      JSON.parse(argv[argv.index("--settings") + 1]).fetch("hooks")
+    end
+
+    it "作業者にだけ PreToolUse の Bash hook を渡す" do
+      expect(start_worker("repo").exit_code).to eq 0
+      hook = worker_hooks.dig("PreToolUse", 0)
+      expect(hook["matcher"]).to eq "Bash"
+      expect(hook["hooks"]).to eq [{ "type" => "command", "command" => "~/.dotfiles/harness/guardrails/hook report-files", "timeout" => 10 }]
+    end
+
+    it "使い捨てのフォルダで、無いパスの報告が止まり、ファイルを書いた後は送れる" do
+      expect(start_worker("repo").exit_code).to eq 0
+      command = worker_hooks.dig("PreToolUse", 0, "hooks", 0, "command")
+      File.symlink(Sandbox::DOTFILES, sandbox.path(".sandbox-home/.dotfiles"))
+      folder = sandbox.folder("disposable")
+      missing = sandbox.path("disposable/report.md")
+      report = %(hc send t1 '完了: #{missing}')
+      payload = { tool_name: "Bash", tool_input: { command: report }, cwd: folder }.to_json
+      stopped = sandbox.run(["/bin/zsh", "-c", command], input: payload, chdir: folder)
+      expect([stopped.exit_code, stopped.stderr.include?(missing)]).to eq [2, true]
+      sandbox.write("disposable/report.md", "done")
+      sent = sandbox.run(["/bin/zsh", "-c", command], input: payload, chdir: folder)
+      expect([sent.exit_code, sent.stderr]).to eq [0, ""]
+    end
+  end
+
 end

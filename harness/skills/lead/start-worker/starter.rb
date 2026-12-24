@@ -10,6 +10,7 @@ require_relative "waiter"
 module StartWorker
   class Starter
     MAX_WORKERS = 6
+    REPORT_FILES_COMMAND = "~/.dotfiles/harness/guardrails/hook report-files"
 
     def initialize(options, own_terminal:)
       @options = options
@@ -63,8 +64,15 @@ module StartWorker
     end
 
     def command_for(agent, folder, prompt, worker_name)
-      settings = JSON.generate("hooks" => { "Stop" => [{ "hooks" => [{ "type" => "command", "command" => stop_command(worker_name), "timeout" => 10 }] }] })
+      settings = JSON.generate("hooks" => worker_hooks(worker_name))
       JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} --settings #{quote(settings)} #{quote(prompt)}"])
+    end
+
+    def worker_hooks(worker_name)
+      {
+        "Stop" => [{ "hooks" => [{ "type" => "command", "command" => stop_command(worker_name), "timeout" => 10 }] }],
+        "PreToolUse" => [{ "matcher" => "Bash", "hooks" => [{ "type" => "command", "command" => REPORT_FILES_COMMAND, "timeout" => 10 }] }]
+      }
     end
 
     # 理由: リードは引き継ぎで替わるので、送り先は命令に書き込まず、止まった時に作業者の端末の lead の札から引く。札が付く前に失敗して残った作業者は、立てたリードに送る

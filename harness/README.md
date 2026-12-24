@@ -103,6 +103,7 @@ guardrails:
 - [comment](guardrails/comment): 編集で足されたコメントを知らせる（止めない）
 - [reply](guardrails/reply): 根拠の無い「確かめた」と、書き方の決まりから外れた返事を差し戻す
 - [read-before-write](guardrails/read-before-write): 品質のスキルを読む前の書き込みを止める
+- [report-files](guardrails/report-files): 作業者の完了の報告に、無い文書のパスがあれば、hc send を止める
 
 ## ハーネス自身を守る
 
