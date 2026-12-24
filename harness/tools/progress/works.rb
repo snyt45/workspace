@@ -1,7 +1,7 @@
-require "json"
 require "time"
 require_relative "../lib/repo"
 require_relative "../lib/worktree_list"
+require_relative "../gate/records"
 require_relative "../gate/work"
 require_relative "skip"
 require_relative "stage"
@@ -27,7 +27,7 @@ module Progress
       @main_repo = Repo.at(main)
       raise "no main branch in #{main}" unless @main_repo&.try("rev-parse", "main")
       common = @main_repo.try("rev-parse", "--path-format=absolute", "--git-common-dir")
-      @shared = common && !common.empty? ? read_records(File.join(common, "gate", "log.jsonl")) : []
+      @shared = common && !common.empty? ? Gate::Records.at(common).readable { |at, reason| Progress.skip(at, reason) } : []
       entries.drop(1).filter_map { work_or_skip(it) }
     end
 
@@ -45,7 +45,7 @@ module Progress
       return Progress.skip(path, "not a git worktree") if git_dir.to_s.empty?
       gate = read_gate(path, File.join(git_dir, "gate.json"))
       return nil if gate == :bad
-      records = read_records(File.join(git_dir, "gate", "log.jsonl")) + @shared.select { owned_by?(it, branch, path) }
+      records = @shared.select { owned_by?(it, branch, path) }
       log = records.reverse_each.find { it["outcome"] == "ok" }
       head = repo.try("rev-parse", "HEAD")
       stage = stage_of(gate, log, git_dir, head)
@@ -66,20 +66,6 @@ module Progress
     rescue StandardError => e
       Progress.skip(file, e.message)
       :bad
-    end
-
-    def read_records(path)
-      return [] unless File.file?(path)
-      lines = File.readlines(path, chomp: true, encoding: "UTF-8").reject(&:empty?)
-      lines.each_with_index.filter_map do |line, index|
-        record = JSON.parse(line)
-        record if record.is_a?(Hash)
-      rescue StandardError => e
-        Progress.skip("#{path}:#{index + 1}", e.message)
-      end
-    rescue StandardError => e
-      Progress.skip(path, e.message)
-      []
     end
 
     def owned_by?(record, branch, path)

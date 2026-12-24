@@ -8,6 +8,8 @@ require_relative "failed"
 class Gate::Records
   attr_reader :merge_log
 
+  def self.at(common_dir) = new(File.join(common_dir, "gate"))
+
   def initialize(folder)
     @file = File.join(folder, "log.jsonl")
     @plan_reviews = File.join(folder, "plan-reviews")
@@ -37,6 +39,19 @@ class Gate::Records
   end
 
   def rows = all.empty? ? ["no records"] : all.reverse.map { row(it) }
+
+  def readable(&on_error)
+    return [] unless File.file?(@file)
+    File.readlines(@file, chomp: true, encoding: "UTF-8").reject(&:empty?).each_with_index.filter_map do |line, index|
+      JSON.parse(line).then { it if it.is_a?(Hash) }
+    rescue StandardError => e
+      on_error&.call("#{@file}:#{index + 1}", e.message)
+      nil
+    end
+  rescue StandardError => e
+    on_error&.call(@file, e.message)
+    []
+  end
 
   def screens(commit)
     found = all.reverse.find { it["commit"]&.start_with?(commit) }

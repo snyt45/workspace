@@ -11,7 +11,7 @@ class Gate::Work
     @folder = folder
     @repo = Repo.new(folder)
     @file = File.join(@repo.git_dir, "gate.json")
-    @records = Gate::Records.new(File.join(@repo.common_dir, "gate"))
+    @records = Gate::Records.at(@repo.common_dir)
   end
 
   def dotgate = Gate::Dotgate.new(@repo.dir)

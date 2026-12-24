@@ -232,16 +232,13 @@ RSpec.part do
       merged = add_worktree(repo, "wt-5-4", {})
       commit_file(approved, "x")
       delete_gate(approved, rebasing, merged)
-      [[approved, "5-2"], [rebasing, "5-3"], [merged, "5-4"]].each do |path, number|
-        write_log(git_dir(path), record(number), "{")
-      end
+      common = sandbox.git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+      write_log(common,
+        record("5-2", "worktree" => approved),
+        record("5-3", "worktree" => rebasing),
+        record("5-4", "worktree" => merged))
       FileUtils.mkdir_p(File.join(git_dir(rebasing), "rebase-merge"))
-      result = progress(repo)
-      expect(result.success?).to eq true
-      log_skips = result.stderr.lines.map(&:chomp).grep(/gate\/log\.jsonl:2/)
-      expect(log_skips.size).to eq 3
-      expect(log_skips).to all(match(/\Aprogress: skipped .+: \S/))
-      stages = items_by_id(result.json).transform_values { |it| it["stage"] }
+      stages = items_by_id(run_progress(repo)).transform_values { |it| it["stage"] }
       expect(stages).to include("5-1" => 1, "5-2" => 3, "5-3" => 3)
       expect(stages["5-4"]).to eq 4
     end
@@ -263,7 +260,7 @@ RSpec.part do
         record("7-4"))
       write_log(git_dir(old), record("7-3"))
       stages = items_by_id(run_progress(repo)).transform_values { |it| it["stage"] }
-      expect(stages).to eq("7-1" => 4, "7-2" => 4, "7-3" => 4, "7-4" => nil)
+      expect(stages).to eq("7-1" => 4, "7-2" => 4, "7-3" => nil, "7-4" => nil)
     end
 
     it "作業の worktree に gate.json も記録も .gate も無い時は、作業に段を付けない" do
@@ -279,7 +276,8 @@ RSpec.part do
       delete_gate(recorded, gated, plain)
       File.write(File.join(gated, ".gate"), "# gate\n")
       commit_file(recorded, "y")
-      write_log(git_dir(recorded), record("8-2"))
+      common = sandbox.git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+      write_log(common, record("8-2", "worktree" => recorded))
       expect(File.exist?(File.join(repo, ".gate"))).to eq false
       data = run_progress(repo)
       items = items_by_id(data)
@@ -290,6 +288,24 @@ RSpec.part do
         expect(items[id]).not_to have_key("stage")
       end
       expect(data["others"]).to eq []
+    end
+  end
+
+  requirement "progress は、共通の記録に壊れた行がある時は、壊れた行を飛ばして残りを出す" do
+    it "飛ばして残りを出す" do
+      write_list(repo, ["## 順番", "", "### 9. 記録の壊れ", "", "- [ ] 9-1 読める記録", ""].join("\n"))
+      write_plan(repo, "9-1-a.yml", PLAN_TEXT.sub("見本の計画の題", "9-1"))
+      work = add_worktree(repo, "wt-9-1", {})
+      delete_gate(work)
+      commit_file(work, "x")
+      common = sandbox.git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+      write_log(common, record("9-1", "worktree" => work), "{")
+      result = progress(repo)
+      expect(result.success?).to eq true
+      skipped = result.stderr.lines.map(&:chomp)
+      expect(skipped.size).to eq 1
+      expect(skipped.first).to match(/\Aprogress: skipped #{Regexp.escape(File.join(common, "gate", "log.jsonl"))}:2: \S/)
+      expect(items_by_id(result.json)["9-1"]["stage"]).to eq 3
     end
   end
 
