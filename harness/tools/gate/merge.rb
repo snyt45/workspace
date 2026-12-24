@@ -1,4 +1,5 @@
 require "shellwords"
+require_relative "../lib/worktree_list"
 require_relative "work"
 
 class Gate::Merge
@@ -32,13 +33,12 @@ class Gate::Merge
   end
 
   def find_checkouts
-    main, *others = @main.repo.git("worktree", "list", "--porcelain").split("\n\n").map { it.lines(chomp: true).to_h { |line| line.partition(" ").values_at(0, 2) } }
-    raise Gate::Failed, "run it in the main checkout, on its branch" unless main["worktree"] == @main.repo.dir && main["branch"]
+    main, *others = WorktreeList.parse(@main.repo.git("worktree", "list", "--porcelain"))
+    raise Gate::Failed, "run it in the main checkout, on its branch" unless main.path == @main.repo.dir && main.branch
     raise Gate::Failed, "no @merge line in .gate, nothing to run" if @dotgate.merge_steps.empty?
-    side = others.find { it["branch"] == "refs/heads/#{@branch}" }
-    raise Gate::Failed, "no worktree for branch #{@branch}" unless side
-    @target = main["branch"].delete_prefix("refs/heads/")
-    @side = Gate::Work.new(side["worktree"])
+    side = others.find { it.branch == @branch } || raise(Gate::Failed, "no worktree for branch #{@branch}")
+    @target = main.branch
+    @side = Gate::Work.new(side.path)
   end
 
   def check_ready
