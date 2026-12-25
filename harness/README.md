@@ -29,7 +29,7 @@
 dotfiles の道（`@merge` の行があるリポジトリ。今は dotfiles）:
 
 7. main に入れる（lead）: main の作業場所で `gate merge <ブランチ>` を打つと、main に入り、計画の一覧の行に印が付き、worktree が消える。入れた後に報告する
-8. push を決める（ユーザー）
+8. push を決める（ユーザー）: lead が、送る変更の表と1つずつの説明を見せてから聞く。見せる形は [push.md](skills/lead/push.md) にある
 9. push する（lead）
 
 仕事のリポジトリの道:
