@@ -13,12 +13,9 @@ class Gate::Dotgate
     @text = File.file?(file) ? File.read(file, encoding: "UTF-8") : ""
   end
 
-  def checks(paths)
-    lines.reject { it.start_with?("#", "@") }.filter_map do |line|
-      glob, command = line.split(/\s+/, 2)
-      command if command && paths.any? { Plan.matches?(glob, it) }
-    end.uniq
-  end
+  def rules = lines.reject { it.start_with?("#", "@") }.map { it.split(/\s+/, 2) }.select { it.size == 2 }
+
+  def checks(paths) = rules.filter_map { |glob, command| command if paths.any? { Plan.matches?(glob, it) } }.uniq
 
   def merge_steps = steps("merge")
   def cleanup_steps = steps("cleanup")

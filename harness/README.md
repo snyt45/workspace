@@ -51,7 +51,7 @@ dotfiles の道（`@merge` の行があるリポジトリ。今は dotfiles）:
 | dotfiles の 7 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
 | dotfiles の 7 `gate merge` | 後片付けで落ちた（main には入っている） | lead が原因を直して `wt rm <ブランチ>`。出力は同じ所 |
 
-各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`glob コマンド` の行）と、`gate merge` が流すコマンド（`@merge`・`@cleanup` の行）は、リポジトリ直下の `.gate` に書く。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。閉じた計画の記録は `gate log` で読める。
+各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`glob コマンド` の行）と、`gate merge` が流すコマンド（`@merge`・`@cleanup` の行）は、リポジトリ直下の `.gate` に書く。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate merge` が main に入れる前と後に何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。閉じた計画の記録は `gate log` で読める。
 
 gate の外では、guardrails が操作の前後や返事の時に自動で動き、止めるか知らせる（中身は「部品」の表）。
 

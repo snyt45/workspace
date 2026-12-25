@@ -397,6 +397,58 @@ RSpec.part do
       expect(world.gate("ok").exit_code).to eq 0
     end
   end
+  requirement "gate は、tests で .gate のコマンドごとに、glob と当たるファイルの数を書いた順に出す" do
+    it "同じコマンドを1回にまとめ、当たらないファイルを上のフォルダごとに多い順で出し、下のフォルダでも同じに出す" do
+      world.write("repo/.gate", "# 説明\napp/** run-app\ndoc/** run-doc\napp/a.txt run-app\n")
+      world.write("repo/zz/one", "")
+      world.write("repo/zz/two", "")
+      world.git(repo, "add", "zz")
+      world.write("repo/app/untracked.txt", "")
+      top = world.gate("tests")
+      below = world.gate("tests", at: File.join(repo, "app"))
+      expect([top.exit_code, below.exit_code, below.stdout]).to eq [0, 0, top.stdout]
+      expect(top.stdout).to eq <<~TEXT
+        repo · .gate
+
+        gate check, when these files change
+          run-app     3 files
+            app/**
+            app/a.txt
+          run-doc     1 file
+            doc/**
+
+        no test for 3 of 7 files
+          zz/ 2
+          parts/ 1
+      TEXT
+    end
+    it "merge の競合中も、ファイルを1回ずつ数える" do
+      world.write("repo/.gate", "app/** run-app\n")
+      world.git(repo, "checkout", "-q", "-b", "other")
+      world.write("repo/app/a.txt", "theirs\n")
+      world.git(repo, "commit", "-q", "-a", "-m", "theirs")
+      world.git(repo, "checkout", "-q", "-")
+      world.write("repo/app/a.txt", "ours\n")
+      world.git(repo, "commit", "-q", "-a", "-m", "ours")
+      world.run(["git", "merge", "other"], env: world.env, chdir: repo)
+      expect(world.git(repo, "status", "--short")).to include("UU app/a.txt")
+      expect(world.gate("tests").stdout).to include("run-app     3 files", "no test for 2 of 5 files")
+    end
+    it "gate merge のコマンドを、main に入れる前と後に分けて出す" do
+      prepare_merge
+      result = world.gate("tests")
+      expect(result.stdout).to include("gate merge\n  before main  harness/test/run\n  before main  scripts/run_tests.rb\n  after main   wt rm\n")
+    end
+  end
+
+  requirement "gate は、.gate が無いと、tests で、テストが流れないことと行の書き方を出す" do
+    it "出して 0 で終わる" do
+      result = world.gate("tests")
+      expect(result.exit_code).to eq 0
+      expect(result.stdout).to include("repo · no .gate", "only the comment check and the review", "No test runs", "<files> <command>")
+    end
+  end
+
   def list_file = world.path("docs/plans/topic.md")
   def list_text = File.read(list_file, encoding: "UTF-8")
   def write_list(*rows) = world.write("docs/plans/topic.md", ["# 題", "", "- [ ] 1-1 順番の外", "", "## 順番", "", "### 1. まとまり", "", *rows, "", "## 次の作業", "", "- [ ] 1-2 順番の外", ""].join("\n"))
@@ -605,7 +657,7 @@ RSpec.part do
   requirement "gate は、知らないコマンドを渡すと、使い方の1行を出して失敗する" do
     it "使い方の1行を出して失敗する" do
       result = world.gate("unknown")
-      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate start|check|ok|abort|log|merge (gate --help)\n"]
+      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate start|check|ok|abort|log|merge|tests (gate --help)\n"]
     end
   end
   requirement "gate は、計画の範囲か設計が変わると、check で知らせて通す" do
