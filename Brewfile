@@ -13,6 +13,7 @@ brew "lazygit"
 brew "libpq" # toypo-api の .wt.sh が db:prepare の psql に使う
 brew "mise"
 brew "neovim"
+brew "peco"
 brew "portless"
 brew "ripgrep"
 brew "ruby" # dotfiles の道具・hook・テストの Ruby（1行目の #!/opt/homebrew/opt/ruby/bin/ruby）
