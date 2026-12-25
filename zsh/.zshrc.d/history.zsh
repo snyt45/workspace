@@ -1,4 +1,3 @@
 setopt HIST_IGNORE_ALL_DUPS
-setopt HIST_REDUCE_BLANKS
 
 FZF_CTRL_T_COMMAND= FZF_ALT_C_COMMAND= source <(fzf --zsh)
