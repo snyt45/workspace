@@ -1,32 +1,25 @@
 wt() {
+  local main_checkout worktree
   case $1 in
-    cd)  _wt_cd "$2" ;;
-    rm)  _wt_rm "$@" ;;
-    *)   command wt "$@" ;;
+    cd)
+      if [[ -n $2 ]]; then
+        worktree=$(command wt path "$2") || return
+      else
+        worktree=$(git worktree list --porcelain | sed -n 's/^worktree //p' | fzf --prompt='wt cd> ') || return
+      fi
+      cd "$worktree"
+      ;;
+    rm)
+      main_checkout=$(command wt main) || return
+      command wt "$@" || return
+      if [[ ! -d $PWD ]]; then
+        cd "$main_checkout"
+      fi
+      ;;
+    *)
+      command wt "$@"
+      ;;
   esac
-}
-
-_wt_cd() {
-  local dir
-  if [[ -z $1 ]]; then
-    dir=$(git worktree list --porcelain | sed -n 's/^worktree //p' | fzf --prompt='wt cd> ') || return
-  else
-    dir=$(command wt path "$1") || return
-  fi
-  cd "$dir"
-}
-
-_wt_rm() {
-  local main_checkout
-  main_checkout=$(command wt main) || return
-  command wt "$@" || return
-  _wt_leave_removed_folder "$main_checkout"
-}
-
-_wt_leave_removed_folder() {
-  if [[ ! -d $PWD ]]; then
-    cd "$1"
-  fi
 }
 
 _wt() {

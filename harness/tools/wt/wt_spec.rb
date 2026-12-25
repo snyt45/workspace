@@ -379,6 +379,30 @@ RSpec.part do
     end
   end
 
+  requirement "wt は、`_` で始まる関数の無い AI のシェルでも、rm で worktree を消し、cd で worktree に移る" do
+    it "`_` で始まる関数を消した zsh で、cd はブランチの worktree に移り、rm は消して main に戻る" do
+      expect(sandbox.wt("new", "feat/x")).to be_success
+      without_underscore = "unfunction -m '_*'; "
+      moved = sandbox.zsh("#{without_underscore}wt cd feat/x; echo $?; pwd")
+      expect(moved.stdout.lines(chomp: true)).to eq(["0", sandbox.path("worktrees/repo/feat-x")]), moved.output
+      sandbox.fake_command("fzf", reads_input: true, picks: "repo/feat-x")
+      picked = sandbox.zsh("#{without_underscore}wt cd; echo $?; pwd")
+      expect(picked.stdout.lines(chomp: true)).to eq(["0", sandbox.path("worktrees/repo/feat-x")]), picked.output
+      removed = sandbox.zsh("#{without_underscore}wt cd feat/x && wt rm -f feat/x 2>/dev/null; echo $?; pwd")
+      expect(removed.stdout.lines(chomp: true)).to eq(["0", sandbox.main]), removed.output
+    end
+  end
+
+  requirement "zsh の wt 関数から cd して worktree が決まらない場合、wt は、今いる場所に残って失敗で終わる" do
+    it "無いブランチを渡した時と、fzf で選ばずに閉じた時は、0 でない exit で、場所が変わらない" do
+      sandbox.fake_command("fzf", reads_input: true, exit_code: 130)
+      unknown = sandbox.zsh("wt cd no/such 2>/dev/null; echo $?; pwd")
+      expect(unknown.stdout.lines(chomp: true)).to match [/\A[1-9]\d*\z/, sandbox.main]
+      cancelled = sandbox.zsh("wt cd; echo $?; pwd")
+      expect(cancelled.stdout.lines(chomp: true)).to eq ["130", sandbox.main]
+    end
+  end
+
   requirement "端末で動かしているとき、wt は、wt_prepare の間、ログの最後の行を秒数と並べて画面に出す" do
     it "wt_prepare が出した行を、かかった秒数と並べて出し、JSON は標準出力に出す" do
       sandbox.recipe("wt_prepare() { echo downloading-gems; sleep 2; }\n")
