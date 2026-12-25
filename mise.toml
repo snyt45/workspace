@@ -44,12 +44,7 @@ run = './scripts/gh_extensions.rb'
 description = "Claude Code のプラグインを settings.json の宣言どおりに入れる"
 depends = ["link"]
 wait_for = ["packages"]
-run = '''
-marketplaces=$(jq -r '.extraKnownMarketplaces[].source.repo' claude/.claude/settings.json)
-plugins=$(jq -r '.enabledPlugins | to_entries[] | select(.value).key' claude/.claude/settings.json)
-for marketplace in $marketplaces; do claude plugin marketplace add "$marketplace"; done
-for plugin in $plugins; do claude plugin install "$plugin"; done
-'''
+run = './scripts/claude_plugins.rb'
 
 [tasks.agent-files-render]
 description = "agent-files add が comark の Markdown を描く道具（harness/tools/agent-files/render）を npm ci で入れる"
