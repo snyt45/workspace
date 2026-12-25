@@ -9,8 +9,7 @@ module Guardrails
       "comment" => ["../comment/cli", "Comment::Cli"],
       "confidential" => ["../confidential/hook_cli", "Confidential::HookCli"],
       "reply" => ["../reply/cli", "Reply::Cli"],
-      "read-before-write" => ["../read-before-write/cli", "ReadBeforeWrite::Cli"],
-      "report-files" => ["../report-files/cli", "ReportFiles::Cli"]
+      "read-before-write" => ["../read-before-write/cli", "ReadBeforeWrite::Cli"]
     }.freeze
 
     USAGE = <<~TEXT

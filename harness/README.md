@@ -107,7 +107,6 @@ guardrails:
 | [comment](guardrails/comment) | 編集で足されたコメントを知らせる（止めない） |
 | [reply](guardrails/reply) | 根拠の無い「確かめた」と、書き方の決まりから外れた返事を差し戻す |
 | [read-before-write](guardrails/read-before-write) | 品質のスキルを読む前の書き込みを止める |
-| [report-files](guardrails/report-files) | 作業者の完了の報告に、無い文書のパスがあれば、hc send を止める |
 | 認証情報を渡さない設定（hook ではない） | AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている |
 
 ## ハーネス自身を守る

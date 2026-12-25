@@ -476,15 +476,18 @@ RSpec.part do
     end
   end
   requirement "start-worker は、作業者が止まったらリードに知らせる設定と worktree の札を付ける" do
-    def stop_hook
+    def worker_hooks
       argv = launch!["argv"]
-      JSON.parse(argv[argv.index("--settings") + 1]).dig("hooks", "Stop", 0, "hooks", 0)
+      JSON.parse(argv[argv.index("--settings") + 1]).fetch("hooks")
     end
+
+    def stop_hook = worker_hooks.dig("Stop", 0, "hooks", 0)
 
     def stop(command) = sandbox.run(["sh", "-c", command], env: { "HC_TERMINAL_ID" => "t9" })
 
-    it "起動の設定に Stop hook を渡し、その命令で立てたリードに届く" do
+    it "起動の設定に Stop hook だけを渡し、その命令で立てたリードに届く" do
       expect(start_worker("repo").exit_code).to eq 0
+      expect(worker_hooks.keys).to eq ["Stop"]
       expect(stop_hook["type"]).to eq "command"
       expect(stop(stop_hook["command"]).exit_code).to eq 0
       expect(calls.last).to eq ["hc", "send", "t1", "moss stopped"]
@@ -518,35 +521,6 @@ RSpec.part do
       without_task = start_worker("repo")
       expect(without_task.exit_code).to eq(0), without_task.output
       expect(hc_calls.map { |call| call.last }).to eq %w[name=moss lead=t1 agent=cxgo worktree=repo]
-    end
-  end
-
-  requirement "start-worker は、作業者に渡す設定に report-files の PreToolUse Bash hook を入れ、無いパスの報告を止める" do
-    def worker_hooks
-      argv = launch!["argv"]
-      JSON.parse(argv[argv.index("--settings") + 1]).fetch("hooks")
-    end
-
-    it "作業者にだけ PreToolUse の Bash hook を渡す" do
-      expect(start_worker("repo").exit_code).to eq 0
-      hook = worker_hooks.dig("PreToolUse", 0)
-      expect(hook["matcher"]).to eq "Bash"
-      expect(hook["hooks"]).to eq [{ "type" => "command", "command" => "~/.dotfiles/harness/guardrails/hook report-files", "timeout" => 10 }]
-    end
-
-    it "使い捨てのフォルダで、無いパスの報告が止まり、ファイルを書いた後は送れる" do
-      expect(start_worker("repo").exit_code).to eq 0
-      command = worker_hooks.dig("PreToolUse", 0, "hooks", 0, "command")
-      File.symlink(Sandbox::DOTFILES, sandbox.path(".sandbox-home/.dotfiles"))
-      folder = sandbox.folder("disposable")
-      missing = sandbox.path("disposable/report.md")
-      report = %(hc send t1 '完了: #{missing}')
-      payload = { tool_name: "Bash", tool_input: { command: report }, cwd: folder }.to_json
-      stopped = sandbox.run(["/bin/zsh", "-c", command], input: payload, chdir: folder)
-      expect([stopped.exit_code, stopped.stderr.include?(missing)]).to eq [2, true]
-      sandbox.write("disposable/report.md", "done")
-      sent = sandbox.run(["/bin/zsh", "-c", command], input: payload, chdir: folder)
-      expect([sent.exit_code, sent.stderr]).to eq [0, ""]
     end
   end
 
