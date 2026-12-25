@@ -129,6 +129,53 @@ describe "run_tests.rb" do
     assert_includes sandbox.run_tests("--help").stdout, "usage: run_tests.rb"
     result = sandbox.run_tests("--what")
     assert_equal 1, result.exit_code
-    assert_equal "run_tests.rb: usage: run_tests.rb\n", result.stderr
+    assert_equal "run_tests.rb: usage: run_tests.rb [--changed | <folder or file>...]\n", result.stderr
+  end
+
+  it "フォルダかファイルを渡すと、その下のテストだけを、打った場所からの相対で選んで走らせる" do
+    sandbox.passing_test("test/a/one_test.rb")
+    sandbox.passing_test("test/b_test.rb")
+    sandbox.failing_test("test/ab/two_test.rb")
+    result = sandbox.run_tests("a", "b_test.rb", "a/one_test.rb", from: "test")
+    assert_equal 0, result.exit_code, result.output
+    assert_includes result.stdout, "ok    test/a/one_test.rb"
+    assert_includes result.stdout, "ok    test/b_test.rb"
+    assert_includes result.stdout, "2 files, 0 failed"
+  end
+
+  it "渡した場所の1つにテストが無ければ、何も走らせず、場所の名前を出して 1 で終わる" do
+    sandbox.passing_test("test/a_test.rb")
+    result = sandbox.run_tests("test", "nowhere")
+    assert_equal 1, result.exit_code
+    assert_equal "", result.stdout
+    assert_equal "run_tests.rb: no test under nowhere\n", result.stderr
+  end
+
+  it "--changed は、GATE_FILES に並んだテストだけを走らせる。テストが1本も無ければ、0本で 0 で終わる" do
+    sandbox.passing_test("test/a_test.rb")
+    sandbox.failing_test("test/b_test.rb")
+    result = sandbox.run_tests("--changed", env: { "GATE_FILES" => "test/a_test.rb\nREADME.md\n" })
+    assert_equal 0, result.exit_code, result.output
+    assert_includes result.stdout, "ok    test/a_test.rb"
+    assert_includes result.stdout, "1 files, 0 failed"
+    deleted = sandbox.run_tests("--changed", env: { "GATE_FILES" => "test/gone_test.rb\n" })
+    assert_equal 0, deleted.exit_code, deleted.output
+    assert_includes deleted.stdout, "0 files, 0 failed"
+  end
+
+  it "--changed は、support/ の下が変わっていれば、全部のテストを走らせる" do
+    sandbox.passing_test("test/a_test.rb")
+    sandbox.passing_test("test/b_test.rb")
+    result = sandbox.run_tests("--changed", env: { "GATE_FILES" => "test/support/helper.rb\n" })
+    assert_equal 0, result.exit_code, result.output
+    assert_includes result.stdout, "2 files, 0 failed"
+  end
+
+  it "--changed は、GATE_FILES が無いか空なら、理由を出して 1 で終わる" do
+    [nil, ""].each do |files|
+      result = sandbox.run_tests("--changed", env: { "GATE_FILES" => files })
+      assert_equal 1, result.exit_code
+      assert_includes result.stderr, "--changed needs the environment variable GATE_FILES"
+    end
   end
 end

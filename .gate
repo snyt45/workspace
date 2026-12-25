@@ -1,40 +1,23 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
 harness/** harness/test/run --changed
-npmrc/** /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
-pnpm/** /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
-test/release_age_test.rb /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
-claude/.claude/statusline.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
-test/claude/statusline_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
-claude/.claude/settings.json /opt/homebrew/opt/ruby/bin/ruby test/claude/settings_test.rb
-test/claude/settings_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/settings_test.rb
-mise.toml /opt/homebrew/opt/ruby/bin/ruby test/mise_tasks_test.rb
-mise.toml /opt/homebrew/opt/ruby/bin/ruby test/scripts/herdr_mods_test.rb
-test/scripts/herdr_mods_test.rb /opt/homebrew/opt/ruby/bin/ruby test/scripts/herdr_mods_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/keymaps_test.rb
-test/nvim/keymaps_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/keymaps_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/keymaps_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/context_test.rb
-test/nvim/context_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/context_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/context_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
-test/nvim/preview_plugin_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/preview_plugin_test.rb
-scripts/system.sh /opt/homebrew/opt/ruby/bin/ruby test/scripts/system_test.rb
-test/scripts/system_test.rb /opt/homebrew/opt/ruby/bin/ruby test/scripts/system_test.rb
-zsh/.zshrc.d/history.zsh /opt/homebrew/opt/ruby/bin/ruby test/zsh/history_test.rb
-test/zsh/history_test.rb /opt/homebrew/opt/ruby/bin/ruby test/zsh/history_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/completion_test.rb
-test/nvim/completion_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/completion_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/completion_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/review_test.rb
-test/nvim/review_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/review_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/review_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
-test/nvim/agent_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/agent_test.rb
-nvim/** /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
-test/nvim/ask_test.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
-test/support/nvim_sandbox.rb /opt/homebrew/opt/ruby/bin/ruby test/nvim/ask_test.rb
+harness/tools/wt/** scripts/run_tests.rb test/wt
+harness/tools/lib/worktree_list.rb scripts/run_tests.rb test/wt
+.wt.sh scripts/run_tests.rb test/wt
+repos/** scripts/run_tests.rb test/wt
+harness/test/sandbox.rb scripts/run_tests.rb test
+bin/** scripts/run_tests.rb test/bin
+claude/** scripts/run_tests.rb test/claude test/hooks
+claude/.claude/settings.json scripts/run_tests.rb test/ruby_tools_test.rb
+nvim/** scripts/run_tests.rb test/nvim
+README.md scripts/run_tests.rb test/nvim/keymaps_test.rb
+zsh/** scripts/run_tests.rb test/zsh
+scripts/** scripts/run_tests.rb test/scripts
+gh-extensions.txt scripts/run_tests.rb test/scripts
+scripts/link.rb scripts/run_tests.rb test/release_age_test.rb
+npmrc/** scripts/run_tests.rb test/release_age_test.rb
+pnpm/** scripts/run_tests.rb test/release_age_test.rb
+mise.toml scripts/run_tests.rb test/scripts test/mise_tasks_test.rb test/ruby_tools_test.rb
+test/** scripts/run_tests.rb --changed
 # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
 harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1
@@ -43,7 +26,6 @@ harness/tools/review/prompts/confirm.md harness/tools/review/samples/measure --a
 harness/tools/review/prompts.rb harness/tools/review/samples/measure --allow 1
 harness/tools/review/prompts/plan.md harness/tools/review/samples/measure --plans --allow 0
 harness/tools/review/prompts.rb harness/tools/review/samples/measure --plans --allow 0
-test/support/** scripts/run_tests.rb
 @merge harness/test/run
 @merge scripts/run_tests.rb
 @cleanup wt rm
