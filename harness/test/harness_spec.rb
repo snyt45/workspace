@@ -39,14 +39,14 @@ RSpec.describe "harness/test/run" do
     expect(result.stdout).to include("3 examples, 0 failures, 1 pending")
   end
 
-  it "通常は、部品ごとの件数の1行と最後の「N parts, 0 failed」だけを出す（部品が1つでも同じ）" do
+  it "通常は、部品ごとの件数の1行と最後の「N parts, M examples, 0 failed」だけを出す（部品が1つでも同じ）" do
     part(passing)
     one = run_tests(verbose: false)
     expect(one.exit_code).to eq(0), one.output
-    expect(one.stdout).to eq "p 3 examples, 0 failures, 1 pending\n1 parts, 0 failed\n"
+    expect(one.stdout).to eq "p 3 examples, 0 failures, 1 pending\n1 parts, 3 examples, 0 failed\n"
     write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
     two = run_tests(verbose: false)
-    expect(two.stdout).to eq "p 3 examples, 0 failures, 1 pending\nq 1 example, 0 failures\n2 parts, 0 failed\n"
+    expect(two.stdout).to eq "p 3 examples, 0 failures, 1 pending\nq 1 example, 0 failures\n2 parts, 4 examples, 0 failed\n"
   end
 
   it "通常で落ちた時は、落ちた例の名前・場所・中身と最後の2行を出し、通った例の文や点の行や skip の一覧は出さない。exit 1" do
@@ -58,7 +58,7 @@ RSpec.describe "harness/test/run" do
     expect(result.stdout).to include("落ちるほう").and include("p_spec.rb:14").and include("expected: 2")
     expect(result.stdout).not_to include("Failed examples:")
     expect(result.stdout).not_to include("\n\n\n")
-    expect(result.stdout).to include("1 parts, 1 failed\nfailed parts: p\n")
+    expect(result.stdout).to include("1 parts, 4 examples, 1 failed\nfailed parts: p\n")
     expect(result.stdout).not_to include("first")
     expect(result.stdout).not_to include("Pending:")
   end
@@ -80,7 +80,7 @@ RSpec.describe "harness/test/run" do
     expect(result.exit_code).to eq 1
     headings = result.stdout.lines.grep(%r{\A(skills|tools|guardrails)/}).map(&:strip)
     expect(headings).to eq %w[skills/d tools/a tools/b guardrails/c]
-    expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 parts, 2 failed", "failed parts: d b"]
+    expect(result.stdout.lines.last(2).map(&:strip)).to eq ["4 parts, 6 examples, 2 failed", "failed parts: d b"]
   end
 
   it "harness/test の下の *_spec.rb も、部品のあとに、ファイル名の見出しで走らせる" do
@@ -115,7 +115,7 @@ RSpec.describe "harness/test/run" do
     part(passing)
     none = run_tests("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.yml\n.gate" })
     expect(none.exit_code).to eq 0
-    expect(none.stdout).to include("changed parts: (none)")
+    expect(none.stdout).to eq "changed parts: (none)\n0 parts, 0 examples, 0 failed\n"
     expect(none.stdout).not_to include("先の仕様")
     %w[test/run test/sandbox.rb test/Gemfile.lock].each do |file|
       expect(run_tests("--changed", env: { "GATE_FILES" => "harness/#{file}" }).stdout.scan("先の仕様").size).to eq(1), file

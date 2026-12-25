@@ -449,6 +449,38 @@ RSpec.part do
     end
   end
 
+  requirement "gate は、check で流した検査の下に、当たったファイルと、通った時は出力の最後の1行を出す" do
+    def screen = world.gate("check").stderr
+    before { world.plan("app.yml", scope: %w[app/** doc/**]) }
+
+    it "3つまでは全部、当たらないファイルは名前を出して、通す" do
+      world.write("repo/.gate", "app/** printf 'first\\n\\033[32m2 passed\\033[0m\\n\\n'\n")
+      open_and_change
+      %w[b c].each { world.write("repo/app/#{it}.txt", "new\n") }
+      world.write("repo/doc/readme.txt", "memo\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      lines = result.stderr.lines(chomp: true)
+      from = lines.index { it.include?("✓ printf") }
+      expect(lines[from + 1, 3]).to eq ["             app/a.txt, app/b.txt, app/c.txt", "             2 passed", "         – no test for doc/readme.txt"]
+    end
+
+    it "4つ以上は、3つの名前と残りの数を出し、落ちた時は出力を全部出す" do
+      world.write("repo/.gate", "app/** printf 'first\\nlast\\n'; false\n")
+      open_and_change
+      %w[b c d].each { world.write("repo/app/#{it}.txt", "new\n") }
+      expect(screen.lines(chomp: true)).to include("             app/a.txt, app/b.txt, app/c.txt and 1 more", "             first", "             last", "             exit 1")
+    end
+
+    it ".gate が無い時は、テストが流れないことを1行で出して、通す" do
+      open_and_change
+      result = world.gate("check")
+      expect(result.exit_code).to eq 0
+      expect(result.stderr).to include("– no .gate, so no test runs")
+      expect(result.stderr).not_to include("no test for")
+    end
+  end
+
   def list_file = world.path("docs/plans/topic.md")
   def list_text = File.read(list_file, encoding: "UTF-8")
   def write_list(*rows) = world.write("docs/plans/topic.md", ["# 題", "", "- [ ] 1-1 順番の外", "", "## 順番", "", "### 1. まとまり", "", *rows, "", "## 次の作業", "", "- [ ] 1-2 順番の外", ""].join("\n"))

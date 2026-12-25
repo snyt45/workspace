@@ -70,7 +70,7 @@ class Runner
     parts = @parts.changed(files)
     puts "changed parts: #{parts.empty? ? '(none)' : parts.join(' ')}"
     $stdout.flush
-    exit if parts.empty?
+    return report(parts, []) if parts.empty?
     run(parts)
   end
 
@@ -89,7 +89,8 @@ class Runner
 
   def report(parts, results)
     failed = results.reject { it[2] }.map(&:first)
-    puts "#{parts.size} parts, #{failed.size} failed"
+    examples = results.sum { |_, output, _| output[SUMMARY].to_i }
+    puts "#{parts.size} parts, #{examples} examples, #{failed.size} failed"
     puts "failed parts: #{failed.join(' ')}" unless failed.empty?
     exit 1 unless failed.empty?
   end

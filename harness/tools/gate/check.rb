@@ -5,6 +5,8 @@ require_relative "work"
 
 class Gate::Check
   MAX_FAILURES = 3
+  SHOWN_FILES = 3
+  COLOR = /\e\[[0-9;]*m/
   APPROVE = "--approve-comments"
   CHANGED = "files changed during check (run gate check again)"
 
@@ -57,10 +59,17 @@ class Gate::Check
   end
 
   def check_rows
-    commented = @screen.check("comments") { comment_problems }
+    commented = @screen.check("comments") { [comment_problems] }
     @screen.rows("checks", *(comments & @work.approved_comments).map { "    approved: #{it}" })
-    commands = @work.dotgate.checks(@change.paths).map { |command| @screen.check(command) { output_when_failed(command) } }
+    commands = @work.dotgate.checks(@change.paths).map { |command, files| @screen.check(command) { run_check(command, files) } }
+    untested_row
     commented && commands.all?
+  end
+
+  def untested_row
+    return @screen.rows("checks", "– no #{Gate::Dotgate::NAME}, so no test runs") unless Gate::Dotgate.in?(@work.repo.dir)
+    uncovered = @work.dotgate.uncovered(@change.paths)
+    @screen.rows("checks", "– no test for #{uncovered.join(', ')}") unless uncovered.empty?
   end
 
   def comment_problems
@@ -69,10 +78,19 @@ class Gate::Check
     found - @work.approved_comments
   end
 
-  def output_when_failed(command)
+  def run_check(command, files)
     output, status = Open3.capture2e({ "GATE_FILES" => @change.paths.join("\n") }, command, chdir: @work.repo.dir)
-    status.success? ? [] : output.lines(chomp: true).push("exit #{status.exitstatus}")
+    output = output.force_encoding(Encoding::UTF_8).scrub
+    return [[], [names(files), last_line(output)].compact] if status.success?
+    [output.lines(chomp: true).push("exit #{status.exitstatus}"), [names(files)]]
   end
+
+  def names(files)
+    return files.join(", ") if files.size <= SHOWN_FILES
+    "#{files.first(SHOWN_FILES).join(', ')} and #{files.size - SHOWN_FILES} more"
+  end
+
+  def last_line(output) = output.gsub(COLOR, "").split(/[\r\n]+/).map(&:strip).reject(&:empty?).last
 
   def review_row
     return @screen.failed("review", CHANGED) if changed_during_check?

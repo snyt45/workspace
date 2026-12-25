@@ -50,7 +50,7 @@ class Gate::Tests
   end
 
   def uncovered_section
-    uncovered = files - matched(@dotgate.rules.map(&:first))
+    uncovered = @dotgate.uncovered(files)
     return "every file has a test (#{count(files.size)})" if uncovered.empty?
     folders = uncovered.map { it.include?("/") ? "#{it[%r{\A[^/]+}]}/" : "./" }.tally.sort_by { |folder, number| [-number, folder] }
     ["no test for #{uncovered.size} of #{count(files.size)}", *folders.map { |folder, number| "  #{folder} #{number}" }].join("\n")

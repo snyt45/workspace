@@ -20,9 +20,9 @@ class Gate::Screen
 
   def check(name)
     started = clock
-    problems = yield
+    problems, notes = yield
     row("checks", with_time("#{problems.empty? ? '✓' : '✗'} #{name}", TIME_COLUMN - 1, started))
-    rows("checks", *problems.map { "    #{it}" }, passed: problems.empty?)
+    rows("checks", *[*notes, *problems].map { "    #{it}" }, passed: problems.empty?)
   end
 
   def finish(summary)
