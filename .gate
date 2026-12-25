@@ -5,6 +5,8 @@ pnpm/** /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
 test/release_age_test.rb /opt/homebrew/opt/ruby/bin/ruby test/release_age_test.rb
 claude/.claude/statusline.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
 test/claude/statusline_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/statusline_test.rb
+claude/.claude/settings.json /opt/homebrew/opt/ruby/bin/ruby test/claude/settings_test.rb
+test/claude/settings_test.rb /opt/homebrew/opt/ruby/bin/ruby test/claude/settings_test.rb
 mise.toml /opt/homebrew/opt/ruby/bin/ruby test/mise_tasks_test.rb
 mise.toml /opt/homebrew/opt/ruby/bin/ruby test/scripts/herdr_mods_test.rb
 test/scripts/herdr_mods_test.rb /opt/homebrew/opt/ruby/bin/ruby test/scripts/herdr_mods_test.rb

@@ -1,7 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "env": {
-    "CLAUDE_CODE_WEB_SEARCH_MODEL": "haiku"
+    "CLAUDE_CODE_WEB_SEARCH_MODEL": "haiku",
+    "AWS_CONFIG_FILE": "/dev/null",
+    "AWS_SHARED_CREDENTIALS_FILE": "/dev/null",
+    "KUBECONFIG": "/dev/null"
   },
   "attribution": {
     "commit": "Created by author with Claude Code",
