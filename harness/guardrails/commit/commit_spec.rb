@@ -125,6 +125,38 @@ RSpec.part do
     end
   end
 
+  requirement "main へ届く push を打つと、commit は、件数の行の下に、送るコミットのハッシュと題を新しい順に並べる" do
+    let(:world_options) { { unsent: 2 } }
+    it "並べる" do
+      newest, older = world.git(world.repo, "log", "-2", "--format=%h").split
+
+      expect(world.judge("git push").last.lines(chomp: true).drop(1)).to eq ["- #{newest} 未送信1", "- #{older} 未送信0"]
+    end
+  end
+
+  requirement "送るコミットが10件を超える場合、commit は、新しい10件を並べ、残りの件数を最後の行に出す" do
+    let(:world_options) { { unsent: 10 } }
+    it "10件は全部、12件は10件と残り2件を出す" do
+      ten = world.judge("git push").last.lines(chomp: true)
+      2.times { |n| world.git(world.repo, "commit", "-q", "--allow-empty", "-m", "追加#{n}") }
+      twelve = world.judge("git push").last.lines(chomp: true)
+
+      expect([ten.size, ten.last]).to match [11, end_with("未送信0")]
+      expect([twelve.size, twelve[1], twelve[10], twelve.last]).to match [12, end_with("追加1"), end_with("未送信2"), "and 2 more"]
+    end
+  end
+
+  requirement "main を消す push か、送るコミットを調べられない push を打つと、commit は、件数の1行だけを出す" do
+    let(:world_options) { { unsent: 2 } }
+    it "1行だけ出す" do
+      deleted = world.judge("git push --delete origin main").last
+      unknown = world.judge("git push fork main").last
+
+      expect([deleted.lines.size, deleted]).to match [1, end_with("push to main (delete → origin/main, 0 commit(s))")]
+      expect([unknown.lines.size, unknown]).to match [1, end_with("push to main (main → fork/main, unknown commit(s))")]
+    end
+  end
+
   requirement "main とほかのブランチがある時に git push --branches を打つと、commit は、--all と同じ確認を出す" do
     let(:world_options) { { unsent: 2 } }
     it "確認を出す" do

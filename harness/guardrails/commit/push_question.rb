@@ -2,6 +2,8 @@ require_relative "../lib/push"
 
 module Commit
   class PushQuestion
+    COMMITS_SHOWN = 10
+
     def initialize(action)
       @dir = action.dir
       @push = Push.new(action)
@@ -14,10 +16,20 @@ module Commit
       source, default = default_push
       return unless source
 
-      "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{unsent_count(source, default)} commit(s))"
+      commits = unsent_commits(source, default)
+      [headline(source, default, commits), *commit_lines(commits.to_a)].join("\n")
     end
 
     private
+
+    def headline(source, default, commits)
+      "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{commits&.size || 'unknown'} commit(s))"
+    end
+
+    def commit_lines(commits)
+      hidden = commits.drop(COMMITS_SHOWN).size
+      commits.first(COMMITS_SHOWN).map { "- #{it}" } + (hidden.zero? ? [] : ["and #{hidden} more"])
+    end
 
     def remote
       @remote ||= @push.remote
@@ -45,11 +57,11 @@ module Commit
       destination == branch || (destination.include?("*") && File.fnmatch(destination, branch))
     end
 
-    def unsent_count(source, default)
-      return "0" if source.empty?
+    def unsent_commits(source, default)
+      return [] if source.empty?
 
       range = source == Push::ALL_BRANCHES ? ["--branches", *@push.remote_excludes(remote)] : ["#{remote}/#{default}..#{source}"]
-      @folder&.try("rev-list", "--count", *range) || "unknown"
+      @folder&.try("log", "--format=%h %s", *range)&.lines(chomp: true)
     end
   end
 end
