@@ -105,6 +105,8 @@ guardrails:
 - [read-before-write](guardrails/read-before-write): 品質のスキルを読む前の書き込みを止める
 - [report-files](guardrails/report-files): 作業者の完了の報告に、無い文書のパスがあれば、hc send を止める
 
+AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている。
+
 ## ハーネス自身を守る
 
 部品の品質がハーネスの品質を決めるので、部品は仕様を先に置いて守る。
