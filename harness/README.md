@@ -2,7 +2,9 @@
 
 ![ハーネスのアーキテクチャ](architecture.svg)
 
-AI モデルそのものではなく、その外側で動く枠組み。AI が作るコードや文書（成果物）を、4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届かせる。中心は `gate` コマンドで、1つの計画について、開く・確かめる・コミットする・取り込むを、決まった順にだけ進める。
+図の青は私（ユーザー）とその判断、灰は AI、緑は `gate` のコマンド、白は取り込み先、赤は操作を止めるか知らせる守り（実線が hook、破線が設定）。
+
+ハーネスは、AI モデルそのものではなく、その外側で動く枠組み。AI が作るコードや文書（成果物）を、4つの基準（信用できる・価値がある・変更しやすい・理解しやすい）に届かせる。中心は `gate` コマンドで、1つの計画について、開く・確かめる・コミットする・取り込むを、決まった順にだけ進める。
 
 用語は次のとおり。
 
@@ -51,7 +53,7 @@ dotfiles の道（`@merge` の行があるリポジトリ。今は dotfiles）:
 
 各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`glob コマンド` の行）と、`gate merge` が流すコマンド（`@merge`・`@cleanup` の行）は、リポジトリ直下の `.gate` に書く。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。閉じた計画の記録は `gate log` で読める。
 
-gate の外では、guardrails が操作の前後や返事の時に自動で動き、止めるか知らせる（中身は「部品」の一覧）。
+gate の外では、guardrails が操作の前後や返事の時に自動で動き、止めるか知らせる（中身は「部品」の表）。
 
 ## 受け入れ基準
 
@@ -97,15 +99,16 @@ tools:
 
 guardrails:
 
-- [command](guardrails/command): 本番を指すコマンド、適用や一括更新のコマンド、広すぎる削除を止める
-- [commit](guardrails/commit): gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す
-- [confidential](guardrails/confidential): 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする
-- [comment](guardrails/comment): 編集で足されたコメントを知らせる（止めない）
-- [reply](guardrails/reply): 根拠の無い「確かめた」と、書き方の決まりから外れた返事を差し戻す
-- [read-before-write](guardrails/read-before-write): 品質のスキルを読む前の書き込みを止める
-- [report-files](guardrails/report-files): 作業者の完了の報告に、無い文書のパスがあれば、hc send を止める
-
-AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている。
+| 守り | 何を止めるか・知らせるか |
+|---|---|
+| [command](guardrails/command) | 本番を指すコマンド、適用や一括更新のコマンド、広すぎる削除を止める |
+| [commit](guardrails/commit) | gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す |
+| [confidential](guardrails/confidential) | 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする |
+| [comment](guardrails/comment) | 編集で足されたコメントを知らせる（止めない） |
+| [reply](guardrails/reply) | 根拠の無い「確かめた」と、書き方の決まりから外れた返事を差し戻す |
+| [read-before-write](guardrails/read-before-write) | 品質のスキルを読む前の書き込みを止める |
+| [report-files](guardrails/report-files) | 作業者の完了の報告に、無い文書のパスがあれば、hc send を止める |
+| 認証情報を渡さない設定（hook ではない） | AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている |
 
 ## ハーネス自身を守る
 
