@@ -236,6 +236,17 @@
       }
     ]
   },
+  "extraKnownMarketplaces": {
+    "heptabase-cli-skills": {
+      "source": {
+        "source": "github",
+        "repo": "heptameta/heptabase-cli-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "heptabase@heptabase-cli-skills": true
+  },
   "worktree": {
     "bgIsolation": "none"
   },
