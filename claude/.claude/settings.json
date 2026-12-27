@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "cleanupPeriodDays": 184,
   "env": {
     "CLAUDE_CODE_WEB_SEARCH_MODEL": "haiku",
     "AWS_CONFIG_FILE": "/dev/null",
