@@ -663,6 +663,79 @@ RSpec.part do
       expect(Dir.exist?(side)).to be true
     end
   end
+  def lines_with(changes = {}) = (1..10).map { "#{changes.fetch(it, it)}\n" }.join
+
+  def merge_into_dirty_main
+    world.write("repo/app/a.txt", lines_with)
+    world.git(repo, "commit", "-q", "-am", "ten lines")
+    prepare_merge
+    side = add_side
+    open_and_change(lines_with(1 => "side"), at: side)
+    expect(world.gate("check", at: side).exit_code).to eq 0
+    expect(world.gate("ok", at: side).exit_code).to eq 0
+    yield
+    world.gate("merge", "side")
+  end
+
+  def stage_in_main(file, content)
+    world.write("repo/#{file}", content)
+    world.git(repo, "add", file)
+  end
+
+  def last_subject = world.git(repo, "log", "-1", "--format=%s")
+
+  requirement "gate は、merge で、ステージが無く、未コミットの変更がぶつからなければ、変更を残して取り込む" do
+    it "離れた行の変更を残して取り込む" do
+      result = merge_into_dirty_main { world.write("repo/app/a.txt", lines_with(10 => "mine")) }
+      expect([result.exit_code, last_subject]).to eq [0, GateWorld::TITLE]
+      expect(world.read("repo/app/a.txt")).to eq lines_with(1 => "side", 10 => "mine")
+      expect(world.git(repo, "diff", "--name-only")).to eq "app/a.txt"
+      expect(world.git(repo, "stash", "list")).to eq ""
+    end
+  end
+
+  requirement "gate は、merge で、ステージが無く、未コミットの変更がぶつかると、何も変えず、名前を出して止まる" do
+    it "同じ行の変更では止まる" do
+      result = merge_into_dirty_main { world.write("repo/app/a.txt", lines_with(1 => "mine")) }
+      expect([result.exit_code, last_subject]).to eq [1, "tests"]
+      expect(File.read(merge_log)).to include("conflict with uncommitted changes: app/a.txt")
+      expect(world.read("repo/app/a.txt")).to eq lines_with(1 => "mine")
+      expect(world.git(repo, "stash", "list")).to eq ""
+    end
+  end
+
+  requirement "gate は、merge で、ステージした変更があり、別のファイルなら、ステージしたまま取り込む" do
+    it "別のファイルのステージを残して取り込む" do
+      result = merge_into_dirty_main do
+        stage_in_main("app/b.txt", "staged\n")
+        world.write("repo/app/b.txt", "later\n")
+      end
+      expect([result.exit_code, last_subject]).to eq [0, GateWorld::TITLE]
+      expect(world.git(repo, "show", ":app/b.txt")).to eq "staged"
+      expect(world.read("repo/app/b.txt")).to eq "later\n"
+    end
+
+    it "git add -N のファイルを残して取り込む" do
+      result = merge_into_dirty_main do
+        world.write("repo/app/new.txt", "new\n")
+        world.git(repo, "add", "-N", "app/new.txt")
+      end
+      expect([result.exit_code, last_subject]).to eq [0, GateWorld::TITLE]
+      expect(world.git(repo, "diff", "--name-only", "--diff-filter=A")).to eq "app/new.txt"
+      expect(world.read("repo/app/new.txt")).to eq "new\n"
+    end
+  end
+
+  requirement "gate は、merge で、ステージした変更があり、同じファイルなら、何も変えず、名前を出して止まる" do
+    it "同じファイルのステージがあると止まる" do
+      result = merge_into_dirty_main { stage_in_main("app/a.txt", lines_with(10 => "mine")) }
+      expect([result.exit_code, last_subject]).to eq [1, "tests"]
+      expect(File.read(merge_log)).to include("app/a.txt")
+      expect(world.git(repo, "show", ":app/a.txt")).to eq lines_with(10 => "mine").strip
+      expect(world.read("repo/app/a.txt")).to eq lines_with(10 => "mine")
+    end
+  end
+
   requirement "gate は、merge の @merge と @cleanup の行を、取り込みを始めた時点の main の .gate から最後まで使う" do
     it "最後まで使う" do
       world.git(repo, "checkout", "-q", "-b", "trunk")

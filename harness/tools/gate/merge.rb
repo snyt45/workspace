@@ -61,8 +61,26 @@ class Gate::Merge
   def fast_forward
     find_checkouts
     before = @main.repo.head
-    run(@main.repo.dir, "git", "merge", "--ff-only", "-q", @tested)
+    run(@main.repo.dir, "git", "merge", "--ff-only", *autostash_option, "-q", @tested)
     @commits = @main.repo.git("log", "--reverse", "--format=%h %s", "#{before}..#{@tested}").lines(chomp: true).map { it.split(" ", 2) }
     @merged = @main.repo.git("log", "-1", "--format=%h %s").strip
+  end
+
+  def autostash_option
+    return ["--no-autostash"] if index_changed?
+    check_uncommitted_fits
+    ["--autostash"]
+  end
+
+  def index_changed? = @main.repo.try("diff", "--cached", "--quiet", "--ita-visible-in-index").nil?
+
+  def check_uncommitted_fits
+    uncommitted = @main.repo.git("stash", "create").strip
+    return if uncommitted.empty?
+    out, status = Open3.capture2e("git", "-c", "core.quotePath=false", "merge-tree", "--write-tree", "--name-only", "--no-messages",
+                                  "--merge-base=HEAD", @tested, uncommitted, chdir: @main.repo.dir)
+    return if status.success?
+    raise Gate::Failed, out unless status.exitstatus == 1
+    raise Gate::Failed, "conflict with uncommitted changes: #{out.lines(chomp: true).drop(1).join(', ')}"
   end
 end
