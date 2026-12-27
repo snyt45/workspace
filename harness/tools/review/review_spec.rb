@@ -23,23 +23,33 @@ RSpec.part do
     world.write("criteria.yml", CRITERIA)
     commit("app/a.rb", "x = 1\n")
   end
-  def scripted_ai(answers)
+  def scripted_ai(answers, seconds = {})
     roles = ReviewWorld::ROLE_MARKERS.map { |marker, role| { "marker" => marker, "role" => role } }
-    world.write("ai-config.json", JSON.generate({ "roles" => roles, "answers" => answers }))
+    world.write("ai-config.json", JSON.generate({ "roles" => roles, "answers" => answers, "seconds" => seconds }))
     world.write("bin/scripted-ai", "#!#{RbConfig.ruby}\n" + <<~RUBY, executable: true)
       require "json"
       prompt = STDIN.read
       config = JSON.parse(File.read(#{world.path("ai-config.json").inspect}))
       role = config["roles"].find { |it| prompt.include?(it["marker"]) }&.fetch("role") or exit 3
-      File.open(#{world.path("ai/calls.jsonl").inspect}, "a") do |file|
-        file.flock(File::LOCK_EX)
-        file.puts(JSON.generate("role" => role, "ids" => prompt.scan(/"id":"(F\\d+)"/).flatten, "prompt" => prompt))
+      log = ->(entry) do
+        File.open(#{world.path("ai/calls.jsonl").inspect}, "a") do |file|
+          file.flock(File::LOCK_EX)
+          file.puts(JSON.generate(entry))
+        end
       end
+      log.("role" => role, "ids" => prompt.scan(/"id":"(F\\d+)"/).flatten, "prompt" => prompt)
+      sleep config["seconds"].fetch(role, 0)
+      log.("finished" => role)
       puts JSON.generate(config["answers"].fetch(role))
     RUBY
     world.path("bin/scripted-ai")
   end
-  def call_log = world.read("ai/calls.jsonl").lines.map { JSON.parse(it) }
+  def starts_and_finishes = world.read("ai/calls.jsonl").lines.map { JSON.parse(it) }
+  def call_log = starts_and_finishes.reject { it.key?("finished") }
+
+  def running_after_each_entry
+    starts_and_finishes.each_with_object([0]) { |entry, counts| counts << counts.last + (entry.key?("finished") ? -1 : 1) }
+  end
 
   requirement "review は、差分を2つのレビューと確かめに渡し、指摘に id を振って結果を JSON に保存する" do
     it "初見と敵対的と確かめに差分を渡し、id と出所と確かめの答えを保存する" do
@@ -126,6 +136,20 @@ RSpec.part do
       expect(run.exit_code).to eq 0
       expect(first_calls.size).to eq 2
       expect(first_calls.map { it["prompt"] }.join).to include("z = 1")
+    end
+  end
+
+  requirement "review は、差分のレビューで AI に渡す仕事が8個を超えると、同時に8個まで動かし、1個終わるごとに次の1個を始める" do
+    it "6部に分かれた差分の12個の仕事を、同時に8個まで動かし、遅い仕事を待たずに次を始め、12個の指摘を残す" do
+      nothing_required = (1..12).map { { "finding" => "F#{it}", "scene" => "", "trace" => [], "reason" => "r", "required" => false } }
+      found = { findings: [{ file: "app/big0.rb", line: 1, text: "空が通る" }] }
+      ai = scripted_ai({ "first" => found, "adversarial" => found, "confirm" => { decisions: nothing_required } }, { "first" => 1, "adversarial" => 2 })
+      6.times { world.write("repo/app/big#{it}.rb", "x" * 15_000) }
+      run = run_review("--save-result", world.path("result.json"), env: { "REVIEW_AI" => ai })
+      expect(run.exit_code).to eq 0
+      expect(running_after_each_entry.max).to eq 8
+      expect(running_after_each_entry[1..23].min).to be > 0
+      expect(saved["findings"].map { it["by"] }).to eq(["first"] * 6 + ["adversarial"] * 6)
     end
   end
 

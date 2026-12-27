@@ -9,6 +9,7 @@ module Review
   class DiffReview
     CHUNK_BYTES = 20_000
     CONFIRM_BATCH = 4
+    AT_ONCE = 8
 
     def initialize(plan:, change:, previous: nil, criteria: Criteria.new)
       @plan = plan
@@ -78,9 +79,14 @@ module Review
     end
 
     def in_parallel(jobs)
-      threads = jobs.map { |job| Thread.new { yield job }.tap { it.report_on_exception = false } }
+      waiting = Queue.new(jobs.each_with_index).close
+      answers = Array.new(jobs.size)
+      threads = Array.new([AT_ONCE, jobs.size].min) do
+        Thread.new { while (job, index = waiting.pop) do answers[index] = yield job end }.tap { it.report_on_exception = false }
+      end
       threads.each { it.join rescue nil }
-      threads.map(&:value)
+      threads.each(&:value)
+      answers
     end
   end
 end
