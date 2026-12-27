@@ -524,4 +524,45 @@ RSpec.part do
     end
   end
 
+  def dotfiles_and_others
+    dotfiles = sandbox.git_repository(".sandbox-home", ".dotfiles")
+    sandbox.git(dotfiles, "commit", "-q", "--allow-empty", "-m", "init")
+    sandbox.git(dotfiles, "worktree", "add", "-q", sandbox.path("dotfiles-wt"))
+    sandbox.git_repository("other")
+  end
+
+  def connection_flags(folder)
+    set_world
+    result = start_worker(folder)
+    expect(result.exit_code).to eq(0), result.output
+    launch!["argv"] & %w[--strict-mcp-config --no-chrome]
+  end
+
+  requirement "start-worker は、dotfiles のチェックアウトか worktree では、外部サービスと Chrome につながない引数を付ける" do
+    it "チェックアウトと、その中のフォルダと、worktree で、両方の引数を付ける" do
+      dotfiles_and_others
+      sandbox.folder(".sandbox-home", ".dotfiles", "harness")
+      [".sandbox-home/.dotfiles", ".sandbox-home/.dotfiles/harness", "dotfiles-wt"].each do |folder|
+        expect(connection_flags(folder)).to eq(%w[--strict-mcp-config --no-chrome]), folder
+      end
+    end
+  end
+
+  requirement "start-worker は、dotfiles 以外のフォルダでは、外部サービスと Chrome につながない引数を付けない" do
+    it "ほかのリポジトリと、git でないフォルダでは、どちらの引数も付けない" do
+      dotfiles_and_others
+      %w[other repo].each do |folder|
+        expect(connection_flags(folder)).to eq([]), folder
+      end
+    end
+  end
+
+  requirement "start-worker は、dotfiles のリードが引き継ぐ手順にも、同じ接続なしの引数を足させる" do
+    it "引き継ぎの手順が、どの起動の命令にも両方の引数を足すように書いている" do
+      handoff = File.read(File.join(Sandbox::DOTFILES, "harness/skills/lead/handoff/SKILL.md"))
+      section = handoff[/^## リードが新しいリードを立てるとき$(.*?)^## /m, 1]
+      expect(section.lines.grep(/dotfiles のリード/)).to contain_exactly(include("どの起動の命令にも", "`--strict-mcp-config --no-chrome` を足す"))
+    end
+  end
+
 end

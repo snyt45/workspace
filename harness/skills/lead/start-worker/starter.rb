@@ -1,4 +1,5 @@
 require "json"
+require "open3"
 require_relative "../../../tools/lib/hc"
 require_relative "agent_choice"
 require_relative "failure"
@@ -64,7 +65,14 @@ module StartWorker
 
     def command_for(agent, folder, prompt, worker_name)
       settings = JSON.generate("hooks" => { "Stop" => [{ "hooks" => [{ "type" => "command", "command" => stop_command(worker_name), "timeout" => 10 }] }] })
-      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} --settings #{quote(settings)} #{quote(prompt)}"])
+      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} #{disconnect_flags(folder)}--settings #{quote(settings)} #{quote(prompt)}"])
+    end
+
+    def disconnect_flags(folder) = dotfiles?(folder) ? "--strict-mcp-config --no-chrome " : ""
+
+    def dotfiles?(folder)
+      common_dir, = Open3.capture2("git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir", err: File::NULL)
+      File.identical?(common_dir.chomp, File.join(Dir.home, ".dotfiles/.git"))
     end
 
     # 理由: リードは引き継ぎで替わるので、送り先は命令に書き込まず、止まった時に作業者の端末の lead の札から引く。札が付く前に失敗して残った作業者は、立てたリードに送る

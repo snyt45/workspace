@@ -14,6 +14,7 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 ## リードが新しいリードを立てるとき
 
 - `claude --permission-mode auto --model opus` で立てる。リードの環境の `$CLAUDE_GO` が `1` のときと、cxgo に替えるときは `cxgo --permission-mode auto --model opus` で立てる
+- dotfiles のリードは、どの起動の命令にも `--strict-mcp-config --no-chrome` を足す。外部サービスと Chrome につながずに立つ
 - 鍵は新しいリードが Keychain から読む（herdr が立てる端末には環境変数が引き継がれない）
 - 最初の指示は `/lead` で始め、次を書く
   - ユーザーに状態を伝えること。次の依頼があればすぐ始め、無ければ待つこと
