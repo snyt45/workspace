@@ -1,8 +1,11 @@
+require_relative "browser"
 require_relative "failed"
 require_relative "inbox"
 require_relative "page"
 require_relative "report"
 require_relative "screenshot"
+require_relative "show"
+require_relative "shown_report"
 require_relative "space"
 
 module Talk
@@ -15,6 +18,8 @@ module Talk
       Each report is also written as one page (<name>.html next to <name>.json): file.html above the Markdown.
       Local images read by file.html are put inside the page, and a missing one is refused.
       The page reads no other file and no network.
+             talk show report.json  shows the page of a written report in this terminal until the page closes
+             talk turn report.json  replaces the page that talk show is showing
              talk answered "text"   writes text as the reply to the newest report, prints the written file
       The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
@@ -38,14 +43,23 @@ module Talk
 
     def call
       return show_usage if [["-h"], ["--help"], ["answered", "-h"], ["answered", "--help"]].include?(@args)
-      @args.first == "answered" ? write_answer : write_report
-      0
+      run_command
     rescue Failed => e
       warn "talk: #{e.message}"
       1
     end
 
     private
+
+    def run_command
+      case @args
+      in ["show", path] then return Show.new(path).call
+      in ["turn", path] then Browser.new.turn(ShownReport.new(path).page_url)
+      in ["answered", *] then write_answer
+      else write_report
+      end
+      0
+    end
 
     def show_usage
       puts USAGE, "", File.read(HTML_SAMPLE), "", File.read(SAMPLE)
