@@ -2,16 +2,13 @@ require_relative "failed"
 
 module Talk
   class Report
-    PROGRESS = "どこまで進んだか"
     QUESTION = "質問"
-    STEP = /\A- \[([ xX~])\] +(.*)\z/
-    STATES = { "x" => "done", "~" => "now", " " => "next" }
     META = { "期限" => "due", "待つ間" => "meanwhile" }
     NUMBERED = /\A\d+\.(?: +|\z)/
     # 理由: CommonMark では、後ろにバッククォートがある ``` の行は、コードの開きでなく行内コード
     FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
 
-    Line = Data.define(:number, :text, :in_code)
+    Line = Data.define(:number, :text)
     Section = Data.define(:heading, :lines)
 
     def initialize(markdown)
@@ -22,8 +19,7 @@ module Talk
       title = read_title
       sections = split_into_sections
       questions = take_questions(sections)
-      steps = take_steps(sections)
-      { "title" => title, "at" => nil, "steps" => steps, "body" => body_of(sections), "questions" => questions }
+      { "title" => title, "at" => nil, "image" => nil, "body" => body_of(sections), "questions" => questions }
     end
 
     private
@@ -39,11 +35,10 @@ module Talk
       fence = nil
       @lines.each.with_index(1).drop(1).each do |text, number|
         mark = text[FENCE, 1]
-        in_code = !!(fence || mark)
-        if !in_code && text.start_with?("## ")
+        if !fence && !mark && text.start_with?("## ")
           sections << Section.new(text.delete_prefix("## ").strip, [])
         else
-          sections.last.lines << Line.new(number, text, in_code)
+          sections.last.lines << Line.new(number, text)
         end
         if fence
           fence = nil if mark&.start_with?(fence) && text.strip == mark
@@ -86,23 +81,9 @@ module Talk
                     "書ける行は、質問の文1行か「1. 」の形の行の並び#{META.keys.map { "、「#{it}: 」" }.join}です"
     end
 
-    def take_steps(sections)
-      sections.select { it.heading == PROGRESS }.flat_map do |section|
-        steps, rest = section.lines.partition { !it.in_code && it.text.match?(STEP) }
-        section.lines.replace(rest)
-        steps.map { step_of(it.text) }
-      end
-    end
-
-    def step_of(text)
-      mark, content = text.match(STEP).captures
-      head, body = content.split(/: |：/, 2)
-      { "state" => STATES.fetch(mark.downcase), "head" => head.to_s.strip, "body" => body.to_s.strip }
-    end
-
     def body_of(sections)
       sections.map do |section|
-        heading = "## #{section.heading}" unless [nil, PROGRESS].include?(section.heading)
+        heading = "## #{section.heading}" if section.heading
         trim_blank_lines([heading, *section.lines.map(&:text)].compact)
       end.reject(&:empty?).join("\n\n")
     end

@@ -1,6 +1,7 @@
 require_relative "failed"
 require_relative "inbox"
 require_relative "report"
+require_relative "screenshot"
 require_relative "space"
 
 module Talk
@@ -8,16 +9,23 @@ module Talk
     USAGE = <<~TEXT
       talk - write one report (and its questions) to the report window of this herdr space
       usage: talk < report.md       prints the written report
+             talk --html file.html < report.md
+                                    shows file.html as an image above the Markdown of report.md
              talk answered "text"   writes text as the reply to the newest report, prints the written file
       The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
-      The first line must be "# title". Under "## #{Report::PROGRESS}", #{Report::STATES.invert.map { |state, mark| "\"- [#{mark}]\" is #{state}" }.join(", ")}.
+      The first line must be "# title".
       "## #{Report::QUESTION}" must be the last heading. Under it, write one line for one question, or "1. " numbered lines for two or more.
       #{Report::META.keys.join(" and ")} are optional and apply to every question of the report. Everything else is shown as Markdown.
-      Questions of the previous report that got no reply are kept after the questions of the new one. A sample follows.
+      Questions of the previous report that got no reply are kept after the questions of the new one.
+      file.html is only the content: no <!doctype>, <head> or colors of the page. It is shot #{Screenshot::WIDTH}px wide on a transparent
+      background with #{Screenshot::FONT} and styled headings, tables and code. Colors: #{Screenshot::COLORS}.
+      vh, vmin and vmax cannot be used.
+      A sample of file.html, then one of report.md, follows.
     TEXT
 
     SAMPLE = File.join(__dir__, "sample.md")
+    HTML_SAMPLE = File.join(__dir__, "sample.html")
 
     def initialize(args, input: $stdin)
       @args = args
@@ -36,16 +44,27 @@ module Talk
     private
 
     def show_usage
-      puts USAGE, "", File.read(SAMPLE)
+      puts USAGE, "", File.read(HTML_SAMPLE), "", File.read(SAMPLE)
       0
     end
 
     def write_report
-      raise Failed, "usage: talk < report.md (talk --help)" unless @args.empty? && !@input.tty?
+      raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read).to_h
+      return puts(write_to(inbox, report)) unless @args.first
+      inbox.with_temporary_image do |png|
+        shot = Screenshot.new(@args[1])
+        shot.save(png)
+        puts write_to(inbox, report, image: { file: png, size: { "width" => shot.width, "height" => shot.height } })
+      end
+    end
+
+    def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")
+
+    def write_to(inbox, report, image: nil)
       report["questions"] += inbox.unanswered_questions
-      puts inbox.write(report)
+      inbox.write(report, image:)
     end
 
     def write_answer

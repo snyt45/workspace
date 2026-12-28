@@ -21,8 +21,8 @@ RSpec.part do
     FileUtils.mkdir_p(inbox)
   end
 
-  def talk(markdown, *args, terminal: "T-lead")
-    sandbox.run([talk_bin, *args], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => terminal }, input: markdown)
+  def talk(markdown, *args, terminal: "T-lead", env: {})
+    sandbox.run([talk_bin, *args], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => terminal, **env }, input: markdown)
   end
 
   def markdown(*lines) = lines.map { "#{it}\n" }.join
@@ -36,8 +36,8 @@ RSpec.part do
     JSON.parse(File.read(result.stdout.chomp))
   end
 
-  def refused(markdown, **options)
-    result = talk(markdown, **options)
+  def refused(markdown, args: [], **options)
+    result = talk(markdown, *args, **options)
     expect(result.exit_code).to eq 1
     expect(result.stdout).to eq ""
     expect(Dir.glob("**/*.json", base: root)).to eq []
@@ -60,7 +60,7 @@ RSpec.part do
       expect(result.stdout).to eq "#{inbox}/#{report_names.first}\n"
       expect(Dir.children(inbox)).to eq report_names
       report = reports.first
-      expect(report).to include("title" => "直しの報告", "steps" => [], "body" => "", "questions" => [])
+      expect(report).to include("title" => "直しの報告", "image" => nil, "body" => "", "questions" => [])
       expect(report["at"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00\z/)
       expect(report_names.first).to eq Time.iso8601(report["at"]).strftime("%Y%m%d-%H%M%S.json")
     end
@@ -92,64 +92,23 @@ RSpec.part do
     end
   end
 
-  requirement "進み具合のチェックの行を、talk は、済み・今・まだの3つの状態の箱に分けて書く" do
-    it "印を状態に、最初のコロンの前を見出しに、後を中身にする" do
-      report = written(markdown(
-        "# 題",
-        "## どこまで進んだか",
-        "- [x] コミット済み: spec を整理: 済み",
-        "- [~] 直し中：unscope を止めるルール",
-        "- [ ] まだ",
-      ))
-      expect(report["steps"]).to eq [
-        { "state" => "done", "head" => "コミット済み", "body" => "spec を整理: 済み" },
-        { "state" => "now", "head" => "直し中", "body" => "unscope を止めるルール" },
-        { "state" => "next", "head" => "まだ", "body" => "" },
-      ]
-      expect(report["body"]).to eq ""
-    end
-  end
-
-  requirement "チェックの行の後の文とほかの見出しを、talk は、Markdown のまま順番どおり本文に書く" do
-    it "箱にした行と進み具合の見出しだけを除き、コードの中の見出しと印はそのまま残す" do
-      report = written(markdown(
-        "# 題",
-        "",
+  requirement "「## どこまで進んだか」を、talk は、ほかの見出しと同じ Markdown の本文として書く" do
+    it "見出しと印とコードの中の見出しを、順番どおりそのまま残す" do
+      lines = [
         "## どこまで進んだか",
         "- [x] 済み: a",
         "",
-        "3件とも済んだら、実物を見せます。",
-        "",
         "## うまくいかなかったこと",
-        "",
-        "| 指摘 | 直し方 |",
-        "|---|---|",
         "",
         "```md",
         "## 質問",
-        "- [x] 例",
         "```",
         "",
         "## 次",
         "    字下げ",
-      ))
-      expect(report["body"]).to eq markdown(
-        "3件とも済んだら、実物を見せます。",
-        "",
-        "## うまくいかなかったこと",
-        "",
-        "| 指摘 | 直し方 |",
-        "|---|---|",
-        "",
-        "```md",
-        "## 質問",
-        "- [x] 例",
-        "```",
-        "",
-        "## 次",
-        "    字下げ",
-      ).chomp
-      expect(report["steps"].size).to eq 1
+      ]
+      report = written(markdown("# 題", "", *lines))
+      expect(report["body"]).to eq lines.join("\n")
       expect(report["questions"]).to eq []
     end
   end
@@ -288,10 +247,12 @@ RSpec.part do
   requirement "報告が30件を超える場合、talk は、古い報告を返事ごと消して30件にする" do
     it "新しい30件と、残す報告の返事だけを残す" do
       names = (0...31).map { old_report(it, replies: []) }
+      names.each { File.write(File.join(inbox, "#{it}.png"), "png") }
       talk("# 次\n")
       expect(report_names.size).to eq 30
       expect(report_names.first).to eq "#{names[2]}.json"
       expect(Dir.children(inbox).grep(/replies/).sort).to eq names.drop(2).map { "#{it}.replies.json" }
+      expect(Dir.children(inbox).grep(/png/).sort).to eq names.drop(2).map { "#{it}.png" }
     end
   end
 
@@ -304,7 +265,7 @@ RSpec.part do
   end
 
   requirement "--help を渡すと、talk は、複数の質問の形、answered、質問が残ること、見本を出す" do
-    it "見本をそのまま渡すと、箱・本文・質問のそろった報告になる" do
+    it "見本をそのまま渡すと、本文と質問のそろった報告になる" do
       help = talk("", "--help")
       expect(help.exit_code).to eq 0
       expect(help.stdout).to include('"1. " numbered lines', 'talk answered "text"', "got no reply are kept")
@@ -312,11 +273,92 @@ RSpec.part do
       %w[-h --help].each { expect(talk("", "answered", it).stdout).to eq help.stdout }
       expect(Dir.children(inbox).grep(/replies/)).to eq []
       File.delete(*Dir.glob(File.join(inbox, "*.json")))
+      expect(help.stdout).to include("talk --html file.html", "--fg --bg", "--acc", "<table>")
       report = written(help.stdout[/^# .*/m])
-      expect(report["steps"].map { it["state"] }).to eq %w[done now next]
       expect(report["body"]).not_to be_empty
       expect(report["questions"].size).to eq 2
       expect(report["questions"].map { it.values_at("text", "due", "meanwhile") }.flatten).to all(be_a(String))
+    end
+  end
+
+  def html(content)
+    file = sandbox.path("report.html")
+    File.write(file, content)
+    file
+  end
+
+  def fake_chrome(script)
+    sandbox.write("fake-chrome", "#!/bin/sh\n#{script}\n", executable: true)
+    { "TALK_CHROME" => sandbox.path("fake-chrome") }
+  end
+
+  def working_chrome
+    fake_chrome(<<~SH)
+      for option in "$@"; do
+        case "$option" in
+          --dump-dom) echo '<html data-talk-size="0,120">' ;;
+          --screenshot=*) printf 'IEND\\256B`\\202' > "${option#--screenshot=}" ;;
+        esac
+      done
+    SH
+  end
+
+  def png_size(file) = File.binread(file, 24)[16, 8].unpack("N2")
+
+  requirement "--html を渡すと、talk は、824px幅の画像を報告と同じ名前で置き、大きさを書く" do
+    it "本物の Chrome で、中身と同じ高さの、地の透けた2倍の画像を撮る" do
+      result = talk("# 題\n\n`パス`\n", "--html", html('<div style="height:300px;width:100px;background:var(--acc)"></div></div><div><div style="height:20px;margin-bottom:30px"></div></div><style></style>'))
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      report = reports.first
+      name = report_names.first.delete_suffix(".json")
+      expect(report).to include("image" => { "file" => "#{name}.png", "width" => 824, "height" => 320 }, "body" => "`パス`")
+      expect(png_size(File.join(inbox, "#{name}.png"))).to eq [1648, 640]
+      expect(File.binread(File.join(inbox, "#{name}.png"), 26).getbyte(25)).to eq 6
+      expect(Dir.children(inbox).sort).to eq ["#{name}.json", "#{name}.png"]
+    end
+
+    it "続けて書いた報告の画像は、それぞれの報告の名前になる" do
+      file = html("<p>中身</p>")
+      2.times { expect(talk("# 題\n", "--html", file, env: working_chrome).exit_code).to eq 0 }
+      expect(reports.map { it["image"]["file"] }).to eq report_names.map { it.sub("json", "png") }
+      expect(Dir.children(inbox).size).to eq 4
+    end
+  end
+
+  requirement "HTML が824pxからはみ出す場合、talk は、何も書かず、はみ出した幅を伝えて断る" do
+    it "本物の Chrome で測った幅との差を伝える" do
+      file = html('<div style="overflow:hidden"><div style="width:900px">広い</div></div>')
+      expect(refused("# 題\n", args: ["--html", file])).to include("76px はみ出し")
+      expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  requirement "HTML のファイルが無いか空の場合、talk は、何も書かず、理由を伝えて失敗で終わる" do
+    it "無い、空、空白だけのファイルを断る" do
+      expect(refused("# 題\n", args: ["--html", sandbox.path("none.html")])).to include("ありません")
+      ["", " \n"].each do |content|
+        expect(refused("# 題\n", args: ["--html", html(content)])).to include("空です")
+      end
+      expect(refused("# 題\n", args: ["--html"])).to include("usage")
+      expect(refused("# 題\n", args: ["--html", html('<div style="height:100vh">全面</div>')])).to include("vh")
+      expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  requirement "画像を15秒以内に撮れない場合、talk は、何も書かず、理由を伝えて失敗で終わる" do
+    it "返らない Chrome を止めて断る" do
+      env = fake_chrome("sleep 30").merge("TALK_CHROME_SECONDS" => "0.5")
+      expect(refused("# 題\n", args: ["--html", html("<p>中身</p>")], env:)).to include("0.5 秒以内に撮れません")
+      expect(Dir.children(inbox)).to eq []
+    end
+
+    it "Chrome が無いか、失敗するか、画像を書かない時も、何も書かない" do
+      file = html("<p>中身</p>")
+      silent = fake_chrome(%(echo '<html data-talk-size="0,120">'))
+      expect(refused("# 題\n", args: ["--html", file], env: silent)).to include("画像を書きません")
+      expect(refused("# 題\n", args: ["--html", file], env: fake_chrome("exit 3"))).to include("終了コード 3")
+      expect(refused("# 題\n", args: ["--html", file], env: { "TALK_CHROME" => sandbox.path("none") })).to include("起動できません")
+      expect(Dir.children(inbox)).to eq []
     end
   end
 end

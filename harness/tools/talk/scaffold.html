@@ -1,0 +1,36 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><base href="{{base}}">
+<style>
+:root{--fg:#eadfc8;--bg:#110b07;--surface:#1b140f;--bd:#3a2818;--muted:#cdb894;--dim:#ad9777;--acc:#e3b341;--ok:#9ccf6a;--term:#8fc1e3}
+*{box-sizing:border-box}
+html,body{margin:0;width:{{width}}px;background:transparent}
+body{display:flow-root;position:relative;color:var(--fg);font:15px/1.7 "Hiragino Sans",sans-serif}
+h1,h2,h3{line-height:1.5;margin:24px 0 6px}h1{font-size:21px}h2{font-size:16px}h3{font-size:15px}
+p,ul,ol{margin:6px 0}ul,ol{padding-left:1.4em}
+body>:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;vertical-align:top}th{background:var(--surface);color:var(--muted)}
+code,pre{font:13px/1.6 Menlo,monospace;background:var(--surface);border-radius:5px}code{padding:1px 5px}pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}pre code{padding:0}
+</style>
+<script>
+addEventListener("load",()=>{
+  const clips=(e)=>getComputedStyle(e).overflow!=="visible";
+  const boxes=[];
+  for(const e of document.body.querySelectorAll("*")) if(!e.ownerSVGElement) for(const r of e.getClientRects()) boxes.push([r,e.parentElement]);
+  const texts=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let t;(t=texts.nextNode());){
+    if(t.parentElement.closest("svg,script,style")||!t.textContent.trim()) continue;
+    const range=document.createRange();range.selectNodeContents(t);
+    for(const r of range.getClientRects()) boxes.push([r,t.parentElement]);
+  }
+  let height=0,over=0;
+  for(const [r,parent] of boxes){
+    if(!r.width||!r.height) continue;
+    let bottom=r.bottom;
+    for(let a=parent;a&&a!==document.body;a=a.parentElement) if(clips(a)) bottom=Math.min(bottom,a.getBoundingClientRect().bottom);
+    height=Math.max(height,bottom);
+    over=Math.max(over,-r.left,r.right-{{width}});
+  }
+  for(const e of document.body.querySelectorAll("*")) if(e instanceof HTMLElement&&e.clientWidth&&clips(e)) over=Math.max(over,e.scrollWidth-e.clientWidth);
+  document.documentElement.dataset.talkSize=[over>0.5?Math.ceil(over):0,Math.ceil(height)].join(",");
+});
+</script>
+<body>{{fragment}}</body></html>

@@ -29,8 +29,15 @@ module Talk
       create_replies(name, [{ "text" => text, "at" => Time.now.getlocal(JST).iso8601 }])
     end
 
-    def write(report)
-      file = create(report)
+    def with_temporary_image
+      image = path(".#{Process.pid}.png")
+      yield image
+    ensure
+      FileUtils.rm_f(image)
+    end
+
+    def write(report, image: nil)
+      file = create(report, image)
       remove_old
       file
     end
@@ -38,21 +45,29 @@ module Talk
     private
 
     # 理由: File.link は同じ名前があると失敗するので、同時に書いても前の報告を上書きしない。名前は秒までなので、次の秒まで待つ
-    def create(report)
+    def create(report, image)
       temporary = path(".#{Process.pid}.tmp")
       loop do
         now = Time.now.getlocal(JST)
-        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601)))
-        file = path(now.strftime("%Y%m%d-%H%M%S.json"))
-        begin
-          File.link(temporary, file)
-          return file
-        rescue Errno::EEXIST
-          sleep 0.1
-        end
+        name = now.strftime("%Y%m%d-%H%M%S")
+        picture = image && { "file" => "#{name}.png", **image.fetch(:size) }
+        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "image" => picture)))
+        file = path("#{name}.json")
+        return file if link_report(temporary, file, image && image.fetch(:file), path("#{name}.png"))
+        sleep 0.1
       end
     ensure
       FileUtils.rm_f(temporary)
+    end
+
+    def link_report(temporary, file, image, picture)
+      File.link(image, picture) if image
+      linked_picture = !!image
+      File.link(temporary, file)
+      true
+    rescue Errno::EEXIST
+      FileUtils.rm_f(picture) if linked_picture
+      false
     end
 
     def create_replies(name, replies)
@@ -76,7 +91,7 @@ module Talk
 
     def remove_old
       report_names[...-KEEP]&.each do |name|
-        FileUtils.rm_f([path(name), path(replies_name(name))])
+        FileUtils.rm_f([path(name), path(replies_name(name)), path(name.sub(/\.json\z/, ".png"))])
       end
     end
 
