@@ -1,0 +1,4 @@
+#!/opt/homebrew/opt/ruby/bin/ruby -EUTF-8
+require_relative "cli"
+
+exit Talk::Cli.new(ARGV).call
