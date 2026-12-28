@@ -552,18 +552,6 @@ RSpec.part do
       expect(two.stderr).to include("usage: gate merge <branch>")
     end
   end
-  requirement "gate は、ok と abort に余分な引数を渡すと、使い方の1行を出して失敗し、コミットも計画を閉じることもしない" do
-    it "使い方の1行を出して失敗する" do
-      open_and_change
-      expect(world.gate("check").exit_code).to eq 0
-      head = world.git(repo, "rev-parse", "HEAD")
-      ok = world.gate("ok", "-m", "msg")
-      abort_plan = world.gate("abort", "now")
-      expect([ok.exit_code, ok.stderr, abort_plan.exit_code, abort_plan.stderr]).to eq [1, "gate: usage: gate ok\n", 1, "gate: usage: gate abort\n"]
-      expect(world.git(repo, "rev-parse", "HEAD")).to eq head
-      expect(world.gate("ok").exit_code).to eq 0
-    end
-  end
   requirement "gate は、tests で .gate のコマンドごとに、glob と当たるファイルの数を書いた順に出す" do
     it "同じコマンドを1回にまとめ、当たらないファイルを上のフォルダごとに多い順で出し、下のフォルダでも同じに出す" do
       world.write("repo/.gate", <<~YAML)
@@ -848,12 +836,6 @@ RSpec.part do
       expect(list_text).to eq before
     end
   end
-  requirement "gate は、log に2つ以上の引数を渡すと、使い方の1行を出して失敗する" do
-    it "使い方の1行を出して失敗する" do
-      result = world.gate("log", "a", "b")
-      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate log [<commit>]\n"]
-    end
-  end
   requirement "gate は、merge で、gate ok の済んだブランチを merge.after まで順に通し、main の作業場所の今のブランチに取り込む" do
     it "取り込む" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
@@ -1116,20 +1098,24 @@ RSpec.part do
       expect(world.read("wt.ran")).to eq "rm side\n"
     end
   end
-  requirement "gate は、check に知らない引数を渡すと、検査を始めずに使い方の1行を出して失敗する" do
+  requirement "gate は、知らないコマンドか違う引数に、使い方の1行を出して失敗し、コミットも計画を閉じることも検査もしない" do
     it "使い方の1行を出して失敗する" do
       open_and_change
-      result = world.gate("check", "--unknown")
-      expect(result.exit_code).to eq 1
-      expect(result.stderr).to include("usage: gate check [--approve-comments]")
+      head = world.git(repo, "rev-parse", "HEAD")
+      unknown = world.gate("unknown")
+      check = world.gate("check", "--unknown")
+      log = world.gate("log", "a", "b")
+      expect([unknown.exit_code, unknown.stderr]).to eq [1, "gate: usage: gate start|check|ok|abort|log|merge|before-push|tests (gate --help)\n"]
+      expect([check.exit_code, check.stderr]).to eq [1, "gate: usage: gate check [--approve-comments]\n"]
+      expect([log.exit_code, log.stderr]).to eq [1, "gate: usage: gate log [<commit>]\n"]
       expect(attempts).to eq []
       expect(File.exist?(world.path("ai/first.prompt"))).to be false
-    end
-  end
-  requirement "gate は、知らないコマンドを渡すと、使い方の1行を出して失敗する" do
-    it "使い方の1行を出して失敗する" do
-      result = world.gate("unknown")
-      expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate start|check|ok|abort|log|merge|before-push|tests (gate --help)\n"]
+      expect(world.gate("check").exit_code).to eq 0
+      ok = world.gate("ok", "-m", "msg")
+      abort_plan = world.gate("abort", "now")
+      expect([ok.exit_code, ok.stderr, abort_plan.exit_code, abort_plan.stderr]).to eq [1, "gate: usage: gate ok\n", 1, "gate: usage: gate abort\n"]
+      expect(world.git(repo, "rev-parse", "HEAD")).to eq head
+      expect(world.gate("ok").exit_code).to eq 0
     end
   end
   requirement "gate は、計画の範囲か設計が変わると、check で知らせて通す" do
@@ -1300,8 +1286,8 @@ RSpec.part do
     world.write("repo/.gate", "check:\n  - run: #{command}\n    when: app/**\n")
     open_and_change
   end
-  requirement "gate は、HEAD と変更とコマンドが同じなら、直前に通った検査を流し直さない" do
-    it "コメントを承認して打ち直しても流し直さず、コメントの検査とレビューは毎回行う" do
+  requirement "gate は、HEAD と変更が直前の check と同じなら、通った検査を流し直さず、落ちた検査と新しいコマンドだけを流す" do
+    it "一部だけ流す" do
       counting_check
       world.write("repo/app/x.rb", "# note\n")
       expect(world.gate("check").exit_code).to eq 1
@@ -1311,61 +1297,43 @@ RSpec.part do
       third = world.gate("check")
       expect(third.stderr).to include("✓ comments", "reused the last pass", "review   ✓ pass")
       expect(runs("runs")).to eq 1
-    end
-  end
-  requirement "gate は、直前に落ちた検査を、変更が同じでも流し直す" do
-    it "落ちた検査だけ流し直す" do
-      exclude_dotgate
+
+      world.write("repo/.gate", "check:\n  - run: echo x >> ../runs\n    when: app/**\n  - run: echo x >> ../added\n    when: app/**\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect([runs("runs"), runs("added")]).to eq [1, 1]
+      world.write("repo/.gate", "check:\n  - run: echo y >> ../runs\n    when: app/**\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(runs("runs")).to eq 2
+
       world.write("repo/.gate", "check:\n  - run: echo x >> ../passed\n    when: app/**\n  - run: echo x >> ../failed; false\n    when: app/**\n")
-      open_and_change
       2.times { expect(world.gate("check").exit_code).to eq 1 }
       expect([runs("passed"), runs("failed")]).to eq [1, 2]
     end
   end
-  requirement "gate は、直前の check から変更の中身が変わると、検査を全部流す" do
-    it "流し直す" do
+  requirement "gate は、直前の check から HEAD か変更が変わった時か、check の途中でファイルが変わった時に、当たる検査を全部流す" do
+    it "全部流す" do
       counting_check
       2.times { world.gate("check") }
       world.write("repo/app/a.txt", "changed again\n")
       world.gate("check")
       expect(runs("runs")).to eq 2
-    end
-  end
-  requirement "gate は、直前の check から HEAD が変わると、検査を全部流す" do
-    it "流し直す" do
-      counting_check
-      2.times { world.gate("check") }
+
       world.git(repo, "commit", "-q", "--allow-empty", "-m", "moved")
       world.gate("check")
-      expect(runs("runs")).to eq 2
-    end
-  end
-  requirement "gate は、直前の check に無いコマンドの検査を流す" do
-    it "変えたコマンドと足したコマンドを流す" do
-      counting_check
-      2.times { world.gate("check") }
-      world.write("repo/.gate", "check:\n  - run: echo x >> ../runs\n    when: app/**\n  - run: echo x >> ../added\n    when: app/**\n")
-      world.gate("check")
-      expect([runs("runs"), runs("added")]).to eq [1, 1]
-      world.write("repo/.gate", "check:\n  - run: echo y >> ../runs\n    when: app/**\n")
-      world.gate("check")
-      expect(runs("runs")).to eq 2
-    end
-  end
-  requirement "gate は、check の途中でファイルが変わると、次の check で検査を全部流す" do
-    it "元の中身に戻しても流し直す" do
-      counting_check
+      expect(runs("runs")).to eq 3
+
       fake = File.read(world.path("bin/fake-claude"))
+      world.write("repo/app/a.txt", "during\n")
       world.rewrite_during_claude("app/a.txt", "changed\nlate\n")
       expect(world.gate("check").stderr).to include("files changed during check")
       world.write("bin/fake-claude", fake, executable: true)
-      world.write("repo/app/a.txt", "changed\n")
+      world.write("repo/app/a.txt", "during\n")
       expect(world.gate("check").exit_code).to eq 0
       expect(world.gate("check").stderr).to include("reused the last pass")
-      expect(runs("runs")).to eq 2
-    end
-    it "持ち込みのファイルが変わって戻っても流し直す" do
-      exclude_dotgate
+      expect(runs("runs")).to eq 5
+
+      expect(world.gate("abort").exit_code).to eq 0
+      FileUtils.rm_f(world.path("runs"))
       world.write("repo/.gate", "check:\n  - run: echo x >> ../runs; test -e ../once || { touch ../once; echo late >> doc/readme.txt; }\n    when: app/**\n")
       world.write("repo/doc/readme.txt", "memo\n")
       open_and_change
