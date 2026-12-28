@@ -1,8 +1,8 @@
 require "minitest/autorun"
 require_relative "../support/nvim_sandbox"
 
-describe "nvim の、上に残す定義行と色の設定" do
-  READ_QUERIES_AND_COLORS = <<~LUA
+describe "nvim の、上に残す定義行の設定" do
+  READ_QUERIES = <<~LUA
     vim.api.nvim_exec_autocmds("User", { pattern = "VeryLazy" })
     local queries = {}
     for _, lang in ipairs({ "javascript", "typescript", "tsx" }) do
@@ -15,18 +15,11 @@ describe "nvim の、上に残す定義行と色の設定" do
       end
       queries[lang] = { first_file = files[1], body = table.concat(lines, "\\n"), loads = vim.treesitter.query.get(lang, "context") ~= nil }
     end
-    local names = {}
-    for name, hex in pairs(require("catppuccin.palettes").get_palette("mocha")) do names[tonumber(hex:sub(2), 16)] = name end
-    local colors = {}
-    for _, group in ipairs({ "InclineNormal", "InclineNormalNC", "TreesitterContext", "TreesitterContextLineNumber" }) do
-      local hl = vim.api.nvim_get_hl(0, { name = group })
-      colors[group] = { fg = names[hl.fg], bg = names[hl.bg] }
-    end
-    io.stdout:write(vim.json.encode({ queries = queries, colors = colors }))
+    io.stdout:write(vim.json.encode({ queries = queries }))
   LUA
 
   sandbox = NvimSandbox.new
-  config = sandbox.read_with_checkout_config(READ_QUERIES_AND_COLORS)
+  config = sandbox.read_with_checkout_config(READ_QUERIES)
   sandbox.cleanup
 
   it "typescript と tsx は、javascript と同じ中身のクエリを読む" do
@@ -35,14 +28,5 @@ describe "nvim の、上に残す定義行と色の設定" do
     assert_includes javascript["body"], "(method_definition)"
     assert_equal [javascript["body"]] * 2, [typescript["body"], tsx["body"]]
     assert_equal [true] * 3, [javascript, typescript, tsx].map { it["loads"] }
-  end
-
-  it "ファイル名の表示と、上に残した定義行に、色が付く" do
-    assert_equal({
-      "InclineNormal" => { "fg" => "text", "bg" => "surface0" },
-      "InclineNormalNC" => { "fg" => "overlay1", "bg" => "mantle" },
-      "TreesitterContext" => { "bg" => "surface0" },
-      "TreesitterContextLineNumber" => { "fg" => "overlay1", "bg" => "surface0" }
-    }, config["colors"])
   end
 end

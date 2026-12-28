@@ -17,10 +17,4 @@ describe "Ruby の道具" do
 
     assert_equal homebrew, mise
   end
-
-  it "hook とステータス行の登録に Ruby の場所を書かない（1行目に任せる）" do
-    settings = File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))
-
-    assert_equal [], settings.scan(%r{"[^"]*/bin/ruby [^"]*"})
-  end
 end

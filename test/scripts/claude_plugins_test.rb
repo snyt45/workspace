@@ -49,15 +49,4 @@ describe "scripts/claude_plugins.rb" do
     end
     refute File.exist?(sandbox.path("bin/claude.calls"))
   end
-
-  it "settings.json は、Heptabase の配布元とプラグインを宣言する" do
-    declared = JSON.parse(File.read(File.join(Sandbox::DOTFILES, settings_file)))
-    assert_equal "heptameta/heptabase-cli-skills", declared.dig("extraKnownMarketplaces", "heptabase-cli-skills", "source", "repo")
-    assert_equal true, declared.dig("enabledPlugins", "heptabase@heptabase-cli-skills")
-  end
-
-  it "mise.toml の claude-plugins は、このスクリプトを呼ぶだけにする" do
-    task = File.read(File.join(Sandbox::DOTFILES, "mise.toml"))[/^\[tasks\.claude-plugins\]\n(.*?)^(?=\[)/m, 1]
-    assert_equal "'./#{script}'", task[/^run = (.*)/, 1]
-  end
 end

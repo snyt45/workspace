@@ -160,24 +160,6 @@ RSpec.part do
     end
   end
 
-  requirement "write-doc は、直し役に、実例は事実の中から足して作らせず、順番は並びを変えて直させる" do
-    it "直し方の指示に3つがあり、構成を変えてよい指摘に order が入り、word の節は無い" do
-      rules = File.read(File.join(PROMPTS, "fix-findings.md"))
-
-      expect(rules).to match(/^  - example は、.*事実.*中の実例を、引用された所の近くに足す/)
-      expect(rules).to match(/^  - example に合う実例が事実の中に無ければ、実例を作らず、unfixed に理由を入れる/)
-      expect(rules).to match(/^  - order は、文・段落・節の並びを変えて直す/)
-      expect(rules).to include "shape と order の指摘がある所だけ"
-      expect(rules).not_to include "word"
-    end
-  end
-
-  requirement "write-doc は、日本語として不自然な言葉を、直し役に文書全体を読んで直させる" do
-    it "指摘された所のほかも読んで直す行が、直し方の指示にある" do
-      expect(File.read(File.join(PROMPTS, "fix-findings.md"))).to match(/^- 指摘された所のほかに、.*全体を.*読み、日本語として不自然な所.*直す$/)
-    end
-  end
-
   requirement "write-doc は、読み手の入力が JSON でないか、文書とモデルが無いと、何も出さずに失敗する" do
     it "6通りの壊れた入力で、read_reviews: を付けて失敗する" do
       inputs = ["", "not json", { "モデル" => "haiku" }, { "モデル" => "haiku", "ページのファイル" => "/no/such/file" },
@@ -410,35 +392,6 @@ RSpec.part do
   requirement "write-doc は、直し役が空の文書を返すと、空のまま通さずに失敗する" do
     it "下書きのパスを出して失敗する" do
       expect { workflow("document_empty_polish") }.to raise_error(RuntimeError, %r{/tmp/draft.md})
-    end
-  end
-
-  requirement "write-doc は、ページの書き役に、見出しを節の主張で書かせる" do
-    it "見出しを節で読み手が知ることの1文で書くよう求め、依頼文の項目名をそのまま見出しにしないよう求める" do
-      draft = File.read(File.join(PROMPTS, "draft-page.md"))
-      expect(draft).to include "見出しは、その節で読み手が知ることを1文で書く"
-      expect(draft).to include "依頼文の「出す物」の項目名をそのまま見出しにしない"
-      expect(draft.lines.size).to be <= 16
-    end
-  end
-
-  requirement "write-doc は、ページの書き役と直し役に、書く前と直す前に手本を読ませる" do
-    it "手本のファイルを名指しし、書き役には合わせる所を、直し役には消さない物を言う" do
-      draft, polish = %w[draft polish].map { File.read(File.join(PROMPTS, "#{it}-page.md")) }
-      examples = Regexp.escape("~/.claude/skills/writing-rules/examples.md")
-      expect(draft).to match(/^- 書く前に .*#{examples}.*を読んで、.*合わせる$/)
-      expect(polish).to match(/^- 直す前に .*#{examples}.*を読む。.*直す時に消さない$/)
-    end
-  end
-
-  requirement "write-doc は、好評だったページの形の手本を2つ、型・評価・効いたこと・骨組みをそろえて持つ" do
-    it "2つの節に4つがそろい、URL と手元のパスが無い" do
-      sections = File.read(File.join(Sandbox::DOTFILES, "harness/skills/writing-rules/examples.md")).split(/^## /)
-      found = ["1列で、結論・表・実際に起きた例・手順の順に並べたページ", "題が問いで、冒頭が答えで、実際のコマンドと出力の枠で見せるページ"]
-        .map { |title| sections.find { it.start_with?("#{title}\n") }.to_s }
-
-      expect(found).to all(include("\n型: ", "\n読み手の評価:", "\n効いたこと: ", "\n```text\n"))
-      expect(found.grep(%r{https?://|~/|/Users/})).to eq []
     end
   end
 

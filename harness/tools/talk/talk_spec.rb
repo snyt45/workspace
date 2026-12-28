@@ -322,65 +322,40 @@ RSpec.part do
     end
   end
 
-  requirement "題が空か16字を超える場合、talk は、題は1〜16字だと伝える文を出して断る" do
-    it "半角を0.5字と数え、16字までは通す" do
-      { "###" => "", "### " => "", "### ``" => "", "### #{'あ' * 17}" => "あ" * 17, "### #{'a' * 33}" => "a" * 33 }.each do |line, title|
-        expect(refused(asked(line))).to eq "talk: 質問の題は1〜16字にしてください（4行目: #{title}）\n"
-      end
+  requirement "「### 題」の質問が決まりに反する場合、talk は、行か題と直し方を出して断り、上限までは通す" do
+    it "字数は半角を0.5字と数え、断る入力の全部と、通る入力を見る" do
+      title_error = ->(title) { "talk: 質問の題は1〜16字にしてください（4行目: #{title}）\n" }
+      why_error = ->(size) { "talk: 質問の材料は60字までにしてください（保存: 今#{size}字）。残りは本文に書いてください\n" }
+      count_error = "talk: 答えは2〜3個にするか、書かないでください（保存）\n"
+      table = [
+        *{ "###" => "", "### " => "", "### ``" => "", "### #{'あ' * 17}" => "あ" * 17, "### #{'a' * 33}" => "a" * 33 }
+          .map { |line, title| [[line], title_error.(title)] },
+        [["### 保存", "### `保存`"], "talk: 同じ題の質問があります（5行目: 保存）\n"],
+        [["### 保存", "あ" * 40, "い" * 20, "a"], why_error.("60.5")],
+        [["### 保存", "あ" * 61], why_error.("61")],
+        [["### 保存", "- 一"], count_error],
+        [["### 保存", "- 一", "- 二", "- 三", "- 四"], count_error],
+        [["### 保存", "- #{'あ' * 13}", "- 戻す"], "talk: 答えは12字までにしてください（5行目: #{'あ' * 13}）\n"],
+        *%w[ok OK はい いいえ yes Yes no NO `ok`].map do |answer|
+          [["### 保存", "- 保存する", "- #{answer}"], "talk: 答えは、する事を名指しにしてください。例「push する」（6行目: #{answer.delete('`')}）\n"]
+        end,
+        [["### 保存", "- 戻す", "- `戻す`"], "talk: 同じ答えがあります（6行目: 戻す）\n"],
+        *[["```"], ["~~~"], ["- "], ["期限:"], ["待つ間:"], ["期限: 今日", "期限: 明日"], ["待つ間: a", "待つ間: b"]].map do |lines|
+          [["### 保存", *lines], "talk: 「## 質問」の#{4 + lines.size}行目を直してください: #{lines.last}\n"]
+        end,
+      ]
+      table.each { |lines, message| expect(refused(asked(*lines))).to eq(message), lines.join(" / ") }
+
       title = "#{'あ' * 15}ｱa"
-      expect(written(asked("### #{title}"))["questions"]).to eq [topic(title)]
-    end
-  end
-
-  requirement "同じ題の質問が2つある場合、talk は、同じ題があると伝える文を出して断る" do
-    it "2つ目の行の番号と題を出す" do
-      expect(refused(asked("### 保存", "### `保存`"))).to eq "talk: 同じ題の質問があります（5行目: 保存）\n"
-    end
-  end
-
-  requirement "材料が60字を超える場合、talk は、今の字数と、残りを本文に書くように求める文を出して断る" do
-    it "行をつないだ字数を、半角を0.5字として数え、60字までは通す" do
-      expect(refused(asked("### 保存", "あ" * 40, "い" * 20, "a"))).to eq "talk: 質問の材料は60字までにしてください（保存: 今60.5字）。残りは本文に書いてください\n"
-      expect(refused(asked("### 保存", "あ" * 61))).to include("今61字")
-      expect(written(asked("### 保存", "あ" * 59, "aa"))["questions"].first["why"]).to eq "#{'あ' * 59}aa"
-    end
-  end
-
-  requirement "答えが1個か4個以上の場合、talk は、答えを2〜3個にするか書かないように求める文を出して断る" do
-    it "1個と4個を、題を付けて断る" do
-      [["一"], %w[一 二 三 四]].each do |answers|
-        expect(refused(asked("### 保存", *answers.map { "- #{it}" }))).to eq "talk: 答えは2〜3個にするか、書かないでください（保存）\n"
-      end
-    end
-  end
-
-  requirement "答えが12字を超える場合、talk は、答えは12字までだと伝える文を出して断る" do
-    it "半角を0.5字と数え、12字までは通す" do
-      expect(refused(asked("### 保存", "- #{'あ' * 13}", "- 戻す"))).to eq "talk: 答えは12字までにしてください（5行目: #{'あ' * 13}）\n"
-      expect(written(asked("### 保存", "- #{'あ' * 11}aa", "- 戻す"))["questions"].first["answers"].size).to eq 2
-    end
-  end
-
-  requirement "答えが ok・はい・いいえ・yes・no の場合、talk は、する事を名指しにするように求めて断る" do
-    it "大文字も断る" do
-      %w[ok OK はい いいえ yes Yes no NO `ok`].each do |answer|
-        expect(refused(asked("### 保存", "- 保存する", "- #{answer}")))
-          .to eq "talk: 答えは、する事を名指しにしてください。例「push する」（6行目: #{answer.delete('`')}）\n"
-      end
-    end
-  end
-
-  requirement "1つの質問に同じ答えが2つある場合、talk は、同じ答えがあると伝える文を出して断る" do
-    it "2つ目の行の番号と答えを出し、別の質問の同じ答えは通す" do
-      expect(refused(asked("### 保存", "- 戻す", "- `戻す`"))).to eq "talk: 同じ答えがあります（6行目: 戻す）\n"
-      expect(written(asked("### a", "- 戻す", "- 残す", "### b", "- 戻す", "- 残す"))["questions"].size).to eq 2
-    end
-  end
-
-  requirement "「### 題」の質問にコードの囲みか、空か2つ目の期限があると、talk は、直す行を出して断る" do
-    it "コードの囲み、空の答え、空か2つ目の期限と待つ間を、行の番号と中身を付けて断る" do
-      [["```"], ["~~~"], ["- "], ["期限:"], ["待つ間:"], ["期限: 今日", "期限: 明日"], ["待つ間: a", "待つ間: b"]].each do |lines|
-        expect(refused(asked("### 保存", *lines))).to eq "talk: 「## 質問」の#{4 + lines.size}行目を直してください: #{lines.last}\n"
+      accepted = [
+        [["### #{title}"], ->(questions) { questions }, [topic(title)]],
+        [["### 保存", "あ" * 59, "aa"], ->(questions) { questions.first["why"] }, "#{'あ' * 59}aa"],
+        [["### 保存", "- #{'あ' * 11}aa", "- 戻す"], ->(questions) { questions.first["answers"].size }, 2],
+        [["### a", "- 戻す", "- 残す", "### b", "- 戻す", "- 残す"], ->(questions) { questions.size }, 2],
+      ]
+      accepted.each do |lines, pick, expected|
+        expect(pick.(written(asked(*lines))["questions"])).to eq(expected), lines.join(" / ")
+        File.delete(*Dir.glob(File.join(inbox, "*.json")))
       end
     end
   end
