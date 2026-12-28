@@ -292,19 +292,6 @@ RSpec.part do
     end
   end
 
-  requirement ".mdx を選ぶと、agent-files は、herdr-app の中でプレビューを出させ、外では nvim で開く" do
-    it "herdr-app の中では画面の無い nvim を、外では nvim -R を .mdx のパスで呼ぶ" do
-      mdx = sandbox.write("work/note.mdx", "# MDX\n")
-      agent_files("add", "note.mdx", "MDX")
-      agent_files(pick: "MDX", env: { "HC_TERMINAL_ID" => "T-own" })
-      agent_files(pick: "MDX")
-      expect(sandbox.calls("nvim")).to eq [
-        ["--headless", "-R", "-c", "HerdrPreview", "-c", "qa!", mdx],
-        ["-R", mdx],
-      ]
-    end
-  end
-
   requirement "HTML と PDF を選ぶと、agent-files は、herdr-app の中でも外でも open で開く" do
     it "herdr-app の中で HTML を、外で PDF を選ぶと、open をそのパスで呼ぶ" do
       page = sandbox.path("work/page.html")

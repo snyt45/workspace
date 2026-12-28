@@ -11,9 +11,9 @@ module AgentFiles
       agent-files - the files agents showed you, newest first; pick one and open it
       usage:
         agent-files                                    pick with fzf (newest first, a preview on the right);
-                                                       Enter opens it: HTML (a drawn Markdown is an HTML copy) and PDF with open; images and
-                                                       Markdown (.mdx) as a preview in this pane's place (q comes back); anything else
-                                                       in nvim, read-only. Outside herdr-app: images with open, .mdx in nvim
+                                                       Enter opens it: HTML (a drawn Markdown is an HTML copy) and PDF with open; images
+                                                       as a preview in this pane's place (q comes back); anything else
+                                                       in nvim, read-only. Outside herdr-app: images with open
         agent-files add [--from <name>] <file> <title>
                                                        add a line to the history (the same file moves to the top)
                                                        and print the path that is opened later (the copy, if one is made).

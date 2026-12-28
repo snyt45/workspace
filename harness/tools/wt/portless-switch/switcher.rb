@@ -39,15 +39,10 @@ module PortlessSwitch
       puts "http://#{host} -> (not set)"
     end
 
-    def point_at_url(name, url)
-      return point_at(name, "http://localhost:#{url.port}", port: url.port) if url.host == "localhost"
-      point_at(name, "http://#{url.host}:#{url.port}".delete_suffix(":80"))
-    end
-
     private
 
-    def point_at(name, target, port: nil)
-      Portless.point(name, *(port ? [port.to_s] : ["80", "--upstream", target]))
+    def point_at(name, target)
+      Portless.point(name, "80", "--upstream", target)
       puts "http://#{name}.localhost -> #{target}"
     end
   end

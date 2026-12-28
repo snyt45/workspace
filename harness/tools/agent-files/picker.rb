@@ -13,7 +13,7 @@ module AgentFiles
     # 理由: herdr-app にプレビューを出す手順は herdr-mods の nvim プラグインが持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
     # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
     SHOW_PREVIEW = "HerdrPreview"
-    KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "mdx" => :cyan, "html" => :yellow, "pdf" => :magenta }
+    KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "html" => :yellow, "pdf" => :magenta }
     FileKind::IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
     NARROW_COLUMNS = 100
     SHELL_PATTERN = ->(kinds) { kinds.map { "*#{it}" }.join("|") }
@@ -78,7 +78,7 @@ module AgentFiles
       in_herdr = !ENV["HC_TERMINAL_ID"].to_s.empty?
       if FileKind::OPENED_BY_MACOS.include?(kind) || (!in_herdr && FileKind::IMAGES.include?(kind))
         exec("open", path)
-      elsif in_herdr && (FileKind::MARKDOWN + FileKind::IMAGES).include?(kind)
+      elsif in_herdr && FileKind::IMAGES.include?(kind)
         exec("nvim", "--headless", "-R", "-c", SHOW_PREVIEW, "-c", "qa!", path)
       else
         exec("nvim", "-R", path)

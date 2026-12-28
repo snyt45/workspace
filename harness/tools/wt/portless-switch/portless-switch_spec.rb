@@ -13,7 +13,6 @@ FAKE_PORTLESS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
   in ["alias", name, "80", "--upstream", %r{\Ahttp://} => url]
     host = url.delete_prefix("http://")
     state["aliases"][name] = { hostname: "#{name}.localhost", port: 80, pid: 0, upstream: { tls: false, host: host.include?(":") ? host : "#{host}:80" } }
-  in ["alias", name, /\A\d+\z/ => port] then state["aliases"][name] = { hostname: "#{name}.localhost", port: port.to_i, pid: 0 }
   end
   File.write(file, state.to_json)
 RUBY
@@ -57,15 +56,6 @@ RSpec.part do
       expect(switch("api", "b").stdout).to eq "http://api.localhost -> http://b.api.localhost\n"
       expect(switch("web.toypo", "a").stdout).to eq "http://web.toypo.localhost -> http://a.web.toypo.localhost\n"
       expect(list_lines).to eq ["http://api.localhost -> http://b.api.localhost", "http://web.toypo.localhost -> http://a.web.toypo.localhost"]
-    end
-  end
-
-  requirement "portless-switch は、URL を渡すと、サーバーが起動しているかを確かめずに、接続先を渡された URL に変える" do
-    it "起動していないポートと、ほかのホストの URL にも変える" do
-      expect(switch("api", "http://localhost:3000").stdout).to eq "http://api.localhost -> http://localhost:3000\n"
-      expect(alias_of("api")).to eq("hostname" => "api.localhost", "port" => 3000, "pid" => 0)
-      expect(switch("web.toypo", "http://dev.local:8080/").stdout).to eq "http://web.toypo.localhost -> http://dev.local:8080\n"
-      expect(list_lines).to eq ["http://api.localhost -> http://localhost:3000", "http://web.toypo.localhost -> http://dev.local:8080"]
     end
   end
 
@@ -125,14 +115,15 @@ RSpec.part do
   end
 
   requirement "portless-switch は、接続先を変えられないとき、理由を出して失敗し、接続先を変えない" do
-    it "無い worktree・無い名前・形の違う URL は断る" do
+    it "無い worktree・無い名前・URL は断る" do
       gone = switch("api", "gone")
       expect(gone.exit_code).to eq 1
       expect(gone.stderr).to eq "portless-switch: gone is not a running worktree of http://api.localhost\n"
       missing = switch("admin")
       expect(missing.exit_code).to eq 1
       expect(missing.stderr).to eq "portless-switch: no running worktree of http://admin.localhost\n"
-      usage = "portless-switch: usage: portless-switch [<name> [<worktree> | <url> | --stopped <worktree>]]\n"
+      usage = "portless-switch: usage: portless-switch [<name> [<worktree> | --stopped <worktree>]]\n"
+      expect(switch("api", "http://localhost:3000").stderr).to eq usage
       expect(switch("api", "https://example.com").stderr).to eq usage
       expect(switch("api", "http://localhost:3000/path").stderr).to eq usage
       expect(list_lines).to eq ["http://api.localhost -> http://main.api.localhost", "http://web.toypo.localhost -> (not set)"]

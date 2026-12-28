@@ -11,7 +11,6 @@ class PeekAgentWorld < Sandbox
     FileUtils.ln_s(PEEK_AGENT, path("bin/peek-agent"))
     fake_command("hc", replies: replies_for(terminals, screens), exit_code: hc_fails ? 1 : 0, then_ruby: hc_then)
     fake_command("fzf", reads_input: true, picks: picked)
-    fake_command("nvim", then_ruby: "print File.read(ARGV.last)")
   end
 
   def peek_agent(*args, env: {}) = run([PEEK_AGENT, *args], env: { "HC_TERMINAL_ID" => nil }.merge(env))
@@ -34,7 +33,7 @@ class PeekAgentWorld < Sandbox
       replies["get #{address} --json"] = { labels: terminal["labels"], title: terminal["title"], status_ms: terminal["status_ms"],
                                            status: { state: terminal["status"], msg: terminal["msg"] }.compact }.compact.to_json
     end
-    screens.each { |address, lines| [40, 3000].each { replies["read --lines #{it} #{address}"] = lines.empty? ? "" : lines.join("\n") + "\n" } }
+    screens.each { |address, lines| replies["read --lines 40 #{address}"] = lines.empty? ? "" : lines.join("\n") + "\n" }
     replies
   end
 end
@@ -147,25 +146,6 @@ RSpec.part do
     end
   end
 
-  requirement "-o を付けると、peek-agent は、見るだけ（--observe）で attach する" do
-    it "hc attach --observe を呼ぶ" do
-      w = world([terminal("t1", where: "app / lead", label: "wren")])
-      expect(w.peek_agent("-o", "wren").success?).to be true
-      expect(w.hc_calls("attach")).to eq [%w[attach --observe t1]]
-    end
-  end
-
-  requirement "-r を付けると、peek-agent は、端末の出力を読み取り専用の nvim で開く" do
-    it "hc read の出力を nvim -R で開き、札は付けない" do
-      w = world([terminal("t1", where: "app / lead", label: "wren")], screens: { "t1" => %w[line1 line2] })
-      result = w.peek_agent("-r", "wren", env: { "HC_TERMINAL_ID" => "t9" })
-      expect(result.exit_code).to eq(0), result.output
-      expect(w.calls("nvim").first.first(2)).to eq ["-R", "+normal! G"]
-      expect(result.stdout).to eq "line1\nline2\n"
-      expect(w.hc_calls("label")).to be_empty
-    end
-  end
-
   requirement "attach している間だけ、peek-agent は、いまのペインの端末に映している番号の札 peek.origin を付ける" do
     it "attach の前に札を付け、終わったら外す" do
       w = world([terminal("t1", where: "app / lead", label: "wren")])
@@ -189,18 +169,18 @@ RSpec.part do
       %w[-h --help].each do |flag|
         result = w.peek_agent(flag)
         expect(result.exit_code).to eq 0
-        expect(result.stdout).to include("usage: peek-agent [-r | -o] [<name or address>]")
+        expect(result.stdout).to include("usage: peek-agent [<name or address>]")
       end
     end
   end
 
   requirement "知らない引数や組み合わせのとき、peek-agent は、使い方の1行を表示して失敗する" do
-    it "知らない選択肢・両立しない選択肢・多すぎる名前を渡すと、使い方の1行を標準エラーに出す" do
+    it "知らない選択肢・多すぎる名前を渡すと、使い方の1行を標準エラーに出す" do
       w = world([terminal("t1", where: "app / lead", label: "wren")])
-      [["--x"], ["-r", "-o"], ["a", "b"]].each do |args|
+      [["--x"], ["-o"], ["-r", "wren"], ["a", "b"]].each do |args|
         result = w.peek_agent(*args)
         expect(result.exit_code).to eq 1
-        expect(result.stderr.chomp).to eq "peek-agent: usage: peek-agent [-r | -o] [<name or address>] (peek-agent --help)"
+        expect(result.stderr.chomp).to eq "peek-agent: usage: peek-agent [<name or address>] (peek-agent --help)"
       end
     end
   end

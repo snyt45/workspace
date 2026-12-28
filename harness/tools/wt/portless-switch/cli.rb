@@ -1,16 +1,14 @@
-require "uri"
 require_relative "failure"
 require_relative "switcher"
 
 module PortlessSwitch
   class Cli
     USAGE = <<~TEXT
-      portless-switch - point http://<name>.localhost at a running worktree or at any URL
-      usage: portless-switch [<name> [<worktree> | <url> | --stopped <worktree>]]
+      portless-switch - point http://<name>.localhost at a running worktree
+      usage: portless-switch [<name> [<worktree> | --stopped <worktree>]]
         portless-switch                    list the names and where each one points
         portless-switch <name>             pick a running <worktree>.<name>.localhost with fzf
         portless-switch <name> <worktree>  point at the running <worktree>.<name>.localhost
-        portless-switch <name> <url>       point at an http://<host>[:<port>] URL, running or not
         portless-switch <name> --stopped <worktree>
                                            if it points at <worktree>, move to the running one that started
                                            last, or to nothing when none runs
@@ -19,7 +17,7 @@ module PortlessSwitch
       not listed, the header says where. Closing fzf changes nothing.
     TEXT
 
-    USAGE_LINE = "usage: portless-switch [<name> [<worktree> | <url> | --stopped <worktree>]]"
+    USAGE_LINE = "usage: portless-switch [<name> [<worktree> | --stopped <worktree>]]"
 
     def initialize(args, switcher: Switcher.new)
       @args = args
@@ -49,7 +47,6 @@ module PortlessSwitch
       in [] then @switcher.list
       in [name] unless name.start_with?("-") then @switcher.pick_and_switch(name)
       in [name, "--stopped", worktree] unless name.start_with?("-") then @switcher.leave(name, worktree)
-      in [name, %r{\Ahttp://[^/]+/?\z} => url] unless name.start_with?("-") then @switcher.point_at_url(name, URI(url))
       in [name, worktree] unless name.start_with?("-") || worktree.match?(%r{\A-|[/:]}) then @switcher.point_at_worktree(name, worktree)
       else raise Failure, USAGE_LINE
       end

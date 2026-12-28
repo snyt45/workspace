@@ -2,7 +2,6 @@ module AgentFiles
   module FileKind
     HTML = %w[.html .htm]
     OPENED_BY_MACOS = HTML + %w[.pdf]
-    MARKDOWN = %w[.md .markdown .mdx]
     COMARK = %w[.md .markdown]
     IMAGES = %w[.png .jpg .jpeg .gif .webp .bmp .ico .svg]
 

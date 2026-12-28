@@ -23,7 +23,7 @@
 | `wt cd [branch]` | worktree に移る |
 | `.wt.sh` | サーバーの起動・停止の手順を置くファイル。dotfiles の `repos/` に置く（約束は `wt --help`） |
 | `hc-bg start/wait/restart/stop` | 裏の端末でプログラムを動かす（`hc-bg --help`） |
-| `peek-agent [<名前>]` | 別の space の端末を、このペインに映す（`-o` は見るだけ、`-r` は nvim で読む。`peek-agent --help`） |
+| `peek-agent [<名前>]` | 別の space の端末を、このペインに映す（`peek-agent --help`） |
 | `agent-files` | AI が見せたファイルの一覧から選んで開く（`agent-files --help`） |
 | `portless-switch [<name>]` | `http://<name>.localhost` の向き先を変える（`portless-switch --help`） |
 | `obs <file>` | ファイルを Obsidian で開く |
@@ -343,7 +343,6 @@ PR/Issue buffer 内:
 | コマンド | 説明 |
 |----------|------|
 | `g s` | git status |
-| `g ds` | git diff --staged |
 | `g l` | ログ (50件、カラー付き) |
 | `g ps` | git push（新しいブランチは origin に同じ名前で作る） |
 | `g bc` | fzfでブランチを選んでcheckout |
