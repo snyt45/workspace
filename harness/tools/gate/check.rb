@@ -21,12 +21,14 @@ class Gate::Check
     @plan = @work.plan_now
     @change = @work.own_change
     @checked = @work.proof(@change)
+    started_tree = @work.repo.tree_now
     passed = plan_row && files_row && check_rows && review_row
-    changed = changed_during_check?
-    passed &&= !changed
+    @changed = changed_during_check?
+    passed &&= !@changed
+    @keep_passed_checks = !@changed && @work.repo.tree_now == started_tree
     @work.pass(passed ? @change : nil)
     @screen.finish(passed ? "✓ PASSED · gate ok to commit" : "✗ FAILED · #{review_failed? ? "attempt #{@work.failures + 1} of #{MAX_FAILURES}" : 'not counted'}")
-    raise Gate::Failed, CHANGED if changed
+    raise Gate::Failed, CHANGED if @changed
     raise Gate::Failed, "" unless passed
   ensure
     @work.add_attempt(attempt) if @change
@@ -61,9 +63,11 @@ class Gate::Check
   def check_rows
     commented = @screen.check("comments") { [comment_problems] }
     @screen.rows("checks", *(comments & @work.approved_comments).map { "    approved: #{it}" })
-    commands = @work.dotgate.checks(@change.paths).map { |command, files| @screen.check(command) { run_check(command, files) } }
+    reusable = @work.passed_checks(@change)
+    commands = @work.dotgate.checks(@change.paths).to_h { |command, files| [command, reusable.include?(command) ? @screen.reused(command) : @screen.check(command) { run_check(command, files) }] }
+    @passed_checks = commands.select { |_, passed| passed }.keys
     untested_row
-    commented && commands.all?
+    commented && commands.values.all?
   end
 
   def untested_row
@@ -103,6 +107,6 @@ class Gate::Check
   end
 
   def attempt
-    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, **@review.to_h }
+    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, "passed_checks" => (@keep_passed_checks ? @passed_checks.to_a : []), **@review.to_h }
   end
 end

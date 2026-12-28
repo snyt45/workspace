@@ -25,6 +25,8 @@ class Gate::Screen
     rows("checks", *[*notes, *problems].map { "    #{it}" }, passed: problems.empty?)
   end
 
+  def reused(name) = rows("checks", "✓ #{name} · reused the last pass, not run")
+
   def finish(summary)
     line("")
     line(with_time(summary, TIME_COLUMN + LABEL_WIDTH, @started))

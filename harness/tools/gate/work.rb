@@ -40,6 +40,12 @@ class Gate::Work
 
   def failures = attempts.count { it["failed"] }
 
+  def passed_checks(change)
+    last = attempts.last
+    return [] unless last && last.values_at("head", "tree") == [@repo.head, change.tree]
+    last["passed_checks"].to_a
+  end
+
   def change
     touched = carried & Change.new(@repo, from: read["opened_tree"], tree: @repo.tree_now).paths
     raise Gate::Failed, "touched carried-in files: #{touched.join(', ')}" unless touched.empty?
