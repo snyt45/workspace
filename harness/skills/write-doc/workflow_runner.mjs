@@ -23,7 +23,6 @@ const failed = (...names) => names.some(name => scenario.includes(name))
 
 const findings = () => {
   const stops = scenario.startsWith('document') ? 2 : 1
-  if (failed('nothing_fixed')) return { fixed: [], unfixed: [{ number: 1, reason: '的外れ' }] }
   if (failed('partly_fixed')) return { fixed: [1], unfixed: [{ number: 2, reason: '的外れ' }] }
   if (failed('dropped')) return { fixed: [1], unfixed: [] }
   return { fixed: Array.from({ length: stops }, (_, i) => i + 1), unfixed: [] }
@@ -39,7 +38,7 @@ const replies = () => {
 }
 const readReviews = () => {
   if (failed('null_runner')) return null
-  const fresh = failed('null_stops', 'unreadable', 'only_read_failed') ? null : {
+  const fresh = failed('unreadable', 'only_read_failed') ? null : {
     page_read: true,
     sections: failed('question_skipped') ? QUESTIONS.slice(1)
       : failed('question_guessed') ? [{ ...QUESTIONS[0], quote: '', missing: '' }, QUESTIONS[1]]

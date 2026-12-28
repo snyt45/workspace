@@ -6,7 +6,7 @@ def RSpec.part(&)
   path = File.expand_path(caller_locations(1, 1).first.path)
   folder = File.dirname(path).delete_prefix(File.dirname(__dir__)).delete_prefix("/")
   file_name = File.basename(path, "_spec.rb")
-  folder = file_name if folder.empty? || folder == "test"
+  folder = file_name if folder == "test"
   part_name = SHARED_FOLDERS.include?(File.basename(folder)) ? file_name : File.basename(folder)
   RSpec.describe(folder, part: true, part_name:, &)
 end

@@ -5,7 +5,6 @@ return {
 		line_opacity = 0.5,
 		set_cursorline = true,
 		ignore = {
-			"lspinfo",
 			"checkhealth",
 			"help",
 			"man",

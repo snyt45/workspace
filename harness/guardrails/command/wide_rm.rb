@@ -9,9 +9,9 @@ module Command
     HOME = %r{\A(?:~|\$HOME(?!\w)|\$\{HOME(?:[:?\-][^\}]*)?\}|/+Users/+(?:\$USER|\$\{USER\}))}
     VARIABLE = /\$(?<braced>\{(?:[^{}]|\g<braced>)*\})|\$(?:\w+|[@*])/
 
-    def initialize(command, home: Dir.home)
+    def initialize(command)
       @command = command
-      @home = home
+      @home = Dir.home
     end
 
     def finding
