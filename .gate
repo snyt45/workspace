@@ -1,31 +1,55 @@
 # 触った場所に合う検査。gate check が、変わったファイルに当たる行を --run に足して走らせる
-harness/** harness/test/run --changed
-harness/tools/wt/** scripts/run_tests.rb test/wt
-harness/tools/lib/worktree_list.rb scripts/run_tests.rb test/wt
-.wt.sh scripts/run_tests.rb test/wt
-repos/** scripts/run_tests.rb test/wt
-harness/test/sandbox.rb scripts/run_tests.rb test
-bin/** scripts/run_tests.rb test/bin
-claude/** scripts/run_tests.rb test/claude test/hooks
-nvim/** scripts/run_tests.rb test/nvim
-README.md scripts/run_tests.rb test/nvim/keymaps_test.rb
-zsh/** scripts/run_tests.rb test/zsh
-git/** scripts/run_tests.rb test/app_settings_test.rb
-scripts/** scripts/run_tests.rb test/scripts
-gh-extensions.txt scripts/run_tests.rb test/scripts
-scripts/link.rb scripts/run_tests.rb test/release_age_test.rb
-npmrc/** scripts/run_tests.rb test/release_age_test.rb
-pnpm/** scripts/run_tests.rb test/release_age_test.rb
-mise.toml scripts/run_tests.rb test/scripts test/mise_tasks_test.rb test/ruby_tools_test.rb
-test/** scripts/run_tests.rb --changed
-# レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
-harness/acceptance-criteria.yml harness/tools/review/samples/measure --allow 1
-harness/tools/review/prompts/first.md harness/tools/review/samples/measure --allow 1
-harness/tools/review/prompts/adversarial.md harness/tools/review/samples/measure --allow 1
-harness/tools/review/prompts/confirm.md harness/tools/review/samples/measure --allow 1
-harness/tools/review/prompts.rb harness/tools/review/samples/measure --allow 1
-harness/tools/review/prompts/plan.md harness/tools/review/samples/measure --plans --allow 0
-harness/tools/review/prompts.rb harness/tools/review/samples/measure --plans --allow 0
-@before-push timeout -s KILL 300 harness/test/run
-@before-push scripts/run_tests.rb
-@cleanup wt rm
+check:
+  - run: harness/test/run --changed
+    when: harness/**
+  - run: scripts/run_tests.rb test/wt
+    when:
+      - harness/tools/wt/**
+      - harness/tools/lib/worktree_list.rb
+      - .wt.sh
+      - repos/**
+  - run: scripts/run_tests.rb test
+    when: harness/test/sandbox.rb
+  - run: scripts/run_tests.rb test/bin
+    when: bin/**
+  - run: scripts/run_tests.rb test/claude test/hooks
+    when: claude/**
+  - run: scripts/run_tests.rb test/nvim
+    when: nvim/**
+  - run: scripts/run_tests.rb test/nvim/keymaps_test.rb
+    when: README.md
+  - run: scripts/run_tests.rb test/zsh
+    when: zsh/**
+  - run: scripts/run_tests.rb test/app_settings_test.rb
+    when: git/**
+  - run: scripts/run_tests.rb test/scripts
+    when:
+      - scripts/**
+      - gh-extensions.txt
+  - run: scripts/run_tests.rb test/release_age_test.rb
+    when:
+      - scripts/link.rb
+      - npmrc/**
+      - pnpm/**
+  - run: scripts/run_tests.rb test/scripts test/mise_tasks_test.rb test/ruby_tools_test.rb
+    when: mise.toml
+  - run: scripts/run_tests.rb --changed
+    when: test/**
+  # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る
+  - run: harness/tools/review/samples/measure --allow 1
+    when:
+      - harness/acceptance-criteria.yml
+      - harness/tools/review/prompts/first.md
+      - harness/tools/review/prompts/adversarial.md
+      - harness/tools/review/prompts/confirm.md
+      - harness/tools/review/prompts.rb
+  - run: harness/tools/review/samples/measure --plans --allow 0
+    when:
+      - harness/tools/review/prompts/plan.md
+      - harness/tools/review/prompts.rb
+merge:
+  after: wt rm
+push:
+  before:
+    - timeout -s KILL 300 harness/test/run
+    - scripts/run_tests.rb

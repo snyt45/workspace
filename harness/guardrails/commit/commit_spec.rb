@@ -25,7 +25,7 @@ class CommitWorld < Sandbox
   def repository(name, gated)
     dir = git_repository(name)
     write("#{name}/a.txt", "a")
-    write("#{name}/.gate", "harness/** harness/test/run\n") if gated
+    write("#{name}/.gate", "check:\n  - run: harness/test/run\n    when: harness/**\n") if gated
     git(dir, "add", ".")
     git(dir, "commit", "-q", "-m", "first")
     dir

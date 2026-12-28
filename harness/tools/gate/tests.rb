@@ -22,7 +22,10 @@ class Gate::Tests
       #{name} · no #{Gate::Dotgate::NAME}
 
       gate check runs only the comment check and the review here. No test runs.
-      Add a #{Gate::Dotgate::NAME} line to run one: <files> <command>
+      Add a check to #{Gate::Dotgate::NAME} to run one:
+        check:
+          - run: <command>
+            when: <files>
     TEXT
   end
 

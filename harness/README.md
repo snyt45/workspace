@@ -17,7 +17,7 @@
 
 ## 成果物が基準に届くまで
 
-番号は図の番号。7 の後は、リポジトリで道が分かれる。仕事のリポジトリは、main の作業場所の `.gate` に `@before-push` の行が無いリポジトリを指す。
+番号は図の番号。7 の後は、リポジトリで道が分かれる。仕事のリポジトリは、main の作業場所の `.gate` に `push` の `before` が無いリポジトリを指す。
 
 1. 依頼する（ユーザー）
 2. 計画を開く（lead）: 計画を YAML（title・purpose・spec・scope・design）で書き、worktree を作って `gate start <計画.yml>` を打つ。AI の計画のレビューに必須の指摘が無ければ開くので、worker に渡す。計画の書き方は [write-plan](skills/write-plan)
@@ -27,7 +27,7 @@
 6. コミットする（lead）: ユーザーに聞かずに、worktree で `gate ok`。check が通した差分だけがコミットされ、gate が閉じる
 7. 実物を見る（ユーザー）: 差分を読み、仕事のリポジトリなら PR にしてよいか、dotfiles なら main に入れてよいかを決める。dotfiles で返事を待つ差分は1件まで
 
-dotfiles の道（`@before-push` の行があるリポジトリ。今は dotfiles）:
+dotfiles の道（`push` の `before` があるリポジトリ。今は dotfiles）:
 
 8. main に入れる（lead）: main の作業場所で `gate merge <ブランチ>` を打つと、main に入り、計画の一覧の行に印が付き、worktree が消える
 9. push を決める（ユーザー）: lead が main の作業場所で `gate before-push` を打ち、送る変更の表と1つずつの説明を見せてから聞く。見せる形は [push.md](skills/lead/push.md) にある
@@ -52,7 +52,7 @@ dotfiles の道（`@before-push` の行があるリポジトリ。今は dotfile
 | dotfiles の 8 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
 | dotfiles の 8 `gate merge` | 後片付けで落ちた（main には入っている） | lead が原因を直して `wt rm <ブランチ>`。出力は同じ所 |
 
-各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`glob コマンド` の行）と、push の前に `gate before-push` が流すコマンド（`@before-push` の行）と、`gate merge` が後片付けに流すコマンド（`@cleanup` の行）は、リポジトリ直下の `.gate` に書く。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate before-push` と `gate merge` が何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。`gate check` の画面には、流したコマンドごとに当たったファイルと出力の最後の1行が出て、どの行にも当たらないファイルは `no test for` で名前が出る。閉じた計画の記録は `gate log` で読める。
+各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`check` の `run` と `when`）と、push の前に `gate before-push` が流すコマンド（`push` の `before`）と、`gate merge` が後片付けに流すコマンド（`merge` の `after`）は、リポジトリ直下の `.gate` に YAML で書く。`*` や `{` で始まる glob は、YAML では引用符で囲む。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate before-push` と `gate merge` が何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。`gate check` の画面には、流したコマンドごとに当たったファイルと出力の最後の1行が出て、どの行にも当たらないファイルは `no test for` で名前が出る。閉じた計画の記録は `gate log` で読める。
 
 gate の外では、guardrails が操作の前後や返事の時に自動で動き、止めるか知らせる（中身は「部品」の表）。
 

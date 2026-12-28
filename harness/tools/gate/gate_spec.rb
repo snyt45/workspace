@@ -78,12 +78,12 @@ RSpec.part do
     expect(world.gate("check", at: side).exit_code).to eq 0
     expect(world.gate("ok", at: side).exit_code).to eq 0
   end
-  CHECK_ON_MERGE = %(app/** echo "$GATE_FILES" >> ../checks; test ! -e ../fail || { echo "1 spec failed"; exit 1; }\n)
+  CHECK_ON_MERGE = "  - run: echo \"$GATE_FILES\" >> ../checks; test ! -e ../fail || { echo \"1 spec failed\"; exit 1; }\n    when: app/**\n"
   def prepare_merge(rules: CHECK_ON_MERGE)
     world.write("repo/harness/test/run", "#!/bin/sh\necho harness >> ../ran\ntest ! -e ../fail || { echo \"1 spec failed\"; echo \"failed parts: gate\"; exit 1; }\n", executable: true)
     world.write("repo/scripts/run_tests.rb", "#!/bin/sh\necho scripts >> ../ran\n", executable: true)
     world.write("bin/wt", "#!/bin/sh\necho \"$*\" >> ../wt.ran\ntest ! -e ../fail-wt || { echo \"wt: there are uncommitted changes\"; exit 1; }\n", executable: true)
-    world.write("repo/.gate", "#{rules}@before-push harness/test/run\n@before-push scripts/run_tests.rb\n@cleanup wt rm\n")
+    world.write("repo/.gate", "check:\n#{rules}push:\n  before:\n    - harness/test/run\n    - scripts/run_tests.rb\nmerge:\n  after: wt rm\n")
     world.git(repo, "add", "harness", "scripts", ".gate")
     world.git(repo, "commit", "-q", "-m", "tests")
   end
@@ -196,7 +196,15 @@ RSpec.part do
   requirement "gate は、.gate の glob に当たる変更だけの検査を、対象を GATE_FILES に渡して走らせる" do
     it "走らせる" do
       world.plan("app.yml", scope: %w[app/** doc/**])
-      world.write("repo/.gate", "app/** test \"$GATE_FILES\" = app/a.txt\napp/** test ! -f app/broke || { echo 検査失敗; exit 1; }\ndoc/** false\n")
+      world.write("repo/.gate", <<~'YAML')
+        check:
+          - run: test "$GATE_FILES" = app/a.txt
+            when: app/**
+          - run: test ! -f app/broke || { echo 検査失敗; exit 1; }
+            when: app/**
+          - run: "false"
+            when: doc/**
+      YAML
       open_and_change
       expect(world.gate("check").exit_code).to eq 0
       world.write("repo/app/broke", "")
@@ -207,7 +215,7 @@ RSpec.part do
   end
   requirement "gate は、ok でコミットすると記録を残し、gate log で新しい順とコミットごとの画面を出し、worktree を消しても読める" do
     it "記録を出し直す" do
-      world.write("repo/.gate", "app/** test -f app/fixed || { echo 失敗の中身; exit 1; }\n")
+      world.write("repo/.gate", "check:\n  - run: test -f app/fixed || { echo 失敗の中身; exit 1; }\n    when: app/**\n")
       open_and_change
       expect(world.gate("check").output).to include("失敗の中身")
       world.write("repo/app/fixed", "")
@@ -269,7 +277,7 @@ RSpec.part do
   end
   requirement "gate は、check で計画とファイルの確認を通ると、.gate の検査とレビューを同時に始める" do
     it "検査とレビューが、お互いの始まりを待って通る" do
-      world.write("repo/.gate", "app/** touch ../check-started; for i in $(seq 200); do test -e ../review-started && exit 0; sleep 0.05; done; exit 1\n")
+      world.write("repo/.gate", "check:\n  - run: touch ../check-started; for i in $(seq 200); do test -e ../review-started && exit 0; sleep 0.05; done; exit 1\n    when: app/**\n")
       open_and_change
       world.before_claude("#{world.awaited('check-started')}\nabort 'no check' unless File.exist?(#{world.path('check-started').inspect})\nFile.write(#{world.path('review-started').inspect}, '')")
       result = world.gate("check")
@@ -278,7 +286,7 @@ RSpec.part do
   end
   requirement "gate は、足したコメントがある場合も、check で検査とレビューを最後まで流し、全部の結果を出す" do
     it "コメントと検査の失敗と必須の指摘を、1回で全部出す" do
-      world.write("repo/.gate", "app/** echo 検査失敗; false\n")
+      world.write("repo/.gate", "check:\n  - run: echo 検査失敗; false\n    when: app/**\n")
       world.review_fails!
       open_and_change
       world.write("repo/app/new.rb", "# 足した\nx = 1\n")
@@ -289,7 +297,7 @@ RSpec.part do
   end
   requirement "gate は、検査が落ちた場合も、check でレビューの結果を出す" do
     it "レビューの合格を出し、回数に数えない" do
-      world.write("repo/.gate", "app/** false\n")
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
       open_and_change
       result = world.gate("check")
       expect(result.exit_code).to eq 1
@@ -297,7 +305,7 @@ RSpec.part do
       expect(attempts.map { it["failed"] }).to eq [false]
     end
     it "レビューも落ちた回は数える" do
-      world.write("repo/.gate", "app/** false\n")
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
       world.review_fails!
       open_and_change
       expect(world.gate("check").output).to include("attempt 1 of 3")
@@ -306,7 +314,7 @@ RSpec.part do
   end
   requirement "gate は、check の画面に、検査の結果、レビューの結果の順に出す" do
     it "レビューが先に終わっても、検査を先に出す" do
-      world.write("repo/.gate", "app/** for i in $(seq 200); do test -e ../reviewed && exit 0; sleep 0.05; done; exit 1\n")
+      world.write("repo/.gate", "check:\n  - run: for i in $(seq 200); do test -e ../reviewed && exit 0; sleep 0.05; done; exit 1\n    when: app/**\n")
       open_and_change
       world.before_claude("at_exit { File.write(#{world.path('reviewed').inspect}, '') }")
       result = world.gate("check")
@@ -372,7 +380,7 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
     end
     it "check の途中でファイルを書き換えて元に戻しても、コミットしない" do
-      world.write("repo/.gate", "app/** test -e ../checked || printf late >> app/a.txt; touch ../checked\n")
+      world.write("repo/.gate", "check:\n  - run: test -e ../checked || printf late >> app/a.txt; touch ../checked\n    when: app/**\n")
       open_and_change
       fake = File.read(world.path("bin/fake-claude"))
       world.mark_first_confirmation(after: "checked")
@@ -471,7 +479,15 @@ RSpec.part do
   end
   requirement "gate は、tests で .gate のコマンドごとに、glob と当たるファイルの数を書いた順に出す" do
     it "同じコマンドを1回にまとめ、当たらないファイルを上のフォルダごとに多い順で出し、下のフォルダでも同じに出す" do
-      world.write("repo/.gate", "# 説明\napp/** run-app\ndoc/** run-doc\napp/a.txt run-app\n")
+      world.write("repo/.gate", <<~YAML)
+        check:
+          - run: run-app
+            when:
+              - app/**
+              - app/a.txt
+          - run: run-doc
+            when: doc/**
+      YAML
       world.write("repo/zz/one", "")
       world.write("repo/zz/two", "")
       world.git(repo, "add", "zz")
@@ -495,7 +511,7 @@ RSpec.part do
       TEXT
     end
     it "merge の競合中も、ファイルを1回ずつ数える" do
-      world.write("repo/.gate", "app/** run-app\n")
+      world.write("repo/.gate", "check:\n  - run: run-app\n    when: app/**\n")
       world.git(repo, "checkout", "-q", "-b", "other")
       world.write("repo/app/a.txt", "theirs\n")
       world.git(repo, "commit", "-q", "-a", "-m", "theirs")
@@ -511,13 +527,90 @@ RSpec.part do
       result = world.gate("tests")
       expect(result.stdout).to include("gate before-push\n  harness/test/run\n  scripts/run_tests.rb\n", "gate merge\n  before main  the check lines above, only when the content changed since gate check\n  after main   wt rm\n")
     end
+    it "push の before と merge の after が1つの文字列でも読む" do
+      world.write("repo/.gate", "push:\n  before: echo one\nmerge:\n  after: echo two\n")
+      result = world.gate("tests")
+      expect(result.stdout).to include("gate before-push\n  echo one\n", "after main   echo two\n")
+    end
   end
 
   requirement "gate は、.gate が無いと、tests で、テストが流れないことと行の書き方を出す" do
     it "出して 0 で終わる" do
       result = world.gate("tests")
       expect(result.exit_code).to eq 0
-      expect(result.stdout).to include("repo · no .gate", "only the comment check and the review", "No test runs", "<files> <command>")
+      expect(result.stdout).to include("repo · no .gate", "only the comment check and the review", "No test runs", "check:", "- run: <command>", "when: <files>")
+    end
+  end
+
+  requirement "gate は、.gate の check の when が並びなら、当たるファイルをまとめて GATE_FILES に渡して流す" do
+    it "並びのどれに当たるファイルも渡す" do
+      world.plan("app.yml", scope: %w[app/** doc/**])
+      world.write("repo/.gate", <<~'YAML')
+        check:
+          - run: printf '%s\n' "$GATE_FILES" > ../files
+            when:
+              - app/**
+              - doc/**
+      YAML
+      open_and_change
+      world.write("repo/doc/readme.txt", "memo\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.read("files").lines(chomp: true).sort).to eq %w[app/a.txt doc/readme.txt]
+    end
+  end
+
+  requirement "gate は、.gate が読めないか決めた名前のほかの名前があると、コマンドを流さず直す所を1行で断る" do
+    it "check で、YAML として読めない .gate ではレビューも始めない" do
+      world.write("repo/.gate", "check: [\n")
+      open_and_change
+      result = world.gate("check")
+      expect([result.exit_code, result.stderr.lines.size]).to eq [1, 1]
+      expect(result.stderr).to include(".gate", "invalid YAML")
+      expect([File.exist?(world.path("ran")), File.exist?(world.path("ai/first.prompt"))]).to eq [false, false]
+    end
+    it "名前が違う所を、入っている所の名前で出す" do
+      cases = {
+        "app/** touch ../ran\n" => ["expected a mapping", "check, merge, push"],
+        "false\n" => ["expected a mapping", "check, merge, push"],
+        "runs:\n  - run: touch ../ran\n" => ['unknown key "runs"', "check, merge, push"],
+        "check:\n  - run: touch ../ran\n    when: app/**\n    if: x\n" => ['unknown key "if"', "check item 1", "run, when"],
+        "merge:\n  before: touch ../ran\n" => ['unknown key "before"', "merge", "after"],
+        "push:\n  after: touch ../ran\n" => ['unknown key "after"', "push", "before"],
+      }
+      cases.each do |text, pieces|
+        world.write("repo/.gate", text)
+        result = world.gate("before-push")
+        expect([result.exit_code, result.stderr.lines.size]).to eq [1, 1]
+        expect(result.stderr).to include(*pieces)
+        expect(File.exist?(world.path("ran"))).to be false
+      end
+    end
+    it "check で名前が違うと、コマンドもレビューも流さない" do
+      world.write("repo/.gate", "check:\n  - run: touch ../ran\n    when: app/**\n    bad: x\n")
+      open_and_change
+      result = world.gate("check")
+      expect([result.exit_code, result.stderr.lines.size]).to eq [1, 1]
+      expect(result.stderr).to include('unknown key "bad"', "check item 1")
+      expect([File.exist?(world.path("ran")), File.exist?(world.path("ai/first.prompt"))]).to eq [false, false]
+    end
+    it "重なったキーや2つ目の文書や許されない値も断る" do
+      cases = {
+        "check:\n  - run: touch ../ran\n    when: app/**\ncheck:\n  - run: touch ../ran\n    when: app/**\n" => ['duplicate key "check"', "line 4"],
+        "check:\n  - run: touch ../ran\n    when: app/**\n    when: doc/**\n" => ['duplicate key "when"', "line 4"],
+        "push:\n  before: \"true\"\npush:\n  before: touch ../ran\n" => ['duplicate key "push"', "line 3"],
+        "check:\n  - run: touch ../ran\n    when: app/**\n<<: {check: []}\n" => ["merge key", "line 4"],
+        "check:\n  - run: touch ../ran\n    when: app/**\n    <<: {when: doc/**}\n" => ["merge key", "line 4"],
+        "check: []\n---\ncheck:\n  - run: touch ../ran\n    when: app/**\n" => ["multiple documents", "line 2"],
+        "check:\n  - run: touch ../ran\n    when: *Makefile\n" => ["invalid YAML", "Alias"],
+        "check:\n  - run: 2026-01-01\n    when: app/**\n" => ["invalid YAML", "Date"],
+      }
+      cases.each do |text, pieces|
+        world.write("repo/.gate", text)
+        result = world.gate("before-push")
+        expect([result.exit_code, result.stderr.lines.size]).to eq [1, 1]
+        expect(result.stderr).to include(*pieces)
+        expect(File.exist?(world.path("ran"))).to be false
+      end
     end
   end
 
@@ -526,7 +619,7 @@ RSpec.part do
     before { world.plan("app.yml", scope: %w[app/** doc/**]) }
 
     it "3つまでは全部、当たらないファイルは名前を出して、通す" do
-      world.write("repo/.gate", "app/** printf 'first\\n\\033[32m2 passed\\033[0m\\n\\n'\n")
+      world.write("repo/.gate", "check:\n  - run: printf 'first\\n\\033[32m2 passed\\033[0m\\n\\n'\n    when: app/**\n")
       open_and_change
       %w[b c].each { world.write("repo/app/#{it}.txt", "new\n") }
       world.write("repo/doc/readme.txt", "memo\n")
@@ -538,7 +631,7 @@ RSpec.part do
     end
 
     it "4つ以上は、3つの名前と残りの数を出し、落ちた時は出力を全部出す" do
-      world.write("repo/.gate", "app/** printf 'first\\nlast\\n'; false\n")
+      world.write("repo/.gate", "check:\n  - run: printf 'first\\nlast\\n'; false\n    when: app/**\n")
       open_and_change
       %w[b c d].each { world.write("repo/app/#{it}.txt", "new\n") }
       expect(screen.lines(chomp: true)).to include("             app/a.txt, app/b.txt, app/c.txt and 1 more", "             first", "             last", "             exit 1")
@@ -674,7 +767,7 @@ RSpec.part do
       expect([result.exit_code, result.stderr]).to eq [1, "gate: usage: gate log [<commit>]\n"]
     end
   end
-  requirement "gate は、merge で、gate ok の済んだブランチを @cleanup まで順に通し、main の作業場所の今のブランチに取り込む" do
+  requirement "gate は、merge で、gate ok の済んだブランチを merge.after まで順に通し、main の作業場所の今のブランチに取り込む" do
     it "取り込む" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
@@ -729,7 +822,7 @@ RSpec.part do
   end
   requirement "gate は、rebase 後の中身が check の時と違えば、merge で main との差分に当たる検査を流し、全部通った時だけ取り込む" do
     it "main が進んだ時は、main との差分のファイルだけを渡し、落ちたら取り込まない" do
-      prepare_merge(rules: "#{CHECK_ON_MERGE}doc/** touch ../doc-checked\n")
+      prepare_merge(rules: "#{CHECK_ON_MERGE}  - run: touch ../doc-checked\n    when: doc/**\n")
       side = add_side
       commit_in(side)
       move_main
@@ -745,7 +838,7 @@ RSpec.part do
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq GateWorld::TITLE
     end
     it "通った後に中断した check の中身は、検査済みにしない" do
-      prepare_merge(rules: "#{CHECK_ON_MERGE}app/** test ! -e ../interrupt || kill -INT $PPID\n")
+      prepare_merge(rules: "#{CHECK_ON_MERGE}  - run: test ! -e ../interrupt || kill -INT $PPID\n    when: app/**\n")
       side = add_side
       open_and_change(at: side)
       expect(world.gate("check", at: side).exit_code).to eq 0
@@ -762,7 +855,7 @@ RSpec.part do
       expect(checked_files).to eq "app/a.txt\n"
     end
     it "gate を通さないコミットがブランチにあれば流し、流した後のコミットは取り込まない" do
-      prepare_merge(rules: "app/** echo \"$GATE_FILES\" >> ../checks; test ! -e ../late || git commit -q --allow-empty -m untested\n")
+      prepare_merge(rules: "  - run: echo \"$GATE_FILES\" >> ../checks; test ! -e ../late || git commit -q --allow-empty -m untested\n    when: app/**\n")
       side = add_side
       commit_in(side)
       world.write("side/app/b.txt", "by hand\n")
@@ -774,7 +867,7 @@ RSpec.part do
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "by hand"
     end
   end
-  requirement "gate は、before-push で @before-push の行を順に全部流し、最後に合否と今のコミットのハッシュを出す" do
+  requirement "gate は、before-push で、.gate の push の before のコマンドを順に全部流し、最後に合否と今のコミットのハッシュを出す" do
     def last_line(result) = result.stdout.lines(chomp: true).last
     it "通る" do
       prepare_merge
@@ -805,14 +898,14 @@ RSpec.part do
       expect(failed.stdout.lines(chomp: true).last).to eq "✗ failed: harness/test/run · #{hash} · uncommitted: app/a.txt, memo.txt"
     end
   end
-  requirement "gate は、.gate に @before-push の行が無い場合、merge も before-push も断り、理由を1行で出す" do
+  requirement "gate は、.gate に push の before が無い場合、merge も before-push も断り、理由を1行で出す" do
     it "何も流さずに断る" do
       prepare_merge
       side = add_side
       commit_in(side)
-      world.write("repo/.gate", "@cleanup wt rm\n")
+      world.write("repo/.gate", "merge:\n  after: wt rm\n")
       results = [world.gate("merge", "side"), world.gate("before-push")]
-      expect(results.map { [it.exit_code, it.stderr] }).to eq [[1, "gate: no @before-push line in .gate, nothing to run\n"]] * 2
+      expect(results.map { [it.exit_code, it.stderr] }).to eq [[1, "gate: no push.before command in .gate, nothing to run\n"]] * 2
       expect(world.git(repo, "log", "--format=%s")).to eq "tests\nfirst"
       expect(File.exist?(world.path("ran"))).to be false
     end
@@ -914,14 +1007,23 @@ RSpec.part do
     end
   end
 
-  requirement "gate は、merge で流す検査と @cleanup の行を、取り込みを始めた時点の main の .gate から最後まで使う" do
+  requirement "gate は、merge で流す検査と merge.after のコマンドを、取り込みを始めた時点の main の .gate から最後まで使う" do
     it "最後まで使う" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
       prepare_merge
       side = add_side
       commit_in(side)
       move_main
-      world.write("repo/.gate", "app/** printf '@cleanup wt changed\\n' > ../repo/.gate\n@before-push true\n@cleanup wt rm\n")
+      world.write("repo/.gate", <<~'YAML')
+        check:
+          - run: >-
+              printf 'merge:\n  after: wt changed\npush:\n  before: true\n' > ../repo/.gate
+            when: app/**
+        push:
+          before: "true"
+        merge:
+          after: wt rm
+      YAML
       result = world.gate("merge", "side")
       expect(result.exit_code).to eq 0
       expect(world.read("wt.ran")).to eq "rm side\n"
@@ -1079,7 +1181,7 @@ RSpec.part do
   end
   requirement "gate は、計画かファイルの確認が落ちた場合、check で検査もレビューも始めない" do
     it "どちらも始めない" do
-      world.write("repo/.gate", "app/** touch ../checked\n")
+      world.write("repo/.gate", "check:\n  - run: touch ../checked\n    when: app/**\n")
       open_and_change
       world.write("repo/doc/readme.txt", "outside\n")
       outside = world.gate("check")
@@ -1108,7 +1210,7 @@ RSpec.part do
   def exclude_dotgate = File.write(File.join(repo, ".git/info/exclude"), ".gate\n")
   def counting_check(command = "echo x >> ../runs")
     exclude_dotgate
-    world.write("repo/.gate", "app/** #{command}\n")
+    world.write("repo/.gate", "check:\n  - run: #{command}\n    when: app/**\n")
     open_and_change
   end
   requirement "gate は、HEAD と変更とコマンドが同じなら、直前に通った検査を流し直さない" do
@@ -1127,7 +1229,7 @@ RSpec.part do
   requirement "gate は、直前に落ちた検査を、変更が同じでも流し直す" do
     it "落ちた検査だけ流し直す" do
       exclude_dotgate
-      world.write("repo/.gate", "app/** echo x >> ../passed\napp/** echo x >> ../failed; false\n")
+      world.write("repo/.gate", "check:\n  - run: echo x >> ../passed\n    when: app/**\n  - run: echo x >> ../failed; false\n    when: app/**\n")
       open_and_change
       2.times { expect(world.gate("check").exit_code).to eq 1 }
       expect([runs("passed"), runs("failed")]).to eq [1, 2]
@@ -1155,10 +1257,10 @@ RSpec.part do
     it "変えたコマンドと足したコマンドを流す" do
       counting_check
       2.times { world.gate("check") }
-      world.write("repo/.gate", "app/** echo x >> ../runs\napp/** echo x >> ../added\n")
+      world.write("repo/.gate", "check:\n  - run: echo x >> ../runs\n    when: app/**\n  - run: echo x >> ../added\n    when: app/**\n")
       world.gate("check")
       expect([runs("runs"), runs("added")]).to eq [1, 1]
-      world.write("repo/.gate", "app/** echo y >> ../runs\n")
+      world.write("repo/.gate", "check:\n  - run: echo y >> ../runs\n    when: app/**\n")
       world.gate("check")
       expect(runs("runs")).to eq 2
     end
@@ -1177,7 +1279,7 @@ RSpec.part do
     end
     it "持ち込みのファイルが変わって戻っても流し直す" do
       exclude_dotgate
-      world.write("repo/.gate", "app/** echo x >> ../runs; test -e ../once || { touch ../once; echo late >> doc/readme.txt; }\n")
+      world.write("repo/.gate", "check:\n  - run: echo x >> ../runs; test -e ../once || { touch ../once; echo late >> doc/readme.txt; }\n    when: app/**\n")
       world.write("repo/doc/readme.txt", "memo\n")
       open_and_change
       world.gate("check")
