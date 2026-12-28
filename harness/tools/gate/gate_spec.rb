@@ -32,10 +32,21 @@ class GateWorld < Sandbox
     write("ai/confirm.json", { decisions: [{ finding: "F1", scene: "読む", trace: [{ file: "app/a.txt", line: 1, quote: "changed" }], reason: "目的に反する", required: true }] }.to_json)
   end
   def plan_answers(answer) = write("ai/plan.json", answer.to_json)
-  def rewrite_during_claude(file, text)
+  def before_claude(code)
     script = File.read(path("bin/fake-claude"))
-    rewrite = "File.write(#{File.join(repo, file).inspect}, #{text.inspect})"
-    write("bin/fake-claude", script.sub("\n", "\n#{rewrite}\n"), executable: true)
+    write("bin/fake-claude", script.sub("\n", "\n#{code}\n"), executable: true)
+  end
+  def rewrite_during_claude(file, text) = before_claude("File.write(#{File.join(repo, file).inspect}, #{text.inspect})")
+  def awaited(name) = "200.times { break if File.exist?(#{path(name).inspect}); sleep 0.05 }"
+  def mark_first_confirmation(after:)
+    real = ENV["PATH"].split(":").map { File.join(it, "git") }.find { File.executable?(it) }
+    write("bin/git", <<~SH, executable: true)
+      #!/bin/sh
+      '#{real}' "$@"
+      status=$?
+      case "$*" in *"rev-parse HEAD") test -e '#{path(after)}' && touch '#{path('confirmed')}' ;; esac
+      exit $status
+    SH
   end
   def env
     { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
@@ -249,7 +260,55 @@ RSpec.part do
       expect(JSON.parse(File.read(state_path))["approved_comments"]).to eq []
     end
   end
-  requirement "gate は、検査が全部通ると、計画と差分を review に渡して呼ぶ" do
+  requirement "gate は、check で計画とファイルの確認を通ると、.gate の検査とレビューを同時に始める" do
+    it "検査とレビューが、お互いの始まりを待って通る" do
+      world.write("repo/.gate", "app/** touch ../check-started; for i in $(seq 200); do test -e ../review-started && exit 0; sleep 0.05; done; exit 1\n")
+      open_and_change
+      world.before_claude("#{world.awaited('check-started')}\nabort 'no check' unless File.exist?(#{world.path('check-started').inspect})\nFile.write(#{world.path('review-started').inspect}, '')")
+      result = world.gate("check")
+      expect(result.exit_code).to eq(0), result.output
+    end
+  end
+  requirement "gate は、足したコメントがある場合も、check で検査とレビューを最後まで流し、全部の結果を出す" do
+    it "コメントと検査の失敗と必須の指摘を、1回で全部出す" do
+      world.write("repo/.gate", "app/** echo 検査失敗; false\n")
+      world.review_fails!
+      open_and_change
+      world.write("repo/app/new.rb", "# 足した\nx = 1\n")
+      result = world.gate("check")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("app/new.rb:1", "検査失敗", "required finding: F1")
+    end
+  end
+  requirement "gate は、検査が落ちた場合も、check でレビューの結果を出す" do
+    it "レビューの合格を出し、回数に数えない" do
+      world.write("repo/.gate", "app/** false\n")
+      open_and_change
+      result = world.gate("check")
+      expect(result.exit_code).to eq 1
+      expect(result.output).to include("✗ false", "review   ✓ pass", "not counted")
+      expect(attempts.map { it["failed"] }).to eq [false]
+    end
+    it "レビューも落ちた回は数える" do
+      world.write("repo/.gate", "app/** false\n")
+      world.review_fails!
+      open_and_change
+      expect(world.gate("check").output).to include("attempt 1 of 3")
+      expect(attempts.map { it["failed"] }).to eq [true]
+    end
+  end
+  requirement "gate は、check の画面に、検査の結果、レビューの結果の順に出す" do
+    it "レビューが先に終わっても、検査を先に出す" do
+      world.write("repo/.gate", "app/** for i in $(seq 200); do test -e ../reviewed && exit 0; sleep 0.05; done; exit 1\n")
+      open_and_change
+      world.before_claude("at_exit { File.write(#{world.path('reviewed').inspect}, '') }")
+      result = world.gate("check")
+      expect(result.exit_code).to eq(0), result.output
+      lines = result.stderr.lines
+      expect(lines.index { it.include?("✓ for i in") }).to be < lines.index { it.start_with?("review ") }
+    end
+  end
+  requirement "gate は、check で計画と差分を review に渡して呼ぶ" do
     it "渡して呼ぶ" do
       world.plan("app.yml", purpose: "甲", spec: "乙", design: "丙")
       open_and_change
@@ -306,15 +365,21 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
     end
     it "check の途中でファイルを書き換えて元に戻しても、コミットしない" do
-      world.write("repo/.gate", "app/** printf late >> app/a.txt\n")
+      world.write("repo/.gate", "app/** test -e ../checked || printf late >> app/a.txt; touch ../checked\n")
       open_and_change
-      world.rewrite_during_claude("app/a.txt", "changed\n")
+      fake = File.read(world.path("bin/fake-claude"))
+      world.mark_first_confirmation(after: "checked")
+      world.before_claude("#{world.awaited('confirmed')}\nFile.write(#{File.join(repo, 'app/a.txt').inspect}, \"changed\\n\")")
       changed = world.gate("check")
       expect(changed.exit_code).to eq 1
       expect(changed.stderr).to include("files changed during check (run gate check again)")
       stopped = world.gate("ok")
       expect(stopped.exit_code).to eq 1
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
+      world.write("bin/fake-claude", fake, executable: true)
+      File.delete(world.path("ai/first.prompt"))
+      expect(world.gate("check").exit_code).to eq 0
+      expect(File.exist?(world.path("ai/first.prompt"))).to be true
     end
   end
   requirement "gate は、check の後にコミットが増えると ok を、持ち込みのファイルに触れると check も ok も通さない" do
@@ -913,22 +978,20 @@ RSpec.part do
       expect(result.output).not_to include("optional finding")
     end
   end
-  requirement "gate は、範囲の外の変更か .gate の検査の失敗があると、review を呼ばずに止める" do
-    it "review を呼ばずに止める" do
+  requirement "gate は、計画かファイルの確認が落ちた場合、check で検査もレビューも始めない" do
+    it "どちらも始めない" do
+      world.write("repo/.gate", "app/** touch ../checked\n")
       open_and_change
       world.write("repo/doc/readme.txt", "outside\n")
       outside = world.gate("check")
-      expect(outside.exit_code).to eq 1
-      expect(outside.output).to include("outside scope: doc/readme.txt")
-      expect(File.exist?(world.path("ai/first.prompt"))).to be false
       File.delete(world.path("repo/doc/readme.txt"))
-      world.gate("abort")
-      world.write("repo/.gate", "app/** false\n")
-      open_and_change
-      failed = world.gate("check")
-      expect(failed.exit_code).to eq 1
-      expect(failed.output).to include("✗ false")
-      expect(File.exist?(world.path("ai/first.prompt"))).to be false
+      world.write("repo/doc/readme.txt", "readme.txt\n")
+      world.plan("app.yml", purpose: "別の目的")
+      changed_plan = world.gate("check")
+      expect([outside.exit_code, changed_plan.exit_code]).to eq [1, 1]
+      expect(outside.output).to include("outside scope: doc/readme.txt")
+      expect(changed_plan.output).to include("changed since start")
+      expect([File.exist?(world.path("checked")), File.exist?(world.path("ai/first.prompt"))]).to eq [false, false]
     end
   end
   requirement "gate は、start の後にコミットが増えても、check を打ち直せば、今のコミットとの差だけをコミットする" do

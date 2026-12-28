@@ -22,8 +22,8 @@ class Gate::Check
     @change = @work.own_change
     @checked = @work.proof(@change)
     started_tree = @work.repo.tree_now
-    passed = plan_row && files_row && check_rows && review_row
-    @changed = changed_during_check?
+    passed = plan_row && files_row && checks_and_review_rows
+    @changed = changed_during_check? || @changed_during_checks
     passed &&= !@changed
     @keep_passed_checks = !@changed && @work.repo.tree_now == started_tree
     @work.pass(passed ? @change : nil)
@@ -58,6 +58,23 @@ class Gate::Check
     @screen.rows("files", "#{@change.paths.size} in scope")
   rescue Gate::Failed => e
     @screen.failed("files", e.message)
+  end
+
+  def checks_and_review_rows
+    review = start_review
+    checked = check_rows
+    @changed_during_checks = changed_during_check?
+    reviewed = review_row(review)
+    checked && reviewed
+  end
+
+  def start_review
+    review = Review::DiffReview.new(plan: @plan, change: @change, previous: @work.previous_attempt)
+    @reviewing = true
+    Thread.new do
+      Thread.current.report_on_exception = false
+      review.call
+    end
   end
 
   def check_rows
@@ -96,10 +113,8 @@ class Gate::Check
 
   def last_line(output) = output.gsub(COLOR, "").split(/[\r\n]+/).map(&:strip).reject(&:empty?).last
 
-  def review_row
-    return @screen.failed("review", CHANGED) if changed_during_check?
-    @reviewing = true
-    @review = Review::DiffReview.new(plan: @plan, change: @change, previous: @work.previous_attempt).call
+  def review_row(reviewing)
+    @review = reviewing.value
     return @screen.failed("review", *@review.required_lines, *@review.previous_lines) unless @review.passed?
     @screen.rows("review", "✓ pass", *@review.previous_lines, *@review.optional_lines.map { it.gsub(/\s*[\r\n]\s*/, " ") })
   rescue AskAi::Error => e
@@ -107,6 +122,6 @@ class Gate::Check
   end
 
   def attempt
-    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, "passed_checks" => (@keep_passed_checks ? @passed_checks.to_a : []), **@review.to_h }
+    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, "passed_checks" => (@keep_passed_checks ? @passed_checks.to_a : []), **(@changed ? {} : @review.to_h) }
   end
 end
