@@ -29,15 +29,8 @@ module Talk
       create_replies(name, [{ "text" => text, "at" => Time.now.getlocal(JST).iso8601 }])
     end
 
-    def with_temporary_image
-      image = path(".#{Process.pid}.png")
-      yield image
-    ensure
-      FileUtils.rm_f(image)
-    end
-
-    def write(report, page:, image: nil)
-      file = create(report, page, image)
+    def write(report, page:)
+      file = create(report, page)
       remove_old
       file
     end
@@ -45,20 +38,16 @@ module Talk
     private
 
     # 理由: File.link は同じ名前があると失敗するので、同時に書いても前の報告を上書きしない。名前は秒までなので、次の秒まで待つ
-    def create(report, page, image)
+    def create(report, page)
       temporary = path(".#{Process.pid}.tmp")
       temporary_page = path(".#{Process.pid}.html")
       File.write(temporary_page, page)
       loop do
         now = Time.now.getlocal(JST)
         name = now.strftime("%Y%m%d-%H%M%S")
-        picture = image && { "file" => "#{name}.png", **image.fetch(:size) }
-        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "image" => picture, "page" => "#{name}.html")))
+        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "page" => "#{name}.html")))
         file = path("#{name}.json")
-        links = { temporary_page => path("#{name}.html") }
-        links[image.fetch(:file)] = path("#{name}.png") if image
-        links[temporary] = file
-        return file if link_all(links)
+        return file if link_all(temporary_page => path("#{name}.html"), temporary => file)
         sleep 0.1
       end
     ensure

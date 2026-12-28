@@ -3,7 +3,6 @@ require_relative "failed"
 require_relative "inbox"
 require_relative "page"
 require_relative "report"
-require_relative "screenshot"
 require_relative "show"
 require_relative "shown_report"
 require_relative "space"
@@ -14,10 +13,9 @@ module Talk
       talk - write one report (and its questions) to the report window of this herdr space
       usage: talk < report.md       prints the written report
              talk --html file.html < report.md
-                                    shows file.html as an image above the Markdown of report.md
+                                    puts file.html above the Markdown of report.md on the page
       Each report is also written as one page (<name>.html next to <name>.json): file.html above the Markdown.
       Local images read by file.html are put inside the page, and a missing one is refused.
-      The page reads no other file and no network.
              talk show report.json  shows the page of a written report in this terminal until the page closes
              talk turn report.json  replaces the page that talk show is showing
              talk answered "text"   writes text as the reply to the newest report, prints the written file
@@ -27,9 +25,10 @@ module Talk
       "## #{Report::QUESTION}" must be the last heading. Under it, write one line for one question, or "1. " numbered lines for two or more.
       #{Report::META.keys.join(" and ")} are optional and apply to every question of the report. Everything else is shown as Markdown.
       Questions of the previous report that got no reply are kept after the questions of the new one.
-      file.html is only the content: no <!doctype>, <head> or colors of the page. It is shot #{Screenshot::WIDTH}px wide on a transparent
-      background with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
-      vh, vmin and vmax cannot be used.
+      file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
+      with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
+      Scripts and CSS in file.html work, so things can be clicked and can move.
+      Outside files and the network do not work: the page loads nothing from them. Escape closes the page.
       A sample of file.html, then one of report.md, follows.
     TEXT
 
@@ -71,20 +70,11 @@ module Talk
       inbox = open_inbox
       report = Report.new(@input.read).to_h
       page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).to_html
-      return puts(write_to(inbox, report, page:)) unless @args.first
-      inbox.with_temporary_image do |png|
-        shot = Screenshot.new(@args[1])
-        shot.save(png)
-        puts write_to(inbox, report, page:, image: { file: png, size: { "width" => shot.width, "height" => shot.height } })
-      end
+      report["questions"] += inbox.unanswered_questions
+      puts inbox.write(report, page:)
     end
 
     def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")
-
-    def write_to(inbox, report, page:, image: nil)
-      report["questions"] += inbox.unanswered_questions
-      inbox.write(report, page:, image:)
-    end
 
     def write_answer
       text = @args[1].to_s.strip

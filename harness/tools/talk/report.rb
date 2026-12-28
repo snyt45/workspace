@@ -19,7 +19,7 @@ module Talk
       title = read_title
       sections = split_into_sections
       questions = take_questions(sections)
-      { "title" => title, "at" => nil, "image" => nil, "body" => body_of(sections), "questions" => questions }
+      { "title" => title, "at" => nil, "body" => body_of(sections), "questions" => questions }
     end
 
     private

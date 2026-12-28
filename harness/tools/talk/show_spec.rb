@@ -101,7 +101,7 @@ RSpec.part do
   def write_report(name, page: true)
     File.write(File.join(fake, "#{name}.html"), "<p>#{name}</p>") if page
     file = File.join(fake, "#{name}.json")
-    File.write(file, JSON.generate("title" => "題 #{name}", "body" => "本文 #{name}", "page" => ("#{name}.html" if page)))
+    File.write(file, JSON.generate("title" => "題 #{name}", "image" => { "file" => "#{name}.png" }, "body" => "本文 #{name}", "page" => ("#{name}.html" if page)))
     file
   end
 
