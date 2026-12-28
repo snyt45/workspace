@@ -11,6 +11,8 @@ claude/.claude/settings.json scripts/run_tests.rb test/ruby_tools_test.rb
 nvim/** scripts/run_tests.rb test/nvim
 README.md scripts/run_tests.rb test/nvim/keymaps_test.rb
 zsh/** scripts/run_tests.rb test/zsh
+git/** scripts/run_tests.rb test/app_settings_test.rb
+spaceman/** scripts/run_tests.rb test/app_settings_test.rb
 scripts/** scripts/run_tests.rb test/scripts
 gh-extensions.txt scripts/run_tests.rb test/scripts
 scripts/link.rb scripts/run_tests.rb test/release_age_test.rb

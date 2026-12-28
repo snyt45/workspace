@@ -46,6 +46,11 @@ bundle_id = "com.anthropic.claudefordesktop"
 action = "route"
 workspace = 4
 
+[[rules]]
+bundle_id = "app.projectmeta.projectmeta"
+action = "route"
+workspace = 3
+
 [[workspaces]]
 workspace = 2
 launch = "dev.herdr.app"
