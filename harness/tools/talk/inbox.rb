@@ -16,12 +16,17 @@ module Talk
       raise Failed, "space #{space} は報告の窓を使わない space です（置き場のフォルダがありません: #{@folder}）"
     end
 
-    def unanswered_question
-      name = report_names.last or return nil
-      question = JSON.parse(File.read(path(name)))["question"] or return nil
-      replies = path(replies_name(name))
-      return nil if File.exist?(replies) && !JSON.parse(File.read(replies)).empty?
-      question["text"]
+    def unanswered_questions
+      name = report_names.last or return []
+      return [] unless replies_of(name).empty?
+      questions_of(name).map { it.merge("from" => it["from"] || name.delete_suffix(".json")) }
+    end
+
+    def answer(text)
+      name = report_names.last
+      raise Failed, "space の置き場に報告がありません" unless name
+      raise Failed, "一番新しい報告に質問がありません: #{path(name)}" if questions_of(name).empty?
+      create_replies(name, [{ "text" => text, "at" => Time.now.getlocal(JST).iso8601 }])
     end
 
     def write(report)
@@ -48,6 +53,25 @@ module Talk
       end
     ensure
       FileUtils.rm_f(temporary)
+    end
+
+    def create_replies(name, replies)
+      temporary = path(".#{Process.pid}.tmp")
+      File.write(temporary, JSON.pretty_generate(replies))
+      file = path(replies_name(name))
+      File.link(temporary, file)
+      file
+    rescue Errno::EEXIST
+      raise Failed, "一番新しい報告には、もう返事があります: #{replies_of(name).map { it["text"] }.join(" / ")}"
+    ensure
+      FileUtils.rm_f(temporary)
+    end
+
+    def questions_of(name) = JSON.parse(File.read(path(name))).fetch("questions", [])
+
+    def replies_of(name)
+      file = path(replies_name(name))
+      File.exist?(file) ? JSON.parse(File.read(file)) : []
     end
 
     def remove_old

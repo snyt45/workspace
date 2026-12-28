@@ -44,9 +44,11 @@ RSpec.part do
     result.stderr
   end
 
-  def old_report(number, question: nil, replies: nil)
+  def question(text, due: nil, meanwhile: nil, from: nil) = { "text" => text, "due" => due, "meanwhile" => meanwhile, "from" => from }
+
+  def old_report(number, questions: [], replies: nil)
     name = format("20200101-%06d", number)
-    File.write(File.join(inbox, "#{name}.json"), JSON.generate("title" => "古い#{number}", "question" => question && { "text" => question }))
+    File.write(File.join(inbox, "#{name}.json"), JSON.generate("title" => "古い#{number}", "questions" => questions))
     File.write(File.join(inbox, "#{name}.replies.json"), JSON.generate(replies)) if replies
     name
   end
@@ -58,7 +60,7 @@ RSpec.part do
       expect(result.stdout).to eq "#{inbox}/#{report_names.first}\n"
       expect(Dir.children(inbox)).to eq report_names
       report = reports.first
-      expect(report).to include("title" => "直しの報告", "steps" => [], "body" => "", "question" => nil)
+      expect(report).to include("title" => "直しの報告", "steps" => [], "body" => "", "questions" => [])
       expect(report["at"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00\z/)
       expect(report_names.first).to eq Time.iso8601(report["at"]).strftime("%Y%m%d-%H%M%S.json")
     end
@@ -148,16 +150,31 @@ RSpec.part do
         "    字下げ",
       ).chomp
       expect(report["steps"].size).to eq 1
-      expect(report["question"]).to be_nil
+      expect(report["questions"]).to eq []
     end
   end
 
-  requirement "質問の見出しの中身を、talk は、質問の文・期限・待つ間に進める事に分けて書く" do
-    it "期限と待つ間があれば入れ、無ければ null にする" do
+  requirement "「## 質問」に質問の文が1行ある場合、talk は、質問を1つ書く" do
+    it "文と、期限と待つ間を分けて書き、無ければ null にする" do
       full = written("# 題\n\n```unscope``` を止めます。\n\n## 質問\n\n誰に見てもらいますか？\n期限: 今日まで\n待つ間: ①を直します。\n")
-      expect(full["question"]).to eq("text" => "誰に見てもらいますか？", "due" => "今日まで", "meanwhile" => "①を直します。")
+      expect(full["questions"]).to eq [question("誰に見てもらいますか？", due: "今日まで", meanwhile: "①を直します。")]
       expect(full["body"]).to eq "```unscope``` を止めます。"
-      expect(JSON.parse(File.read(talk(asking).stdout.chomp))["question"]).to eq("text" => "全部残しますか？", "due" => nil, "meanwhile" => nil)
+      File.delete(*Dir.glob(File.join(inbox, "*.json")))
+      expect(written(asking)["questions"]).to eq [question("全部残しますか？")]
+    end
+  end
+
+  requirement "「## 質問」に番号の付いた行が並ぶ場合、talk は、番号を外し、1行を1つの質問として順番どおりに書く" do
+    it "番号を外して、書いた順に並べる" do
+      report = written("# 題\n## 質問\n1. 残しますか？\n2. 誰が見ますか？\n10. いつ出しますか？\n")
+      expect(report["questions"]).to eq ["残しますか？", "誰が見ますか？", "いつ出しますか？"].map { question(it) }
+    end
+  end
+
+  requirement "「## 質問」に期限か待つ間に進める事がある場合、talk は、同じ報告に書かれた質問の全部に、同じ期限と待つ間に進める事を付ける" do
+    it "番号の付いた質問の全部に付ける" do
+      report = written("# 題\n## 質問\n1. 残しますか？\n2. 誰が見ますか？\n期限: 今日\n待つ間: ①を直します。\n")
+      expect(report["questions"]).to eq ["残しますか？", "誰が見ますか？"].map { question(it, due: "今日", meanwhile: "①を直します。") }
     end
   end
 
@@ -168,10 +185,17 @@ RSpec.part do
       end
     end
 
-    it "2行目の文、空の期限、2つ目の期限は、行の番号と中身を伝える" do
+    it "番号の無い2行目、空の期限、2つ目の期限は、行の番号と中身を伝える" do
       ["もう1つの質問？", "期限:", "期限: 明日"].each do |line|
-        expect(refused("# 題\n## 質問\n残しますか？\n期限: 今日\n#{line}\n")).to include("5行目", line)
+        expect(refused("# 題\n## 質問\n残しますか？\n期限: 今日\n#{line}\n")).to include("行目", line)
       end
+    end
+
+    it "番号の並びの中の番号の無い行と、番号だけの行は断る" do
+      ["続きの文", "2. "].each do |line|
+        expect(refused("# 題\n## 質問\n1. 残しますか？\n#{line}\n")).to include("4行目", line)
+      end
+      expect(refused("# 題\n## 質問\n残しますか？\n1. 見ますか？\n")).to include("3行目", "残しますか？")
     end
   end
 
@@ -181,23 +205,83 @@ RSpec.part do
     end
   end
 
-  requirement "1つ前の質問に返事が無い場合、talk は、報告を書いた上で、消えた質問の文を伝える" do
-    it "返事のファイルが無いか空なら、書いた上で伝える" do
+  requirement "返事の無い質問がある間に次を書くと、talk は、全部を最初の報告の名前付きで後ろに順に残す" do
+    it "返事のファイルが無いか空なら、新しい質問の後ろに残し、何も警告しない" do
       [nil, []].each_with_index do |replies, index|
-        old_report(index, question: "前の質問#{index}？", replies:)
-        result = talk("# 次\n")
-        expect(result.exit_code).to eq 0
-        expect(File.exist?(result.stdout.chomp)).to be true
-        expect(result.stderr).to include("窓から消えました", "前の質問#{index}？")
-        File.delete(result.stdout.chomp)
+        name = old_report(index, questions: [question("元の質問？", due: "今日"), question("もっと前の質問？", from: "20190101-000000")], replies:)
+        expect(written(asking)["questions"]).to eq [
+          question("全部残しますか？"),
+          question("元の質問？", due: "今日", from: name),
+          question("もっと前の質問？", from: "20190101-000000"),
+        ]
+        File.delete(*Dir.glob(File.join(inbox, "*.json")))
       end
     end
 
-    it "返事があるか、1つ前に質問が無ければ、何も伝えない" do
-      old_report(0, question: "もっと前の質問？")
-      old_report(1, question: "答えた質問？", replies: [{ "text" => "はい" }])
-      expect(talk("# 次\n").stderr).to eq ""
-      expect(talk("# その次\n").stderr).to eq ""
+    it "続けて書いても、最初の報告の名前のまま残る" do
+      first = File.basename(talk(asking).stdout.chomp, ".json")
+      written("# 次\n")
+      expect(written("# その次\n")["questions"]).to eq [question("全部残しますか？", from: first)]
+    end
+
+    it "1つ前の報告に questions が無ければ、質問が無い物として読む" do
+      File.write(File.join(inbox, "20200101-000000.json"), JSON.generate("title" => "古い", "question" => { "text" => "古い形" }))
+      expect(written("# 次\n")["questions"]).to eq []
+    end
+  end
+
+  requirement "1つ前の報告に返事がある場合、talk は、1つ前の報告の質問を次の報告に残さない" do
+    it "返事があれば残さない" do
+      old_report(0, questions: [question("答えた質問？")], replies: [{ "text" => "はい" }])
+      expect(written("# 次\n")["questions"]).to eq []
+    end
+  end
+
+  requirement "talk answered に答えの文を渡すと、talk は、一番新しい報告の返事として、答えの文と時刻を1件書く" do
+    it "返事のファイルを書いてパスを出し、次の報告に質問を残さない" do
+      old_report(0, questions: [question("前の質問？")])
+      name = old_report(1, questions: [question("残しますか？")])
+      result = talk("", "answered", "全部残す")
+      file = File.join(inbox, "#{name}.replies.json")
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{file}\n", ""]
+      replies = JSON.parse(File.read(file))
+      expect(replies.map { it["text"] }).to eq ["全部残す"]
+      expect(Time.iso8601(replies.first["at"]).utc_offset).to eq 9 * 3600
+      expect(Dir.children(inbox).grep(/tmp/)).to eq []
+      expect(written("# 次\n")["questions"]).to eq []
+    end
+  end
+
+  def refused_answer(*args)
+    before = Dir.children(inbox).sort.to_h { [it, File.read(File.join(inbox, it))] }
+    result = talk("", "answered", *args)
+    expect([result.exit_code, result.stdout]).to eq [1, ""]
+    expect(Dir.children(inbox).sort.to_h { [it, File.read(File.join(inbox, it))] }).to eq before
+    result.stderr
+  end
+
+  requirement "返事がもうある場合の answered を、talk は、何も書かず、ある返事の文を伝えて断る" do
+    it "窓からの返事を残したまま断る" do
+      old_report(0, questions: [question("残しますか？")], replies: [{ "text" => "窓から残す" }])
+      expect(refused_answer("消す")).to include("もう返事", "窓から残す")
+    end
+  end
+
+  requirement "一番新しい報告に質問が無い場合の answered を、talk は、何も書かず、理由を伝えて断る" do
+    it "報告が無い時と、質問が無い時を断る" do
+      expect(refused_answer("はい")).to include("報告がありません")
+      old_report(0, questions: [question("前の質問？")])
+      old_report(1)
+      expect(refused_answer("はい")).to include("質問がありません")
+    end
+  end
+
+  requirement "答えの文が空の場合の answered を、talk は、何も書かず、使い方を伝えて断る" do
+    it "文が無いか、空白だけか、2つ以上なら断る" do
+      old_report(0, questions: [question("残しますか？")])
+      [[], [""], [" "], ["はい", "いいえ"]].each do |args|
+        expect(refused_answer(*args)).to include("usage: talk answered")
+      end
     end
   end
 
@@ -219,14 +303,20 @@ RSpec.part do
     end
   end
 
-  requirement "--help を渡すと、talk は、渡す Markdown の見本を出す" do
+  requirement "--help を渡すと、talk は、複数の質問の形、answered、質問が残ること、見本を出す" do
     it "見本をそのまま渡すと、箱・本文・質問のそろった報告になる" do
       help = talk("", "--help")
       expect(help.exit_code).to eq 0
+      expect(help.stdout).to include('"1. " numbered lines', 'talk answered "text"', "got no reply are kept")
+      old_report(0, questions: [question("残しますか？")])
+      %w[-h --help].each { expect(talk("", "answered", it).stdout).to eq help.stdout }
+      expect(Dir.children(inbox).grep(/replies/)).to eq []
+      File.delete(*Dir.glob(File.join(inbox, "*.json")))
       report = written(help.stdout[/^# .*/m])
       expect(report["steps"].map { it["state"] }).to eq %w[done now next]
       expect(report["body"]).not_to be_empty
-      expect(report["question"].values).to all(be_a(String))
+      expect(report["questions"].size).to eq 2
+      expect(report["questions"].map { it.values_at("text", "due", "meanwhile") }.flatten).to all(be_a(String))
     end
   end
 end

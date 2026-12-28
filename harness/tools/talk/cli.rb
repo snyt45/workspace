@@ -6,12 +6,15 @@ require_relative "space"
 module Talk
   class Cli
     USAGE = <<~TEXT
-      talk - write one report (and one question) to the report window of this herdr space
-      usage: talk < report.md    prints the written file
+      talk - write one report (and its questions) to the report window of this herdr space
+      usage: talk < report.md       prints the written report
+             talk answered "text"   writes text as the reply to the newest report, prints the written file
       The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
       The first line must be "# title". Under "## #{Report::PROGRESS}", #{Report::STATES.invert.map { |state, mark| "\"- [#{mark}]\" is #{state}" }.join(", ")}.
-      "## #{Report::QUESTION}" must be the last heading; #{Report::META.keys.join(" and ")} are optional. Everything else is shown as Markdown. A sample follows.
+      "## #{Report::QUESTION}" must be the last heading. Under it, write one line for one question, or "1. " numbered lines for two or more.
+      #{Report::META.keys.join(" and ")} are optional and apply to every question of the report. Everything else is shown as Markdown.
+      Questions of the previous report that got no reply are kept after the questions of the new one. A sample follows.
     TEXT
 
     SAMPLE = File.join(__dir__, "sample.md")
@@ -22,8 +25,8 @@ module Talk
     end
 
     def call
-      return show_usage if @args == ["-h"] || @args == ["--help"]
-      write_report
+      return show_usage if [["-h"], ["--help"], ["answered", "-h"], ["answered", "--help"]].include?(@args)
+      @args.first == "answered" ? write_answer : write_report
       0
     rescue Failed => e
       warn "talk: #{e.message}"
@@ -39,11 +42,18 @@ module Talk
 
     def write_report
       raise Failed, "usage: talk < report.md (talk --help)" unless @args.empty? && !@input.tty?
-      inbox = Inbox.new(Space.new.name)
+      inbox = open_inbox
       report = Report.new(@input.read).to_h
-      unanswered = inbox.unanswered_question
+      report["questions"] += inbox.unanswered_questions
       puts inbox.write(report)
-      warn "talk: 返事の無いまま、前の質問が窓から消えました: #{unanswered}" if unanswered
     end
+
+    def write_answer
+      text = @args[1].to_s.strip
+      raise Failed, "usage: talk answered \"text\" (talk --help)" unless @args.size == 2 && !text.empty?
+      puts open_inbox.answer(text)
+    end
+
+    def open_inbox = Inbox.new(Space.new.name)
   end
 end

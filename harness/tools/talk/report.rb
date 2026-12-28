@@ -7,6 +7,7 @@ module Talk
     STEP = /\A- \[([ xX~])\] +(.*)\z/
     STATES = { "x" => "done", "~" => "now", " " => "next" }
     META = { "期限" => "due", "待つ間" => "meanwhile" }
+    NUMBERED = /\A\d+\.(?: +|\z)/
     # 理由: CommonMark では、後ろにバッククォートがある ``` の行は、コードの開きでなく行内コード
     FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
 
@@ -20,9 +21,9 @@ module Talk
     def to_h
       title = read_title
       sections = split_into_sections
-      question = take_question(sections)
+      questions = take_questions(sections)
       steps = take_steps(sections)
-      { "title" => title, "at" => nil, "steps" => steps, "body" => body_of(sections), "question" => question }
+      { "title" => title, "at" => nil, "steps" => steps, "body" => body_of(sections), "questions" => questions }
     end
 
     private
@@ -53,28 +54,36 @@ module Talk
       sections
     end
 
-    def take_question(sections)
-      index = sections.index { it.heading == QUESTION } or return nil
+    def take_questions(sections)
+      index = sections.index { it.heading == QUESTION } or return []
       raise Failed, "「## #{QUESTION}」は最後の見出しにしてください" unless index == sections.size - 1
-      parse_question(sections.pop.lines.reject { it.text.strip.empty? })
+      parse_questions(sections.pop.lines.reject { it.text.strip.empty? })
     end
 
-    def parse_question(lines)
-      question = { "text" => nil, "due" => nil, "meanwhile" => nil }
+    def parse_questions(lines)
+      texts = []
+      meta = META.values.to_h { [it, nil] }
+      numbered = lines.any? { it.text.match?(NUMBERED) }
       lines.each do |line|
         label, value = line.text.match(/\A(#{META.keys.join('|')})[:：](.*)\z/)&.captures
-        key = label ? META[label] : "text"
-        value = (value || line.text).strip
-        unknown_line(line) if value.empty? || question[key]
-        question[key] = value
+        if label
+          value = value.strip
+          unknown_line(line) if value.empty? || meta[META[label]]
+          meta[META[label]] = value
+        else
+          unknown_line(line) if numbered ? !line.text.match?(NUMBERED) : !texts.empty?
+          text = line.text.sub(NUMBERED, "").strip
+          unknown_line(line) if text.empty?
+          texts << text
+        end
       end
-      raise Failed, "「## #{QUESTION}」の下に質問の文がありません" unless question["text"]
-      question
+      raise Failed, "「## #{QUESTION}」の下に質問の文がありません" if texts.empty?
+      texts.map { { "text" => it, **meta, "from" => nil } }
     end
 
     def unknown_line(line)
       raise Failed, "「## #{QUESTION}」の#{line.number}行目を直してください: #{line.text}\n" \
-                    "書ける行は、質問の文1行#{META.keys.map { "、「#{it}: 」" }.join}です"
+                    "書ける行は、質問の文1行か「1. 」の形の行の並び#{META.keys.map { "、「#{it}: 」" }.join}です"
     end
 
     def take_steps(sections)
