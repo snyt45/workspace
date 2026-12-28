@@ -18,15 +18,18 @@ module Talk
 
     def unanswered_questions
       name = report_names.last or return []
-      return [] unless replies_of(name).empty?
-      questions_of(name).map { it.merge("from" => it["from"] || name.delete_suffix(".json")) }
+      remaining_of(name).map { it.merge("from" => it["from"] || name.delete_suffix(".json")) }
     end
 
     def answer(text)
       name = report_names.last
       raise Failed, "space の置き場に報告がありません" unless name
       raise Failed, "一番新しい報告に質問がありません: #{path(name)}" if questions_of(name).empty?
-      create_replies(name, [{ "text" => text, "at" => Time.now.getlocal(JST).iso8601 }])
+      reply = { "text" => text, "at" => Time.now.getlocal(JST).iso8601 }
+      replies = replies_of(name)
+      return create_replies(name, [reply]) if replies.empty? && !File.exist?(path(replies_name(name)))
+      refuse_replied(replies) if remaining_of(name).empty?
+      replace_replies(name, [*replies, reply])
     end
 
     def write(report, page:)
@@ -65,16 +68,41 @@ module Talk
       false
     end
 
+    def remaining_of(name)
+      replies = replies_of(name)
+      return questions_of(name) if replies.empty?
+      open = replies.last.fetch("open", [])
+      questions_of(name).select.with_index(1) { |_, number| open.include?(number) }
+    end
+
     def create_replies(name, replies)
+      with_temporary(replies) do |temporary|
+        file = path(replies_name(name))
+        File.link(temporary, file)
+        file
+      end
+    rescue Errno::EEXIST
+      refuse_replied(replies_of(name))
+    end
+
+    def replace_replies(name, replies)
+      with_temporary(replies) do |temporary|
+        file = path(replies_name(name))
+        File.rename(temporary, file)
+        file
+      end
+    end
+
+    def with_temporary(replies)
       temporary = path(".#{Process.pid}.tmp")
       File.write(temporary, JSON.pretty_generate(replies))
-      file = path(replies_name(name))
-      File.link(temporary, file)
-      file
-    rescue Errno::EEXIST
-      raise Failed, "一番新しい報告には、もう返事があります: #{replies_of(name).map { it["text"] }.join(" / ")}"
+      yield temporary
     ensure
       FileUtils.rm_f(temporary)
+    end
+
+    def refuse_replied(replies)
+      raise Failed, "一番新しい報告には、もう返事があります: #{replies.map { it["text"] }.join(" / ")}"
     end
 
     def questions_of(name) = JSON.parse(File.read(path(name))).fetch("questions", [])

@@ -1,9 +1,9 @@
 require_relative "failed"
+require_relative "question"
 
 module Talk
   class Report
-    QUESTION = "質問"
-    META = { "期限" => "due", "待つ間" => "meanwhile" }
+    QUESTION = Question::SECTION
     NUMBERED = /\A\d+\.(?: +|\z)/
     # 理由: CommonMark では、後ろにバッククォートがある ``` の行は、コードの開きでなく行内コード
     FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
@@ -56,15 +56,48 @@ module Talk
     end
 
     def parse_questions(lines)
+      lines.any? { heading?(it) } ? parse_titled(lines) : parse_single_lines(lines)
+    end
+
+    def parse_titled(lines)
+      refuse_mixed_forms(lines)
+      refuse_fences(lines)
+      lines.slice_before { heading?(it) }.each_with_object([]) do |(heading, *body), questions|
+        add_question(questions, heading, Question.new(heading, body))
+      end
+    end
+
+    def refuse_mixed_forms(lines)
+      line = heading?(lines.first) ? lines.find { it.text.match?(NUMBERED) } : lines.first
+      return unless line
+      raise Failed, "「## #{QUESTION}」は、「### 題」の形か1行の質問の形の、どちらかにそろえてください（#{line.number}行目）"
+    end
+
+    def refuse_fences(lines)
+      fence = lines.find { it.text.match?(FENCE) }
+      raise Failed, Question.broken(fence) if fence
+    end
+
+    def add_question(questions, heading, question)
+      hash = question.to_h
+      if questions.any? { it["text"] == question.title }
+        raise Failed, "同じ題の質問があります（#{heading.number}行目: #{question.title}）"
+      end
+      questions << hash
+    end
+
+    def heading?(line) = line.text.match?(Question::HEADING)
+
+    def parse_single_lines(lines)
       texts = []
-      meta = META.values.to_h { [it, nil] }
+      meta = Question::META.values.to_h { [it, nil] }
       numbered = lines.any? { it.text.match?(NUMBERED) }
       lines.each do |line|
-        label, value = line.text.match(/\A(#{META.keys.join('|')})[:：](.*)\z/)&.captures
+        label, value = line.text.match(Question::META_LINE)&.captures
         if label
           value = value.strip
-          unknown_line(line) if value.empty? || meta[META[label]]
-          meta[META[label]] = value
+          unknown_line(line) if value.empty? || meta[Question::META[label]]
+          meta[Question::META[label]] = value
         else
           unknown_line(line) if numbered ? !line.text.match?(NUMBERED) : !texts.empty?
           text = line.text.sub(NUMBERED, "").strip
@@ -77,8 +110,8 @@ module Talk
     end
 
     def unknown_line(line)
-      raise Failed, "「## #{QUESTION}」の#{line.number}行目を直してください: #{line.text}\n" \
-                    "書ける行は、質問の文1行か「1. 」の形の行の並び#{META.keys.map { "、「#{it}: 」" }.join}です"
+      raise Failed, "#{Question.broken(line)}\n" \
+                    "書ける行は、質問の文1行か「1. 」の形の行の並び#{Question::META.keys.map { "、「#{it}: 」" }.join}です"
     end
 
     def body_of(sections)

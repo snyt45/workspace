@@ -190,8 +190,8 @@ RSpec.part do
     end
   end
 
-  requirement "1つ前の報告に返事がある場合、talk は、1つ前の報告の質問を次の報告に残さない" do
-    it "返事があれば残さない" do
+  requirement "1つ前の報告に open の無い返事がある場合、talk は、1つ前の報告の質問を次の報告に残さない" do
+    it "open の無い返事があれば残さない" do
       old_report(0, questions: [question("答えた質問？")], replies: [{ "text" => "はい" }])
       expect(written("# 次\n")["questions"]).to eq []
     end
@@ -220,7 +220,7 @@ RSpec.part do
     result.stderr
   end
 
-  requirement "返事がもうある場合の answered を、talk は、何も書かず、ある返事の文を伝えて断る" do
+  requirement "残りの質問が無い場合の answered を、talk は、何も書かず、ある返事の文を伝えて断る" do
     it "窓からの返事を残したまま断る" do
       old_report(0, questions: [question("残しますか？")], replies: [{ "text" => "窓から残す" }])
       expect(refused_answer("消す")).to include("もう返事", "窓から残す")
@@ -267,11 +267,181 @@ RSpec.part do
     end
   end
 
+  def topic(text, why: nil, answers: [], due: nil, meanwhile: nil, from: nil)
+    { "text" => text, "why" => why, "answers" => answers, "due" => due, "meanwhile" => meanwhile, "from" => from }
+  end
+
+  def asked(*lines) = markdown("# 相談", "", "## 質問", *lines)
+
+  requirement "「## 質問」の下に「### 題」がある場合、talk は、題、材料、答え、期限、待つ間を分けて書く" do
+    it "質問ごとに、材料の行をつなぎ、答えを順に並べ、期限と待つ間を直前の質問だけに付ける" do
+      report = written(asked("### herdr-mods の push", "4件は動いています。", "", "main へ送ります。", "- 4件を main に push する", "- まだしない",
+                             "期限: 今日まで", "待つ間: テストを直します。", "### 設定の保存", "- コミットする", "- 戻す", "- 後で決める"))
+      expect(report["questions"]).to eq [
+        topic("herdr-mods の push", why: "4件は動いています。main へ送ります。", answers: ["4件を main に push する", "まだしない"], due: "今日まで", meanwhile: "テストを直します。"),
+        topic("設定の保存", answers: ["コミットする", "戻す", "後で決める"]),
+      ]
+      expect(report["questions"].first.keys).to eq %w[text why answers due meanwhile from]
+      expect(report["body"]).to eq ""
+    end
+  end
+
+  requirement "材料の無い質問がある場合、talk は、why を null にして報告を書く" do
+    it "答えだけの質問を書く" do
+      expect(written(asked("### 保存", "- 保存する", "- 戻す"))["questions"]).to eq [topic("保存", answers: ["保存する", "戻す"])]
+    end
+  end
+
+  requirement "答えの無い質問がある場合、talk は、answers を空の並びにして報告を書く" do
+    it "材料だけの質問と、題だけの質問を書く" do
+      expect(written(asked("### 名前", "何にしますか。", "### 色"))["questions"]).to eq [topic("名前", why: "何にしますか。"), topic("色")]
+    end
+  end
+
+  requirement "題・材料・答えにバッククォートがある場合、talk は、バッククォートを外して JSON に書く" do
+    it "3つの所から外して、外した後の字数で数える" do
+      report = written(asked("### `abcdefgh`の`push`", "`main` へ送ります。", "- `push` する", "- まだしない"))
+      expect(report["questions"]).to eq [topic("abcdefghのpush", why: "main へ送ります。", answers: ["push する", "まだしない"])]
+    end
+  end
+
+  requirement "1行の質問の形の報告を渡されると、talk は、why と answers を付けずに、今と同じ JSON を書く" do
+    it "text、due、meanwhile、from だけを書き、バッククォートも残す" do
+      questions = written(asked("1. `main` に送りますか？", "2. 残しますか？", "期限: 今日"))["questions"]
+      expect(questions).to eq [question("`main` に送りますか？", due: "今日"), question("残しますか？", due: "今日")]
+      expect(questions.first.keys).to eq %w[text due meanwhile from]
+    end
+  end
+
+  requirement "「### 題」の形と1行の質問の形が混ざる場合、talk は、行の番号とそろえる形を伝えて断る" do
+    it "「### 」の前の行と、「### 」の下の番号の行を、行の番号で断る" do
+      { ["残しますか？", "### 保存"] => 4, ["1. 残しますか？", "### 保存"] => 4, ["期限: 今日", "### 保存"] => 4,
+        ["### 保存", "1. 残しますか？"] => 5 }.each do |lines, number|
+        expect(refused(asked(*lines))).to eq "talk: 「## 質問」は、「### 題」の形か1行の質問の形の、どちらかにそろえてください（#{number}行目）\n"
+      end
+    end
+  end
+
+  requirement "題が空か16字を超える場合、talk は、題は1〜16字だと伝える文を出して断る" do
+    it "半角を0.5字と数え、16字までは通す" do
+      { "###" => "", "### " => "", "### ``" => "", "### #{'あ' * 17}" => "あ" * 17, "### #{'a' * 33}" => "a" * 33 }.each do |line, title|
+        expect(refused(asked(line))).to eq "talk: 質問の題は1〜16字にしてください（4行目: #{title}）\n"
+      end
+      title = "#{'あ' * 15}ｱa"
+      expect(written(asked("### #{title}"))["questions"]).to eq [topic(title)]
+    end
+  end
+
+  requirement "同じ題の質問が2つある場合、talk は、同じ題があると伝える文を出して断る" do
+    it "2つ目の行の番号と題を出す" do
+      expect(refused(asked("### 保存", "### `保存`"))).to eq "talk: 同じ題の質問があります（5行目: 保存）\n"
+    end
+  end
+
+  requirement "材料が60字を超える場合、talk は、今の字数と、残りを本文に書くように求める文を出して断る" do
+    it "行をつないだ字数を、半角を0.5字として数え、60字までは通す" do
+      expect(refused(asked("### 保存", "あ" * 40, "い" * 20, "a"))).to eq "talk: 質問の材料は60字までにしてください（保存: 今60.5字）。残りは本文に書いてください\n"
+      expect(refused(asked("### 保存", "あ" * 61))).to include("今61字")
+      expect(written(asked("### 保存", "あ" * 59, "aa"))["questions"].first["why"]).to eq "#{'あ' * 59}aa"
+    end
+  end
+
+  requirement "答えが1個か4個以上の場合、talk は、答えを2〜3個にするか書かないように求める文を出して断る" do
+    it "1個と4個を、題を付けて断る" do
+      [["一"], %w[一 二 三 四]].each do |answers|
+        expect(refused(asked("### 保存", *answers.map { "- #{it}" }))).to eq "talk: 答えは2〜3個にするか、書かないでください（保存）\n"
+      end
+    end
+  end
+
+  requirement "答えが12字を超える場合、talk は、答えは12字までだと伝える文を出して断る" do
+    it "半角を0.5字と数え、12字までは通す" do
+      expect(refused(asked("### 保存", "- #{'あ' * 13}", "- 戻す"))).to eq "talk: 答えは12字までにしてください（5行目: #{'あ' * 13}）\n"
+      expect(written(asked("### 保存", "- #{'あ' * 11}aa", "- 戻す"))["questions"].first["answers"].size).to eq 2
+    end
+  end
+
+  requirement "答えが ok・はい・いいえ・yes・no の場合、talk は、する事を名指しにするように求めて断る" do
+    it "大文字も断る" do
+      %w[ok OK はい いいえ yes Yes no NO `ok`].each do |answer|
+        expect(refused(asked("### 保存", "- 保存する", "- #{answer}")))
+          .to eq "talk: 答えは、する事を名指しにしてください。例「push する」（6行目: #{answer.delete('`')}）\n"
+      end
+    end
+  end
+
+  requirement "1つの質問に同じ答えが2つある場合、talk は、同じ答えがあると伝える文を出して断る" do
+    it "2つ目の行の番号と答えを出し、別の質問の同じ答えは通す" do
+      expect(refused(asked("### 保存", "- 戻す", "- `戻す`"))).to eq "talk: 同じ答えがあります（6行目: 戻す）\n"
+      expect(written(asked("### a", "- 戻す", "- 残す", "### b", "- 戻す", "- 残す"))["questions"].size).to eq 2
+    end
+  end
+
+  requirement "「### 題」の質問にコードの囲みか、空か2つ目の期限があると、talk は、直す行を出して断る" do
+    it "コードの囲み、空の答え、空か2つ目の期限と待つ間を、行の番号と中身を付けて断る" do
+      [["```"], ["~~~"], ["- "], ["期限:"], ["待つ間:"], ["期限: 今日", "期限: 明日"], ["待つ間: a", "待つ間: b"]].each do |lines|
+        expect(refused(asked("### 保存", *lines))).to eq "talk: 「## 質問」の#{4 + lines.size}行目を直してください: #{lines.last}\n"
+      end
+    end
+  end
+
+  def left_report(replies)
+    old_report(0, questions: [topic("一", answers: %w[a b]), topic("二", why: "材料", answers: %w[c d]), topic("三", from: "20190101-000000")], replies:)
+  end
+
+  requirement "前の報告の最後の返事に open の番号がある場合、talk は、open の質問だけを次の報告に残す" do
+    it "材料と答えを付けたまま、最後の返事の番号の質問を残し、次の次にも残す" do
+      name = left_report([{ "text" => "x", "open" => [1, 2, 3] }, { "text" => "y", "open" => [2, 3] }])
+      left = [topic("二", why: "材料", answers: %w[c d], from: name), topic("三", from: "20190101-000000")]
+      expect(written("# 次\n")["questions"]).to eq left
+      expect(written("# その次\n")["questions"]).to eq left
+    end
+  end
+
+  requirement "前の報告の最後の返事に open が無い場合、talk は、前の報告の質問を次の報告に残さない" do
+    it "前の返事に open があっても、最後の返事に無いか空なら残さない" do
+      [{ "text" => "y" }, { "text" => "y", "open" => [] }].each do |last|
+        left_report([{ "text" => "x", "open" => [2] }, last])
+        expect(written("# 次\n")["questions"]).to eq []
+        File.delete(*Dir.glob(File.join(inbox, "*.json")))
+      end
+    end
+  end
+
+  requirement "前の報告の残りの質問と、新しい質問の題が同じ場合、talk は、新しい質問だけを報告に書く" do
+    it "同じ題の残りは移さず、ほかの残りは後ろに残す" do
+      name = left_report([{ "text" => "x", "open" => [2, 3] }])
+      expect(written(asked("### 二", "書き直し"))["questions"]).to eq [topic("二", why: "書き直し"), topic("三", from: "20190101-000000")]
+      expect(name).not_to be_empty
+    end
+  end
+
+  requirement "一部の質問にだけ答えた報告に talk answered を打つと、talk は、open の無い返事を1件足す" do
+    it "前の返事を残して足し、次の報告に質問を残さない" do
+      name = left_report([{ "text" => "窓から", "open" => [2] }])
+      file = File.join(inbox, "#{name}.replies.json")
+      result = talk("", "answered", "端末で答えた")
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{file}\n", ""]
+      replies = JSON.parse(File.read(file))
+      expect(replies.map { it["text"] }).to eq ["窓から", "端末で答えた"]
+      expect(replies.last.keys).to eq %w[text at]
+      expect(Dir.children(inbox).grep(/tmp/)).to eq []
+      expect(written("# 次\n")["questions"]).to eq []
+    end
+  end
+
+  requirement "残りの質問が無い報告に talk answered を打つと、talk は、今と同じ文で断る" do
+    it "最後の返事の open が空なら、返事を足さない" do
+      left_report([{ "text" => "窓から", "open" => [2] }, { "text" => "残りも", "open" => [] }])
+      expect(refused_answer("消す")).to include("もう返事があります: 窓から / 残りも")
+    end
+  end
+
   requirement "--help を渡すと、talk は、複数の質問の形、answered、質問が残ること、見本を出す" do
     it "見本をそのまま渡すと、本文と質問のそろった報告になる" do
       help = talk("", "--help")
       expect(help.exit_code).to eq 0
-      expect(help.stdout).to include('"1. " numbered lines', 'talk answered "text"', "got no reply are kept")
+      expect(help.stdout).to include("### ", '"1. " numbered lines', 'talk answered "text"', "got no reply are kept")
       old_report(0, questions: [question("残しますか？")])
       %w[-h --help].each { expect(talk("", "answered", it).stdout).to eq help.stdout }
       expect(Dir.children(inbox).grep(/replies/)).to eq []
@@ -281,7 +451,8 @@ RSpec.part do
       report = written(help.stdout[/^# .*/m])
       expect(report["body"]).not_to be_empty
       expect(report["questions"].size).to eq 2
-      expect(report["questions"].map { it.values_at("text", "due", "meanwhile") }.flatten).to all(be_a(String))
+      expect(report["questions"].map { it.values_at("text", "why", "due", "meanwhile") }.flatten).to all(be_a(String))
+      expect(report["questions"].map { it["answers"].size }).to all(be_between(2, 3))
     end
   end
 

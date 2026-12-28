@@ -22,9 +22,13 @@ module Talk
       The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
       The first line must be "# title".
-      "## #{Report::QUESTION}" must be the last heading. Under it, write one line for one question, or "1. " numbered lines for two or more.
-      #{Report::META.keys.join(" and ")} are optional and apply to every question of the report. Everything else is shown as Markdown.
+      "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question:
+      the lines of the block are the material to choose from, and each "- " line is an answer (the first one is your proposal).
+      #{Question::META.keys.map { "\"#{it}: \"" }.join(" and ")} belong to the question above them. Material, answers and both of these are optional.
+      Widths, a half-width character counting 0.5: title 1-#{Question::TITLE_WIDTH}, material #{Question::WHY_WIDTH}, answer #{Question::ANSWER_WIDTH}; 2 or 3 answers, or none.
+      The one-line form also works (one line, or "1. " numbered lines; #{Question::META.keys.join(" and ")} then apply to all). Everything else is shown as Markdown.
       Questions of the previous report that got no reply are kept after the questions of the new one.
+      After a reply to only some of them, the rest are kept (a new question with the same title replaces one).
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
       with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
       Scripts and CSS in file.html work, so things can be clicked and can move.
@@ -70,7 +74,8 @@ module Talk
       inbox = open_inbox
       report = Report.new(@input.read).to_h
       page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).to_html
-      report["questions"] += inbox.unanswered_questions
+      titles = report["questions"].map { it["text"] }
+      report["questions"] += inbox.unanswered_questions.reject { titles.include?(it["text"]) }
       puts inbox.write(report, page:)
     end
 
