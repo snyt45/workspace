@@ -1,0 +1,21 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+{{style}}html{background:var(--bg);color-scheme:dark}
+body{margin:0 auto;max-width:{{width}}px;padding:20px {{side}}px 48px;overflow-wrap:anywhere}
+a{color:var(--term)}
+blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--bd);color:var(--muted)}
+hr{border:0;border-top:1px solid var(--bd);margin:20px 0}
+img{max-width:100%}
+.talk-title{margin:0 0 16px}
+.talk-html+.talk-body:not(:empty){margin-top:24px;border-top:1px solid var(--bd);padding-top:8px}
+</style>
+<script>addEventListener("keydown",(e)=>{if(e.key==="Escape")window.close()},true)</script>
+</head><body>
+<h1 class="talk-title">{{title}}</h1>
+{{html}}<div class="talk-body">
+{{body}}
+</div>
+</body></html>

@@ -36,8 +36,8 @@ module Talk
       FileUtils.rm_f(image)
     end
 
-    def write(report, image: nil)
-      file = create(report, image)
+    def write(report, page:, image: nil)
+      file = create(report, page, image)
       remove_old
       file
     end
@@ -45,28 +45,34 @@ module Talk
     private
 
     # 理由: File.link は同じ名前があると失敗するので、同時に書いても前の報告を上書きしない。名前は秒までなので、次の秒まで待つ
-    def create(report, image)
+    def create(report, page, image)
       temporary = path(".#{Process.pid}.tmp")
+      temporary_page = path(".#{Process.pid}.html")
+      File.write(temporary_page, page)
       loop do
         now = Time.now.getlocal(JST)
         name = now.strftime("%Y%m%d-%H%M%S")
         picture = image && { "file" => "#{name}.png", **image.fetch(:size) }
-        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "image" => picture)))
+        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "image" => picture, "page" => "#{name}.html")))
         file = path("#{name}.json")
-        return file if link_report(temporary, file, image && image.fetch(:file), path("#{name}.png"))
+        links = { temporary_page => path("#{name}.html") }
+        links[image.fetch(:file)] = path("#{name}.png") if image
+        links[temporary] = file
+        return file if link_all(links)
         sleep 0.1
       end
     ensure
-      FileUtils.rm_f(temporary)
+      FileUtils.rm_f([temporary, temporary_page])
     end
 
-    def link_report(temporary, file, image, picture)
-      File.link(image, picture) if image
-      linked_picture = !!image
-      File.link(temporary, file)
-      true
+    def link_all(links)
+      linked = []
+      links.each do |source, target|
+        File.link(source, target)
+        linked << target
+      end
     rescue Errno::EEXIST
-      FileUtils.rm_f(picture) if linked_picture
+      FileUtils.rm_f(linked)
       false
     end
 
@@ -91,7 +97,7 @@ module Talk
 
     def remove_old
       report_names[...-KEEP]&.each do |name|
-        FileUtils.rm_f([path(name), path(replies_name(name)), path(name.sub(/\.json\z/, ".png"))])
+        FileUtils.rm_f([path(name), path(replies_name(name)), path(name.sub(/\.json\z/, ".png")), path(name.sub(/\.json\z/, ".html"))])
       end
     end
 

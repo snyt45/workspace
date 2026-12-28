@@ -2,17 +2,17 @@ require "erb"
 require "fileutils"
 require "tmpdir"
 require_relative "failed"
+require_relative "fragment"
+require_relative "page"
 
 module Talk
   class Screenshot
-    WIDTH = 824
+    WIDTH = Page::WIDTH
     SCALE = 2
     SECONDS = 15
     CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
     SCAFFOLD = File.join(__dir__, "scaffold.html")
     SIZE = /<html[^>]* data-talk-size="(\d+),(\d+)"/
-    FONT = File.read(SCAFFOLD).match(/font:(?<size>\d+px)\S* "(?<name>[^"]+)"/).then { "#{it[:name]} #{it[:size]}" }
-    COLORS = File.read(SCAFFOLD)[/:root\{(.*?)\}/, 1].scan(/--[\w-]+/).join(" ")
     STYLES = /<style\b.*?<\/style>|\sstyle\s*=\s*(?:"[^"]*"|'[^']*')/mi
     VIEWPORT_HEIGHT = /\d[dsl]?v(?:h|min|max)\b/i
     PNG_END = "IEND\xAE\x42\x60\x82".b
@@ -40,9 +40,7 @@ module Talk
     private
 
     def read_fragment
-      raise Failed, "HTML のファイルがありません: #{@html_file}" unless File.file?(@html_file)
-      fragment = File.read(@html_file)
-      raise Failed, "HTML のファイルが空です: #{@html_file}" if fragment.strip.empty?
+      fragment = Fragment.read(@html_file)
       raise Failed, "HTML の style で、窓の高さで変わる単位（vh・vmin・vmax）は使えません" if fragment.scan(STYLES).join.match?(VIEWPORT_HEIGHT)
       fragment
     end
@@ -50,7 +48,7 @@ module Talk
     def write_page(folder, fragment)
       base = "file://#{File.dirname(@html_file).split('/').map { ERB::Util.url_encode(it) }.join('/')}/"
       page = File.join(folder, "page.html")
-      values = { "{{base}}" => base, "{{width}}" => WIDTH.to_s, "{{fragment}}" => fragment }
+      values = { "{{base}}" => base, "{{style}}" => Page::STYLE, "{{width}}" => WIDTH.to_s, "{{fragment}}" => fragment }
       File.write(page, File.read(SCAFFOLD).gsub(Regexp.union(values.keys), values))
       page
     end

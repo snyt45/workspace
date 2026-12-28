@@ -1,3 +1,4 @@
+require "socket"
 require "time"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
@@ -58,7 +59,7 @@ RSpec.part do
       result = talk("# 直しの報告\n")
       expect([result.exit_code, result.stderr]).to eq [0, ""]
       expect(result.stdout).to eq "#{inbox}/#{report_names.first}\n"
-      expect(Dir.children(inbox)).to eq report_names
+      expect(Dir.children(inbox).sort).to eq [report_names.first.sub("json", "html"), report_names.first]
       report = reports.first
       expect(report).to include("title" => "直しの報告", "image" => nil, "body" => "", "questions" => [])
       expect(report["at"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00\z/)
@@ -247,12 +248,13 @@ RSpec.part do
   requirement "報告が30件を超える場合、talk は、古い報告を返事ごと消して30件にする" do
     it "新しい30件と、残す報告の返事だけを残す" do
       names = (0...31).map { old_report(it, replies: []) }
-      names.each { File.write(File.join(inbox, "#{it}.png"), "png") }
+      names.each { |name| %w[png html].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
       talk("# 次\n")
       expect(report_names.size).to eq 30
       expect(report_names.first).to eq "#{names[2]}.json"
       expect(Dir.children(inbox).grep(/replies/).sort).to eq names.drop(2).map { "#{it}.replies.json" }
       expect(Dir.children(inbox).grep(/png/).sort).to eq names.drop(2).map { "#{it}.png" }
+      expect(Dir.children(inbox).grep(/html/).sort[...-1]).to eq names.drop(2).map { "#{it}.html" }
     end
   end
 
@@ -260,7 +262,8 @@ RSpec.part do
     it "続けて書いた3件が、別々のファイルに残る" do
       %w[一 二 三].map { |title| Thread.new { talk("# #{title}\n") } }.each(&:join)
       expect(reports.map { it["title"] }).to contain_exactly("一", "二", "三")
-      expect(Dir.children(inbox).size).to eq 3
+      expect(Dir.children(inbox).size).to eq 6
+      expect(reports.map { File.read(File.join(inbox, it["page"]))[%r{<title>(.*)</title>}, 1] }).to eq reports.map { it["title"] }
     end
   end
 
@@ -314,14 +317,127 @@ RSpec.part do
       expect(report).to include("image" => { "file" => "#{name}.png", "width" => 824, "height" => 320 }, "body" => "`パス`")
       expect(png_size(File.join(inbox, "#{name}.png"))).to eq [1648, 640]
       expect(File.binread(File.join(inbox, "#{name}.png"), 26).getbyte(25)).to eq 6
-      expect(Dir.children(inbox).sort).to eq ["#{name}.json", "#{name}.png"]
+      expect(Dir.children(inbox).sort).to eq ["#{name}.html", "#{name}.json", "#{name}.png"]
     end
 
     it "続けて書いた報告の画像は、それぞれの報告の名前になる" do
       file = html("<p>中身</p>")
       2.times { expect(talk("# 題\n", "--html", file, env: working_chrome).exit_code).to eq 0 }
       expect(reports.map { it["image"]["file"] }).to eq report_names.map { it.sub("json", "png") }
-      expect(Dir.children(inbox).size).to eq 4
+      expect(Dir.children(inbox).size).to eq 6
+    end
+  end
+
+  def page = File.read(File.join(inbox, reports.last["page"]))
+
+  def chrome_app = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+  def dom_of(html)
+    file = sandbox.write("probe.html", html)
+    dom = sandbox.run([chrome_app, "--headless=new", "--user-data-dir=#{sandbox.folder('profile')}", "--no-first-run", "--use-mock-keychain",
+                       "--dump-dom", "file://#{file}"]).stdout
+    expect(dom).to include("</html>")
+    dom
+  end
+
+  def with_html(content) = talk("# 題\n\n本文の段落\n", "--html", html(content), env: working_chrome)
+
+  requirement "報告を書くと、talk は、報告の隣に同じ名前のページを1つ残し、JSON の page にページのファイル名を書く" do
+    it "題を入れ、質問は入れない" do
+      written(asking)
+      expect(reports.first["page"]).to eq report_names.first.sub("json", "html")
+      expect(page).to include("<title>相談</title>")
+      expect(page).not_to include("全部残しますか？")
+    end
+  end
+
+  requirement "--html を付けると、talk は、ページの上に HTML の中身を、下に Markdown の本文を置く" do
+    it "HTML の中身を、本文より前にそのまま置く" do
+      content = %(<p onclick="go()">中身</p><script>const go = () => "{{body}}"</script>)
+      expect(with_html(content).exit_code).to eq 0
+      expect(page.index(content)).to be < page.index("本文の段落")
+    end
+  end
+
+  requirement "--html の HTML に閉じ忘れがある場合も、talk は、下に Markdown の本文が見えるページを残す" do
+    it "本物の Chrome で、閉じ忘れたコメントや要素の後ろに、本文の段落がある" do
+      ["<p>a</p><!-- memo", "<style>p{color:red}", "<script>let a = 1", "<textarea>x"].each do |content|
+        expect(with_html(content).exit_code).to eq 0
+        expect(dom_of(page)).to match(%r{<div class="talk-body">\s*<p>本文の段落</p>})
+      end
+    end
+  end
+
+  requirement "--html を付けない場合、talk は、ページに Markdown の本文を見出し・表・コード・箇条書き・リンクの形で置く" do
+    it "それぞれの要素にする" do
+      written(markdown("# 題", "## 見出し", "", "| a |", "|---|", "| b |", "", "```", "x < y", "```", "", "- 項目", "", "[先](https://example.com/)"))
+      expect(page).to include("<h2>見出し</h2>", "<td>b</td>", "<pre><code>x &lt; y\n</code></pre>", "<li>項目</li>", '<a href="https://example.com/">先</a>')
+    end
+  end
+
+  requirement "HTML が手元の画像を読んでいる場合、talk は、画像をページの中に埋め込む" do
+    it "img、srcset、CSS の url()、SVG の image、video の poster の画像を data: にし、data: と # はそのままにする" do
+      sandbox.write("絵 1.png", "PNG")
+      sandbox.write("b.svg", "SVG")
+      content = <<~HTML
+        <img src="%E7%B5%B5%201.png"><img src='絵 1.png?v=2' srcset="絵%201.png 1x, data:image/png;base64,AA== 2x">
+        <style>.a{background:url(絵%201.png)}.b{fill:url(#grad)}/* url(none.png) */</style>
+        <div style="background:url(&quot;b.svg#i&quot;)"></div><svg><image href=b.svg /><feImage xlink:href="b.svg" /></svg><video poster="#{sandbox.path('b.svg')}"></video>
+        <script>const tag = '<img src="none.png">'</script><a href="other.md">次</a><!-- <img src="none.png"> -->
+      HTML
+      expect(with_html(content).stderr).to eq ""
+      png = "data:image/png;base64,UE5H"
+      svg = "data:image/svg+xml;base64,U1ZH"
+      expect(page).to include(%(<img src="#{png}"><img src="#{png}" srcset="#{png} 1x, data:image/png;base64,AA== 2x">))
+      expect(page).to include(%(.a{background:url("#{png}")}.b{fill:url(#grad)}/* url(none.png) */))
+      expect(page).to include(%(style="background:url(&quot;#{svg}#i&quot;)"), %(<image href="#{svg}" /><feImage xlink:href="#{svg}" />), %(<video poster="#{svg}">))
+      expect(page).to include(%(const tag = '<img src="none.png">'), %(<a href="other.md">), %(<!-- <img src="none.png"> -->))
+    end
+  end
+
+  requirement "HTML が読む手元の画像が無い場合、talk は、無い画像の名前を出し、何も書かずに失敗で終わる" do
+    it "どの書き方の画像でも、名前を出して断る" do
+      ['<img src="none.png">', '<img srcset="none.png 2x">', "<style>a{background:url('none.png')}</style>"].each do |content|
+        expect(refused("# 題\n", args: ["--html", html(content)])).to include("画像がありません", "none.png")
+      end
+      expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  requirement "HTML が外を読む場合も、talk は、ページの外のファイルとネットワークを読まないページを残す" do
+    it "本物の Chrome で開いても、手元のスクリプトは動かず、ネットワークにはつながない" do
+      server = TCPServer.new("127.0.0.1", 0)
+      outside = sandbox.write("outside.js", "document.body.dataset.read = 'yes'")
+      url = "http://127.0.0.1:#{server.addr[1]}/a.png"
+      expect(with_html(%(<script src="#{outside}"></script><img src="#{url}">)).exit_code).to eq 0
+      expect(dom_of(page)).not_to include("data-read")
+      expect(server.accept_nonblock(exception: false)).to eq :wait_readable
+    ensure
+      server&.close
+    end
+  end
+
+  requirement "ページを開いている間に Escape が押された場合に閉じるよう、talk は、ページに window.close() を呼ぶ処理を入れる" do
+    it "本物の Chrome で、Escape を押すと window.close() を呼ぶ" do
+      written("# 題\n")
+      probe = <<~JS
+        <script>
+        window.close=()=>{document.body.dataset.closed="yes"};
+        addEventListener("load",()=>dispatchEvent(new KeyboardEvent("keydown",{key:"Escape"})));
+        </script></body>
+      JS
+      expect(dom_of(page.sub("</body>", probe))).to include('data-closed="yes"')
+    end
+  end
+
+  requirement "markdown-exit が入っていない場合、talk は、入れるために打つコマンドを出し、何も書かずに失敗で終わる" do
+    it "部品の無い置き場の talk を打つと、mise のコマンドを出す" do
+      copy = sandbox.folder("copy/harness/tools")
+      %w[talk lib].each { FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools", it), copy) }
+      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("markdown-exit", "mise -C #{sandbox.path('copy')} run agent-files-render")
+      expect(Dir.children(inbox)).to eq []
     end
   end
 

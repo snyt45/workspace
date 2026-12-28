@@ -1,5 +1,6 @@
 require_relative "failed"
 require_relative "inbox"
+require_relative "page"
 require_relative "report"
 require_relative "screenshot"
 require_relative "space"
@@ -11,6 +12,9 @@ module Talk
       usage: talk < report.md       prints the written report
              talk --html file.html < report.md
                                     shows file.html as an image above the Markdown of report.md
+      Each report is also written as one page (<name>.html next to <name>.json): file.html above the Markdown.
+      Local images read by file.html are put inside the page, and a missing one is refused.
+      The page reads no other file and no network.
              talk answered "text"   writes text as the reply to the newest report, prints the written file
       The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
@@ -19,7 +23,7 @@ module Talk
       #{Report::META.keys.join(" and ")} are optional and apply to every question of the report. Everything else is shown as Markdown.
       Questions of the previous report that got no reply are kept after the questions of the new one.
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is shot #{Screenshot::WIDTH}px wide on a transparent
-      background with #{Screenshot::FONT} and styled headings, tables and code. Colors: #{Screenshot::COLORS}.
+      background with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
       vh, vmin and vmax cannot be used.
       A sample of file.html, then one of report.md, follows.
     TEXT
@@ -52,19 +56,20 @@ module Talk
       raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read).to_h
-      return puts(write_to(inbox, report)) unless @args.first
+      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).to_html
+      return puts(write_to(inbox, report, page:)) unless @args.first
       inbox.with_temporary_image do |png|
         shot = Screenshot.new(@args[1])
         shot.save(png)
-        puts write_to(inbox, report, image: { file: png, size: { "width" => shot.width, "height" => shot.height } })
+        puts write_to(inbox, report, page:, image: { file: png, size: { "width" => shot.width, "height" => shot.height } })
       end
     end
 
     def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")
 
-    def write_to(inbox, report, image: nil)
+    def write_to(inbox, report, page:, image: nil)
       report["questions"] += inbox.unanswered_questions
-      inbox.write(report, image:)
+      inbox.write(report, page:, image:)
     end
 
     def write_answer

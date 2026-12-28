@@ -1,0 +1,8 @@
+:root{--fg:#eadfc8;--bg:#110b07;--surface:#1b140f;--bd:#3a2818;--muted:#cdb894;--dim:#ad9777;--acc:#e3b341;--ok:#9ccf6a;--term:#8fc1e3}
+*{box-sizing:border-box}
+body{display:flow-root;position:relative;color:var(--fg);font:15px/1.7 "Hiragino Sans",sans-serif}
+h1,h2,h3{line-height:1.5;margin:24px 0 6px}h1{font-size:21px}h2{font-size:16px}h3{font-size:15px}
+p,ul,ol{margin:6px 0}ul,ol{padding-left:1.4em}
+body>:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid var(--bd);padding:4px 10px;text-align:left;vertical-align:top}th{background:var(--surface);color:var(--muted)}
+code,pre{font:13px/1.6 Menlo,monospace;background:var(--surface);border-radius:5px}code{padding:1px 5px}pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}pre code{padding:0}
