@@ -93,7 +93,7 @@ brew upgrade
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
 | `mise run terminal-browser` | terminal-browser を決まった版で `~/.local/share/terminal-browser-dist/` に入れる（SHA-256 を確かめ、起動はしない） |
 | `mise run claude-plugins` | Claude Code のプラグインを、`claude/.claude/settings.json` の宣言（`extraKnownMarketplaces` と `enabledPlugins`）どおりに入れる。版を上げる時は `claude plugin update <名前>@<配布元>` |
-| `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
+| `mise run agent-files-render` | `agent-files add` と `talk` が Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
 | `mise run harness-gems` | `harness/test/run` が使う RSpec を、`harness/test/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |
 | `mise run test` | リポジトリのテスト（`*_test.rb`）を全部流す。落ちたファイルの出力を出す |
 | `mise tasks` | タスク一覧表示 |
@@ -102,7 +102,7 @@ brew upgrade
 
 `mise run link` で張る。どのファイルをどこへリンクするかは `scripts/link.rb --help`。
 
-- スキル: `claude/.claude/skills/` に置く（`harness/skills/` へ移した物は、そこへの相対リンクを置く）。外部由来は vendor 方式で、上流からコピーして取り込み、更新は再コピー
+- スキル: `claude/.claude/skills/` に置く（`harness/` へ移した物は、そこへの相対リンクを置く）。外部由来は vendor 方式で、上流からコピーして取り込み、更新は再コピー
   - `gh-stack` は、`github/gh-stack` の v0.3.0 のタグの `skills/gh-stack` を写した物
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）

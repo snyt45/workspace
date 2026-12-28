@@ -25,7 +25,7 @@ text.s{fill:#46545d}text.d{fill:#1f5fbf;font-weight:700}text.w{fill:#b3321f;font
 <path d="M80 66V179" class="l d" marker-end="url(#d)"/>
 <text x="90" y="110" text-anchor="start" class="d">依頼する</text>
 <path d="M872 180V67" class="l d" marker-end="url(#d)"/>
-<text x="862" y="110" text-anchor="end" class="d">仕事では PR 前に実物を見る</text>
+<text x="862" y="110" text-anchor="end" class="d">main・PR の前に実物を見る</text>
 <path d="M370 180V67" class="l d" marker-end="url(#d)"/>
 <text x="380" y="100" text-anchor="start" class="d">仕事ではコアのコードを見る</text>
 <path d="M1130 66V179" class="l d" marker-end="url(#d)"/>

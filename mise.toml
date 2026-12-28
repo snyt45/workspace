@@ -52,7 +52,7 @@ wait_for = ["packages"]
 run = './scripts/claude_plugins.rb'
 
 [tasks.agent-files-render]
-description = "agent-files add が comark の Markdown を描く道具（harness/tools/agent-files/render）を npm ci で入れる"
+description = "agent-files add と talk が Markdown を描く道具（harness/tools/agent-files/render）を npm ci で入れる"
 wait_for = ["tools"]
 run = 'npm ci --prefix harness/tools/agent-files/render'
 

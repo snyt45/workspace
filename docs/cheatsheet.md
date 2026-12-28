@@ -129,6 +129,7 @@
 |------|------|
 | 1 | Chrome |
 | 2 | Chrome + herdr-app |
+| 3 | Heptabase |
 | 4 | Claude |
 | 7 | Obsidian |
 | 8 | Slack |
