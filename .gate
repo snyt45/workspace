@@ -13,6 +13,7 @@ README.md scripts/run_tests.rb test/nvim/keymaps_test.rb
 zsh/** scripts/run_tests.rb test/zsh
 git/** scripts/run_tests.rb test/app_settings_test.rb
 spaceman/** scripts/run_tests.rb test/app_settings_test.rb
+herdr-app/** scripts/run_tests.rb test/app_settings_test.rb
 scripts/** scripts/run_tests.rb test/scripts
 gh-extensions.txt scripts/run_tests.rb test/scripts
 scripts/link.rb scripts/run_tests.rb test/release_age_test.rb
