@@ -93,7 +93,6 @@ tools:
 - [gate](tools/gate): 計画1つで開き、確かめて、コミットして取り込む
 - [review](tools/review): gate が呼ぶ、計画と差分のレビュー。合否の決め方もここにある
 - [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止も持つ
-- [progress](tools/progress): リポジトリの計画の一覧と gate の記録を JSON で出す
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す
 - [agent-files](tools/agent-files): AI が見せたファイルの一覧から選んで開く。ファイルの見せ方のスキル（show-file）も持つ
 - [talk](tools/talk): 報告の窓が読む置き場に、報告と質問を1件書く

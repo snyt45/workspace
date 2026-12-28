@@ -1,6 +1,0 @@
-#!/opt/homebrew/opt/ruby/bin/ruby
-require_relative "cli"
-
-Encoding.default_external = Encoding::UTF_8
-
-exit Progress::Cli.new(ARGV).call

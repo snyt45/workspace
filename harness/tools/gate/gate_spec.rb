@@ -534,6 +534,20 @@ RSpec.part do
       expect(list_text).to include("- [x] 1-1 作る（#{world.git(repo, 'log', '-1', '--format=%h')}）\n")
     end
   end
+  requirement "gate は、list-format.md の見本の行を merge で取り込むと、見本の行のチェックを付ける" do
+    it "見本の行にチェックとハッシュを付ける" do
+      side = side_to_merge
+      commit_plan(side, "3-2")
+      commit_plan(side, "3-3")
+      sample = File.read(File.expand_path("../../skills/write-plan/list-format.md", __dir__), encoding: "UTF-8")
+      world.write("docs/plans/topic.md", sample)
+      merge_cleaned
+      expect(list_text.lines.grep(/\A- \[.\] 3-[23] /)).to eq [
+        "- [x] 3-2 進んでいる作業の題 — 進んでいることが分かる説明（#{hash_of('3-2')}）\n",
+        "- [x] 3-3 まだの作業の題 — 次にすることが分かる説明（#{hash_of('3-3')}）\n",
+      ]
+    end
+  end
   requirement "gate は、merge で印を付ける行が無いと、一覧を変えずに取り込み、付けなかった計画を出す" do
     it "番号の行が一覧に無い" do
       side = side_to_merge
