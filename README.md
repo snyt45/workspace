@@ -91,6 +91,7 @@ brew upgrade
 | `mise run system` | macOS 設定・Rosetta・GitHub 認証・portless の proxy（初回のみ） |
 | `mise run herdr-mods` | herdr-app の mod を `~/work/herdr-mods` の今の中身から入れる（無ければ clone する） |
 | `mise run gh-extensions` | gh の拡張を `gh-extensions.txt` の版に固定して入れる（`gh pr-artifact` など） |
+| `mise run terminal-browser` | terminal-browser を決まった版で `~/.local/share/terminal-browser-dist/` に入れる（SHA-256 を確かめ、起動はしない） |
 | `mise run claude-plugins` | Claude Code のプラグインを、`claude/.claude/settings.json` の宣言（`extraKnownMarketplaces` と `enabledPlugins`）どおりに入れる。版を上げる時は `claude plugin update <名前>@<配布元>` |
 | `mise run agent-files-render` | `agent-files add` が comark の Markdown を描く道具（`harness/tools/agent-files/render`）を `npm ci` で入れる |
 | `mise run harness-gems` | `harness/test/run` が使う RSpec を、`harness/test/Gemfile.lock` の版どおりに Homebrew の Ruby へ入れる |

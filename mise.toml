@@ -4,7 +4,7 @@ ruby = "4.0.10"
 
 [tasks.setup]
 description = "全セットアップ実行"
-depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions", "claude-plugins", "agent-files-render", "harness-gems"]
+depends = ["system", "packages", "tools", "link", "herdr-mods", "gh-extensions", "claude-plugins", "agent-files-render", "harness-gems", "terminal-browser"]
 run = 'echo "セットアップ完了。再起動してください。"'
 
 [tasks.system]
@@ -39,6 +39,11 @@ run = '''
 description = "gh の拡張を gh-extensions.txt の版どおりに入れる"
 wait_for = ["packages", "system"]
 run = './scripts/gh_extensions.rb'
+
+[tasks.terminal-browser]
+description = "terminal-browser を決まった版で ~/.local/share/terminal-browser-dist/ に入れる（起動はしない）"
+wait_for = ["packages"]
+run = './scripts/terminal_browser.rb'
 
 [tasks.claude-plugins]
 description = "Claude Code のプラグインを settings.json の宣言どおりに入れる"
