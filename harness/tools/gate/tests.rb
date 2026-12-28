@@ -4,6 +4,7 @@ require_relative "work"
 
 class Gate::Tests
   STEP_WIDTH = "before main".size
+  CHECKED_ON_MERGE = "the check lines above, only when the content changed since gate check"
 
   def initialize(work)
     @repo = work.repo
@@ -14,7 +15,7 @@ class Gate::Tests
 
   private
 
-  def listing = ["#{name} · #{Gate::Dotgate::NAME}", check_section, merge_section, uncovered_section].compact.join("\n\n")
+  def listing = ["#{name} · #{Gate::Dotgate::NAME}", check_section, before_push_section, merge_section, uncovered_section].compact.join("\n\n")
 
   def without_dotgate
     <<~TEXT
@@ -43,9 +44,14 @@ class Gate::Tests
 
   def count(number, digits: 0) = "#{number.to_s.rjust(digits)} #{number == 1 ? 'file' : 'files'}"
 
+  def before_push_section
+    return if @dotgate.before_push_steps.empty?
+    ["gate before-push", *@dotgate.before_push_steps.map { "  #{it}" }].join("\n")
+  end
+
   def merge_section
-    return if @dotgate.merge_steps.empty?
-    steps = @dotgate.merge_steps.map { ["before main", it] } + @dotgate.cleanup_steps.map { ["after main", it] }
+    return if @dotgate.before_push_steps.empty?
+    steps = [["before main", CHECKED_ON_MERGE]] + @dotgate.cleanup_steps.map { ["after main", it] }
     ["gate merge", *steps.map { |time, command| "  #{time.ljust(STEP_WIDTH)}  #{command}" }].join("\n")
   end
 

@@ -1,14 +1,17 @@
+require "open3"
 require_relative "../lib/plan"
 require_relative "failed"
 
 class Gate::Dotgate
   NAME = ".gate"
+  NO_BEFORE_PUSH = "no @before-push line in #{NAME}, nothing to run"
 
   attr_reader :text
 
   def self.in?(dir) = File.exist?(File.join(dir, NAME))
 
   def initialize(dir)
+    @dir = dir
     file = File.join(dir, NAME)
     @text = File.file?(file) ? File.read(file, encoding: "UTF-8") : ""
   end
@@ -20,9 +23,11 @@ class Gate::Dotgate
     hits.group_by(&:first).transform_values { |pairs| paths & pairs.map(&:last) }
   end
 
+  def run(command, paths, at: @dir) = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, command, chdir: at)
+
   def uncovered(paths) = paths - checks(paths).values.flatten
 
-  def merge_steps = steps("merge")
+  def before_push_steps = steps("before-push")
   def cleanup_steps = steps("cleanup")
 
   private

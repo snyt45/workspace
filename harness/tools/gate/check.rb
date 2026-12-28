@@ -100,7 +100,7 @@ class Gate::Check
   end
 
   def run_check(command, files)
-    output, status = Open3.capture2e({ "GATE_FILES" => @change.paths.join("\n") }, command, chdir: @work.repo.dir)
+    output, status = @work.dotgate.run(command, @change.paths)
     output = output.force_encoding(Encoding::UTF_8).scrub
     return [[], [names(files), last_line(output)].compact] if status.success?
     [output.lines(chomp: true).push("exit #{status.exitstatus}"), [names(files)]]

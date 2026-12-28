@@ -312,10 +312,10 @@ RSpec.part do
   end
 
   requirement "start-worker は、仕事のコードの作業者に、コアのコードで報告して止まる決まりを付ける" do
-    it "@merge の行が無いリポジトリに限って止め、連絡する場面にも入れる" do
+    it "@before-push の行が無いリポジトリに限って止め、連絡する場面にも入れる" do
       rules = start_worker("--frame").stdout
       stop = rules.lines.grep(/残りとテストを書く前/)
-      expect(stop).to contain_exactly(include("@merge の行が無い", "リードに報告して止まる"))
+      expect(stop).to contain_exactly(include("@before-push の行が無い", "リードに報告して止まる"))
       expect(rules).to include("- コアのコードができた報告（仕事のコードだけ）")
     end
   end

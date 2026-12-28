@@ -7,11 +7,12 @@ class Gate::Merge
   def initialize(work) = (@main, @dotgate, @log = work, work.dotgate, work.records.merge_log)
 
   def call(branch)
+    raise Gate::Failed, Gate::Dotgate::NO_BEFORE_PUSH if @dotgate.before_push_steps.empty?
     @branch = branch
     stage("start") { find_checkouts }
     stage("check") { check_ready }
     stage("rebase") { rebase_on_target }
-    @dotgate.merge_steps.each { |command| stage(command) { run(@side.repo.dir, *Shellwords.split(command)) } }
+    check_rebased unless content_checked?
     stage("merge") { fast_forward }
     Gate::Tick.new(@main.records).call(@branch, @commits)
     @dotgate.cleanup_steps.each { |command| stage(command) { run(@main.repo.dir, *Shellwords.split(command), @branch) } }
@@ -29,15 +30,15 @@ class Gate::Merge
     raise Gate::Failed, "merge stopped at #{name}, output: #{@log}#{note}"
   end
 
-  def run(folder, *command)
-    out, status = Open3.capture2e(*command, chdir: folder)
+  def run(folder, *command) = expect_success(*Open3.capture2e(*command, chdir: folder))
+
+  def expect_success(out, status)
     raise Gate::Failed, out unless status.success?
   end
 
   def find_checkouts
     main, *others = WorktreeList.parse(@main.repo.git("worktree", "list", "--porcelain"))
     raise Gate::Failed, "run it in the main checkout, on its branch" unless main.path == @main.repo.dir && main.branch
-    raise Gate::Failed, "no @merge line in .gate, nothing to run" if @dotgate.merge_steps.empty?
     side = others.find { it.branch == @branch } || raise(Gate::Failed, "no worktree for branch #{@branch}")
     @target = main.branch
     @side = Gate::Work.new(side.path)
@@ -56,6 +57,18 @@ class Gate::Merge
   rescue Gate::Failed
     @side.repo.try("rebase", "--abort")
     raise
+  end
+
+  def content_checked?
+    passed = @main.records.passed_on(@branch).first
+    !passed.nil? && tree_of(passed["commit"]) == tree_of(@tested)
+  end
+
+  def tree_of(commit) = @side.repo.try("rev-parse", "#{commit}^{tree}")
+
+  def check_rebased
+    paths = Change.new(@side.repo, from: @target, tree: @tested).paths
+    @dotgate.checks(paths).each_key { |command| stage(command) { expect_success(*@dotgate.run(command, paths, at: @side.repo.dir)) } }
   end
 
   def fast_forward
