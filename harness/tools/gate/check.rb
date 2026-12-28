@@ -1,5 +1,6 @@
 require_relative "../review/diff_review"
 require_relative "comments"
+require_relative "progress"
 require_relative "screen"
 require_relative "work"
 
@@ -31,6 +32,7 @@ class Gate::Check
     raise Gate::Failed, CHANGED if @changed
     raise Gate::Failed, "" unless passed
   ensure
+    @progress&.clear
     @work.add_attempt(attempt) if @change
   end
 
@@ -61,8 +63,11 @@ class Gate::Check
   end
 
   def checks_and_review_rows
+    @progress = Gate::Progress.new(@screen)
+    @progress.start
     review = start_review
     checked = check_rows
+    @progress.done(:tests)
     @changed_during_checks = changed_during_check?
     reviewed = review_row(review)
     checked && reviewed
@@ -73,7 +78,11 @@ class Gate::Check
     @reviewing = true
     Thread.new do
       Thread.current.report_on_exception = false
-      review.call
+      begin
+        review.call
+      ensure
+        @progress.done(:review)
+      end
     end
   end
 

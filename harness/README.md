@@ -52,7 +52,7 @@ dotfiles の道（`push` の `before` があるリポジトリ。今は dotfiles
 | dotfiles の 8 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
 | dotfiles の 8 `gate merge` | 後片付けで落ちた（main には入っている） | lead が原因を直して `wt rm <ブランチ>`。出力は同じ所 |
 
-各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`check` の `run` と `when`）と、push の前に `gate before-push` が流すコマンド（`push` の `before`）と、`gate merge` が後片付けに流すコマンド（`merge` の `after`）は、リポジトリ直下の `.gate` に YAML で書く。`*` や `{` で始まる glob は、YAML では引用符で囲む。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate before-push` と `gate merge` が何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。`gate check` の画面には、流したコマンドごとに当たったファイルと出力の最後の1行が出て、どの行にも当たらないファイルは `no test for` で名前が出る。閉じた計画の記録は `gate log` で読める。
+各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`check` の `run` と `when`）と、push の前に `gate before-push` が流すコマンド（`push` の `before`）と、`gate merge` が後片付けに流すコマンド（`merge` の `after`）は、リポジトリ直下の `.gate` に YAML で書く。`*` や `{` で始まる glob は、YAML では引用符で囲む。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate before-push` と `gate merge` が何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。`gate check` の画面には、流したコマンドごとに当たったファイルと出力の最後の1行が出て、どの行にも当たらないファイルは `no test for` で名前が出る。検査とレビューの間は、まだ終わっていない物の名前（`テスト・レビュー中`・`テスト中`・`レビュー中`）を `progress` の行に出し、herdr の端末の中では同じ文を端末の `gate` のラベルに書く。閉じた計画の記録は `gate log` で読める。
 
 gate の外では、guardrails が操作の前後や返事の時に自動で動き、止めるか知らせる（中身は「部品」の表）。
 

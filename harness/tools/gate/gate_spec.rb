@@ -49,9 +49,9 @@ class GateWorld < Sandbox
     SH
   end
   def env
-    { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil }
+    { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil, "HC_TERMINAL_ID" => nil }
   end
-  def gate(*args, at: repo) = run([GATE, *args], env:, chdir: at)
+  def gate(*args, at: repo, env: {}) = run([GATE, *args], env: self.env.merge(env), chdir: at)
   private
   def content_of(file)
     "#{File.basename(file)}\n"
@@ -284,6 +284,93 @@ RSpec.part do
       expect(result.exit_code).to eq(0), result.output
     end
   end
+  requirement "gate は、check で検査とレビューを始めた時と、どちらかが先に終わった時に、まだ終わっていない物の名前を画面に1行で出す" do
+    def progress_lines(result) = result.stderr.lines(chomp: true).grep(/\Aprogress /)
+
+    it "検査が先に終わると、レビュー中と出し、記録の画面には残さない" do
+      world.write("repo/.gate", "check:\n  - run: touch ../ran\n    when: app/**\n")
+      open_and_change
+      world.before_claude("200.times { break if File.exist?(#{world.path('ran').inspect}); sleep 0.05 }\nsleep 0.2")
+      result = world.gate("check")
+      expect(result.exit_code).to eq(0), result.output
+      expect(progress_lines(result)).to eq ["progress テスト・レビュー中", "progress レビュー中"]
+      expect(attempts.last["screen"]).not_to include("テスト・レビュー中", "レビュー中")
+      expect(world.gate("ok").exit_code).to eq 0
+      replay = world.gate("log", world.git(repo, "rev-parse", "HEAD").strip).stdout
+      expect(replay).not_to include("テスト・レビュー中", "レビュー中")
+    end
+
+    it "レビューが先に終わると、テスト中と出す" do
+      world.write("repo/.gate", "check:\n  - run: for i in $(seq 200); do grep -q 'gate=テスト中' ../bin/hc.calls 2>/dev/null && exit 0; sleep 0.05; done; exit 1\n    when: app/**\n")
+      open_and_change
+      result = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(result.exit_code).to eq(0), result.output
+      expect(progress_lines(result)).to eq ["progress テスト・レビュー中", "progress テスト中"]
+      record = attempts.last["screen"]
+      expect(record.lines.grep(/\Aprogress /)).to eq []
+      expect(record.lines.grep(/\Achecks/).size).to eq 1
+    end
+  end
+
+  requirement "gate は、herdr の端末の中では、check の間だけ、まだ終わっていない物の名前を端末の gate のラベルに書き、外す" do
+    it "画面と同じ文をラベルに書く" do
+      world.fake_command("hc")
+      world.write("repo/.gate", "check:\n  - run: touch ../ran\n    when: app/**\n")
+      open_and_change
+      world.before_claude("200.times { break if File.exist?(#{world.path('ran').inspect}); sleep 0.05 }\nsleep 0.2")
+      result = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(result.exit_code).to eq(0), result.output
+      expect(world.calls("hc")).to eq [
+        %w[label T1 gate=テスト・レビュー中],
+        %w[label T1 gate=レビュー中],
+        %w[label T1 gate=],
+      ]
+    end
+
+    it "端末の外では hc を呼ばない" do
+      world.write("repo/.gate", "check:\n  - run: touch ../ran\n    when: app/**\n")
+      open_and_change
+      world.before_claude("200.times { break if File.exist?(#{world.path('ran').inspect}); sleep 0.05 }\nsleep 0.2")
+      result = world.gate("check")
+      expect(result.exit_code).to eq(0), result.output
+      expect(world.calls("hc")).to eq []
+    end
+
+    it "検査が落ちても、ラベルを外す" do
+      world.fake_command("hc")
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
+      open_and_change
+      failed = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(failed.exit_code).to eq 1
+      expect(world.calls("hc").last).to eq %w[label T1 gate=]
+    end
+
+    it "途中で止められても、ラベルを外す" do
+      world.fake_command("hc")
+      world.write("repo/.gate", "check:\n  - run: kill -INT $PPID\n    when: app/**\n")
+      open_and_change
+      interrupted = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(interrupted.exit_code).not_to eq 0
+      expect(world.calls("hc").last).to eq %w[label T1 gate=]
+    end
+  end
+
+  requirement "gate は、ラベルを書けなくても、check の合否を変えない" do
+    it "書けずに通る回は通り、落ちる回は落ちる" do
+      world.fake_command("hc", exit_code: 1)
+      world.write("repo/.gate", "check:\n  - run: test ! -e app/fail\n    when: app/**\n")
+      open_and_change
+      passed = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(passed.exit_code).to eq 0
+      expect(passed.output).to include("PASSED")
+      expect(world.calls("hc").map(&:last)).to include("gate=テスト・レビュー中", "gate=")
+      world.write("repo/app/fail", "")
+      failed = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
+      expect(failed.exit_code).to eq 1
+      expect(failed.output).to include("FAILED")
+    end
+  end
+
   requirement "gate は、足したコメントがある場合も、check で検査とレビューを最後まで流し、全部の結果を出す" do
     it "コメントと検査の失敗と必須の指摘を、1回で全部出す" do
       world.write("repo/.gate", "check:\n  - run: echo 検査失敗; false\n    when: app/**\n")

@@ -9,6 +9,7 @@ class Gate::Screen
     @text = +""
     @started = clock
     @label = nil
+    @lock = Mutex.new
   end
 
   def rows(label, *texts, passed: true)
@@ -27,6 +28,10 @@ class Gate::Screen
 
   def reused(name) = rows("checks", "✓ #{name} · reused the last pass, not run")
 
+  def progress(text)
+    @lock.synchronize { @io.puts("#{"progress".ljust(LABEL_WIDTH)}#{text}".rstrip) }
+  end
+
   def finish(summary)
     line("")
     line(with_time(summary, TIME_COLUMN + LABEL_WIDTH, @started))
@@ -39,11 +44,17 @@ class Gate::Screen
   def with_time(text, width, started) = "#{text.ljust(width)} #{format('%.1fs', clock - started)}"
 
   def row(label, text)
-    line("#{(label unless label == @label).to_s.ljust(LABEL_WIDTH)}#{text}".rstrip)
-    @label = label
+    @lock.synchronize do
+      line_without_lock("#{(label unless label == @label).to_s.ljust(LABEL_WIDTH)}#{text}".rstrip)
+      @label = label
+    end
   end
 
   def line(text)
+    @lock.synchronize { line_without_lock(text) }
+  end
+
+  def line_without_lock(text)
     @text << "#{text}\n"
     @io.puts(text)
   end
