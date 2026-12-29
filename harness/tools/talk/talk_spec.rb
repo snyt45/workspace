@@ -510,7 +510,7 @@ RSpec.part do
       File.delete(*Dir.glob(File.join(inbox, "*.json")))
       expect(help.stdout).to include("talk --html file.html", "--fg --bg", "--acc", "<table>")
       expect(help.stdout).to include("Code is colored", "```diff", %(<pre><code class="language-ruby">def))
-      expect(help.stdout).to include("at most 824px wide", "Hiragino Sans 15px", "can be clicked and can move", "Outside files and the network do not work")
+      expect(help.stdout).to include("at most 1200px wide", "Hiragino Sans 15px", "can be clicked and can move", "Outside files and the network do not work")
       report = written(help.stdout[/^# .*/m])
       expect(report["body"]).not_to be_empty
       expect(report["questions"].size).to eq 2

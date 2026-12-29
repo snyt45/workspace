@@ -8,7 +8,8 @@ module Talk
   class Page
     Rendered = Data.define(:html, :source_markdown)
 
-    WIDTH = 824
+    WIDTH = 1200
+    TEXT_WIDTH = 824
     SIDE_PADDING = 24
     TEMPLATE = File.join(__dir__, "page.html")
     # 理由: HTML の閉じ忘れたコメントや要素は後ろを飲み込むので、本文の前で閉じる。開いていなければ、閉じタグは無視される
@@ -33,6 +34,7 @@ module Talk
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
         "{{questions}}" => QuestionTables.new(@questions).to_html,
+        "{{text_width}}" => TEXT_WIDTH.to_s,
         "{{html}}" => html_part(fragment),
         "{{body}}" => body,
       }
