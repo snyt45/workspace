@@ -120,6 +120,17 @@
     return rect && (rect.height > 0 || rect.width > 0) ? rect : null;
   };
 
+  const textCaretRect = (node, offset) => {
+    const collapsed = collapsedRect(node, offset);
+    if (collapsed) return collapsed;
+    if (offset >= node.length) return null;
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    const rect = range.getBoundingClientRect();
+    return rect && (rect.height > 0 || rect.width > 0) ? rect : null;
+  };
+
   const firstTextNode = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node;
     for (const child of node.childNodes) {
@@ -149,7 +160,7 @@
   };
 
   const boundaryRect = (field, container, offset) => {
-    if (container.nodeType === Node.TEXT_NODE) return collapsedRect(container, offset);
+    if (container.nodeType === Node.TEXT_NODE) return textCaretRect(container, offset);
     if (container.nodeType !== Node.ELEMENT_NODE) return null;
     const children = [...container.childNodes];
     for (let index = offset - 1; index >= 0; index -= 1) {
@@ -165,7 +176,7 @@
     }
     for (let index = offset; index < children.length; index += 1) {
       const text = firstTextNode(children[index]);
-      const rect = text && collapsedRect(text, 0);
+      const rect = text && textCaretRect(text, 0);
       if (rect) return rect;
     }
     return null;

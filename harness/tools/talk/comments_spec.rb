@@ -1238,6 +1238,77 @@ RSpec.part do
     end
   end
 
+  requirement "talk は、欄で改行した文字の無い行の先頭にカーソルがある間、変換中の文字を文字の無い行の先頭に出す" do
+    it "文の終わりで改行、続けて2回改行、文の途中の空の行、1行目が空の4つの場面で、文字の無い行の位置を、同じ行に1文字入れた時の位置と2px以内にする" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        const insert = (text) => document.execCommand("insertText", false, text);
+        const enter = () => document.execCommand("insertLineBreak");
+        const putCaret = (node, offset) => {
+          const range = document.createRange();
+          range.setStart(node, offset);
+          range.setEnd(node, offset);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          document.dispatchEvent(new Event("selectionchange"));
+        };
+        const lastCaret = () => {
+          const message = window.__sent.filter((item) => item.type === "caret").at(-1);
+          return message && message.at ? { x: message.at.x * innerWidth, y: message.at.y * innerHeight } : null;
+        };
+        const measure = (setUp) => {
+          field.innerHTML = "";
+          field.style.marginTop = "";
+          field.focus();
+          const range = document.createRange();
+          range.selectNodeContents(field);
+          range.collapse(false);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          setUp();
+          document.dispatchEvent(new Event("selectionchange"));
+          const empty = lastCaret();
+          insert("あ");
+          const caret = getSelection().getRangeAt(0);
+          const charRange = document.createRange();
+          charRange.setStart(caret.startContainer, caret.startOffset - 1);
+          charRange.setEnd(caret.startContainer, caret.startOffset);
+          const box = charRange.getBoundingClientRect();
+          return { empty, char: { left: box.left, center: box.top + box.height / 2 } };
+        };
+        report({
+          "文の終わりで改行": measure(() => { insert("あいう"); enter(); }),
+          "続けて2回改行": measure(() => { insert("あいう"); enter(); enter(); }),
+          "文の途中の空の行": measure(() => {
+            insert("あいうえお");
+            putCaret(field.firstChild, 1);
+            enter();
+            enter();
+            putCaret(field.childNodes[2], 0);
+          }),
+          "1行目が空": measure(() => {
+            insert("あいう");
+            putCaret(field.firstChild, 0);
+            enter();
+            putCaret(field.firstChild, 0);
+          }),
+        });
+      JS
+      result.each do |scene, measured|
+        expect(measured["empty"]).not_to be_nil, "#{scene}: カーソルの位置が送られていない"
+        expect((measured["empty"]["x"] - measured["char"]["left"]).abs).to be <= 2, "#{scene}: 左右のずれ"
+        expect((measured["empty"]["y"] - measured["char"]["center"]).abs).to be <= 2, "#{scene}: 上下のずれ"
+      end
+    end
+  end
+
   requirement "talk は、欄の文字カーソルが少しずつスクロールしても、欄の余白を1行の高さの範囲に保つ" do
     it "5pxずつ10回スクロールしても、欄の余白は行の半分ほどに収まり、欄はページと一緒に動く" do
       body = "本文の段落です。\n\n#{(1..80).map { |number| "段落#{number}の文です。" }.join("\n\n")}"
