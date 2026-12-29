@@ -29,7 +29,7 @@ description: 同じリポジトリのリードを、新しいリードに替え�
 
 ## リードが herdr の中（`$HC_TERMINAL_ID` があるとき）で引き継ぐとき
 
-- 新しいリードに替わるときは、自分の space に `herdr-app do tab.new --folder <リポジトリの main の作業場所>` で立てる（`--folder` が無いと、フォーカスのある端末のフォルダで立つ）。`/clear` は使わない
+- 新しいリードに替わるときは、自分の space に `herdr-app do tab.new --space "$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels."herdr.space"')" --folder <リポジトリの main の作業場所>` で立てる（`--space` が無いと、フォーカスのある space にタブができる。`--folder` が無いと、フォーカスのある端末のフォルダで立つ）。`/clear` は使わない
 - 起動の命令は `--argv '["claude","--permission-mode","auto","--model","opus"]'` の形、最初の指示は `--task '<文>'` で渡す。返り値の `terminal` が、新しいリードの番号（連絡先）になる
 - 名前は `~/.claude/skills/lead/scripts/pick_name.rb lead` で引き、ペインの名前と `name` のラベルの両方に付ける。何も返らなければ、付けない
   - 新しいリードのペインの id は、`herdr-app ls | jq -r '.spaces[].tabs[].terminals[] | select(.terminal=="<番号>") | .pane'` で知る
