@@ -31,7 +31,7 @@ module FakeTerminalBrowser
       path = File.join(folder, "daemon.sock")
       File.delete(path) if File.exist?(path)
       server = UNIXServer.new(path)
-      warn "DevTools listening on ws://127.0.0.1:1/devtools/browser/fake"
+      warn "DevTools listening on ws://127.0.0.1:1/devtools/browser/fake" unless recorded?("no_devtools")
       record("daemon.pid", Process.pid.to_s)
       record("daemon.argv", ARGV.join(" "))
       record_setup("daemon.setup")

@@ -1,3 +1,4 @@
+require "open3"
 require "socket"
 require "timeout"
 require_relative "../../test/spec_helper"
@@ -46,10 +47,10 @@ RSpec.part do
     file
   end
 
-  def start_show(path = report, *options)
+  def start_show(path = report, *options, env: {})
     input, keys = IO.pipe
     output, screen = IO.pipe
-    pid = spawn({ **ENV.to_h.slice("HOME"), **env }, talk_bin, "show", path, *options, in: input, out: screen, err: screen)
+    pid = spawn({ **ENV.to_h.slice("HOME"), **self.env, **env }, talk_bin, "show", path, *options, in: input, out: screen, err: screen)
     [input, screen].each(&:close)
     (@started ||= []) << pid
     { pid:, keys:, output: }
@@ -58,18 +59,22 @@ RSpec.part do
   def turn(path) = sandbox.run([talk_bin, "turn", path], env: env.merge("HC_TERMINAL_ID" => "T1", "TERM_PROGRAM" => "ghostty"))
 
   def wait_for(seconds = 8) = Timeout.timeout(seconds) { sleep 0.02 until yield }
-  def wait_for_page = wait_for { record("page.pid") }
+  def wait_for_page(seconds = 8) = wait_for(seconds) { record("page.pid") }
   def finish(show) = Timeout.timeout(10) { Process.wait2(show[:pid]).last }
   def close_page = File.write(File.join(fake, "close"), "")
   def screen_of(show) = show[:output].read.force_encoding("UTF-8")
   def page_url(name) = "file://#{File.join(fake, "#{name}.html")}"
   def pids = %w[daemon.pid page.pid helper.pid].filter_map { record(it)&.to_i }
 
-  def refused_show(path = report)
-    show = start_show(path)
+  def refused_show(path = report, env: {})
+    show = start_show(path, env:)
     show[:keys].write("x")
     expect(finish(show).exitstatus).to eq 1
     screen_of(show)
+  end
+
+  def bridge_pids(folder)
+    Open3.capture2("pgrep", "-f", "page_bridge.mjs .*#{Regexp.escape(folder)}").first.lines.map(&:to_i)
   end
 
   requirement "talk は、show で報告のページを terminal-browser に出し、ページが閉じるまで終わらない" do
@@ -241,6 +246,51 @@ RSpec.part do
       expect([record("daemon.setup"), record("page.setup")]).to eq ["v#{Talk::Browser::VERSION} #{app}\n"] * 2
       environments = File.readlines(File.join(fake, "calls")).map { JSON.parse(it)["env"] }
       expect(environments.map { it.values_at("XDG_STATE_HOME", "TERMINAL_BROWSER_DIST_ROOT") }.uniq).to eq [["#{home}/state", app]]
+    end
+  end
+
+  requirement "talk は、窓を閉じると、コメントのために起こしたプロセスを残さずに終わる" do
+    it "ページを開くとコメントのプロセスが動き、閉じると止まる" do
+      fake_cdp = sandbox.folder("fake-cdp")
+      show = start_show(env: {
+        "NODE_OPTIONS" => "--import=file://#{File.join(Sandbox::DOTFILES, 'harness/tools/talk/fake_cdp.mjs')}",
+        "FAKE_CDP_DIR" => fake_cdp, "FAKE_CDP_URL" => page_url("first"),
+      })
+      wait_for_page
+      wait_for { bridge_pids(fake).any? }
+      log = File.join(fake_cdp, "log")
+      wait_for { File.exist?(log) && File.read(log).include?("Page.addScriptToEvaluateOnNewDocument") }
+      expect(File.read(log)).to include("Target.setAutoAttach")
+      pids = bridge_pids(fake)
+      close_page
+      expect(finish(show).exitstatus).to eq 0
+      wait_for { bridge_pids(fake).empty? }
+      expect(pids.select { alive?(it) }).to eq []
+    end
+  end
+
+  requirement "talk は、コメントのプロセスを起こせない場合、コメントのボタンを出さずに、ページを今と同じに開く" do
+    it "node が無くても、ページを開き、閉じたら終了コード0で終わる" do
+      show = start_show(env: { "PATH" => "/nonexistent" })
+      wait_for_page
+      expect(record("url")).to eq page_url("first")
+      close_page
+      expect(finish(show).exitstatus).to eq 0
+    end
+
+    it "コメントのプロセスが途中で終わっても、ページを開き、閉じたら終了コード0で終わる" do
+      show = start_show(env: { "NODE_OPTIONS" => "--import=file:///nonexistent/broken.mjs" })
+      wait_for_page
+      close_page
+      expect(finish(show).exitstatus).to eq 0
+    end
+
+    it "操作の口の URL が取れなくても、ページを開き、閉じたら終了コード0で終わる" do
+      File.write(File.join(fake, "no_devtools"), "")
+      show = start_show
+      wait_for_page(10)
+      close_page
+      expect(finish(show).exitstatus).to eq 0
     end
   end
 

@@ -92,11 +92,16 @@ class TerminalBrowser
   end
 
   def alongside(companion)
-    pid = spawn(*companion.call(devtools_url), in: File::NULL, %i[out err] => log("companion")) if companion
+    pid = start_companion(companion)
     yield
     raise_companion_failure if pid
   ensure
     uninterrupted { stop(pid) } if pid
+  end
+
+  def start_companion(companion)
+    return unless companion
+    spawn(*companion.call(devtools_url), in: File::NULL, %i[out err] => log("companion"))
   end
 
   def raise_companion_failure

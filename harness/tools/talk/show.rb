@@ -12,7 +12,7 @@ module Talk
     end
 
     def call
-      @browser.show(@report.url(@question))
+      @browser.show(@report.url(@question), report_folder: @report.folder)
       0
     rescue Failed, SystemCallError => e
       show_text(e.message)

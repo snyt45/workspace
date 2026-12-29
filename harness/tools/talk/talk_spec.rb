@@ -290,13 +290,13 @@ RSpec.part do
     end
   end
 
-  requirement "報告を消すと、talk は、報告の返事・ページ・.md も一緒に消す" do
+  requirement "報告を消すと、talk は、報告の返事・コメント・ページ・.md も一緒に消す" do
     it "消した報告の名前のファイルを、前の形の画像も含めて残さない" do
       names = (0...31).map { old_report(it, replies: []) }
-      names.each { |name| %w[png html md].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
+      names.each { |name| %w[png html md comments.json].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
       written("# 次\n")
       expect(Dir.children(inbox).grep(/\A(#{names[0]}|#{names[1]})\./)).to eq []
-      expect(Dir.children(inbox).grep(/\A#{names[2]}\./).size).to eq 5
+      expect(Dir.children(inbox).grep(/\A#{names[2]}\./).size).to eq 6
     end
   end
 
