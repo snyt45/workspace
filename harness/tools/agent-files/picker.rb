@@ -5,6 +5,7 @@ require_relative "../lib/fzf_list"
 require_relative "failed"
 require_relative "file_kind"
 require_relative "history"
+require_relative "page_view"
 
 module AgentFiles
   class Picker
@@ -27,30 +28,38 @@ module AgentFiles
       esac
     SH
 
-    def initialize(entries)
+    BROWSER_KEY = "ctrl-o"
+
+    def initialize(entries, page: PageView.new)
+      @page = page
       @entries = entries.sort_by.with_index { |entry, index| [entry.time, index] }.reverse
     end
 
     def call
       raise Failed, "nothing yet (agents add files with agent-files add)" if @entries.empty?
-      open_file(choose)
+      path, in_browser = choose
+      open_file(path, in_browser:)
     end
 
     private
 
     def choose
       header, lines = menu_lines
-      line, status = Open3.capture2("fzf", *fzf_options(header), stdin_data: lines.join("\n"))
+      output, status = Open3.capture2("fzf", *fzf_options(header), stdin_data: lines.join("\n"))
       raise Cancelled unless status.success?
-      path = line.chomp.split("\t")[1]
+      printed = output.lines(chomp: true)
+      path = printed.find { it.include?("\t") }.split("\t")[1]
       raise Failed, "the file is gone: #{path}" unless File.file?(path)
-      path
+      [path, printed.include?(BROWSER_KEY)]
     end
 
     def fzf_options(header)
       hidden = IO.console_size.last < NARROW_COLUMNS ? ",hidden" : ""
-      FzfList.options(label: "agent-files", header:, footer: "Enter open   Ctrl+/ preview   Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
+      options = FzfList.options(label: "agent-files", header:, footer: "#{keys_help}  Ctrl+/ preview  Esc cancel", preview: PREVIEW, window: "right,50%,rounded#{hidden}", preview_label_field: 4)
+      [*options, "--bind=#{BROWSER_KEY}:print(#{BROWSER_KEY})+accept"]
     end
+
+    def keys_help = @page.available? ? "Enter terminal  Ctrl+O browser" : "Enter / Ctrl+O browser"
 
     # 例: "3m  wren  md    読む場所の2段目\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない
     def menu_lines
@@ -69,16 +78,27 @@ module AgentFiles
       seconds < 7 * 86_400 ? ago(seconds) : time[5..9].tr("-", "/")
     end
 
-    def open_file(path)
+    def open_file(path, in_browser:)
       kind = File.extname(path).downcase
       in_herdr = !ENV["HC_TERMINAL_ID"].to_s.empty?
-      if FileKind::OPENED_BY_MACOS.include?(kind) || (!in_herdr && FileKind::IMAGES.include?(kind))
+      if FileKind.html?(path) && !in_browser && @page.available?
+        open_page(path)
+      elsif FileKind::OPENED_BY_MACOS.include?(kind) || (!in_herdr && FileKind::IMAGES.include?(kind))
         exec("open", path)
       elsif in_herdr && FileKind::IMAGES.include?(kind)
         exec("nvim", "--headless", "-R", "-c", SHOW_PREVIEW, "-c", "qa!", path)
       else
         exec("nvim", "-R", path)
       end
+    end
+
+    def open_page(path)
+      @page.show(path)
+    rescue TerminalBrowser::CompanionFailed => e
+      raise Failed, e.message
+    rescue TerminalBrowser::Failed, SystemCallError => e
+      warn "agent-files: #{e.message.lines.first.to_s.strip}。ブラウザで開きます"
+      exec("open", path)
     end
   end
 end

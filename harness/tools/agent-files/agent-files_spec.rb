@@ -1,7 +1,9 @@
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
+require_relative "../lib/fake_terminal_browser"
 require "open3"
 require "shellwords"
+require "timeout"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
@@ -52,6 +54,55 @@ RSpec.part do
     sandbox.write("#{base}.html", page) if page
     sandbox.write("#{base}.md", markdown) if markdown
     sandbox.write("#{base}.json", JSON.generate("title" => title, "at" => at, "page" => "#{name}.html"))
+  end
+
+  let(:fake) { sandbox.folder("fake") }
+  let(:run_folder) { (@tmp_dirs ||= []).push(Dir.mktmpdir("af-run-", "/tmp")).last }
+
+  def install_terminal_browser = FakeTerminalBrowser.install(sandbox, fake)
+
+  def browser_env(extra = {})
+    { "HC_TERMINAL_ID" => "T-own", "TERMINAL_BROWSER_DIR" => sandbox.path("dist"), "AGENT_FILES_RUN_DIR" => run_folder,
+      "NODE_OPTIONS" => "--import=file://#{File.join(Sandbox::DOTFILES, 'harness/tools/agent-files/fake_cdp.mjs')}",
+      "FAKE_CDP_LOG" => sandbox.path("cdp.log"), "FAKE_CDP_PRESS" => sandbox.path("press") }.merge(extra)
+  end
+
+  def add_page
+    FileUtils.mkdir_p(state)
+    File.write(history_file, entry(sandbox.path("work/page.html"), "ページ"))
+  end
+
+  def open_then_close(title)
+    FileUtils.rm_f(%w[close page.pid url].map { File.join(fake, it) })
+    run = Thread.new { agent_files(pick: title, env: browser_env) }
+    wait_for { record("page.pid") }
+    close_page
+    expect(run.value.exit_code).to eq 0
+  end
+
+  def record(name) = (File.read(File.join(fake, name)) if File.exist?(File.join(fake, name)))
+  def close_page = File.write(File.join(fake, "close"), "")
+  def wait_for(seconds = 8) = Timeout.timeout(seconds) { sleep 0.02 until yield }
+  def cdp_messages = File.exist?(sandbox.path("cdp.log")) ? sandbox.read("cdp.log").lines.map { JSON.parse(it) } : []
+
+  def press(url)
+    wait_for { !File.exist?(sandbox.path("press")) }
+    File.write(sandbox.path("press.tmp"), url)
+    File.rename(sandbox.path("press.tmp"), sandbox.path("press"))
+  end
+
+  def key_listener = Open3.capture2("pgrep", "-f", "page_keys.mjs ws://127.0.0.1:1/devtools/browser/fake").first.lines.map(&:to_i).first
+
+  def alive?(pid)
+    Process.kill(0, pid)
+    true
+  rescue Errno::ESRCH
+    false
+  end
+
+  def report_file(name)
+    sandbox.write("talk-report/#{name}.html", "<p>#{name}</p>")
+    sandbox.write("talk-report/#{name}.json", JSON.generate("title" => name, "body" => "b", "page" => "#{name}.html"))
   end
 
   def listed = sandbox.input("fzf").lines(chomp: true).map { it.split("\t") }
@@ -299,8 +350,8 @@ RSpec.part do
     end
   end
 
-  requirement "描いた Markdown を選ぶと、agent-files は、写しの HTML を open で開く" do
-    it "herdr-app の中でも、写しのパスで open を呼ぶ" do
+  requirement "terminal-browser が無い場合、agent-files は、ページをいつものブラウザで開く" do
+    it "描いた Markdown を herdr-app の中で選ぶと、写しのパスで open を呼ぶ" do
       agent_files("add", "note.md", "ノート")
       copy = history.first[3]
       agent_files(pick: "ノート", env: { "HC_TERMINAL_ID" => "T-own" })
@@ -309,15 +360,173 @@ RSpec.part do
     end
   end
 
-  requirement "HTML と PDF を選ぶと、agent-files は、herdr-app の中でも外でも open で開く" do
-    it "herdr-app の中で HTML を、外で PDF を選ぶと、open をそのパスで呼ぶ" do
+  requirement "herdr の外で打つと、agent-files は、ページをいつものブラウザで開く" do
+    it "terminal-browser があっても HTML は open で開き、terminal-browser を起こさない" do
+      install_terminal_browser
       page = sandbox.path("work/page.html")
-      paper = sandbox.path("work/paper.pdf")
       FileUtils.mkdir_p(state)
-      File.write(history_file, entry(page, "ページ", time: "2026-12-18 11:57") + entry(paper, "論文"))
-      agent_files(pick: "ページ", env: { "HC_TERMINAL_ID" => "T-own" })
-      agent_files(pick: "論文")
-      expect(sandbox.calls("open")).to eq [[page], [paper]]
+      File.write(history_file, entry(page, "ページ"))
+      agent_files(pick: "ページ", env: browser_env("HC_TERMINAL_ID" => nil))
+      expect(sandbox.calls("open")).to eq [[page]]
+      expect(record("daemon.pid")).to be nil
+    end
+  end
+
+  requirement "画像と PDF の行で Enter を押すと、agent-files は、今と同じ物で開く" do
+    it "terminal-browser がある herdr-app の中でも、PDF は open で、画像は画面の無い nvim で開く" do
+      install_terminal_browser
+      paper = sandbox.path("work/paper.pdf")
+      shot = sandbox.path("work/shot.png")
+      FileUtils.mkdir_p(state)
+      File.write(history_file, entry(paper, "論文", time: "2026-12-18 11:57") + entry(shot, "画像"))
+      agent_files(pick: "論文", env: browser_env)
+      agent_files(pick: "画像", env: browser_env)
+      expect(sandbox.calls("open")).to eq [[paper]]
+      expect(sandbox.calls("nvim")).to eq [["--headless", "-R", "-c", "HerdrPreview", "-c", "qa!", shot]]
+      expect(record("daemon.pid")).to be nil
+    end
+  end
+
+  requirement "報告・HTML・Markdown の行で Enter を押すと、agent-files は、ページを terminal-browser で開く" do
+    it "3種類の行のどれでも、ページの file の URL を terminal-browser で開き、open を呼ばない" do
+      install_terminal_browser
+      sandbox.write("work/page 日本.html", "<p>x</p>")
+      agent_files("add", "page 日本.html", "ページ")
+      agent_files("add", "note.md", "ノート")
+      report("20261218-115800", title: "開く報告")
+      { "ページ" => "#{work}/page%20%E6%97%A5%E6%9C%AC.html", "ノート" => history.last[3],
+        "開く報告" => "#{talk_root}/dotfiles/20261218-115800.html" }.each do |title, path|
+        open_then_close(title)
+        expect(record("url")).to eq "file://#{path}"
+      end
+      expect(sandbox.calls("open")).to be_empty
+    end
+  end
+
+  requirement "ページを閉じると、agent-files は、起こした terminal-browser の仕組みを残さずに終わる" do
+    it "常駐とページとキーを待つプロセスを止めて、終了コード0で終わる" do
+      install_terminal_browser
+      add_page
+      run = Thread.new { agent_files(pick: "ページ", env: browser_env) }
+      wait_for { record("page.pid") && key_listener }
+      pids = [record("daemon.pid").to_i, record("page.pid").to_i, key_listener]
+      close_page
+      expect(run.value.exit_code).to eq 0
+      expect(pids.select { alive?(it) }).to eq []
+    end
+  end
+
+  requirement "報告・HTML・Markdown の行で Ctrl+O を押すと、agent-files は、ページをいつものブラウザで開く" do
+    it "terminal-browser を起こさず、ページのパスで open を呼ぶ" do
+      install_terminal_browser
+      add_page
+      sandbox.fake_command("fzf", reads_input: true, picks: "ページ", then_ruby: 'puts "", "ctrl-o"')
+      run_agent_files(env: browser_env)
+      expect(sandbox.calls("fzf").last).to include("--bind=ctrl-o:print(ctrl-o)+accept")
+      expect(sandbox.calls("open")).to eq [["#{work}/page.html"]]
+      expect(record("daemon.pid")).to be nil
+    end
+  end
+
+  requirement "ページの表示中にブラウザへ送るキーを押すと、agent-files は、同じページをブラウザで開く" do
+    it "ページに足したキーから届いた URL で open を呼び、file と http でない URL では呼ばない" do
+      install_terminal_browser
+      add_page
+      run = Thread.new { agent_files(pick: "ページ", env: browser_env) }
+      wait_for { cdp_messages.any? { it["method"] == "Page.addScriptToEvaluateOnNewDocument" } }
+      binding = cdp_messages.find { it["method"] == "Runtime.addBinding" }
+      script = cdp_messages.find { it["method"] == "Page.addScriptToEvaluateOnNewDocument" }
+      expect([binding["sessionId"], binding.dig("params", "executionContextName")]).to eq ["S1", script.dig("params", "worldName")]
+      expect(script.dig("params", "source")).to include(binding.dig("params", "name"), 'event.key !== "o"', "event.ctrlKey")
+      press("javascript:alert(1)")
+      press("file://#{work}/next.html")
+      wait_for { sandbox.calls("open").any? }
+      close_page
+      run.value
+      expect(sandbox.calls("open")).to eq [["file://#{work}/next.html"]]
+    end
+  end
+
+  requirement "ブラウザへ送る操作が失敗した場合、agent-files は、ページを閉じた後に理由を出して失敗する" do
+    def fail_while_open(press:)
+      add_page
+      run = Thread.new { agent_files(pick: "ページ", env: browser_env) }
+      wait_for { cdp_messages.any? { it["method"] == "Page.addScriptToEvaluateOnNewDocument" } }
+      press(press)
+      wait_for { File.size?(File.join(ENV.fetch("HOME"), ".cache/agent-files/terminal-browser/companion.log")) }
+      close_page
+      run.value
+    end
+
+    it "キーを待つ口が切れたら、理由を出して終了コード1で終わる" do
+      install_terminal_browser
+      result = fail_while_open(press: "drop")
+      expect([result.exit_code, result.stderr]).to eq [1, "agent-files: terminal-browser の操作の口が切れました\n"]
+      expect(sandbox.calls("open")).to be_empty
+    end
+
+    it "open が失敗したら、開けなかった URL を出して終了コード1で終わる" do
+      install_terminal_browser
+      sandbox.fake_command("open", exit_code: 1)
+      result = fail_while_open(press: "file://#{work}/next.html")
+      expect([result.exit_code, result.stderr]).to eq [1, "agent-files: ブラウザで開けません: file://#{work}/next.html\n"]
+    end
+  end
+
+  requirement "報告の窓が開いていても agent-files はページを開き、報告の窓のページは今までどおり動く" do
+    it "talk show の間に agent-files を開いて閉じ、talk turn でページを替えられる" do
+      install_terminal_browser
+      add_page
+      talk_run = Dir.mktmpdir("talk-run-", "/tmp")
+      (@tmp_dirs ||= []) << talk_run
+      talk_fake = sandbox.folder("talk-fake")
+      env = browser_env("TALK_RUN_DIR" => talk_run, "FAKE_TERMINAL_BROWSER" => talk_fake)
+      talk = File.join(Sandbox::DOTFILES, "harness/tools/talk/talk")
+      shown = report_file("r1")
+      talk_show = Thread.new { sandbox.run([talk, "show", shown], env:) }
+      wait_for { File.exist?(File.join(talk_fake, "page.pid")) }
+      turn = -> { sandbox.run([talk, "turn", report_file("r2")], env:).exit_code }
+      agent_page = Thread.new { agent_files(pick: "ページ", env: browser_env) }
+      wait_for { record("page.pid") }
+      expect(turn.()).to eq 0
+      helper = File.read(File.join(talk_fake, "helper.pid")).to_i
+      close_page
+      expect(agent_page.value.exit_code).to eq 0
+      expect(sandbox.calls("open")).to be_empty
+      expect(alive?(helper)).to be true
+      expect(alive?(File.read(File.join(talk_fake, "daemon.pid")).to_i)).to be true
+      expect(turn.()).to eq 0
+      File.write(File.join(talk_fake, "close"), "")
+      expect(talk_show.value.exit_code).to eq 0
+    end
+  end
+
+  requirement "別の agent-files がページを開いている場合、agent-files は、理由を出してブラウザで開く" do
+    it "2つ目は常駐を起こさず open を呼び、1つ目は開いたまま" do
+      install_terminal_browser
+      add_page
+      first = Thread.new { agent_files(pick: "ページ", env: browser_env) }
+      wait_for { record("page.pid") }
+      daemon = record("daemon.pid")
+      second = run_agent_files(env: browser_env)
+      expect(second.stderr).to eq "agent-files: 前に開いたページがまだ閉じていません。ブラウザで開きます\n"
+      expect(sandbox.calls("open")).to eq [["#{work}/page.html"]]
+      expect([record("daemon.pid"), alive?(daemon.to_i)]).to eq [daemon, true]
+      close_page
+      first.value
+    end
+  end
+
+  requirement "一覧の下に、agent-files は、Enter と Ctrl+O で何が起きるかを出す" do
+    it "端末の中で開ける時と開けない時で、案内を変える" do
+      add_page
+      agent_files(env: browser_env)
+      outside = sandbox.calls("fzf").last.grep(/\A--footer=/).first
+      install_terminal_browser
+      agent_files(env: browser_env)
+      inside = sandbox.calls("fzf").last.grep(/\A--footer=/).first
+      expect(outside).to include("Enter / Ctrl+O browser")
+      expect(inside).to include("Enter terminal  Ctrl+O browser")
     end
   end
 
@@ -535,6 +744,12 @@ RSpec.part do
       agent_files("add", "plan-a.txt", "案A")
       reply(sandbox.path("work/plan-b.txt"))
       expect(history.map { it[2] }).to eq %w[案A plan-b.txt]
+    end
+  end
+
+  requirement "--help を付けると、agent-files は、Enter・Ctrl+O・ページからブラウザへ送るキーを書く" do
+    it "使い方に3つのキーの説明がある" do
+      expect(agent_files("--help").stdout).to include("Enter opens it", "Ctrl+O in the list", "Ctrl+O on")
     end
   end
 

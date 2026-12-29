@@ -3,6 +3,7 @@ require "timeout"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "browser"
+require_relative "../lib/fake_terminal_browser"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
@@ -13,7 +14,7 @@ RSpec.part do
   let(:report) { write_report("first") }
   let(:env) { { "TERMINAL_BROWSER_DIR" => sandbox.path("dist"), "TALK_RUN_DIR" => run_folder } }
 
-  before { install_fake_terminal_browser }
+  before { FakeTerminalBrowser.install(sandbox, fake) }
 
   after do
     (@started || []).each { stop_process(it) }
@@ -37,66 +38,6 @@ RSpec.part do
 
   def recorded(*names) = names.filter_map { File.read(File.join(fake, it)) if File.exist?(File.join(fake, it)) }
   def record(name) = recorded(name).first
-
-  def fake_script(path, body)
-    file = sandbox.write("dist/#{Talk::Browser::VERSION}/#{path}", <<~RUBY, executable: true)
-      #!#{RbConfig.ruby}
-      require "json"
-      require "socket"
-      FAKE = #{fake.dump}
-      APP = #{app.dump}
-      def record(name, text) = File.write(File.join(FAKE, name), text)
-      def recorded?(name) = File.exist?(File.join(FAKE, name))
-      def record_setup(name)
-        file = File.join(ENV.fetch("XDG_STATE_HOME"), "terminal-browser/setup-version")
-        record(name, File.exist?(file) ? File.read(file) : "")
-      end
-      #{body}
-    RUBY
-    file
-  end
-
-  def install_fake_terminal_browser
-    fake_script("electron/terminal-browser.app/Contents/MacOS/terminal-browser", <<~'RUBY')
-      exit 1 if recorded?("daemon_fails")
-      folder = File.join(ENV.fetch("XDG_RUNTIME_DIR"), "terminal-browser-fake")
-      Dir.mkdir(folder) unless File.directory?(folder)
-      path = File.join(folder, "daemon.sock")
-      File.delete(path) if File.exist?(path)
-      server = UNIXServer.new(path)
-      record("daemon.pid", Process.pid.to_s)
-      record("daemon.argv", ARGV.join(" "))
-      record_setup("daemon.setup")
-      at_exit { File.delete(path) }
-      trap("TERM") do
-        record("stopping", "")
-        sleep 1 if recorded?("slow_stop")
-        exit
-      end
-      loop { server.accept.close }
-    RUBY
-    fake_script("bin/terminal-browser", <<~'RUBY')
-      File.open(File.join(FAKE, "calls"), "a") { it.puts({ "argv" => ARGV, "env" => ENV.to_h }.to_json) }
-      socket = File.join(ENV.fetch("XDG_RUNTIME_DIR"), "terminal-browser-fake/daemon.sock")
-      case ARGV.first
-      when "open"
-        record("url", ARGV[1])
-        record_setup("page.setup")
-        record("page.pid", Process.pid.to_s)
-        sleep 0.02 until recorded?("close")
-      when "ls"
-        tabs = recorded?("url") ? [{ "url" => File.read(File.join(FAKE, "url")) }] : []
-        puts JSON.generate("browsers" => [{ "key" => "1-1", "socket" => socket, "tabs" => [] }, { "key" => "2-1", "socket" => socket, "tabs" => tabs }])
-      when "action"
-        if ARGV[1] != "done"
-          record("url", ARGV.last)
-          helper = File.join(APP, "agent-browser/bin/agent-browser")
-          pid = spawn(["/bin/sleep", helper], "30", %i[out err] => File::NULL, pgroup: true)
-          record("helper.pid", pid.to_s)
-        end
-      end
-    RUBY
-  end
 
   def write_report(name, page: true)
     File.write(File.join(fake, "#{name}.html"), "<p>#{name}</p>") if page

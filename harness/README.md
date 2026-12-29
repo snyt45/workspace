@@ -95,7 +95,7 @@ tools:
 - [review](tools/review): gate が呼ぶ、計画と差分のレビュー。合否の決め方もここにある
 - [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止も持つ
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す
-- [agent-files](tools/agent-files): AI が見せたファイルと報告の一覧から選んで開く。ファイルの見せ方のスキル（show-file）も持つ
+- [agent-files](tools/agent-files): AI が見せたファイルと報告の一覧から選んで開く。ページ（報告・HTML・描いた Markdown）は端末の中の terminal-browser で開く。ファイルの見せ方のスキル（show-file）も持つ
 - [talk](tools/talk): 報告の窓が読む置き場に、どの作業の話かを付けて報告と質問を1件書き（案を選ぶ質問は、例・答えごとの結果・推す理由・前の決定・根拠が欠けると断る）、同じ中身を文字（`talk print` で出せる）でも残す
 
 guardrails:

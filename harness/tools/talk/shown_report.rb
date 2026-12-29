@@ -1,5 +1,5 @@
-require "cgi/escape"
 require "json"
+require_relative "../lib/terminal_browser"
 require_relative "failed"
 require_relative "question_tables"
 require_relative "stored_report"
@@ -18,7 +18,7 @@ module Talk
       name = fields["page"]
       file = name && File.expand_path(name, File.dirname(@path))
       raise Failed, "この報告にはページがありません: #{@path}" unless file && File.file?(file)
-      "file://" + file.split("/", -1).map { CGI.escapeURIComponent(it) }.join("/")
+      TerminalBrowser.file_url(file)
     end
 
     private
