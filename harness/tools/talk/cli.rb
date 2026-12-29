@@ -11,6 +11,7 @@ require_relative "work_line"
 
 module Talk
   class Cli
+    ANSWERED_USAGE = "usage: talk answered --topic 作業の名前 \"text\" (talk --help)"
     USAGE = <<~TEXT
       talk - write one report (and its questions) to the report window of this herdr space
       usage: talk < report.md       prints the written report
@@ -22,22 +23,25 @@ module Talk
       Local images read by file.html are put inside the page, and a missing one is refused.
              talk show report.json  shows the page of a written report in this terminal until the page closes
              talk turn report.json  replaces the page that talk show is showing
-             talk answered "text"   writes text as the reply to the newest report, prints the written file
+             talk answered --topic name "text"
+                                    writes text as the reply to every report of the work that has an unanswered
+                                    question, and prints the written files
       The space needs its folder, made by hand: #{ReportStore::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
-      It keeps the newest #{Inbox::KEEP} reports.
+      It keeps #{Inbox::KEEP} reports, removing the oldest ones with no unanswered question first.
+      A report with an unanswered question is never removed.
       The first line must be "# title".
       The next line (blank lines may come between) says which work the report is about. One report is about one work.
         新しい作業: name     starts a work. name is 1-#{WorkLine::NAME_WIDTH} wide, counted like a question title
         作業: name           a report of a work that is already here (this also reopens a finished one)
-        作業: name、終了     the last report of the work
+        作業: name、終了     the last report of the work (新しい作業: name、終了 starts and ends a work in one report)
       A report without this line is refused. An older report in the space that has no work name goes by its title.
       "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question:
       the lines of the block are the material to choose from, and each "- " line is an answer (the first one is your proposal).
       #{Question::META.keys.map { "\"#{it}: \"" }.join(" and ")} belong to the question above them. Material, answers and both of these are optional.
       Widths, a half-width character counting 0.5: title 1-#{Question::TITLE_WIDTH}, material #{Question::WHY_WIDTH}, answer #{Question::ANSWER_WIDTH}; 2 or 3 answers, or none.
       The one-line form also works (one line, or "1. " numbered lines; #{Question::META.keys.join(" and ")} then apply to all). Everything else is shown as Markdown.
-      Questions of the previous report that got no reply are kept after the questions of the new one.
-      After a reply to only some of them, the rest are kept (a new question with the same title replaces one).
+      A question stays in the report that asked it and is not copied to later reports.
+      After a reply to only some of the questions of a report, the rest of them stay unanswered there.
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
       with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
       Code is colored when its language is written: ```ruby in report.md, <pre><code class="language-ruby"> in file.html.
@@ -87,8 +91,6 @@ module Talk
       inbox = open_inbox
       report = Report.new(@input.read, work_names: inbox.work_names).to_h
       page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).render
-      titles = report["questions"].map { it["text"] }
-      report["questions"] += inbox.unanswered_questions.reject { titles.include?(it["text"]) }
       text = ReportText.new(report, html_markdown: page.source_markdown).to_s
       puts inbox.write(report, page: page.html, text:)
     end
@@ -96,9 +98,16 @@ module Talk
     def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")
 
     def write_answer
-      text = @args[1].to_s.strip
-      raise Failed, "usage: talk answered \"text\" (talk --help)" unless @args.size == 2 && !text.empty?
-      puts open_inbox.answer(text)
+      return refuse_no_work unless @args.include?("--topic")
+      case @args.drop(1).map(&:strip)
+      in ["--topic", work, text] unless text.empty? then puts open_inbox.answer(work, text)
+      else raise Failed, ANSWERED_USAGE
+      end
+    end
+
+    def refuse_no_work
+      names = open_inbox.unanswered_work_names.list("答えていない質問のある作業")
+      raise Failed, "--topic で作業の名前を書いてください\n#{names}\n#{ANSWERED_USAGE}"
     end
 
     def open_inbox = Inbox.new(Space.new.name)

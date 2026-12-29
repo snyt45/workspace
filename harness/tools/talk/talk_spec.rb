@@ -56,9 +56,10 @@ RSpec.part do
 
   def question(text, due: nil, meanwhile: nil, from: nil) = { "text" => text, "due" => due, "meanwhile" => meanwhile, "from" => from }
 
-  def old_report(number, questions: [], replies: nil)
+  def old_report(number, questions: [], replies: nil, work: nil, title: "古い#{number}")
     name = format("20200101-%06d", number)
-    File.write(File.join(inbox, "#{name}.json"), JSON.generate("title" => "古い#{number}", "image" => { "file" => "#{name}.png" }, "questions" => questions))
+    fields = { "title" => title, "topic" => work, "image" => { "file" => "#{name}.png" }, "questions" => questions }.compact
+    File.write(File.join(inbox, "#{name}.json"), JSON.generate(fields))
     File.write(File.join(inbox, "#{name}.replies.json"), JSON.generate(replies)) if replies
     name
   end
@@ -174,96 +175,172 @@ RSpec.part do
     end
   end
 
-  requirement "返事の無い質問がある間に次を書くと、talk は、全部を最初の報告の名前付きで後ろに順に残す" do
-    it "返事のファイルが無いか空なら、新しい質問の後ろに残し、何も警告しない" do
-      [nil, []].each_with_index do |replies, index|
-        name = old_report(index, questions: [question("元の質問？", due: "今日"), question("もっと前の質問？", from: "20190101-000000")], replies:)
-        expect(written(asking)["questions"]).to eq [
-          question("全部残しますか？"),
-          question("元の質問？", due: "今日", from: name),
-          question("もっと前の質問？", from: "20190101-000000"),
-        ]
-        File.delete(*Dir.glob(File.join(inbox, "*.json")))
-      end
-    end
-
-    it "続けて書いても、最初の報告の名前のまま残る" do
-      first = File.basename(talk(asking).stdout.chomp, ".json")
-      written("# 次\n")
-      expect(written("# その次\n")["questions"]).to eq [question("全部残しますか？", from: first)]
-    end
-
-    it "1つ前の報告に questions が無ければ、質問が無い物として読む" do
-      File.write(File.join(inbox, "20200101-000000.json"), JSON.generate("title" => "古い", "question" => { "text" => "古い形" }))
-      expect(written("# 次\n")["questions"]).to eq []
-    end
+  def replies_of(name)
+    file = File.join(inbox, "#{name}.replies.json")
+    File.exist?(file) ? JSON.parse(File.read(file)) : nil
   end
 
-  requirement "1つ前の報告に open の無い返事がある場合、talk は、1つ前の報告の質問を次の報告に残さない" do
-    it "open の無い返事があれば残さない" do
-      old_report(0, questions: [question("答えた質問？")], replies: [{ "text" => "はい" }])
-      expect(written("# 次\n")["questions"]).to eq []
-    end
-  end
-
-  requirement "talk answered に答えの文を渡すと、talk は、一番新しい報告の返事として、答えの文と時刻を1件書く" do
-    it "返事のファイルを書いてパスを出し、次の報告に質問を残さない" do
-      old_report(0, questions: [question("前の質問？")])
-      name = old_report(1, questions: [question("残しますか？")])
-      result = talk("", "answered", "全部残す")
-      file = File.join(inbox, "#{name}.replies.json")
-      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{file}\n", ""]
-      replies = JSON.parse(File.read(file))
-      expect(replies.map { it["text"] }).to eq ["全部残す"]
-      expect(Time.iso8601(replies.first["at"]).utc_offset).to eq 9 * 3600
-      expect(Dir.children(inbox).grep(/tmp/)).to eq []
-      expect(written("# 次\n")["questions"]).to eq []
-    end
-  end
+  def reply_file(name) = File.join(inbox, "#{name}.replies.json")
+  def contents = Dir.children(inbox).sort.to_h { [it, File.read(File.join(inbox, it))] }
+  def answered(work, answer) = talk("", "answered", "--topic", work, answer)
 
   def refused_answer(*args)
-    before = Dir.children(inbox).sort.to_h { [it, File.read(File.join(inbox, it))] }
+    before = contents
     result = talk("", "answered", *args)
     expect([result.exit_code, result.stdout]).to eq [1, ""]
-    expect(Dir.children(inbox).sort.to_h { [it, File.read(File.join(inbox, it))] }).to eq before
+    expect(contents).to eq before
     result.stderr
   end
 
-  requirement "残りの質問が無い場合の answered を、talk は、何も書かず、ある返事の文を伝えて断る" do
-    it "窓からの返事を残したまま断る" do
-      old_report(0, questions: [question("残しますか？")], replies: [{ "text" => "窓から残す" }])
-      expect(refused_answer("消す")).to include("もう返事", "窓から残す")
-    end
-  end
-
-  requirement "一番新しい報告に質問が無い場合の answered を、talk は、何も書かず、理由を伝えて断る" do
-    it "報告が無い時と、質問が無い時を断る" do
-      expect(refused_answer("はい")).to include("報告がありません")
-      old_report(0, questions: [question("前の質問？")])
-      old_report(1)
-      expect(refused_answer("はい")).to include("質問がありません")
-    end
-  end
-
-  requirement "答えの文が空の場合の answered を、talk は、何も書かず、使い方を伝えて断る" do
-    it "文が無いか、空白だけか、2つ以上なら断る" do
-      old_report(0, questions: [question("残しますか？")])
-      [[], [""], [" "], ["はい", "いいえ"]].each do |args|
-        expect(refused_answer(*args)).to include("usage: talk answered")
+  requirement "前の報告に答えていない質問があっても、talk は、新しい報告に写さない" do
+    it "返事が無い時も、一部だけ答えた時も、新しい質問だけを書き、前の報告は変えない" do
+      [nil, [{ "text" => "x", "open" => [2] }]].each do |replies|
+        old_report(0, questions: [question("一"), question("二")], replies:)
+        before = contents
+        expect(written(asking)["questions"]).to eq [question("全部残しますか？")]
+        expect(written("# 次\n")["questions"]).to eq []
+        expect(contents.slice(*before.keys)).to eq before
+        File.delete(*Dir.glob(File.join(inbox, "*")))
       end
     end
   end
 
-  requirement "報告が30件を超える場合、talk は、古い報告を、返事と前に作った画像ごと消して30件にする" do
-    it "新しい30件と、残す報告の返事だけを残す" do
+  requirement "talk answered --topic に作業の名前と文を渡すと、talk は、作業の報告のうち、答えていない質問のある報告の全部に、文を返事として書く" do
+    it "返事の無い報告と一部だけ答えた報告に text と at を足し、ほかの作業と質問の残っていない報告には書かない" do
+      first = old_report(0, work: "色付け", questions: [question("一")])
+      part = old_report(1, work: "色付け", questions: [question("二"), question("三")], replies: [{ "text" => "窓から", "open" => [2] }])
+      closed = old_report(2, work: "色付け", questions: [question("四")], replies: [{ "text" => "済み" }])
+      other = old_report(3, work: "窓", questions: [question("五")])
+      none = old_report(4, work: "色付け")
+      expect(answered("色付け", "全部残す").exit_code).to eq 0
+      expect(replies_of(first).map { it.values_at("text") }).to eq [["全部残す"]]
+      expect(replies_of(first).first.keys).to eq %w[text at]
+      expect(Time.iso8601(replies_of(first).first["at"]).utc_offset).to eq 9 * 3600
+      expect(replies_of(part).map { it["text"] }).to eq ["窓から", "全部残す"]
+      expect([replies_of(closed).size, replies_of(other), replies_of(none)]).to eq [1, nil, nil]
+      expect(Dir.children(inbox).grep(/tmp/)).to eq []
+    end
+
+    it "返事を書く直前に窓の返事ができても、窓の返事を残して足す" do
+      name = old_report(0, work: "色付け", questions: [question("一"), question("二")])
+      stub = sandbox.write("window.rb", <<~RUBY)
+        File.singleton_class.prepend(Module.new do
+          def write(path, *args)
+            window = #{reply_file(name).inspect}
+            super(window, '[{"text":"窓から","open":[2]}]') if path.end_with?(".tmp") && !File.exist?(window)
+            super
+          end
+        end)
+      RUBY
+      result = talk("", "answered", "--topic", "色付け", "端末で", env: { "RUBYOPT" => "-r#{stub}" })
+      expect(result.stderr).to eq ""
+      expect(replies_of(name).map { it["text"] }).to eq ["窓から", "端末で"]
+    end
+  end
+
+  requirement "返事を書くと、talk は、answered で、書いた返事のファイルの場所を1行に1つ出す" do
+    it "書いた2つの場所だけを出す" do
+      names = [0, 1].map { old_report(it, work: "色付け", questions: [question("一")]) }
+      result = answered("色付け", "残す")
+      expect([result.stdout, result.stderr]).to eq [names.map { "#{reply_file(it)}\n" }.join, ""]
+    end
+  end
+
+  let(:usage) { 'usage: talk answered --topic 作業の名前 "text" (talk --help)' }
+
+  requirement "--topic が無い場合、talk は、answered で、何も書かず、答えていない質問のある作業の名前を新しい順に並べて断る" do
+    it "質問の残っていない作業は並べない" do
+      old_report(0, work: "色付け", questions: [question("一")])
+      old_report(1, work: "窓", questions: [question("二")])
+      old_report(2, work: "一覧", questions: [question("三")], replies: [{ "text" => "済み" }])
+      [["残す"], [], [""], ["はい", "いいえ"]].each do |args|
+        expect(refused_answer(*args)).to eq(
+          "talk: --topic で作業の名前を書いてください\n答えていない質問のある作業（新しい順）:\n- 窓\n- 色付け\n#{usage}\n"), args.inspect
+      end
+    end
+
+    it "どの作業にも残っていなければ、無いと伝える" do
+      expect(refused_answer("残す")).to eq "talk: --topic で作業の名前を書いてください\n答えていない質問のある作業はありません\n#{usage}\n"
+    end
+
+    it "--topic があって文が無いか、空白だけか、引数が合わなければ、使い方を伝える" do
+      old_report(0, work: "色付け", questions: [question("一")])
+      [["--topic"], ["--topic", "色付け"], ["--topic", "色付け", " "], ["残す", "--topic", "色付け"]].each do |args|
+        expect(refused_answer(*args)).to include("usage: talk answered --topic"), args.inspect
+      end
+    end
+  end
+
+  requirement "--topic の名前が今ある報告に無い場合、talk は、answered で、何も書かず、今ある作業の名前を新しい順に並べて断る" do
+    it "質問の無い作業も並べる" do
+      old_report(0, work: "色付け", questions: [question("一")])
+      old_report(1, work: "窓")
+      expect(refused_answer("--topic", "色ずけ", "残す")).to eq "talk: 作業「色ずけ」はありません\n今ある作業（新しい順）:\n- 窓\n- 色付け\n"
+    end
+  end
+
+  requirement "作業に答えていない質問が無い場合、talk は、answered で、何も書かず、作業の最後の返事を出して断る" do
+    it "報告の順でなく、時刻が一番新しい返事を出す" do
+      old_report(0, work: "色付け", questions: [question("一")], replies: [{ "text" => "後で答えた", "at" => "2026-12-02T10:00:00+09:00" }])
+      old_report(1, work: "色付け", questions: [question("二")], replies: [{ "text" => "先に答えた", "at" => "2026-12-01T10:00:00+09:00" }])
+      expect(refused_answer("--topic", "色付け", "残す")).to eq "talk: 作業「色付け」に、答えていない質問はありません。最後の返事: 後で答えた\n"
+    end
+
+    it "質問を一度も聞いていない作業は、返事も無いと伝える" do
+      old_report(0, work: "色付け")
+      expect(refused_answer("--topic", "色付け", "残す")).to eq "talk: 作業「色付け」に、答えていない質問はありません。返事もありません\n"
+    end
+  end
+
+  requirement "topic の無い報告の質問を、talk は、answered で、報告の題を作業の名前として扱う" do
+    it "題を渡すと返事を書く" do
+      name = old_report(0, title: "`talk` の直し", questions: [question("一")])
+      expect(answered("talk の直し", "残す").stdout).to eq "#{reply_file(name)}\n"
+    end
+  end
+
+  requirement "前の報告から写された質問（from のある質問）を、talk は、答えていない質問に数えない" do
+    it "写しだけの報告には返事を書かず、写しの番号だけが open の報告にも書かない" do
+      old_report(0, work: "色付け", questions: [question("写し", from: "20190101-000000")])
+      old_report(1, work: "色付け", questions: [question("一"), question("写し", from: "20190101-000000")], replies: [{ "text" => "窓から", "open" => [2] }])
+      expect(refused_answer("--topic", "色付け", "残す")).to include("答えていない質問はありません")
+      expect(refused_answer("残す")).to include("答えていない質問のある作業はありません")
+    end
+  end
+
+  requirement "報告が30件を超えると、talk は、答えていない質問の無い報告を古い順に、30件になるまで消す" do
+    it "古くても質問の残る報告は飛ばし、超えた数だけ消す" do
+      names = (0...31).map { old_report(it, questions: it.zero? ? [question("一")] : []) }
+      written("# 次\n")
+      expect(report_names.size).to eq 30
+      expect(report_names.first(2)).to eq ["#{names[0]}.json", "#{names[3]}.json"]
+    end
+  end
+
+  requirement "答えていない質問のある報告だけで30件を超える場合、talk は、答えていない質問のある報告を消さずに残す" do
+    it "30件を超えたまま残す" do
+      (0...31).each { old_report(it, questions: [question("一")]) }
+      written(asking)
+      expect(report_names.size).to eq 32
+    end
+  end
+
+  requirement "書いたばかりの報告を、talk は、答えていない質問が無くても、書いた時の片付けで消さない" do
+    it "ほかが全部残る時も、今書いた報告を残す" do
+      (0...30).each { old_report(it, questions: [question("一")]) }
+      report = written("# 今の報告\n")
+      expect(report_names.size).to eq 31
+      expect(reports.last).to eq report
+    end
+  end
+
+  requirement "報告を消すと、talk は、報告の返事・ページ・.md も一緒に消す" do
+    it "消した報告の名前のファイルを、前の形の画像も含めて残さない" do
       names = (0...31).map { old_report(it, replies: []) }
       names.each { |name| %w[png html md].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
-      talk("# 次\n")
-      expect(report_names.size).to eq 30
-      expect(report_names.first).to eq "#{names[2]}.json"
-      expect(Dir.children(inbox).grep(/replies/).sort).to eq names.drop(2).map { "#{it}.replies.json" }
-      expect(Dir.children(inbox).grep(/png/).sort).to eq names.drop(2).map { "#{it}.png" }
-      %w[html md].each { |type| expect(Dir.children(inbox).grep(/#{type}\z/).sort[...-1]).to eq names.drop(2).map { "#{it}.#{type}" } }
+      written("# 次\n")
+      expect(Dir.children(inbox).grep(/\A(#{names[0]}|#{names[1]})\./)).to eq []
+      expect(Dir.children(inbox).grep(/\A#{names[2]}\./).size).to eq 5
     end
   end
 
@@ -369,63 +446,11 @@ RSpec.part do
     end
   end
 
-  def left_report(replies)
-    old_report(0, questions: [topic("一", answers: %w[a b]), topic("二", why: "材料", answers: %w[c d]), topic("三", from: "20190101-000000")], replies:)
-  end
-
-  requirement "前の報告の最後の返事に open の番号がある場合、talk は、open の質問だけを次の報告に残す" do
-    it "材料と答えを付けたまま、最後の返事の番号の質問を残し、次の次にも残す" do
-      name = left_report([{ "text" => "x", "open" => [1, 2, 3] }, { "text" => "y", "open" => [2, 3] }])
-      left = [topic("二", why: "材料", answers: %w[c d], from: name), topic("三", from: "20190101-000000")]
-      expect(written("# 次\n")["questions"]).to eq left
-      expect(written("# その次\n")["questions"]).to eq left
-    end
-  end
-
-  requirement "前の報告の最後の返事に open が無い場合、talk は、前の報告の質問を次の報告に残さない" do
-    it "前の返事に open があっても、最後の返事に無いか空なら残さない" do
-      [{ "text" => "y" }, { "text" => "y", "open" => [] }].each do |last|
-        left_report([{ "text" => "x", "open" => [2] }, last])
-        expect(written("# 次\n")["questions"]).to eq []
-        File.delete(*Dir.glob(File.join(inbox, "*.json")))
-      end
-    end
-  end
-
-  requirement "前の報告の残りの質問と、新しい質問の題が同じ場合、talk は、新しい質問だけを報告に書く" do
-    it "同じ題の残りは移さず、ほかの残りは後ろに残す" do
-      name = left_report([{ "text" => "x", "open" => [2, 3] }])
-      expect(written(asked("### 二", "書き直し"))["questions"]).to eq [topic("二", why: "書き直し"), topic("三", from: "20190101-000000")]
-      expect(name).not_to be_empty
-    end
-  end
-
-  requirement "一部の質問にだけ答えた報告に talk answered を打つと、talk は、open の無い返事を1件足す" do
-    it "前の返事を残して足し、次の報告に質問を残さない" do
-      name = left_report([{ "text" => "窓から", "open" => [2] }])
-      file = File.join(inbox, "#{name}.replies.json")
-      result = talk("", "answered", "端末で答えた")
-      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "#{file}\n", ""]
-      replies = JSON.parse(File.read(file))
-      expect(replies.map { it["text"] }).to eq ["窓から", "端末で答えた"]
-      expect(replies.last.keys).to eq %w[text at]
-      expect(Dir.children(inbox).grep(/tmp/)).to eq []
-      expect(written("# 次\n")["questions"]).to eq []
-    end
-  end
-
-  requirement "残りの質問が無い報告に talk answered を打つと、talk は、今と同じ文で断る" do
-    it "最後の返事の open が空なら、返事を足さない" do
-      left_report([{ "text" => "窓から", "open" => [2] }, { "text" => "残りも", "open" => [] }])
-      expect(refused_answer("消す")).to include("もう返事があります: 窓から / 残りも")
-    end
-  end
-
-  requirement "--help を渡すと、talk は、複数の質問の形、answered、質問が残ること、見本を出す" do
+  requirement "--help を渡すと、talk は、talk answered --topic の書き方と、質問が聞いた報告に残る事を出す" do
     it "見本をそのまま渡すと、本文と質問のそろった報告になる" do
       help = talk("", "--help")
       expect(help.exit_code).to eq 0
-      expect(help.stdout).to include("### ", '"1. " numbered lines', 'talk answered "text"', "got no reply are kept")
+      expect(help.stdout).to include("### ", '"1. " numbered lines', 'talk answered --topic name "text"', "stays in the report that asked it")
       old_report(0, questions: [question("残しますか？")])
       %w[-h --help].each { expect(talk("", "answered", it).stdout).to eq help.stdout }
       expect(Dir.children(inbox).grep(/replies/)).to eq []
@@ -714,11 +739,11 @@ RSpec.part do
     end
   end
 
-  requirement "質問を書く時、talk は、題・材料・答え・期限・待つ間を書き、前から残した質問も含める" do
-    it "新しい質問の後ろに、前の報告の質問を書く" do
+  requirement "質問を書く時、talk は、題・材料・答え・期限・待つ間を書く" do
+    it ".md にも、この報告の質問だけを書く" do
       old_report(0, questions: [question("元の質問？", due: "今日")])
       written(asked("### 保存", "材料です。", "- 保存する", "- 戻す", "期限: 明日", "待つ間: 直します。"))
-      expect(text).to eq "# 相談\n作業: 試し\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n\n### 元の質問？\n期限: 今日\n"
+      expect(text).to eq "# 相談\n作業: 試し\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n"
     end
   end
 

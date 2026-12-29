@@ -1,8 +1,8 @@
-require "fileutils"
-require "json"
 require "time"
 require_relative "../lib/report_store"
 require_relative "failed"
+require_relative "stored_report"
+require_relative "work_names"
 
 module Talk
   class Inbox
@@ -15,132 +15,61 @@ module Talk
       raise Failed, "space #{space} は報告の窓を使わない space です（置き場のフォルダがありません: #{@folder}）"
     end
 
-    def work_names
-      report_names.reverse.filter_map { work_name(it) }.uniq
-    end
+    def work_names = names_of(reports)
 
-    def unanswered_questions
-      name = report_names.last or return []
-      remaining_of(name).map { it.merge("from" => it["from"] || name.delete_suffix(".json")) }
-    end
-
-    def answer(text)
-      name = newest_name
-      raise Failed, "一番新しい報告に質問がありません: #{path(name)}" if questions_of(name).empty?
+    def answer(work, text)
+      known = work_names
+      found = known.find(work) or raise Failed, "作業「#{work}」はありません\n#{known.list}"
+      of_work = reports.select { it.work_name && WorkNames.same?(it.work_name, found) }
       reply = { "text" => text, "at" => Time.now.getlocal(JST).iso8601 }
-      replies = replies_of(name)
-      return create_replies(name, [reply]) if replies.empty? && !File.exist?(path(replies_name(name)))
-      refuse_replied(replies) if remaining_of(name).empty?
-      replace_replies(name, [*replies, reply])
+      written = of_work.filter_map { it.record(reply) }
+      written.empty? ? refuse_nothing_to_answer(found, of_work) : written
     end
 
-    def newest_report = path(newest_name)
+    def unanswered_work_names = names_of(reports.select(&:unanswered?))
+
+    def newest_report = newest.path
 
     def write(report, page:, text:)
-      file = create(report, page, text)
-      remove_old
-      file
+      written = create(report, page, text)
+      remove_old(written.name)
+      written.path
     end
 
     private
 
-    def work_name(name)
-      fields = JSON.parse(File.read(path(name)))
-      fields["topic"] || fields["title"]
-    rescue Errno::ENOENT
-      nil
+    def reports = report_names.map { stored(it) }
+    def stored(name) = StoredReport.new(@folder, name)
+    def names_of(reports) = WorkNames.new(reports.reverse.filter_map(&:work_name))
+
+    def refuse_nothing_to_answer(work, of_work)
+      last = of_work.reverse.flat_map { it.replies.reverse }.max_by { it["at"].to_s }
+      told = last ? "最後の返事: #{last['text']}" : "返事もありません"
+      raise Failed, "作業「#{work}」に、答えていない質問はありません。#{told}"
     end
 
-    def newest_name
-      report_names.last or raise Failed, "space の置き場に報告がありません"
+    def newest
+      reports.last or raise Failed, "space の置き場に報告がありません"
     end
 
-    # 理由: File.link は同じ名前があると失敗するので、同時に書いても前の報告を上書きしない。名前は秒までなので、次の秒まで待つ
+    # 理由: 名前は秒までなので、同じ名前があれば次の秒まで待つ
     def create(report, page, text)
-      temporary = path(".#{Process.pid}.tmp")
-      temporary_page = path(".#{Process.pid}.html")
-      temporary_text = path(".#{Process.pid}.md")
-      File.write(temporary_page, page)
-      File.write(temporary_text, text)
       loop do
         now = Time.now.getlocal(JST)
-        name = now.strftime("%Y%m%d-%H%M%S")
-        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "page" => beside("#{name}.json", "html"))))
-        file = path("#{name}.json")
-        return file if link_all(temporary_page => beside(file, "html"), temporary_text => beside(file, "md"), temporary => file)
+        written = StoredReport.written_at(@folder, now)
+        return written if written.write(report.merge("at" => now.iso8601), page:, text:)
         sleep 0.1
       end
     rescue SystemCallError => e
       raise Failed, "報告を書けません: #{e.message.lines.first.to_s.strip}"
-    ensure
-      FileUtils.rm_f([temporary, temporary_page, temporary_text])
     end
 
-    def link_all(links)
-      linked = []
-      links.each do |source, target|
-        File.link(source, target)
-        linked << target
-      end
-    rescue SystemCallError => e
-      FileUtils.rm_f(linked)
-      raise unless e.is_a?(Errno::EEXIST)
-      false
-    end
-
-    def remaining_of(name)
-      replies = replies_of(name)
-      return questions_of(name) if replies.empty?
-      open = replies.last.fetch("open", [])
-      questions_of(name).select.with_index(1) { |_, number| open.include?(number) }
-    end
-
-    def create_replies(name, replies)
-      with_temporary(replies) do |temporary|
-        file = path(replies_name(name))
-        File.link(temporary, file)
-        file
-      end
-    rescue Errno::EEXIST
-      refuse_replied(replies_of(name))
-    end
-
-    def replace_replies(name, replies)
-      with_temporary(replies) do |temporary|
-        file = path(replies_name(name))
-        File.rename(temporary, file)
-        file
-      end
-    end
-
-    def with_temporary(replies)
-      temporary = path(".#{Process.pid}.tmp")
-      File.write(temporary, JSON.pretty_generate(replies))
-      yield temporary
-    ensure
-      FileUtils.rm_f(temporary)
-    end
-
-    def refuse_replied(replies)
-      raise Failed, "一番新しい報告には、もう返事があります: #{replies.map { it["text"] }.join(" / ")}"
-    end
-
-    def questions_of(name) = JSON.parse(File.read(path(name))).fetch("questions", [])
-
-    def replies_of(name)
-      file = path(replies_name(name))
-      File.exist?(file) ? JSON.parse(File.read(file)) : []
-    end
-
-    def remove_old
-      report_names[...-KEEP]&.each do |name|
-        FileUtils.rm_f([path(name), path(replies_name(name)), *%w[png html md].map { path(beside(name, it)) }])
-      end
+    def remove_old(written)
+      excess = report_names.size - KEEP
+      return if excess <= 0
+      reports.reject { it.name == written || it.unanswered? }.first(excess).each(&:remove)
     end
 
     def report_names = ReportStore.names(@folder)
-    def replies_name(name) = beside(name, "replies.json")
-    def beside(name, extension) = ReportStore.beside(name, extension)
-    def path(name) = File.join(@folder, name)
   end
 end

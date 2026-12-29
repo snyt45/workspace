@@ -1,5 +1,6 @@
 require_relative "failed"
 require_relative "label"
+require_relative "work_names"
 
 module Talk
   class WorkLine
@@ -13,7 +14,7 @@ module Talk
     end
 
     def to_h
-      refuse("題の次の行に、作業の名前がありません。#{FORMS}を書いてください\n#{known_list}") unless @match
+      refuse("題の次の行に、作業の名前がありません。#{FORMS}を書いてください\n#{@known.list}") unless @match
       { "topic" => @match[:new] ? new_name : known_name, "done" => (true if @match[:done]) }.compact
     end
 
@@ -27,7 +28,7 @@ module Talk
     end
 
     def known_name
-      found or refuse("作業「#{name}」はありません。今ある名前で書くか、「新しい作業: 名前」にしてください\n#{known_list}")
+      found or refuse("作業「#{name}」はありません。今ある名前で書くか、「新しい作業: 名前」にしてください\n#{@known.list}")
     end
 
     def refuse_long
@@ -37,12 +38,7 @@ module Talk
     end
 
     def name = Label.plain(@match[:name])
-    def found = @known.find { Label.plain(it) == name }
-
-    def known_list
-      return "今ある作業はありません" if @known.empty?
-      ["今ある作業（新しい順）:", *@known.map { "- #{it}" }].join("\n")
-    end
+    def found = @known.find(name)
 
     def refuse(message) = raise(Failed, message)
   end
