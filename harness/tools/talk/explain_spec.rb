@@ -648,14 +648,14 @@ RSpec.part do
       wait_for { !alive?(slow_pid) }
       File.delete(File.join(claude_dir, "slow"))
       emit_events(fake, binding_event(id: 8, message: { type: "explain_ask", cardId: "k1", question: "続きを聞く" }))
-      sleep 0.3
+      expect(wait_for_evaluate(fake, 2).last.first).to include("type" => "explain_error", "cardId" => "k1", "reason" => "前の会話がありません")
       expect(claude_calls.size).to eq 2
       emit_events(fake, binding_event(id: 8, message: { type: "explain", cardId: "k3", quote: "次の文", url: first }))
       wait_calls(3)
       prompt = claude_calls.last["prompt"]
       expect(prompt).to include("# 題 second", "次の報告の本文です。")
       expect(prompt).not_to include("最初の報告の本文です。")
-      messages = wait_for_evaluate(fake, 2)
+      messages = wait_for_evaluate(fake, 3)
       expect(messages.last.first).to include("type" => "explain_answer", "cardId" => "k3")
     end
   end

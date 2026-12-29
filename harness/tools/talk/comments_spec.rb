@@ -4,6 +4,7 @@ require "timeout"
 require "uri"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
+require_relative "markdown"
 require_relative "page"
 
 RSpec.part do
@@ -45,7 +46,7 @@ RSpec.part do
       "NODE_OPTIONS" => "--import=file://#{FAKE_CDP}",
     }
     log_file = File.join(fake, "bridge.log")
-    pid = spawn(env, "node", BRIDGE, "ws://127.0.0.1:1/devtools/browser/fake", folder, out: log_file, err: log_file)
+    pid = spawn(env, "node", BRIDGE, "ws://127.0.0.1:1/devtools/browser/fake", folder, Talk::Markdown::MODULES, out: log_file, err: log_file)
     (@bridges ||= []) << pid
     wait_for { bridge_log(fake).any? { it["method"] == "Page.addScriptToEvaluateOnNewDocument" } }
     fake
