@@ -31,6 +31,9 @@ module Talk
       After a reply to only some of them, the rest are kept (a new question with the same title replaces one).
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
       with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
+      Code is colored when its language is written: ```ruby in report.md, <pre><code class="language-ruby"> in file.html.
+      Languages: ruby erb javascript typescript tsx json yaml sh sql html css diff lua terraform (or rb js ts yml bash zsh tf).
+      In file.html, write < and & inside such code as &lt; and &amp;.
       Scripts and CSS in file.html work, so things can be clicked and can move.
       Outside files and the network do not work: the page loads nothing from them. Escape closes the page.
       A sample of file.html, then one of report.md, follows.

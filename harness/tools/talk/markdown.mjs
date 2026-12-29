@@ -1,4 +1,13 @@
-import { text } from "node:stream/consumers";
-const { createMarkdownExit } = await import(`${process.argv[2]}/dist/index.js`);
+import { json } from "node:stream/consumers";
+import { Highlighter } from "./highlight.mjs";
+const modules = process.argv[2];
+const { createMarkdownExit } = await import(`${modules}/markdown-exit/dist/index.js`);
 
-process.stdout.write(createMarkdownExit({ html: false }).render(await text(process.stdin)));
+const highlighter = new Highlighter(modules);
+const markdownExit = createMarkdownExit({ html: false, highlight: (code, name) => highlighter.spans(code, name) });
+const { markdown, html } = await json(process.stdin);
+
+process.stdout.write(JSON.stringify({
+  markdown: await markdownExit.renderAsync(markdown),
+  html: await highlighter.fragment(html),
+}));

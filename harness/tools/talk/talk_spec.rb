@@ -1,3 +1,4 @@
+require "cgi/escape"
 require "socket"
 require "time"
 require_relative "../../test/spec_helper"
@@ -422,6 +423,7 @@ RSpec.part do
       expect(Dir.children(inbox).grep(/replies/)).to eq []
       File.delete(*Dir.glob(File.join(inbox, "*.json")))
       expect(help.stdout).to include("talk --html file.html", "--fg --bg", "--acc", "<table>")
+      expect(help.stdout).to include("Code is colored", "```diff", %(<pre><code class="language-ruby">def))
       expect(help.stdout).to include("at most 824px wide", "Hiragino Sans 15px", "can be clicked and can move", "Outside files and the network do not work")
       report = written(help.stdout[/^# .*/m])
       expect(report["body"]).not_to be_empty
@@ -550,6 +552,123 @@ RSpec.part do
         </script></body>
       JS
       expect(dom_of(page.sub("</body>", probe))).to include('data-closed="yes"')
+    end
+  end
+
+  def code_blocks = page.scan(%r{<pre><code[^>]*>(.*?)</code></pre>}m).flatten
+  def colored(kind, text) = %(<span style="color:var(--code-token-#{kind})">#{text}</span>)
+  def text_of(block) = CGI.unescapeHTML(block.gsub(%r{</?span[^>]*>}, ""))
+  def fenced(language, code) = "```#{language}\n#{code}```\n"
+
+  def blocks_of(markdown)
+    written("# 題\n\n#{markdown}")
+    code_blocks
+  end
+
+  requirement "報告の Markdown に、言語を書いたコードの欄がある場合、talk は、キーワード・文字列・コメント・数・関数の名前を色で分けてページに書く" do
+    it "それぞれに別の色の変数を付け、色の値は style.css が持つ" do
+      block = blocks_of(fenced("ruby", "# memo\ndef total = 12 + \"a\".size\n")).first
+      expect(block).to include(colored("comment", "# memo"), colored("keyword", "def"), colored("function", "total"), colored("constant", "12"))
+      expect(block).to include(colored("string-expression", "&quot;a&quot;"))
+      used = block.scan(/var\((--code-[\w-]+)\)/).flatten.uniq
+      expect(used - page.scan(/(--code-[\w-]+):/).flatten).to eq []
+    end
+  end
+
+  requirement "HTML に class=\"language-…\" のコードがある場合、talk は、Markdown の欄と同じ色を付ける" do
+    it "文字の参照を戻してから色を付け、ほかの pre と、script とコメントの中は触らない" do
+      code = "a = '<b>' && nil # &\n"
+      block = blocks_of(fenced("ruby", code)).first
+      others = %(<pre>def x</pre><pre><code>def y</code></pre><pre><code class="language-ruby"><b>def</b></code></pre>) +
+               %(<script>const s = '<pre><code class="language-ruby">def</code></pre>'</script><!-- <pre><code class="language-ruby">def</code></pre> -->)
+      others += %w[xmp title iframe noscript].map { %(<#{it}><pre><code class="language-ruby">def</code></pre></#{it}>) }.join
+      content = %(<pre class="x"><code id="y" class='a language-ruby'>#{CGI.escapeHTML(code)}</code></pre>#{others})
+      expect(with_html(content).stderr).to eq ""
+      expect(page).to include(%(<pre class="x"><code id="y" class='a language-ruby'>#{block}</code></pre>#{others}))
+    end
+  end
+
+  requirement "言語が diff の場合、talk は、足した行と消した行を違う色で書く" do
+    it "足した行は inserted、消した行は deleted の色にする" do
+      block = blocks_of(fenced("diff", "-old\n+new\n same\n")).first
+      expect(block).to match(/code-token-deleted\)">-old</)
+      expect(block).to match(/code-token-inserted\)">\+new</)
+      expect(page).to include("--code-token-inserted:var(--ok)", "--code-token-deleted:#f28b7d")
+    end
+  end
+
+  requirement "ruby・diff・yaml など、色を付けると決めた14の言語のコードに、talk は色を付ける" do
+    it "どの言語の欄にも色が付き、文字は元のまま残る" do
+      samples = {
+        "ruby" => "def a = 1\n", "erb" => "<% if a %>x<% end %>\n", "javascript" => "const a = 1\n", "typescript" => "const a: number = 1\n",
+        "tsx" => "const a = <p id=\"x\">b</p>\n", "json" => "{\"a\": 1}\n", "yaml" => "a: 1\n", "sh" => "if true; then echo a; fi\n",
+        "sql" => "SELECT 1 FROM t\n", "html" => "<p id=\"x\">a</p>\n", "css" => "p { color: red }\n", "diff" => "+a\n",
+        "lua" => "local a = 1\n", "terraform" => "resource \"a\" \"b\" {}\n",
+      }
+      blocks = blocks_of(samples.map { fenced(_1, _2) }.join("\n"))
+      expect(blocks.map { it.include?("var(--code-token-") }).to eq [true] * samples.size
+      expect(blocks.map { text_of(it) }).to eq samples.values
+    end
+  end
+
+  requirement "言語の短い名前（rb、js、ts、yml、bash、zsh、tf）で書かれた場合、talk は、元の言語と同じ色を付ける" do
+    it "元の名前の欄と同じ中身にする" do
+      { "rb" => "ruby", "js" => "javascript", "ts" => "typescript", "yml" => "yaml", "bash" => "sh", "zsh" => "sh", "tf" => "terraform" }.each do |short, long|
+        blocks = blocks_of([short, long].map { fenced(it, "a = \"b\" # 1\n") }.join("\n"))
+        expect(blocks.first).to eq blocks.last
+        expect(blocks.first).to include("<span")
+      end
+    end
+  end
+
+  requirement "言語を書いていないコードと、知らない言語のコードを、talk は、今までどおり1色で書き、失敗しない" do
+    it "span を付けずに、文字だけを置く" do
+      markdown = ["", "cobol", "constructor"].map { fenced(it, "def a < 1\n") }.join("\n")
+      expect(blocks_of(markdown)).to eq ["def a &lt; 1\n"] * 3
+      content = %(<pre><code class="language-cobol">def &amp;lt; a</code></pre>)
+      expect(with_html(content).stderr).to eq ""
+      expect(page).to include(content)
+    end
+  end
+
+  requirement "色を付けた後も、talk は、コードの文字を、記号・字下げ・空行まで元と同じに書く" do
+    it "Markdown と HTML のどちらも、タグを外して文字の参照を戻すと元に戻る" do
+      code = "\n  def a(b = '&amp;')\n\n\t\"<>\" # 日本語  \n  end\n\n"
+      expect(text_of(blocks_of(fenced("ruby", code)).first)).to eq code
+      expect(with_html(%(<pre><code class="language-ruby">#{CGI.escapeHTML(code)}</code></pre>)).stderr).to eq ""
+      expect(text_of(code_blocks.first)).to eq code
+      expect(with_html(%(<pre><code class="language-ruby">a &lt b &amp c &#151; && d</code></pre>)).stderr).to eq ""
+      expect(text_of(code_blocks.first)).to eq "a < b & c — && d"
+    end
+  end
+
+  requirement "コードの中に HTML の記号がある場合、talk は、タグでなく文字として書く" do
+    it "色を付けたコードの中に、span のほかのタグを作らない" do
+      code = "<script>alert(1)</script><img src=x>\n"
+      expect(with_html(%(<pre><code class="language-html">#{CGI.escapeHTML(code)}</code></pre>)).stderr).to eq ""
+      expect(code_blocks.first.scan(/<[^>]*>/).grep_v(%r{\A</?span})).to eq []
+      expect(blocks_of(fenced("js", code)).first.scan(/<[^>]*>/).grep_v(%r{\A</?span})).to eq []
+    end
+  end
+
+  requirement "色を付ける場合も、talk は、外のファイルと色付けの script をページに持たせない" do
+    it "色の無いページと同じ数の script だけを持ち、link と外の URL を持たない" do
+      written("# 題\n")
+      scripts = page.scan("<script").size
+      blocks_of(fenced("ruby", "def a = 1\n"))
+      expect(page.scan("<script").size).to eq scripts
+      expect(page).not_to match(/<link|@import|url\(|https?:/)
+    end
+  end
+
+  requirement "色を付ける部品が入っていない場合、talk は、入れるためのコマンドを出して断る" do
+    it "部品が markdown-exit だけの置き場の talk を打つと、shiki の名前と mise のコマンドを出す" do
+      copy = sandbox.folder("copy/harness/tools")
+      %w[talk lib].each { FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools", it), copy) }
+      sandbox.folder("copy/harness/tools/agent-files/render/node_modules/markdown-exit")
+      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("shiki", "mise -C #{sandbox.path('copy')} run agent-files-render")
     end
   end
 

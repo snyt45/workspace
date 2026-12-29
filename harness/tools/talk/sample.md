@@ -2,6 +2,11 @@
 
 直しが済んだら、実物を見せます。
 
+```diff
+- can?(:read, Staff)
++ can?(:read, Staff, shop: current_shop)
+```
+
 ## うまくいかなかったこと
 テストが1件、手元だけで落ちました。
 

@@ -21,22 +21,27 @@ module Talk
     end
 
     def to_html
+      body, fragment = Markdown.to_html(@body, read_html)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
         "{{style}}" => STYLE,
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
-        "{{html}}" => html_part,
-        "{{body}}" => Markdown.to_html(@body),
+        "{{html}}" => html_part(fragment),
+        "{{body}}" => body,
       }
       File.read(TEMPLATE).gsub(Regexp.union(values.keys), values)
     end
 
     private
 
-    def html_part
+    def read_html
       return "" unless @html_file
-      fragment = Embed.new(File.dirname(@html_file)).call(Fragment.read(@html_file))
+      Embed.new(File.dirname(@html_file)).call(Fragment.read(@html_file))
+    end
+
+    def html_part(fragment)
+      return "" unless @html_file
       %(<div class="talk-html">\n#{fragment}\n#{CLOSERS}</div>\n)
     end
   end
