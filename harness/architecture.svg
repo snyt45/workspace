@@ -39,7 +39,7 @@ text.s{fill:#46545d}text.d{fill:#1f5fbf;font-weight:700}text.w{fill:#b3321f;font
 <rect x="314" y="387" width="270" height="66" rx="7" class="b stop"/><text x="449" y="414" text-anchor="middle" class="n">commit</text><text x="449" y="438" text-anchor="middle" class="s">gate を通さないコミットを止める</text>
 <rect x="598" y="387" width="327" height="66" rx="7" class="b stop"/><text x="761.5" y="414" text-anchor="middle" class="n">confidential</text><text x="761.5" y="438" text-anchor="middle" class="s">秘密や社内の言葉の commit・push を止める</text>
 <rect x="30" y="465" width="289" height="66" rx="7" class="b stop"/><text x="174.5" y="492" text-anchor="middle" class="n">comment</text><text x="174.5" y="516" text-anchor="middle" class="s">足されたコメントを知らせる</text>
-<rect x="333" y="465" width="289" height="66" rx="7" class="b stop"/><text x="477.5" y="492" text-anchor="middle" class="n">reply</text><text x="477.5" y="516" text-anchor="middle" class="s">決まりに反する返事を差し戻す</text>
+<rect x="333" y="465" width="289" height="66" rx="7" class="b stop"/><text x="477.5" y="492" text-anchor="middle" class="n">reply</text><text x="477.5" y="516" text-anchor="middle" class="s">根拠の無い「確かめた」を差し戻す</text>
 <rect x="636" y="465" width="289" height="66" rx="7" class="b stop"/><text x="780.5" y="492" text-anchor="middle" class="n">read-before-write</text><text x="780.5" y="516" text-anchor="middle" class="s">基準を読む前に書くのを止める</text>
 <rect x="960" y="345" width="225" height="200" rx="9" class="zone dash"/>
 <text x="975" y="372" text-anchor="start" class="z">設定（hook ではない）</text>
