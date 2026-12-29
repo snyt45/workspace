@@ -1,17 +1,16 @@
 require "fileutils"
 require "json"
 require "time"
+require_relative "../lib/report_store"
 require_relative "failed"
 
 module Talk
   class Inbox
     KEEP = 30
-    REPORT_FILE = /\A\d{8}-\d{6}\.json\z/
     JST = "+09:00"
-    DEFAULT_ROOT = "~/.local/state/herdr-app/talk"
 
-    def initialize(space, root: ENV.fetch("TALK_ROOT") { File.expand_path(DEFAULT_ROOT) })
-      @folder = File.join(root, space)
+    def initialize(space, store: ReportStore.new)
+      @folder = store.folder(space)
       return if File.directory?(@folder)
       raise Failed, "space #{space} は報告の窓を使わない space です（置き場のフォルダがありません: #{@folder}）"
     end
@@ -55,9 +54,9 @@ module Talk
       loop do
         now = Time.now.getlocal(JST)
         name = now.strftime("%Y%m%d-%H%M%S")
-        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "page" => "#{name}.html")))
+        File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "page" => beside("#{name}.json", "html"))))
         file = path("#{name}.json")
-        return file if link_all(temporary_page => path("#{name}.html"), temporary_text => path("#{name}.md"), temporary => file)
+        return file if link_all(temporary_page => beside(file, "html"), temporary_text => beside(file, "md"), temporary => file)
         sleep 0.1
       end
     rescue SystemCallError => e
@@ -124,12 +123,13 @@ module Talk
 
     def remove_old
       report_names[...-KEEP]&.each do |name|
-        FileUtils.rm_f([path(name), path(replies_name(name)), *%w[png html md].map { path(name.sub(/json\z/, it)) }])
+        FileUtils.rm_f([path(name), path(replies_name(name)), *%w[png html md].map { path(beside(name, it)) }])
       end
     end
 
-    def report_names = Dir.children(@folder).grep(REPORT_FILE).sort
-    def replies_name(name) = name.sub(/\.json\z/, ".replies.json")
+    def report_names = ReportStore.names(@folder)
+    def replies_name(name) = beside(name, "replies.json")
+    def beside(name, extension) = ReportStore.beside(name, extension)
     def path(name) = File.join(@folder, name)
   end
 end

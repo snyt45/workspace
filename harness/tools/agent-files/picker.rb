@@ -4,6 +4,7 @@ require "time"
 require_relative "../lib/fzf_list"
 require_relative "failed"
 require_relative "file_kind"
+require_relative "history"
 
 module AgentFiles
   class Picker
@@ -13,21 +14,21 @@ module AgentFiles
     # 理由: herdr-app にプレビューを出す手順は herdr-mods の nvim プラグインが持つ（ペインの見出しの Preview と同じ）。画面の無い nvim で呼んですぐ終えると、
     # この端末が裏に回り、プレビューの q（preview-back）でこのシェルが戻る
     SHOW_PREVIEW = "HerdrPreview"
-    KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "html" => :yellow, "pdf" => :magenta }
+    KIND_COLORS = { "md" => :cyan, "markdown" => :cyan, "html" => :yellow, "pdf" => :magenta, "report" => :magenta }
     FileKind::IMAGES.each { KIND_COLORS[it.delete_prefix(".")] = :green }
     NARROW_COLUMNS = 100
     SHELL_PATTERN = ->(kinds) { kinds.map { "*#{it}" }.join("|") }
     PREVIEW = <<~'SH'.tr("\n", " ").gsub("HEAD", HEAD_LINES.to_s).sub("HTML_KINDS", SHELL_PATTERN.(FileKind::HTML)).sub("IMAGE_OR_PDF_KINDS", SHELL_PATTERN.(FileKind::IMAGES + %w[.pdf]))
       f={3}; [ -f "$f" ] || f={2};
       case "$f" in
-        HTML_KINDS) perl -0pe 's/<(style|script)\b.*?<\/\1>//gis; s/<[^>]+>//g; s/\n\s*\n+/\n/g; s/^\s+//' "$f" | head -n HEAD;;
+        HTML_KINDS) perl -CSD -0pe 's/<(style|script)\b.*?<\/\1>//gis; s/<[^>]+>//g; s/&(?:(lt|gt|amp|quot)|#x([0-9a-fA-F]+)|#(\d+));/$1 ? {lt=>q(<),gt=>q(>),amp=>q(&),quot=>q(")}->{$1} : chr($2 ? hex($2) : $3)/ge; s/\n\s*\n+/\n/g; s/^\s+//' "$f" | head -n HEAD;;
         IMAGE_OR_PDF_KINDS) echo "(image / pdf: Enter to open)";;
         *) head -n HEAD "$f";;
       esac
     SH
 
     def initialize(entries)
-      @entries = entries.reverse
+      @entries = entries.sort_by.with_index { |entry, index| [entry.time, index] }.reverse
     end
 
     def call
@@ -53,8 +54,8 @@ module AgentFiles
 
     # 例: "3m  wren  md    読む場所の2段目\t<写し>\t<元>\t<題>"（見える物\t開く物\t中身の元\t見出し）。題を最後に置くので長くても列がずれない
     def menu_lines
-      rows = @entries.map { [age_of(it.time), it.from, kind_of(it), it.title] }
-      widths = [rows.map { display_width(it[0]) }.max, [rows.map { display_width(it[1]) }.max, 8].min, [rows.map { display_width(it[2]) }.max, 4].max]
+      rows = @entries.map { [age_of(it.time), it.from, it.kind, it.title] }
+      widths = [rows.map { display_width(it[0]) }.max, [rows.map { display_width(it[1]) }.max, 10].min, [rows.map { display_width(it[2]) }.max, 4].max]
       lines = @entries.zip(rows).map do |entry, (age, from, kind, title)|
         cells = [paint(pad(age, widths[0], right: true), :dim), paint(pad(clip(from, widths[1]), widths[1]), :bold), paint(pad(kind, widths[2]), KIND_COLORS.fetch(kind, :dim)), title, paint(File.file?(entry.path) ? "" : "（消えた）", :red)]
         "#{cells.reject(&:empty?).join("  ")}\t#{entry.path}\t#{entry.source}\t#{entry.title}"
@@ -63,13 +64,8 @@ module AgentFiles
       [paint(labels.join("  "), :dim), lines]
     end
 
-    # 元のファイルの拡張子（Markdown は HTML に描いた写しでなく、元の md）。無ければ "-"
-    def kind_of(entry)
-      File.extname(entry.source).delete_prefix(".").downcase.then { it.empty? ? "-" : it }
-    end
-
     def age_of(time)
-      seconds = Time.now - Time.strptime(time, "%Y-%m-%d %H:%M")
+      seconds = Time.now - Time.parse(time)
       seconds < 7 * 86_400 ? ago(seconds) : time[5..9].tr("-", "/")
     end
 

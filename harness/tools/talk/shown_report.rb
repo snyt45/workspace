@@ -1,5 +1,6 @@
 require "cgi/escape"
 require "json"
+require_relative "../lib/report_store"
 require_relative "failed"
 
 module Talk
@@ -20,7 +21,7 @@ module Talk
     private
 
     def written_markdown
-      file = @path.sub(/\.json\z/, ".md")
+      file = ReportStore.beside(@path, "md")
       File.read(file) if File.file?(file)
     rescue SystemCallError => e
       raise Failed, "報告を読めません: #{e.message.lines.first.to_s.strip}"

@@ -22,7 +22,7 @@ module Talk
              talk show report.json  shows the page of a written report in this terminal until the page closes
              talk turn report.json  replaces the page that talk show is showing
              talk answered "text"   writes text as the reply to the newest report, prints the written file
-      The space needs its folder, made by hand: #{Inbox::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
+      The space needs its folder, made by hand: #{ReportStore::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
       The first line must be "# title".
       "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question:

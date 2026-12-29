@@ -4,16 +4,20 @@ require_relative "file_kind"
 require_relative "history"
 require_relative "picker"
 require_relative "reply"
+require_relative "reports"
 
 module AgentFiles
   class Cli
     USAGE = <<~TEXT
-      agent-files - the files agents showed you, newest first; pick one and open it
+      agent-files - the files agents showed you and the talk reports, newest first; pick one and open it
       usage:
         agent-files                                    pick with fzf (newest first, a preview on the right);
                                                        Enter opens it: HTML (a drawn Markdown is an HTML copy) and PDF with open; images
                                                        as a preview in this pane's place (q comes back); anything else
                                                        in nvim, read-only. Outside herdr-app: images with open
+                                                       Reports of every space (kind report; TALK_ROOT moves talk/) are listed
+                                                       too: the preview is the report's .md (without one, the text of the page),
+                                                       Enter opens the page. They are not written to the history.
         agent-files add [--from <name>] <file> <title>
                                                        add a line to the history (the same file moves to the top)
                                                        and print the path that is opened later (the copy, if one is made).
@@ -65,7 +69,7 @@ module AgentFiles
 
     def run_command
       case @args.first
-      when nil then Picker.new(@history.entries).call
+      when nil then Picker.new(Reports.new.entries + @history.entries).call
       when "add" then add_to_history
       when "from-reply" then from_reply
       else raise Failed, USAGE_LINE

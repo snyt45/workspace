@@ -1,5 +1,7 @@
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
+require "open3"
+require "shellwords"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
@@ -10,6 +12,7 @@ RSpec.part do
   let(:work) { sandbox.folder("work") }
   let(:history_file) { File.join(state, "reads.tsv") }
   let(:reads) { File.join(state, "reads") }
+  let(:talk_root) { sandbox.path("talk") }
   let(:agent_files_bin) { File.join(Sandbox::DOTFILES, "harness/tools/agent-files/agent-files") }
   let(:fake_network) { File.join(Sandbox::DOTFILES, "harness/tools/agent-files/fake_network.mjs") }
 
@@ -23,7 +26,7 @@ RSpec.part do
   end
 
   def run_agent_files(*args, env: {}, input: nil)
-    full_env = { "XDG_STATE_HOME" => state, "HC_TERMINAL_ID" => nil, "COLUMNS" => "120" }.merge(env)
+    full_env = { "XDG_STATE_HOME" => state, "TALK_ROOT" => talk_root, "HC_TERMINAL_ID" => nil, "COLUMNS" => "120" }.merge(env)
     sandbox.run([agent_files_bin, *args], env: full_env, chdir: work, input:)
   end
 
@@ -42,6 +45,20 @@ RSpec.part do
 
   def entry(source, title, from: "-", time: "2026-12-18 11:58", path: source)
     [time, from, title, path, source].join("\t") + "\n"
+  end
+
+  def report(name, title:, space: "dotfiles", at: "2026-12-18T11:58:00+09:00", page: "<p>ページの文字</p>", markdown: "# #{title}\n")
+    base = "talk/#{space}/#{name}"
+    sandbox.write("#{base}.html", page) if page
+    sandbox.write("#{base}.md", markdown) if markdown
+    sandbox.write("#{base}.json", JSON.generate("title" => title, "at" => at, "page" => "#{name}.html"))
+  end
+
+  def listed = sandbox.input("fzf").lines(chomp: true).map { it.split("\t") }
+
+  def preview_of(row)
+    command = sandbox.calls("fzf").last.find { it.start_with?("--preview=") }.delete_prefix("--preview=")
+    Open3.capture2("sh", "-c", command.gsub("{2}", Shellwords.escape(row[1])).gsub("{3}", Shellwords.escape(row[2]))).first.force_encoding("UTF-8")
   end
 
   def tmp_folder
@@ -63,7 +80,7 @@ RSpec.part do
       expect(results.map(&:stdout)).to eq names.map { "#{work}/#{it}\n" }
       expect(history.map { it[1] }).to eq %w[wren wren - -]
       expect(history.map { it[2] }).to eq %w[案A 案B ログ 論文]
-      expect(history.first[0]).to match(/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}\z/)
+      expect(history.first[0]).to match(/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/)
       names.zip(history).each do |name, line|
         expect(line[3..4]).to eq ["#{work}/#{name}"] * 2
       end
@@ -403,6 +420,127 @@ RSpec.part do
       expect([first.exit_code, second.exit_code]).to eq [0, 0]
       expect([first.stdout, first.stderr, second.stdout, second.stderr]).to all(eq "")
       expect(history).to be_empty
+    end
+  end
+
+  requirement "一覧を開くと、agent-files は、見せたファイルと報告を、新しい順の1つの一覧に並べる" do
+    it "space が違う報告も、ファイルの間に時刻の順で混ぜる" do
+      FileUtils.mkdir_p(state)
+      File.write(history_file, entry(sandbox.path("work/plan-a.txt"), "古いファイル", time: "2026-12-01 09:00") +
+                                  entry(sandbox.path("work/plan-b.txt"), "新しいファイル", time: "2026-12-03 09:00"))
+      report("20261202-090000", title: "間の報告", at: "2026-12-02T09:00:00+09:00")
+      report("20261204-090000", title: "新しい報告", space: "toypo-api", at: "2026-12-04T09:00:00+09:00")
+      agent_files
+      expect(listed.map { it[3] }).to eq %w[新しい報告 新しいファイル 間の報告 古いファイル]
+    end
+
+    it "同じ分の中でも、space をまたいで秒の順に並べる" do
+      FileUtils.mkdir_p(state)
+      File.write(history_file, entry(sandbox.path("work/plan-a.txt"), "30秒のファイル", time: "2026-12-01 09:00:30"))
+      report("20261201-090050", title: "50秒の報告", space: "aaa", at: "2026-12-01T09:00:50+09:00")
+      report("20261201-090010", title: "10秒の報告", space: "bbb", at: "2026-12-01T09:00:10+09:00")
+      report("20261201-090040", title: "40秒の報告", space: "ccc", at: "2026-12-01T09:00:40+09:00")
+      agent_files
+      expect(listed.map { it[3] }).to eq %w[50秒の報告 40秒の報告 30秒のファイル 10秒の報告]
+    end
+  end
+
+  requirement "報告の行に、agent-files は、書いた時刻・space の名前・種類 report・報告の題を出す" do
+    it "書いてから5分の報告の行に、5m と space の名前と report と題を出す" do
+      report("20261218-115800", title: "確かめた\t結果", space: "toypo-api", at: (Time.now - 300).iso8601)
+      agent_files
+      cells = listed.first[0].gsub(/\e\[\d+m/, "").split
+      expect(cells).to eq %w[5m toypo-api report 確かめた 結果]
+    end
+  end
+
+  requirement "報告の行を選んでいる間、agent-files は、報告の .md の中身を右に出す" do
+    it "ページでなく .md の文字を出す" do
+      report("20261218-115800", title: "題", markdown: "# 題\n\n本文の行\n")
+      agent_files
+      expect(preview_of(listed.first)).to eq "# 題\n\n本文の行\n"
+    end
+  end
+
+  requirement "報告の行で Enter を押すと、agent-files は、報告のページを開く" do
+    it "herdr-app の中でも、ページのパスで open を呼ぶ" do
+      report("20261218-115800", title: "開く報告")
+      agent_files(pick: "開く報告", env: { "HC_TERMINAL_ID" => "T-own" })
+      expect(sandbox.calls("open")).to eq [["#{talk_root}/dotfiles/20261218-115800.html"]]
+    end
+  end
+
+  requirement "報告に .md が無い場合、agent-files は、ページの文字を右に出す" do
+    it "タグと style を除いたページの文字を出す" do
+      report("20261218-115800", title: "題", page: "<style>p{}</style><p>ページの本文</p>\n", markdown: nil)
+      agent_files
+      expect(preview_of(listed.first)).to eq "ページの本文\n"
+    end
+
+    it "ページの文字参照は、元の文字にして出す" do
+      report("20261218-115800", title: "題", page: "<p>&lt;a&gt; &amp; &quot;b&quot; &#39;c&#39; &#x3C;d &amp;lt;</p>\n", markdown: nil)
+      agent_files
+      expect(preview_of(listed.first)).to eq %(<a> & "b" 'c' <d &lt;\n)
+    end
+  end
+
+  requirement "報告にページが無い場合、agent-files は、報告を一覧に出さない" do
+    it "ページのある報告だけを並べる" do
+      report("20261218-115800", title: "ページあり")
+      report("20261218-115801", title: "ページなし", page: nil)
+      agent_files
+      expect(listed.map { it[3] }).to eq %w[ページあり]
+    end
+  end
+
+  requirement "報告の置き場が無い場合、agent-files は、見せたファイルだけを今までどおり並べる" do
+    it "置き場のフォルダが無くても、ファイルを並べて何も警告しない" do
+      agent_files("add", "plan-a.txt", "案A")
+      result = agent_files
+      expect(listed.map { it[3] }).to eq %w[案A]
+      expect(result.stderr).to eq ""
+    end
+  end
+
+  requirement "読めない報告が混ざっている場合、agent-files は、読めない報告だけを飛ばす" do
+    it "壊れた JSON、項目の無い JSON、権限の無い報告、権限の無い space を飛ばして、読める報告を並べる" do
+      report("20261218-115800", title: "読める")
+      { "20261218-115801" => "{", "20261218-115802" => "{}", "20261218-115803" => "[]", "20261218-115806" => "null",
+        "20261218-115807" => %({"title":"時刻が変","at":"きのう"}) }.each do |name, json|
+        report(name, title: "壊れ")
+        sandbox.write("talk/dotfiles/#{name}.json", json)
+      end
+      File.chmod(0o000, report("20261218-115804", title: "権限なし"))
+      report("20261218-115805", title: "閉じた space", space: "closed")
+      File.chmod(0o000, "#{talk_root}/closed")
+      result = agent_files
+      File.chmod(0o755, "#{talk_root}/closed")
+      expect(listed.map { it[3] }).to eq %w[読める]
+      expect(result.stderr).to eq ""
+    end
+  end
+
+  requirement "見せたファイルが1件も無く報告がある場合、agent-files は、報告だけを並べる" do
+    it "履歴が無くても、報告を並べて失敗の理由を出さない" do
+      report("20261218-115800", title: "報告だけ")
+      result = agent_files(pick: "報告だけ")
+      expect(listed.map { it[3] }).to eq %w[報告だけ]
+      expect(result.stderr).to eq ""
+    end
+  end
+
+  requirement "報告があっても、agent-files は、add と from-reply で報告を履歴に書かない" do
+    it "ファイルを足した履歴には、足したファイルの行だけがある" do
+      report("20261218-115800", title: "報告")
+      agent_files("add", "plan-a.txt", "案A")
+      reply(sandbox.path("work/plan-b.txt"))
+      expect(history.map { it[2] }).to eq %w[案A plan-b.txt]
+    end
+  end
+
+  requirement "--help を付けると、agent-files は、報告も一覧に出ることを書く" do
+    it "使い方に talk の報告の説明がある" do
+      expect(agent_files("--help").stdout).to include("the talk reports", "Reports of every space")
     end
   end
 end

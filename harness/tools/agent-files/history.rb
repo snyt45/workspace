@@ -3,8 +3,13 @@ require_relative "copies"
 require_relative "failed"
 
 module AgentFiles
+  TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+
   Entry = Data.define(:time, :from, :title, :path, :source) do
     def history_line = to_h.values.join("\t") + "\n"
+
+    # 元のファイルの拡張子（Markdown は HTML に描いた写しでなく、元の md）。無ければ "-"
+    def kind = File.extname(source).delete_prefix(".").downcase.then { it.empty? ? "-" : it }
   end
 
   class History
@@ -56,7 +61,7 @@ module AgentFiles
       now = Time.now
       path = @copies.needed?(source) ? @copies.make(source, now, title) : source
       kept = entries.reject { it.source == source }.last(KEEP_LINES - 1)
-      write_and_drop_unlisted_copies(kept + [Entry.new(now.strftime("%Y-%m-%d %H:%M"), without_separators(from), without_separators(title), path, source)])
+      write_and_drop_unlisted_copies(kept + [Entry.new(now.strftime(TIME_FORMAT), without_separators(from), without_separators(title), path, source)])
       path
     end
 
