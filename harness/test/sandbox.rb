@@ -81,9 +81,6 @@ RUBY
   HOME_FOLDERS = { "HOME" => ".sandbox-home", "XDG_CONFIG_HOME" => ".sandbox-home/config", "XDG_CACHE_HOME" => ".sandbox-home/cache",
                    "XDG_DATA_HOME" => ".sandbox-home/data", "XDG_STATE_HOME" => ".sandbox-home/state" }
 
-  # 理由: 本物の nvim の設定とプラグインを読む例だけが、読む場所（設定とデータ）を本物に戻して使う。書く場所（HOME・キャッシュ・状態）は一時フォルダのまま
-  READ_ONLY_HOMES = %w[XDG_CONFIG_HOME XDG_DATA_HOME].to_h { [it, ENV.fetch(it) { File.join(Dir.home, { "XDG_CONFIG_HOME" => ".config", "XDG_DATA_HOME" => ".local/share" }.fetch(it)) }] }
-
   attr_reader :root
 
   def initialize

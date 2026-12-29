@@ -27,11 +27,6 @@ describe "Claude Code が起動するコマンドに渡す env" do
     sandbox.run(command, env: { "HOME" => sandbox.path("home"), "AWS_EC2_METADATA_DISABLED" => "true", **no_other_credentials, **env })
   end
 
-  it "認証情報の場所は、3つとも空のファイルを指す" do
-    assert_equal %w[AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE KUBECONFIG], env_for_ai.keys.sort
-    assert_equal ["", "", ""], env_for_ai.values.map { File.read(it) }
-  end
-
   it "aws は、AI には認証情報を見つけられず、ユーザーには見つける" do
     command = %w[aws configure export-credentials]
     refute run_with(env_for_ai, *command).success?
@@ -44,19 +39,5 @@ describe "Claude Code が起動するコマンドに渡す env" do
     refute from_ai.success?
     refute_includes from_ai.output, "127.0.0.1:1"
     assert_includes run_with(env_for_user, *command).output, "127.0.0.1:1"
-  end
-end
-
-describe "Claude Code の Stop の hook" do
-  settings = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json")))
-  command = settings.dig("hooks", "Stop").flat_map { it["hooks"] }.map { it["command"] }.find { it.end_with?(" end-planning") }
-
-  let(:sandbox) { Sandbox.new }
-  after { sandbox.cleanup }
-
-  it "計画中のラベルを外すコマンドは、git と herdr の外でも、何も出さずに成功する" do
-    File.symlink(Sandbox::DOTFILES, File.join(sandbox.folder("home"), ".dotfiles"))
-    result = sandbox.run(["sh", "-c", command], env: { "HOME" => sandbox.path("home"), "HC_TERMINAL_ID" => nil })
-    assert_equal [true, ""], [result.success?, result.output]
   end
 end

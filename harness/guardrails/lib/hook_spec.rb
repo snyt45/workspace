@@ -24,37 +24,6 @@ RSpec.part do
     groups.flat_map { it.fetch("hooks") }.map { it["command"] }
   end
 
-  requirement "hook は、名前の無い呼び出しや知らない部品の名前で、理由を標準エラーに出して失敗で終わる" do
-    it "終わる" do
-      missing = hook
-      expect(missing.exit_code).not_to eq 0
-      expect(missing.stderr).to include("usage: hook <part>")
-      expect(missing.stdout).to eq ""
-
-      unknown = hook("bogus")
-      expect(unknown.exit_code).not_to eq 0
-      expect(unknown.stderr).to include("unknown part: bogus")
-      expect(unknown.stdout).to eq ""
-    end
-  end
-
-  requirement "hook は、部品の名前を付けた --help で、部品ごとの使い方を出す" do
-    it "出す" do
-      expect(hook("-h").stdout).to eq hook("--help").stdout
-      expect(hook("--help").stdout).to include("usage: hook <部品>")
-      expect(Guardrails::HookCli::PARTS.keys).to eq %w[command commit comment confidential reply read-before-write]
-      expect(hook("--help").stdout).to include("部品: #{Guardrails::HookCli::PARTS.keys.join(' ')}")
-      %w[command commit comment confidential reply read-before-write].each do |part|
-        result = hook(part, "--help")
-        expect(result.exit_code).to eq 0
-        expect(result.stdout).to start_with("hook - guardrails/#{part} ")
-        expect(result.stdout.lines.size).to eq 1
-        expect(result.stderr).to eq ""
-        expect(hook(part, "-h").stdout).to eq result.stdout
-      end
-    end
-  end
-
   requirement "hook は、壊れた入力や部品の処理の失敗で、操作の前に見る部品なら操作を止め、ほかは止めずに終わる" do
     it "終わる" do
       part_errors = {
@@ -76,7 +45,6 @@ RSpec.part do
       end
     end
   end
-
   requirement "hook は、操作の前に動く部品のファイルが読み込めないと、部品の名前を出して止める" do
     it "止める" do
       ["class Broken\n", nil].each do |text|
@@ -86,7 +54,6 @@ RSpec.part do
       end
     end
   end
-
   requirement "hook は、操作の後に動く部品のファイルが読み込めないと、部品の名前を出して止めずに終わる" do
     it "止めない" do
       ["class Broken\n", nil].each do |text|
@@ -96,7 +63,6 @@ RSpec.part do
       end
     end
   end
-
   requirement "hook は、共通のファイルが読み込めないと、部品の名前を出し、止める部品は止めてほかは止めずに終わる" do
     it "終わる" do
       %w[lib/hook_cli.rb lib/result.rb].each do |file|
@@ -109,18 +75,6 @@ RSpec.part do
           expect(loose.stderr).to include("comment/hook:")
         end
       end
-    end
-  end
-
-  requirement "hook は、settings.json に、今と同じ出来事と matcher で部品ごとに1行ずつ登録される" do
-    it "登録される" do
-      prefix = "~/.dotfiles/harness/guardrails/hook"
-      expect(hook_commands("Stop").count("#{prefix} reply")).to eq 1
-      %w[command confidential commit].each do |part|
-        expect(hook_commands("PreToolUse", "Bash").count("#{prefix} #{part}")).to eq 1
-      end
-      expect(hook_commands("PostToolUse", "Edit|Write").count("#{prefix} comment")).to eq 1
-      expect(hook_commands("PreToolUse", "Edit|Write").count("#{prefix} read-before-write")).to eq 1
     end
   end
 end

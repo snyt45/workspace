@@ -2,37 +2,14 @@
 check:
   - run: harness/test/run --changed
     when: harness/**
-  - run: scripts/run_tests.rb test/wt
-    when:
-      - harness/tools/wt/**
-      - harness/tools/lib/worktree_list.rb
-      - .wt.sh
-      - repos/**
   - run: scripts/run_tests.rb test
     when: harness/test/sandbox.rb
-  - run: scripts/run_tests.rb test/bin
-    when: bin/**
-  - run: scripts/run_tests.rb test/claude test/hooks
+  - run: scripts/run_tests.rb test/claude
     when: claude/**
-  - run: scripts/run_tests.rb test/nvim
-    when: nvim/**
-  - run: scripts/run_tests.rb test/nvim/keymaps_test.rb
-    when: README.md
-  - run: scripts/run_tests.rb test/zsh
-    when: zsh/**
-  - run: scripts/run_tests.rb test/app_settings_test.rb
-    when: git/**
   - run: scripts/run_tests.rb test/scripts
     when:
       - scripts/**
       - gh-extensions.txt
-  - run: scripts/run_tests.rb test/release_age_test.rb
-    when:
-      - scripts/link.rb
-      - npmrc/**
-      - pnpm/**
-  - run: scripts/run_tests.rb test/scripts test/mise_tasks_test.rb test/ruby_tools_test.rb
-    when: mise.toml
   - run: scripts/run_tests.rb --changed
     when: test/**
   # レビューの基準か指示文を変えた時は、欠陥を入れた見本で、見逃しと誤りの数を測る

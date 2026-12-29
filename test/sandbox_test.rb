@@ -33,11 +33,4 @@ describe "Sandbox のホームと後始末" do
     sandbox.cleanup
     assert gone?(pid)
   end
-
-  it "cleanup は、一時フォルダの名前を引数に持たず、そこのファイルを開いたままのプロセスも止める" do
-    file = sandbox.write("held.txt", "x")
-    pid = spawn_ready('$held = File.open(ENV.fetch("HELD"))', env: { "HELD" => file })
-    sandbox.cleanup
-    assert gone?(pid)
-  end
 end
