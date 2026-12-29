@@ -3,6 +3,7 @@ require_relative "comments"
 require_relative "check_progress"
 require_relative "screen"
 require_relative "work"
+require_relative "workers"
 
 class Gate::Check
   MAX_FAILURES = 3
@@ -17,6 +18,7 @@ class Gate::Check
   end
 
   def call(*args)
+    @passed = false
     raise Gate::Failed, "#{MAX_FAILURES} failures. ask the lead to look at the plan again, then gate abort, gate plan and gate start" if @work.failures >= MAX_FAILURES
     @approving = args.include?(APPROVE)
     @plan = @work.plan_now
@@ -28,15 +30,23 @@ class Gate::Check
     passed &&= !@changed
     @keep_passed_checks = !@changed && @work.repo.tree_now == started_tree
     @work.pass(passed ? @change : nil)
+    @passed = passed
     @screen.finish(passed ? "✓ PASSED · gate ok to commit" : "✗ FAILED · #{review_failed? ? "attempt #{@work.failures + 1} of #{MAX_FAILURES}" : 'not counted'}")
     raise Gate::Failed, CHANGED if @changed
     raise Gate::Failed, "" unless passed
   ensure
     @progress&.clear
+    update_workers
     @work.add_attempt(attempt) if @change
   end
 
   private
+
+  def update_workers
+    return unless @work.open?
+    workers = Gate::Workers.new(@work.repo.dir)
+    @passed ? workers.clear : workers.working
+  end
 
   def comments = @comments ||= Gate::Comments.new(@change).call
   def review_failed? = !@review.nil? && !@review.passed?

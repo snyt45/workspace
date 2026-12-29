@@ -1,5 +1,6 @@
 require_relative "plan_file"
 require_relative "work"
+require_relative "workers"
 
 class Gate::Start
   def initialize(work) = @work = work
@@ -11,6 +12,7 @@ class Gate::Start
     plan = plan_file.read
     raise Gate::Failed, "plan review has not passed for this plan; not opened. run first: gate plan #{Shellwords.escape(file)}" unless passed?(file, plan)
     @work.open(file, plan)
+    Gate::Workers.new(@work.repo.dir).working
     puts "opened: #{plan.title} (scope: #{plan.scope.join(', ')})", "plan: #{file}"
     puts "carried in (left alone): #{@work.carried.join(', ')}" unless @work.carried.empty?
   end

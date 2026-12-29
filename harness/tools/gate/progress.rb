@@ -1,4 +1,4 @@
-require_relative "../lib/hc"
+require_relative "label"
 require_relative "screen"
 require_relative "work"
 
@@ -41,17 +41,6 @@ class Gate::Progress
 
   private
 
-  def label
-    return if @terminal.empty?
-    Hc.json("get", @terminal, "--json", err: File::NULL).dig("labels", "gate")
-  rescue StandardError
-    nil
-  end
-
-  def write_label(text)
-    return if @terminal.empty?
-    system("hc", "label", @terminal, "gate=#{text}", out: File::NULL, err: File::NULL)
-  rescue SystemCallError
-    false
-  end
+  def label = Gate::Label.read(@terminal)
+  def write_label(text) = Gate::Label.write(@terminal, text)
 end

@@ -1,4 +1,5 @@
 require_relative "work"
+require_relative "workers"
 
 class Gate::Ok
   CO_AUTHOR = "Created by author with Claude Code"
@@ -11,6 +12,7 @@ class Gate::Ok
     raise Gate::Failed, "diff changed since check (run gate check again)" unless @work.passed_as?(change)
     @work.repo.commit(change, [@work.plan.title, @work.plan.purpose, CO_AUTHOR].join("\n\n"))
     @work.close("ok", change)
+    Gate::Workers.new(@work.repo.dir).clear
     puts "committed: #{@work.repo.git('log', '-1', '--format=%h %s').strip}"
   end
 end

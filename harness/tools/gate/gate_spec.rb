@@ -11,6 +11,29 @@ class GateWorld < Sandbox
   SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
   PURPOSE = "目的"
+  FAKE_HC_WITH_LABELS = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
+    require "json"
+    BIN = __dir__
+    WORLD = File.join(BIN, "hc-world.json")
+    File.open(File.join(BIN, "hc.calls"), "a") { it.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
+    $world = JSON.parse(File.read(WORLD))
+    command, *args = ARGV
+    exit 1 if $world["broken"].include?(command) || $world["broken"].include?([command, args[1]].compact.join(" "))
+    case command
+    when "get"
+      terminal = $world["terminals"].find { it["address"] == args.first } or exit 1
+      puts({ "address" => terminal["address"], "labels" => terminal["labels"] }.to_json)
+    when "ls"
+      wanted = ARGV.each_cons(2).select { |flag, _| flag == "--label" }.to_h { |_, pair| pair.split("=", 2) }
+      terminals = $world["terminals"].select { |terminal| wanted.all? { |key, value| terminal["labels"][key] == value } }
+      puts({ "terminals" => terminals.map { |terminal| { "address" => terminal["address"] } } }.to_json)
+    when "label"
+      terminal = $world["terminals"].find { it["address"] == args.first } or exit 1
+      key, value = args[1].split("=", 2)
+      terminal["labels"][key] = value
+      File.write(WORLD, $world.to_json)
+    end
+  RUBY
   def initialize
     super
     repo = git_repository("repo")
@@ -57,6 +80,17 @@ class GateWorld < Sandbox
   def open_plan(file = "../app.yml", at: repo)
     planned = gate("plan", file, at:)
     planned.exit_code.zero? ? gate("start", file, at:) : planned
+  end
+  def fake_hc(terminals: {}, broken: [])
+    write("bin/hc-world.json", { "terminals" => terminals.map { |address, labels| { "address" => address, "labels" => labels } }, "broken" => broken }.to_json)
+    write("bin/hc", FAKE_HC_WITH_LABELS, executable: true)
+    FileUtils.rm_f(path("bin/hc.calls"))
+  end
+  def hc_labels(address) = JSON.parse(read("bin/hc-world.json"))["terminals"].find { it["address"] == address }&.fetch("labels")
+  def set_hc_label(address, key, value)
+    data = JSON.parse(read("bin/hc-world.json"))
+    data["terminals"].find { it["address"] == address }["labels"][key] = value
+    write("bin/hc-world.json", data.to_json)
   end
   private
   def content_of(file)
@@ -239,15 +273,12 @@ RSpec.part do
       expect([*outside, *inside].map(&:exit_code)).to eq [0] * 4
     end
   end
-  requirement "gate は、start、ok、abort、log、tests では、ラベルを読まず、書かない" do
+  requirement "gate は、log と tests では、ラベルを読まず、書かない" do
     it "hc を呼ばない" do
       world.fake_command("hc")
-      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
-      world.gate("start", "../app.yml", env: TERMINAL)
-      world.gate("abort", env: TERMINAL)
       open_and_change
-      world.gate("check")
-      %w[ok log tests].each { expect(world.gate(it, env: TERMINAL).exit_code).to eq 0 }
+      expect(world.gate("check").exit_code).to eq 0
+      %w[log tests].each { expect(world.gate(it, env: TERMINAL).exit_code).to eq 0 }
       expect(world.calls("hc")).to eq []
     end
   end
@@ -493,6 +524,7 @@ RSpec.part do
         %w[label T1 gate=テスト・レビュー中],
         %w[label T1 gate=レビュー中],
         %w[label T1 gate=],
+        %w[get T1 --json],
       ]
     end
 
@@ -511,7 +543,7 @@ RSpec.part do
       open_and_change
       failed = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
       expect(failed.exit_code).to eq 1
-      expect(world.calls("hc").last).to eq %w[label T1 gate=]
+      expect(world.calls("hc").last(2)).to eq [%w[label T1 gate=], %w[get T1 --json]]
     end
 
     it "途中で止められても、ラベルを外す" do
@@ -520,7 +552,7 @@ RSpec.part do
       open_and_change
       interrupted = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
       expect(interrupted.exit_code).not_to eq 0
-      expect(world.calls("hc").last).to eq %w[label T1 gate=]
+      expect(world.calls("hc").last(2)).to eq [%w[label T1 gate=], %w[get T1 --json]]
     end
   end
 
@@ -537,6 +569,139 @@ RSpec.part do
       failed = world.gate("check", env: { "HC_TERMINAL_ID" => "T1" })
       expect(failed.exit_code).to eq 1
       expect(failed.output).to include("FAILED")
+    end
+  end
+
+  requirement "gate は、start で開くと、開いたフォルダにいる作業者の端末のラベルを実装中にする" do
+    it "同じフォルダで同じリードの作業者だけに付ける" do
+      world.fake_hc(terminals: {
+        "T1" => {},
+        "T9" => { "worktree" => "repo", "lead" => "T1" },
+        "T8" => { "worktree" => "other", "lead" => "T1" },
+        "T7" => { "worktree" => "repo", "lead" => "T2" },
+      })
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      started = world.gate("start", "../app.yml", env: TERMINAL)
+      expect(started.exit_code).to eq(0), started.output
+      expect(world.hc_labels("T9")).to include("gate" => "実装中")
+      expect(world.hc_labels("T8")).to eq("worktree" => "other", "lead" => "T1")
+      expect(world.hc_labels("T7")).to eq("worktree" => "repo", "lead" => "T2")
+      expect(world.hc_labels("T1")).to eq({})
+    end
+  end
+
+  requirement "gate は、check が通らずに終わると、同じフォルダにいる作業者の端末のラベルを実装中にする" do
+    it "検査が落ちた時に付ける" do
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1", "gate" => "" } })
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
+      world.open_plan
+      world.write("repo/app/a.txt", "changed\n")
+      failed = world.gate("check", env: TERMINAL)
+      expect(failed.exit_code).to eq 1
+      expect(world.hc_labels("T9")).to include("gate" => "実装中")
+    end
+
+    it "途中で止められた時に付ける" do
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1", "gate" => "" } })
+      world.write("repo/.gate", "check:\n  - run: kill -INT $PPID\n    when: app/**\n")
+      world.open_plan
+      world.write("repo/app/a.txt", "changed\n")
+      interrupted = world.gate("check", env: TERMINAL)
+      expect(interrupted.exit_code).not_to eq 0
+      expect(world.hc_labels("T9")).to include("gate" => "実装中")
+    end
+
+    it "作業者の端末から打つと、lead の札の番号で作業者を引く" do
+      world.fake_hc(terminals: {
+        "T1" => {},
+        "T9" => { "worktree" => "repo", "lead" => "T1" },
+        "T5" => { "worktree" => "repo", "lead" => "T1" },
+        "T6" => { "worktree" => "repo", "lead" => "T2" },
+      })
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
+      world.open_plan
+      world.write("repo/app/a.txt", "changed\n")
+      expect(world.gate("check", env: { "HC_TERMINAL_ID" => "T9" }).exit_code).to eq 1
+      expect(world.hc_labels("T9")).to include("gate" => "実装中")
+      expect(world.hc_labels("T5")).to include("gate" => "実装中")
+      expect(world.hc_labels("T6")).to eq("worktree" => "repo", "lead" => "T2")
+    end
+  end
+
+  requirement "gate は、check が通ると、同じフォルダにいる作業者の端末のラベルを空にする" do
+    it "打った端末のラベルを消した後に、作業者の端末を空にする" do
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1", "gate" => "実装中" } })
+      world.write("repo/.gate", "check:\n  - run: \"true\"\n    when: app/**\n")
+      world.open_plan
+      world.write("repo/app/a.txt", "changed\n")
+      passed = world.gate("check", env: TERMINAL)
+      expect(passed.exit_code).to eq(0), passed.output
+      expect(world.hc_labels("T9")).to include("gate" => "")
+      calls = world.calls("hc")
+      expect(calls.index(%w[label T1 gate=])).to be < calls.index(%w[label T9 gate=])
+      expect(calls).not_to include(%w[label T1 gate=実装中])
+    end
+  end
+
+  requirement "gate は、ok か abort で gate が閉じると、同じフォルダにいる作業者の端末のラベルを空にする" do
+    it "ok と abort の両方で空にする" do
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1" } })
+      world.open_plan
+      world.write("repo/app/a.txt", "changed\n")
+      expect(world.gate("check", env: TERMINAL).exit_code).to eq 0
+      world.set_hc_label("T9", "gate", "実装中")
+      expect(world.gate("ok", env: TERMINAL).exit_code).to eq 0
+      expect(world.hc_labels("T9")).to include("gate" => "")
+      expect(world.calls("hc")).not_to include(%w[label T1 gate=実装中])
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1", "gate" => "実装中" } })
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml").exit_code).to eq 0
+      expect(world.gate("abort", env: TERMINAL).exit_code).to eq 0
+      expect(world.hc_labels("T9")).to include("gate" => "")
+      expect(world.calls("hc")).not_to include(%w[label T1 gate=実装中])
+    end
+  end
+
+  requirement "gate は、リードの端末で gate のコマンドを打っても、リードの端末に実装中を付けない" do
+    it "start と check で、リードの端末には付けない" do
+      world.fake_hc(terminals: { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1" } })
+      world.write("repo/.gate", "check:\n  - run: \"false\"\n    when: app/**\n")
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: TERMINAL).exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed\n")
+      expect(world.gate("check", env: TERMINAL).exit_code).to eq 1
+      expect(world.calls("hc")).not_to include(%w[label T1 gate=実装中])
+      expect(world.hc_labels("T1")["gate"]).to eq ""
+    end
+  end
+
+  requirement "端末を調べられない時、gate は、ラベルを付けずに、ほかの仕事を続ける" do
+    it "引けない時も、書けない時も、start と check と ok の合否を変えない" do
+      terminals = { "T1" => {}, "T9" => { "worktree" => "repo", "lead" => "T1" } }
+      world.fake_hc(terminals:, broken: %w[get])
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: TERMINAL).exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed\n")
+      passed = world.gate("check", env: TERMINAL)
+      expect(passed.exit_code).to eq(0), passed.output
+      expect(world.hc_labels("T9")).not_to have_key("gate")
+      expect(world.gate("ok", env: TERMINAL).exit_code).to eq 0
+
+      world.fake_hc(terminals:, broken: %w[ls])
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: TERMINAL).exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed again\n")
+      expect(world.gate("check", env: TERMINAL).exit_code).to eq 0
+      expect(world.hc_labels("T9")).not_to have_key("gate")
+      expect(world.gate("ok", env: TERMINAL).exit_code).to eq 0
+
+      world.fake_hc(terminals:, broken: %w[label])
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: TERMINAL).exit_code).to eq 0
+      expect(world.hc_labels("T9")).not_to have_key("gate")
+      world.write("repo/app/a.txt", "changed once more\n")
+      expect(world.gate("check", env: TERMINAL).exit_code).to eq 0
+      expect(world.hc_labels("T9")).not_to have_key("gate")
     end
   end
 

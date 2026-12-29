@@ -1,5 +1,7 @@
 require "json"
 require "open3"
+require_relative "../../../tools/gate/work"
+require_relative "../../../tools/gate/workers"
 require_relative "../../../tools/lib/hc"
 require_relative "agent_choice"
 require_relative "failure"
@@ -30,9 +32,11 @@ module StartWorker
       lead = lead_name_or_new(own_pane)
       choice = AgentChoice.new(claude: @options.claude).call
       prompt = "#{@rules.text(lead:)}\n#{task}"
+      worktree = top_folder(folder)
       terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(folder), task: @options.task)
+      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(worktree), task: @options.task)
+      label_gate(terminal, worktree)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end
@@ -49,6 +53,15 @@ module StartWorker
       task = $stdin.tty? ? "" : $stdin.read.strip
       raise Failure, "no task on stdin" if task.empty?
       task
+    end
+
+    def top_folder(folder) = Repo.at(folder)&.dir || folder
+
+    def label_gate(terminal, folder)
+      return unless Gate::Work.new(folder).open?
+      Gate::Label.write(terminal, Gate::Workers::WORKING)
+    rescue Repo::Failed, SystemCallError
+      nil
     end
 
     def workers_with_room(space)

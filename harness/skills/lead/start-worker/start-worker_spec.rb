@@ -80,7 +80,7 @@ FAKE_HC = "#!#{RbConfig.ruby}\n" + <<~'RUBY'
     puts find($args.last)["screen"]
   when "send" then find($args.first)
   when "label"
-    exit 1 if $world["broken"].include?("hc label") || ($args[1].start_with?("agent=") && $world["broken"].include?("hc label agent"))
+    exit 1 if $world["broken"].include?("hc label") || ($args[1].start_with?("agent=") && $world["broken"].include?("hc label agent")) || ($args[1].start_with?("gate=") && $world["broken"].include?("hc label gate"))
     key, value = $args[1].split("=", 2)
     find($args.first)[key] = value
     save
@@ -532,6 +532,61 @@ RSpec.part do
       without_task = start_worker("repo")
       expect(without_task.exit_code).to eq(0), without_task.output
       expect(hc_calls.map { |call| call.last }).to eq %w[name=moss lead=t1 agent=cxgo worktree=repo]
+    end
+  end
+
+  requirement "start-worker は、gate が開いているフォルダに作業者を立てると、作業者の端末の gate のラベルを実装中にする" do
+    it "gate が開いた git のフォルダに立てると、作業者の端末に実装中を付ける" do
+      sandbox.git_repository("repo")
+      sandbox.write("repo/.git/gate.json", "{}")
+      result = start_worker("repo")
+      expect(result.exit_code).to eq(0), result.output
+      expect(hc_calls.last).to eq ["hc", "label", "t9", "gate=実装中"]
+      worker = JSON.parse(sandbox.read("bin/world.json"))["terminals"].find { it["address"] == "t9" }
+      expect(worker["gate"]).to eq "実装中"
+    end
+  end
+
+  requirement "start-worker は、gate が開いていないフォルダに作業者を立てると、gate のラベルを付けない" do
+    it "gate の無い git のフォルダでも、git でないフォルダでも付けない" do
+      sandbox.git_repository("repo")
+      closed = start_worker("repo")
+      expect(closed.exit_code).to eq(0), closed.output
+      expect(hc_calls.map(&:last)).not_to include("gate=実装中")
+      set_world
+      outside = start_worker("worktrees/repo-b")
+      expect(outside.exit_code).to eq(0), outside.output
+      expect(hc_calls.map(&:last)).not_to include("gate=実装中")
+    end
+  end
+
+  requirement "端末を調べられない時、start-worker は、ラベルを付けずに、ほかの仕事を続ける" do
+    it "gate の札を付けられなくても、作業者を立てて終わる" do
+      sandbox.git_repository("repo")
+      sandbox.write("repo/.git/gate.json", "{}")
+      set_world(broken: ["hc label gate"])
+      result = start_worker("repo")
+      expect(result.exit_code).to eq(0), result.output
+      worker = JSON.parse(sandbox.read("bin/world.json"))["terminals"].find { it["address"] == "t9" }
+      expect(worker["gate"]).to be_nil
+      expect(worker.values_at("name", "lead", "agent", "worktree")).to eq %w[moss t1 cxgo repo]
+    end
+  end
+
+  requirement "start-worker は、下位フォルダを渡すと、worktree の札にリポジトリの一番上の名前を付ける" do
+    it "git の中のフォルダでは一番上の名前を付け、git の外ではフォルダ名を付ける" do
+      sandbox.git_repository("repo")
+      sandbox.folder("repo", "app")
+      sandbox.write("repo/.git/gate.json", "{}")
+      inside = start_worker("repo/app")
+      expect(inside.exit_code).to eq(0), inside.output
+      worker = JSON.parse(sandbox.read("bin/world.json"))["terminals"].find { it["address"] == "t9" }
+      expect(worker.values_at("worktree", "gate")).to eq ["repo", "実装中"]
+      set_world
+      outside = start_worker("worktrees/repo-b")
+      expect(outside.exit_code).to eq(0), outside.output
+      worker = JSON.parse(sandbox.read("bin/world.json"))["terminals"].find { it["address"] == "t9" }
+      expect(worker["worktree"]).to eq "repo-b"
     end
   end
 
