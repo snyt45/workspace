@@ -1380,4 +1380,193 @@ RSpec.part do
       expect(help).to include("「（文）」", "文の中の「、」では区切らない", "見つからないファイルかコミット", "ファイルの行の数を超えている")
     end
   end
+
+  def body_section(*lines)
+    written(markdown("# 題", "", *lines))
+    page[%r{<div class="talk-body">.*}m]
+  end
+
+  requirement "本文に先頭の列の見出しが「場所」の表がある場合、talk は、行の番号のあるファイルの行を開閉にする" do
+    it "開いていない details の summary に文と場所を出し、前後3行を番号と色付きで出す" do
+      lines = (1..10).map { |number| number == 6 ? "def total = 1" : "value_#{number} = #{number}" }
+      sandbox.write("src/order.rb", "#{lines.join("\n")}\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| `src/order.rb:6` | 入口の判定 |")
+      expect(body).to include(%(<table class="talk-place-table">), "<tbody>")
+      expect(body).not_to include("<thead>", "<th>")
+      expect(body).to include(%(<tr><td colspan="2"><details><summary>入口の判定 <code>src/order.rb:6</code></summary><pre><code>))
+      expect(body).not_to include("<details open")
+      expect(body.scan(%r{<span class="ln">(\d+)</span>}).flatten).to eq %w[3 4 5 6 7 8 9]
+      expect(body).to include(%(<span class="l hit"><span class="ln">6</span>), "--code-token-keyword", "--code-token-constant")
+    end
+  end
+
+  requirement "閉じた行に、talk は、2列目より後ろの欄の文を先に、場所を後に出す" do
+    it "複数の欄の文を並べた後に、パスと行の番号の code を置く" do
+      sandbox.write("src/order.rb", "a = 1\nb = 2\nc = 3\n")
+      body = body_section("| 場所 | 何を | メモ |", "|---|---|---|", "| src/order.rb:2 | 二番目 | メモ二 |")
+      expect(body).to include("<summary>二番目 メモ二 <code>src/order.rb:2</code></summary>")
+    end
+  end
+
+  requirement "talk は、表の行を、書いた順に並べる" do
+    it "表に書いた行の順のまま details を並べる" do
+      sandbox.write("src/order.rb", (1..10).map { "value_#{_1} = #{_1}" }.join("\n") + "\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:2 | 一 |", "| src/order.rb:8 | 二 |")
+      expect(body.index("<summary>一 <code>src/order.rb:2</code>")).to be < body.index("<summary>二 <code>src/order.rb:8</code>")
+    end
+  end
+
+  requirement "先頭の列の見出しが「場所」でない表を、talk は、今と同じ表のまま出す" do
+    it "details にせず、表のセルのまま出す" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      body = body_section("| ファイル | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |")
+      expect(body).to include("<table>", "<th>ファイル</th>", "<td>src/order.rb:1</td>", "<td>入口</td>")
+      expect(body).not_to include("<details")
+    end
+  end
+
+  requirement "見出しが「場所」の表に行の番号のあるファイルが無い場合、talk は、今と同じ表のまま出す" do
+    it "行の番号の無い場所の行を、details にせず表のセルのまま出す" do
+      sandbox.write("docs/note.md", "x\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| docs/note.md | 入口 |")
+      expect(body).to include("<table>", "<th>場所</th>", "<td>docs/note.md</td>", "<td>入口</td>")
+      expect(body).not_to include("<details")
+    end
+  end
+
+  requirement "開閉にする行と行の番号の無い行が同じ表にある場合、talk は、無い行を文と場所の文字で出す" do
+    it "行の番号の無い行を details にせず、文と場所の文字の1つのセルにする" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |", "| `docs/note.md` | 説明 |")
+      expect(body.scan("<details").size).to eq 1
+      expect(body).to include("<summary>入口 <code>src/order.rb:1</code></summary>")
+      expect(body).to include(%(<tr><td colspan="2">説明 <code>docs/note.md</code></td></tr>))
+    end
+  end
+
+  requirement "場所の欄に行の番号のある場所と無い場所が混ざる場合、talk は、区切って出す" do
+    it "開閉の後に br で区切り、行の番号の無い場所を「、」でつなぐ" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| `src/order.rb:1`、`docs/note.md`、`other.md` | 説明 |")
+      expect(body.scan("<details").size).to eq 1
+      expect(body).to include("</details><br>説明 docs/note.md、other.md</td>")
+    end
+  end
+
+  requirement "コードの囲みの中に書かれた表を、talk は、書かれた文字のまま出す" do
+    it "囲みの中の「場所」の表を開閉にせず、見つからないファイルでも断らない" do
+      body = body_section("前の段落", "", "```md", "| 場所 | 何を |", "|---|---|", "| missing.rb:1 | x |", "```")
+      expect(body).to include("<pre><code", "| 場所 | 何を |", "| missing.rb:1 | x |")
+      expect(body).not_to include("<details")
+    end
+  end
+
+  requirement "報告を書いた後にファイルが変わっても、talk は、書いた時のコードを出す" do
+    it "表のコードを、書いた時の文字のまま残す" do
+      path = sandbox.write("src/order.rb", "old_value = 1\n")
+      body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |")
+      File.write(path, "new_value = 2\n")
+      expect(page).to include("old_value")
+      expect(page).not_to include("new_value")
+    end
+  end
+
+  requirement "表の、行の番号のあるファイルが見つからない場合、talk は、見つからない場所を全部書いて断る" do
+    it "表の話と分かる文で、見つからない場所を全部挙げ、報告を書かない" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      message = refused(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| missing_a.rb:1 | A |", "| src/order.rb:1 | B |", "| missing_b.rb:2 | C |"))
+      expect(message).to include("本文の表", "missing_a.rb", "missing_b.rb", "見つかりません")
+      expect(message).not_to include("src/order.rb")
+    end
+  end
+
+  requirement "表の行の番号がファイルの行の数を超えている場合、talk は、場所と行の数を書いて断る" do
+    it "1行でも範囲でも、場所とファイルの行数を添えて断る" do
+      sandbox.write("short.rb", "a = 1\nb = 2\n")
+      ["short.rb:3", "short.rb:1-3"].each do |place|
+        message = refused(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| #{place} | A |"))
+        expect(message).to include("本文の表", place, "2行")
+      end
+    end
+  end
+
+  requirement "talk print を打つと、talk は、表を、書かれた Markdown の表のまま出す" do
+    it "本文と .md に、書いた表の行をそのまま残す" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      table = ["| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |"]
+      written(markdown("# 題", "", *table))
+      expect(reports.last["body"]).to eq table.join("\n")
+      expect(talk("", "print").stdout).to include(table.join("\n"))
+    end
+  end
+
+  requirement "--help を渡すと、talk は、見出しを「場所」にした表が開閉になる事と断る条件を出す" do
+    it "場所の表の開閉、別の作業場所の書き方、表で断る条件を出す" do
+      help = talk("", "--help").stdout
+      expect(help).to include("見出しを「場所」にした表", "閉じた開閉の行", "別の作業場所のファイルは、絶対パスか ~/", "見つからない場所を全部書いて断る", "ファイルの行の数を書いて断る", "0か逆順")
+    end
+  end
+
+  requirement "HTML に書かれた表を、talk は、開閉にせずに今と同じ表のまま出す" do
+    it "HTML の中の「場所」の表を変えずに置く" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      content = "<table><tr><th>場所</th><th>何を</th></tr><tr><td>src/order.rb:1</td><td>入口</td></tr></table>"
+      expect(with_html(content).stderr).to eq ""
+      expect(page).to include(content)
+      expect(page).not_to include("<details")
+    end
+  end
+
+  requirement "場所の欄に2つの行の番号を書いた行を、talk は、2つの開閉にする" do
+    it "2つの details を、書いた順に出し、前後3行のコードを付ける" do
+      sandbox.write("src/order.rb", (1..10).map { "value_#{_1} = #{_1}" }.join("\n") + "\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:2、src/order.rb:8 | 入口と出口 |")
+      expect(body.scan("<details").size).to eq 2
+      expect(body).to include("<summary>入口と出口 <code>src/order.rb:2</code></summary>", "<summary>入口と出口 <code>src/order.rb:8</code></summary>")
+    end
+  end
+
+  requirement "場所の欄に2つの見つからないファイルがある場合、talk は、2つとも書いて断る" do
+    it "行の番号のあるファイルの場所を全部挙げ、報告を書かない" do
+      message = refused(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| missing_a.rb:1、missing_b.rb:2 | A |"))
+      expect(message).to include("missing_a.rb", "missing_b.rb")
+    end
+  end
+
+  requirement "表の行の番号が0か逆順の場合、talk は、直し方を伝えて断る" do
+    it "0の行と逆順の範囲を、書かれた場所とともに断る" do
+      sandbox.write("lines.rb", "a = 1\nb = 2\n")
+      ["lines.rb:0", "lines.rb:2-1"].each do |place|
+        message = refused(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| #{place} | A |"))
+        expect(message).to include("本文の表", place, "1から始めて", "小さい順")
+      end
+    end
+  end
+
+  requirement "本文とコードにU+2028がある場合も、talk は、表の開閉を出して報告を書く" do
+    it "U+2028を含む本文とコードで、報告を断らずに書く" do
+      sandbox.write("src/order.rb", "a = \"\u2028\"\n")
+      body = body_section("行\u2028の続き", "", "| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |")
+      expect(body).to include("<summary>入口 <code>src/order.rb:1</code></summary>")
+    end
+  end
+
+  requirement "長い行のコードを開いても、talk は、本文の表をページの幅に収める" do
+    it "本物の Chrome で、長い行を開いた表の幅とページの幅が本文の幅を超えない" do
+      sandbox.write("src/long.rb", "value = #{'a' * 400}\n")
+      written(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| src/long.rb:1 | 長い行 |"))
+      probe = <<~JS
+        <script>
+        addEventListener("load", () => {
+          document.querySelector(".talk-body details").open = true
+          const table = document.querySelector(".talk-body .talk-place-table")
+          document.body.dataset.fit = String(table.getBoundingClientRect().width <= document.body.clientWidth)
+          document.body.dataset.page = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+        })
+        </script></body>
+      JS
+      dom = dom_of(page.sub("</body>", probe))
+      expect(dom).to include('data-fit="true"', 'data-page="true"')
+    end
+  end
 end

@@ -1,5 +1,6 @@
 require "cgi/escape"
 require_relative "choice"
+require_relative "evidence_html"
 
 module Talk
   class QuestionTables
@@ -64,23 +65,7 @@ module Talk
 
     def evidence_item(shown)
       return [marked(shown.entry.written), false] unless shown.excerpt
-      [evidence_details(shown), true]
-    end
-
-    def evidence_details(shown)
-      entry = shown.entry
-      summary = [entry.note && escape(entry.note), "<code>#{escape(entry.place_with_lines)}</code>"].compact.join(" ")
-      "<details><summary>#{summary}</summary><pre><code>#{evidence_code(shown)}</code></pre></details>"
-    end
-
-    def evidence_code(shown)
-      excerpt = shown.excerpt
-      colored = shown.highlighted || excerpt.lines.map { |line| escape(line) }
-      excerpt.lines.each_with_index.map do |_, offset|
-        number = excerpt.first_line + offset
-        css = excerpt.entry.lines.cover?(number) ? "l hit" : "l"
-        %(<span class="#{css}"><span class="ln">#{number}</span>#{colored[offset] || ''}</span>)
-      end.join
+      [EvidenceHtml.new(shown).details, true]
     end
 
     def why(text)

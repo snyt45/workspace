@@ -29,13 +29,22 @@ module Talk
       def check(texts)
         groups = texts.map { |text| new(text).entries }
         raise Failed, missing_message([]) if groups.any?(&:empty?)
-        entries = groups.flatten
-        missing = entries.reject { |entry| found?(entry) }
-        raise Failed, missing_message(missing) unless missing.empty?
-        invalid = entries.select { |entry| invalid_lines?(entry) }
-        raise Failed, invalid_message(invalid) unless invalid.empty?
-        too_long = entries.filter_map { |entry| too_long_place(entry) }
-        raise Failed, too_long_message(too_long) unless too_long.empty?
+        verify(groups.flatten)
+      end
+
+      def check_table(entries)
+        verify(entries, table: true)
+      end
+
+      def excerpt(entry)
+        return unless entry.lines
+        path = file_path(entry.place)
+        raise Failed, missing_message([entry]) unless path
+        file_lines = read_lines(path)
+        first_line = [entry.lines.begin - 3, 1].max
+        last_line = [entry.lines.end + 3, file_lines.size].min
+        lines = file_lines[(first_line - 1)..(last_line - 1)]
+        Excerpt.new(entry:, path:, lines:, first_line:, last_line:)
       end
 
       def file_path(place)
@@ -57,12 +66,26 @@ module Talk
         raise Failed, "根拠のファイルを読めません: #{path}（#{e.message.lines.first.to_s.strip}）"
       end
 
-      def missing_message(missing)
-        "根拠のファイルかコミットが見つかりません: #{missing.map(&:place).join(SEPARATOR)}\n" \
-        "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
+      def missing_message(missing, table: false)
+        places = missing.map(&:place).join(SEPARATOR)
+        unless table
+          return "根拠のファイルかコミットが見つかりません: #{places}\n" \
+                 "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
+        end
+        "本文の表の場所のファイルが見つかりません: #{places}\n" \
+        "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
       end
 
       private
+
+      def verify(entries, table: false)
+        missing = entries.reject { |entry| found?(entry) }
+        raise Failed, missing_message(missing, table:) unless missing.empty?
+        invalid = entries.select { |entry| invalid_lines?(entry) }
+        raise Failed, invalid_message(invalid, table:) unless invalid.empty?
+        too_long = entries.filter_map { |entry| too_long_place(entry) }
+        raise Failed, too_long_message(too_long, table:) unless too_long.empty?
+      end
 
       def found?(entry)
         return commit?(entry.place) if entry.commit?
@@ -89,12 +112,14 @@ module Talk
         status.success? ? out.chomp : ""
       end
 
-      def invalid_message(places)
-        "根拠の行の番号は、1から始めて、小さい順に書いてください: #{places.map(&:place_with_lines).join(SEPARATOR)}"
+      def invalid_message(places, table: false)
+        lead = table ? "本文の表の行の番号は" : "根拠の行の番号は"
+        "#{lead}、1から始めて、小さい順に書いてください: #{places.map(&:place_with_lines).join(SEPARATOR)}"
       end
 
-      def too_long_message(places)
-        "根拠の行の番号が、ファイルの行の数を超えています: #{places.join(SEPARATOR)}"
+      def too_long_message(places, table: false)
+        lead = table ? "本文の表の行の番号が" : "根拠の行の番号が"
+        "#{lead}、ファイルの行の数を超えています: #{places.join(SEPARATOR)}"
       end
     end
 
@@ -107,7 +132,7 @@ module Talk
     end
 
     def excerpts
-      entries.map { |entry| excerpt(entry) }
+      entries.map { |entry| self.class.excerpt(entry) }
     end
 
     private
@@ -164,17 +189,6 @@ module Talk
         index -= 1
       end
       [text, nil]
-    end
-
-    def excerpt(entry)
-      return unless entry.lines
-      path = self.class.file_path(entry.place)
-      raise Failed, self.class.missing_message([entry]) unless path
-      file_lines = self.class.read_lines(path)
-      first_line = [entry.lines.begin - 3, 1].max
-      last_line = [entry.lines.end + 3, file_lines.size].min
-      lines = file_lines[(first_line - 1)..(last_line - 1)]
-      Excerpt.new(entry:, path:, lines:, first_line:, last_line:)
     end
   end
 end

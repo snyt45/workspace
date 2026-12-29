@@ -71,6 +71,16 @@ module Talk
         「## #{Report::QUESTION}」の下が「### 題」の形でない
 
       Everything else is shown as Markdown.
+      本文の表: 先頭の列の見出しを「場所」にした表は、行の番号のあるファイルが場所に書かれた行を、閉じた開閉の行で出す。
+        開閉の行は、2列目より後ろの欄の文を先に、場所（パスと行の番号）を後に出し、開くと書かれた行と前後3行の色付きのコードを出す。
+        行の番号の無い行は、開閉にせず、文と場所の文字で出す。
+        場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探す。
+        別の作業場所のファイルは、絶対パスか ~/ で書く（main の作業場所から短いパスで書くと、main のコードを読む）。
+        見出しが「場所」でない表と、行の番号のあるファイルが1つも無い表は、今と同じ表のまま出す。
+        コードの囲み（```）の中の表は、書かれた文字のまま出す。talk print は、表を、書かれた Markdown の表のまま出す。
+        表で断る条件（何も書かない）: 行の番号のあるファイルが見つからない時は、見つからない場所を全部書いて断る。
+                                   行の番号がファイルの行の数を超えている時は、場所とファイルの行の数を書いて断る。
+                                   行の番号が0か逆順の時は、1から始めて小さい順に書くよう伝えて断る。
       A question stays in the report that asked it and is not copied to later reports.
       After a reply to only some of the questions of a report, the rest of them stay unanswered there.
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide

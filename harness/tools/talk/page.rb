@@ -3,6 +3,7 @@ require_relative "embed"
 require_relative "evidence"
 require_relative "fragment"
 require_relative "markdown"
+require_relative "place_tables"
 require_relative "question_tables"
 
 module Talk
@@ -31,18 +32,19 @@ module Talk
       evidence = evidence_of(@questions)
       excerpts = evidence.map { |items| items&.excerpts }
       requests = excerpts.compact.flatten.compact.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
-      body, fragment, source_markdown, highlighted = Markdown.render(@body, html: embed(source), source:, evidence: requests)
+      places = PlaceTables.new
+      rendered = Markdown.render(@body, html: embed(source), source:, evidence: requests, tables: places)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
         "{{style}}" => STYLE,
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
-        "{{questions}}" => QuestionTables.new(@questions, evidence: shown_evidence(evidence, excerpts, highlighted)).to_html,
+        "{{questions}}" => QuestionTables.new(@questions, evidence: shown_evidence(evidence, excerpts, rendered.evidence)).to_html,
         "{{text_width}}" => TEXT_WIDTH.to_s,
-        "{{html}}" => html_part(fragment),
-        "{{body}}" => body,
+        "{{html}}" => html_part(rendered.html),
+        "{{body}}" => places.to_html(rendered.markdown, rendered.table_evidence),
       }
-      Rendered.new(File.read(TEMPLATE).gsub(Regexp.union(values.keys), values), source_markdown)
+      Rendered.new(File.read(TEMPLATE).gsub(Regexp.union(values.keys), values), rendered.source)
     end
 
     private
