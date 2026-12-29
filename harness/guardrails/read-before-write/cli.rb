@@ -13,7 +13,6 @@ module ReadBeforeWrite
     REQUIRED = [
       Need.new(%r{(?:\A|/)docs/plans/.+\.yml\z}, "ears.md", "~/.claude/skills/write-plan/ears.md"),
       Need.new(/\.md\z/i, "writing-rules", "~/.claude/skills/writing-rules/SKILL.md"),
-      Need.new(/\.md\z/i, "nihongo", "~/.claude/skills/nihongo/SKILL.md"),
       Need.new(CODE, "design-principles", "~/.claude/skills/design-principles/SKILL.md")
     ].freeze
 
