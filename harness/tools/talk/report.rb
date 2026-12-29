@@ -1,5 +1,6 @@
 require_relative "failed"
 require_relative "question"
+require_relative "work_line"
 
 module Talk
   class Report
@@ -11,15 +12,17 @@ module Talk
     Line = Data.define(:number, :text)
     Section = Data.define(:heading, :lines)
 
-    def initialize(markdown)
+    def initialize(markdown, work_names:)
       @lines = markdown.lines(chomp: true)
+      @work_names = work_names
     end
 
     def to_h
       title = read_title
+      work = WorkLine.new(@lines[work_line_index], known: @work_names).to_h
       sections = split_into_sections
       questions = take_questions(sections)
-      { "title" => title, "at" => nil, "body" => body_of(sections), "questions" => questions }
+      { "title" => title, **work, "at" => nil, "body" => body_of(sections), "questions" => questions }
     end
 
     private
@@ -30,10 +33,14 @@ module Talk
       title
     end
 
+    def work_line_index
+      @work_line_index ||= (1...@lines.size).find { !@lines[it].strip.empty? } || @lines.size
+    end
+
     def split_into_sections
       sections = [Section.new(nil, [])]
       fence = nil
-      @lines.each.with_index(1).drop(1).each do |text, number|
+      @lines.each.with_index(1).drop(work_line_index + 1).each do |text, number|
         mark = text[FENCE, 1]
         if !fence && !mark && text.start_with?("## ")
           sections << Section.new(text.delete_prefix("## ").strip, [])

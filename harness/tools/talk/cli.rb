@@ -7,6 +7,7 @@ require_relative "report_text"
 require_relative "show"
 require_relative "shown_report"
 require_relative "space"
+require_relative "work_line"
 
 module Talk
   class Cli
@@ -25,6 +26,11 @@ module Talk
       The space needs its folder, made by hand: #{ReportStore::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps the newest #{Inbox::KEEP} reports.
       The first line must be "# title".
+      The next line (blank lines may come between) says which work the report is about. One report is about one work.
+        新しい作業: name     starts a work. name is 1-#{WorkLine::NAME_WIDTH} wide, counted like a question title
+        作業: name           a report of a work that is already here (this also reopens a finished one)
+        作業: name、終了     the last report of the work
+      A report without this line is refused. An older report in the space that has no work name goes by its title.
       "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question:
       the lines of the block are the material to choose from, and each "- " line is an answer (the first one is your proposal).
       #{Question::META.keys.map { "\"#{it}: \"" }.join(" and ")} belong to the question above them. Material, answers and both of these are optional.
@@ -79,7 +85,7 @@ module Talk
     def write_report
       raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
       inbox = open_inbox
-      report = Report.new(@input.read).to_h
+      report = Report.new(@input.read, work_names: inbox.work_names).to_h
       page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).render
       titles = report["questions"].map { it["text"] }
       report["questions"] += inbox.unanswered_questions.reject { titles.include?(it["text"]) }

@@ -23,8 +23,16 @@ RSpec.part do
     FileUtils.mkdir_p(inbox)
   end
 
-  def talk(markdown, *args, terminal: "T-lead", env: {})
+  def talk(markdown, *args, terminal: "T-lead", env: {}, fill: true)
+    markdown = with_test_work_line(markdown) if fill
     sandbox.run([talk_bin, *args], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => terminal, **env }, input: markdown)
+  end
+
+  def with_test_work_line(markdown)
+    title, second, *rest = markdown.lines
+    return markdown unless title.to_s.match?(/\A# \S.*\n/)
+    started = File.directory?(inbox) && reports.any? { it["topic"] == "試し" }
+    [title, "#{'新しい' unless started}作業: 試し\n", (second unless second.to_s.strip.empty?), *rest].join
   end
 
   def markdown(*lines) = lines.map { "#{it}\n" }.join
@@ -154,9 +162,9 @@ RSpec.part do
 
     it "番号の並びの中の番号の無い行と、番号だけの行は断る" do
       ["続きの文", "2. "].each do |line|
-        expect(refused("# 題\n## 質問\n1. 残しますか？\n#{line}\n")).to include("4行目", line)
+        expect(refused("# 題\n## 質問\n1. 残しますか？\n#{line}\n")).to include("5行目", line)
       end
-      expect(refused("# 題\n## 質問\n残しますか？\n1. 見ますか？\n")).to include("3行目", "残しますか？")
+      expect(refused("# 題\n## 質問\n残しますか？\n1. 見ますか？\n")).to include("4行目", "残しますか？")
     end
   end
 
@@ -261,7 +269,7 @@ RSpec.part do
 
   requirement "同じ秒に2件書かれた場合、talk は、前の報告を上書きしない" do
     it "続けて書いた3件が、別々のファイルに残る" do
-      %w[一 二 三].map { |title| Thread.new { talk("# #{title}\n") } }.each(&:join)
+      %w[一 二 三].map { |title| Thread.new { talk("# #{title}\n新しい作業: #{title}\n", fill: false) } }.each(&:join)
       expect(reports.map { it["title"] }).to contain_exactly("一", "二", "三")
       expect(Dir.children(inbox).size).to eq 9
       expect(reports.map { File.read(File.join(inbox, it["page"]))[%r{<title>(.*)</title>}, 1] }).to eq reports.map { it["title"] }
@@ -445,11 +453,11 @@ RSpec.part do
       without_chrome = ["/usr/bin/sandbox-exec", "-p", %((version 1)(allow default)(deny file* process-exec* (subpath "#{app}")))]
       expect(sandbox.run([*without_chrome, "/bin/test", "-e", chrome_app]).exit_code).to eq 1
       result = sandbox.run([*without_chrome, talk_bin, "--html", html("<p>中身</p>")],
-                           env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
+                           env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n新しい作業: 試し\n")
       expect([result.exit_code, result.stderr]).to eq [0, ""]
       name = report_names.first.delete_suffix(".json")
       expect(Dir.children(inbox).sort).to eq ["#{name}.html", "#{name}.json", "#{name}.md"]
-      expect(reports.first.keys).to eq %w[title at body questions page]
+      expect(reports.first.keys).to eq %w[title topic at body questions page]
     end
   end
 
@@ -666,7 +674,7 @@ RSpec.part do
       copy = sandbox.folder("copy/harness/tools")
       %w[talk lib].each { FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools", it), copy) }
       sandbox.folder("copy/harness/tools/agent-files/render/node_modules/markdown-exit")
-      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
+      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n新しい作業: 試し\n")
       expect([result.exit_code, result.stdout]).to eq [1, ""]
       expect(result.stderr).to include("shiki", "mise -C #{sandbox.path('copy')} run agent-files-render")
     end
@@ -676,7 +684,7 @@ RSpec.part do
     it "部品の無い置き場の talk を打つと、mise のコマンドを出す" do
       copy = sandbox.folder("copy/harness/tools")
       %w[talk lib].each { FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools", it), copy) }
-      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
+      result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n新しい作業: 試し\n")
       expect([result.exit_code, result.stdout]).to eq [1, ""]
       expect(result.stderr).to include("markdown-exit", "mise -C #{sandbox.path('copy')} run agent-files-render")
       expect(Dir.children(inbox)).to eq []
@@ -688,13 +696,13 @@ RSpec.part do
   def text_of_html(content)
     File.delete(*Dir.glob(File.join(inbox, "*")))
     expect(with_html(content).stderr).to eq ""
-    text.delete_prefix("# 題\n\n").delete_suffix("\n\n本文の段落\n")
+    text.delete_prefix("# 題\n作業: 試し\n\n").delete_suffix("\n\n本文の段落\n")
   end
 
   requirement "報告を書くと、talk は、報告の JSON と同じ名前の .md を、同じフォルダに書く" do
     it "JSON と名前をそろえ、一時ファイルを残さない" do
       written("# 題\n")
-      expect(text).to eq "# 題\n"
+      expect(text).to eq "# 題\n作業: 試し\n"
       expect(Dir.children(inbox).grep(/\A\./)).to eq []
     end
   end
@@ -702,7 +710,7 @@ RSpec.part do
   requirement "報告の .md に、talk は、題・HTML の中身・本文・質問の順で書く" do
     it "4つを空行で区切って並べる" do
       expect(talk(asked("### 保存", "- 保存する", "- 戻す").sub("## 質問", "本文\n\n## 質問"), "--html", html("<p>中身</p>")).stderr).to eq ""
-      expect(text).to eq "# 相談\n\n中身\n\n本文\n\n## 質問\n\n### 保存\n- 保存する\n- 戻す\n"
+      expect(text).to eq "# 相談\n作業: 試し\n\n中身\n\n本文\n\n## 質問\n\n### 保存\n- 保存する\n- 戻す\n"
     end
   end
 
@@ -710,14 +718,14 @@ RSpec.part do
     it "新しい質問の後ろに、前の報告の質問を書く" do
       old_report(0, questions: [question("元の質問？", due: "今日")])
       written(asked("### 保存", "材料です。", "- 保存する", "- 戻す", "期限: 明日", "待つ間: 直します。"))
-      expect(text).to eq "# 相談\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n\n### 元の質問？\n期限: 今日\n"
+      expect(text).to eq "# 相談\n作業: 試し\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n\n### 元の質問？\n期限: 今日\n"
     end
   end
 
   requirement "報告に質問が無い場合、talk は、.md に質問の見出しを書かない" do
     it "題と本文だけにする" do
       written("# 題\n\n本文\n")
-      expect(text).to eq "# 題\n\n本文\n"
+      expect(text).to eq "# 題\n作業: 試し\n\n本文\n"
     end
   end
 
@@ -815,7 +823,7 @@ RSpec.part do
       sleep 1
       written("# 後\n\n本文\n")
       result = talk("", "print")
-      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "# 後\n\n本文\n", ""]
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "# 後\n作業: 試し\n\n本文\n", ""]
     end
   end
 
@@ -853,6 +861,149 @@ RSpec.part do
       end
       expect(refused("# 題\n", args: ["--html"])).to include("usage")
       expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  def raw(*lines) = talk(markdown(*lines), fill: false)
+
+  def written_raw(*lines)
+    result = raw(*lines)
+    expect([result.exit_code, result.stderr]).to eq [0, ""]
+    JSON.parse(File.read(result.stdout.chomp))
+  end
+
+  def refused_work(*lines)
+    before = Dir.children(inbox).sort
+    result = raw(*lines)
+    expect([result.exit_code, result.stdout]).to eq [1, ""]
+    expect(Dir.children(inbox).sort).to eq before
+    result.stderr
+  end
+
+  def work_report(number, work: nil, title: "古い報告")
+    File.write(File.join(inbox, format("20200101-%06d.json", number)), JSON.generate({ "title" => title, "topic" => work }.compact))
+  end
+
+  requirement "題の次の行に「新しい作業: 名前」がある場合、talk は、名前を報告の JSON の topic に書く" do
+    it "topic だけを足し、全角のコロンも読み、バッククォートは外す" do
+      report = written_raw("# 題", "新しい作業: 色付け", "本文")
+      expect(report.keys).to eq %w[title topic at body questions page]
+      expect(report.values_at("topic", "body")).to eq ["色付け", "本文"]
+      expect(written_raw("# 題", "新しい作業：`wt` の直し")["topic"]).to eq "wt の直し"
+    end
+  end
+
+  requirement "題の次の行に「作業: 名前」がある場合、talk は、同じ space の報告に同じ名前がある時だけ、名前を JSON の topic に書く" do
+    it "この space にある名前だけを書き、ほかの space の名前は断る" do
+      work_report(0, work: "色付け")
+      FileUtils.mkdir_p(File.join(root, "other"))
+      File.write(File.join(root, "other/20200101-000000.json"), JSON.generate("title" => "よその作業"))
+      expect(written_raw("# 題", "作業: 色付け")["topic"]).to eq "色付け"
+      expect(refused_work("# 題", "作業: よその作業")).to include("ありません")
+    end
+  end
+
+  requirement "題の次の行に「作業: 名前、終了」がある場合、talk は、名前を JSON の topic に、true を JSON の done に書く" do
+    it "終了の報告にだけ done を書く" do
+      work_report(0, work: "色付け")
+      expect(written_raw("# 題", "作業: 色付け、終了").values_at("topic", "done")).to eq ["色付け", true]
+    end
+  end
+
+  requirement "題と作業の行の間に空行があっても、talk は、作業の行を読む" do
+    it "空行を飛ばして読み、本文の行の番号はずらさない" do
+      expect(written_raw("# 題", "", " ", "新しい作業: 色付け", "", "本文").values_at("topic", "body")).to eq ["色付け", "本文"]
+      expect(refused_work("# 題", "", "新しい作業: 直し", "## 質問", "残しますか？", "期限:")).to include("6行目")
+    end
+  end
+
+  requirement "作業の行が無い場合、talk は、何も書かず、2つの書き方と今ある作業の名前を出して断る" do
+    it "置き場が空の時と、名前がある時" do
+      head = "talk: 題の次の行に、作業の名前がありません。「新しい作業: 名前」か「作業: 名前」を書いてください\n"
+      expect(refused_work("# 題")).to eq "#{head}今ある作業はありません\n"
+      work_report(0, work: "色付け")
+      expect(refused_work("# 題", "本文", "作業: 色付け")).to eq "#{head}今ある作業（新しい順）:\n- 色付け\n"
+    end
+  end
+
+  requirement "「作業:」の名前が今ある報告に無い場合、talk は、何も書かず、今ある作業の名前を新しい順に並べて断る" do
+    it "同じ名前は1度だけ、新しい報告の順に並べる" do
+      %w[色付け 一覧 色付け 窓].each_with_index { work_report(_2, work: _1) }
+      expect(refused_work("# 題", "作業: 色ずけ"))
+        .to eq "talk: 作業「色ずけ」はありません。今ある名前で書くか、「新しい作業: 名前」にしてください\n今ある作業（新しい順）:\n- 窓\n- 色付け\n- 一覧\n"
+    end
+
+    it "名前を集める間に消えた古い報告は飛ばす" do
+      work_report(1, work: "色付け")
+      File.symlink(File.join(inbox, "removed"), File.join(inbox, "20200101-000000.json"))
+      expect(refused_work("# 題", "作業: 窓")).to end_with("今ある作業（新しい順）:\n- 色付け\n")
+    end
+  end
+
+  requirement "「新しい作業:」の名前が今ある報告にある場合、talk は、何も書かず、「作業:」で書くよう伝えて断る" do
+    it "バッククォートの有る無しが違っても、同じ名前と見る" do
+      work_report(0, work: "色付け")
+      expect(refused_work("# 題", "新しい作業: `色付け`")).to eq "talk: 作業「色付け」はもうあります。「作業: 色付け」で書いてください\n"
+    end
+  end
+
+  requirement "「新しい作業:」の名前が空か12字を超える場合、talk は、何も書かず、直し方を伝えて断る" do
+    it "空と12字超えを断る" do
+      expect(refused_work("# 題", "新しい作業:")).to eq "talk: 作業の名前がありません。「新しい作業: 名前」の形で書いてください\n"
+      expect(refused_work("# 題", "新しい作業: #{'あ' * 13}")).to eq "talk: 作業の名前は12字までにしてください（今13字: #{'あ' * 13}）\n"
+    end
+  end
+
+  requirement "名前の字の数を、talk は、質問の題と同じ数え方で数える" do
+    it "半角を0.5字と数え、バッククォートは数えない" do
+      expect(written_raw("# 題", "新しい作業: `#{'a' * 24}`")["topic"]).to eq "a" * 24
+      expect(refused_work("# 題", "新しい作業: #{'b' * 25}")).to include("今12.5字")
+    end
+  end
+
+  requirement "topic の無い報告を、talk は、題を作業の名前として扱う" do
+    it "題で「作業:」を書け、12字を超える題もそのまま通し、置き場の字のまま書く" do
+      title = "`talk` の窓の一覧を作業ごとにまとめる"
+      work_report(0, title:)
+      expect(written_raw("# 次", "作業: talk の窓の一覧を作業ごとにまとめる")["topic"]).to eq title
+      expect(refused_work("# 次", "新しい作業: talk の窓の一覧を作業ごとにまとめる")).to include("12字まで")
+    end
+  end
+
+  requirement "終わった作業の名前で「作業:」を書くと、talk は、終わった作業を開き直した報告として書く" do
+    it "done の無い報告を書く" do
+      written_raw("# 題", "新しい作業: 色付け")
+      written_raw("# 題", "作業: 色付け、終了")
+      report = written_raw("# 題", "作業: 色付け")
+      expect([report["topic"], report.key?("done")]).to eq ["色付け", false]
+    end
+  end
+
+  requirement "作業の行を、talk は、ページと Markdown の本文に出さない" do
+    it "ページと JSON の body に行が無い" do
+      report = written_raw("# 題", "新しい作業: 色付け", "本文")
+      expect(File.read(File.join(inbox, report["page"]))).not_to include("新しい作業", "色付け")
+      expect(report["body"]).to eq "本文"
+    end
+  end
+
+  requirement "報告の .md に、talk は、題のすぐ下に作業の名前を1行で書く" do
+    it "作業の行を書き、終了の報告には終了も書く" do
+      written_raw("# 題", "", "新しい作業: 色付け", "本文")
+      expect(talk("", "print").stdout).to eq "# 題\n作業: 色付け\n\n本文\n"
+      sleep 1
+      written_raw("# 締め", "作業: 色付け、終了")
+      expect(talk("", "print").stdout).to eq "# 締め\n作業: 色付け、終了\n"
+    end
+  end
+
+  requirement "--help を渡すと、talk は、作業の行の3つの書き方と、見本を出す" do
+    it "3つの書き方を出し、出した見本はそのまま書ける" do
+      help = talk("", "--help").stdout
+      expect(help).to include("新しい作業: name", "作業: name ", "作業: name、終了")
+      sample = File.read(File.join(Sandbox::DOTFILES, "harness/tools/talk/sample.md"))
+      expect(help).to include(sample)
+      expect(written_raw(*sample.lines(chomp: true))["topic"]).to eq "権限の直し"
     end
   end
 end

@@ -8,10 +8,12 @@ module Talk
     end
 
     def to_s
-      "#{["# #{@report['title']}", @html_markdown, @report['body'], questions].reject { it.to_s.empty? }.join("\n\n")}\n"
+      "#{[heading, @html_markdown, @report['body'], questions].reject { it.to_s.empty? }.join("\n\n")}\n"
     end
 
     private
+
+    def heading = "# #{@report['title']}\n作業: #{@report['topic']}#{'、終了' if @report['done']}"
 
     def questions
       return if @report["questions"].empty?

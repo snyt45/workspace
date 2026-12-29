@@ -15,6 +15,10 @@ module Talk
       raise Failed, "space #{space} は報告の窓を使わない space です（置き場のフォルダがありません: #{@folder}）"
     end
 
+    def work_names
+      report_names.reverse.filter_map { work_name(it) }.uniq
+    end
+
     def unanswered_questions
       name = report_names.last or return []
       remaining_of(name).map { it.merge("from" => it["from"] || name.delete_suffix(".json")) }
@@ -39,6 +43,13 @@ module Talk
     end
 
     private
+
+    def work_name(name)
+      fields = JSON.parse(File.read(path(name)))
+      fields["topic"] || fields["title"]
+    rescue Errno::ENOENT
+      nil
+    end
 
     def newest_name
       report_names.last or raise Failed, "space の置き場に報告がありません"
