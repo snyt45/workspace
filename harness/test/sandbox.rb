@@ -87,6 +87,7 @@ RUBY
   attr_reader :root
 
   def initialize
+    @created_at = now
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
     FileUtils.mkdir_p([path("bin"), path("switches")])
     REAL_HERDR_COMMANDS.each { fake_command(it, exit_code: 1) }
@@ -177,12 +178,25 @@ RUBY
     end
   end
 
+  # 理由: lsof +D を全部のプロセスに掛けると重いので、sandbox を作った後に始まったプロセスだけを渡す。例が起こしたプロセスは、必ず後に始まる
   def leftover_pids
-    listed, = Open3.capture2("ps", "-axo", "pid=,command=")
-    by_command = listed.lines.filter_map { |line| pid, command = line.strip.split(" ", 2); pid.to_i if command&.include?(@root) }
-    opened, = Open3.capture2("lsof", "-t", "+D", @root, err: File::NULL)
-    (by_command + opened.split.map(&:to_i)).uniq - [Process.pid]
+    listed, = Open3.capture2("ps", "-axo", "pid=,etime=,command=")
+    processes = listed.lines.map { it.strip.split(" ", 3) }
+    by_command = processes.filter_map { |pid, _, command| pid.to_i if command&.include?(@root) }
+    (by_command + pids_holding_files(processes)).uniq - [Process.pid]
   end
+
+  def pids_holding_files(processes)
+    # 理由: etime は秒の切り捨てで、時計の進み方も now と少しずれるので、5秒の幅を足す
+    age_limit = now - @created_at + 5
+    young = processes.filter_map { |pid, etime, _| pid if seconds(etime) <= age_limit }
+    opened, = Open3.capture2("lsof", "-t", "-a", "-p", young.join(","), "+D", @root, err: File::NULL)
+    opened.split.map(&:to_i)
+  end
+
+  # 例: ps の etime は [[日-]時:]分:秒
+  def seconds(etime) = etime.split(/[-:]/).map(&:to_i).reverse.zip([1, 60, 3600, 86400]).sum { |number, unit| number * unit }
+  def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
   def recorded_calls(name)
     file = path("bin/#{name}.calls")

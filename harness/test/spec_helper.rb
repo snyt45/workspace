@@ -15,6 +15,18 @@ RSpec.configure do |c|
   c.alias_example_group_to :requirement, requirement: true
   c.fail_if_no_examples = true
 
+  # 理由: harness/test/run が「何番目の組/組の数」を渡した時は、例を順に1つずつ組へ配り、自分の組だけを流す。例が起こす入れ子の rspec には伝えないので消す
+  if (shard = ENV.delete("SHARD"))
+    number, count = shard.split("/").map(&:to_i)
+    order = nil
+    c.filter_run_including scoped_id: ->(scoped_id, metadata) {
+      order ||= RSpec.world.example_groups.flat_map(&:descendants).flat_map(&:examples).map(&:id).each_with_index.to_h
+      order.fetch("#{metadata[:rerun_file_path]}[#{scoped_id}]") % count == number
+    }
+    c.silence_filter_announcements = true
+    c.fail_if_no_examples = number.zero?
+  end
+
   c.before(:suite) do
     groups = RSpec.world.example_groups.flat_map(&:descendants)
     empty = groups.select { it.metadata[:requirement] && it.examples.empty? }

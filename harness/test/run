@@ -25,6 +25,9 @@ class Parts
     specs.empty? ? [File.join(@test_folder, part)] : specs
   end
 
+  # 理由: 組の数を決めるためのおおよその数。組への分け方は spec_helper が実際の例で決めるので、ずれても例は抜けない
+  def size_of(part) = specs_of(part).select { File.file?(it) }.sum { File.foreach(it, encoding: "UTF-8").grep(/^\s*it[ (]/).size }
+
   private
 
   def folders
@@ -46,9 +49,43 @@ class Parts
   end
 end
 
+class PartResult
+  SUMMARY = /^\d+ examples?, \d+ failures?.*$/
+
+  def initialize(runs)
+    @runs = runs
+  end
+
+  def passed? = @runs.all? { |_, status| status.success? }
+  def examples = total("examples?")
+
+  def summary
+    return "" if summaries.empty?
+    pending = total("pending")
+    errors = summaries.map { count(it, "errors? occurred") }.max
+    [counted(examples, "example"), counted(total("failures?"), "failure"),
+     ("#{pending} pending" if pending.positive?), ("#{counted(errors, 'error')} occurred outside of examples" if errors.positive?)].compact.join(", ")
+  end
+
+  # 理由: 読み込みのエラーは、どの組でも同じ文が出るので、同じ文は1回だけ出す
+  def failures = @runs.reject { |_, status| status.success? }.map { |output, _| failure_part(output) }.uniq.join
+
+  private
+
+  def summaries = @summaries ||= @runs.filter_map { |output, _| output[SUMMARY] }
+  def total(word) = summaries.sum { count(it, word) }
+  def count(summary, word) = summary[/(\d+) #{word}/, 1].to_i
+  def counted(number, word) = "#{number} #{word}#{'s' unless number == 1}"
+
+  def failure_part(output)
+    kept = output.sub(/^Pending:.*?(?=^(Failures:|Finished in ))/m, "").sub(/^Failed examples:.*/m, "").sub(SUMMARY, "")
+    kept.lines.reject { it.match?(/\A[.F*]+\n\z|\AFinished in |\ARandomized with seed/) }.join.squeeze("\n")
+  end
+end
+
 class Runner
   BUNDLE = "/opt/homebrew/opt/ruby/bin/bundle"
-  SUMMARY = /^\d+ examples?, \d+ failures?.*$/
+  EXAMPLES_PER_GROUP = 15
 
   def initialize(args)
     @verbose = args.include?("--verbose")
@@ -88,40 +125,48 @@ class Runner
   end
 
   def report(parts, results)
-    failed = results.reject { it[2] }.map(&:first)
-    examples = results.sum { |_, output, _| output[SUMMARY].to_i }
-    puts "#{parts.size} parts, #{examples} examples, #{failed.size} failed"
+    failed = results.reject { |_, result| result.passed? }.map(&:first)
+    puts "#{parts.size} parts, #{results.sum { |_, result| result.examples }} examples, #{failed.size} failed"
     puts "failed parts: #{failed.join(' ')}" unless failed.empty?
     exit 1 unless failed.empty?
   end
 
   def run_in_parallel(parts)
-    waiting = Queue.new
-    parts.each { waiting << it }
-    waiting.close
-    results = parts.to_h { [it, Queue.new] }
-    Array.new([Etc.nprocessors / 2, 1].max) do
-      Thread.new { while (part = waiting.pop) do results[part] << Open3.capture2e(env_of(part), *rspec_command(part)) end }
-    end
+    groups = parts.to_h { [it, group_count(it)] }
+    finished = parts.to_h { [it, Queue.new] }
+    start_workers(groups, finished)
     parts.map do |part|
-      output, status = results[part].pop
-      show(part, output, status.success?)
-      [part, output, status.success?]
+      runs = Array.new(groups[part]) { finished[part].pop }
+      show(part, runs)
+      [part, PartResult.new(runs)]
     end
   end
 
-  def show(part, output, passed)
-    return print(output) if @verbose
-    puts "#{part} #{output[SUMMARY]}"
-    print failure_part(output) unless passed
+  # 理由: 長い部品を後から始めると、全体がその部品を待つので、例の多い部品の組から始める
+  def start_workers(groups, finished)
+    waiting = Queue.new
+    groups.keys.sort_by { -@parts.size_of(it) }.each { |part| groups[part].times { waiting << [part, it] } }
+    waiting.close
+    Array.new([Etc.nprocessors / 2, 1].max) do
+      Thread.new do
+        while (part, number = waiting.pop)
+          output, status = Open3.capture2e(env_of(part, number, groups[part]), *rspec_command(part))
+          finished[part] << [output.force_encoding(Encoding::UTF_8), status]
+        end
+      end
+    end
   end
 
-  def failure_part(output)
-    kept = output.sub(/^Pending:.*?(?=^(Failures:|Finished in ))/m, "").sub(/^Failed examples:.*/m, "").sub(SUMMARY, "")
-    kept.lines.reject { it.match?(/\A[.F*]+\n\z|\AFinished in |\ARandomized with seed/) }.join.squeeze("\n")
+  def group_count(part) = @verbose ? 1 : @parts.size_of(part).fdiv(EXAMPLES_PER_GROUP).ceil.clamp(1..)
+
+  def show(part, runs)
+    return runs.each { |output, _| print(output) } if @verbose
+    result = PartResult.new(runs)
+    puts "#{part} #{result.summary}"
+    print result.failures unless result.passed?
   end
 
-  def env_of(part) = { "BUNDLE_GEMFILE" => @gemfile, "PARTS" => part }
+  def env_of(part, number, count) = { "BUNDLE_GEMFILE" => @gemfile, "PARTS" => part, "SHARD" => ("#{number}/#{count}" if count > 1) }
   def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", @verbose ? "documentation" : "progress", *@parts.specs_of(part)]
 end
 

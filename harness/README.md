@@ -119,4 +119,4 @@ guardrails:
 テストが自動で流れるのは、gate check、`.dotfiles` の gate merge（中身が check の時と違う時だけ）、`gate before-push` の3つの場面だけ。
 
 - 部品ごとの仕様は、部品のフォルダの `*_spec.rb`（RSpec）。`requirement` に規則の文を、`it` に例を書く。文の形は `harness/test/requirement_sentence.rb` が検査する
-- `harness/test/run` が全部品の仕様を流す。部品の名前を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check と gate merge は `.gate` から `--changed` で呼び、gate before-push は全部品を流す
+- `harness/test/run` が全部品の仕様を流す。部品の名前を渡せばその部品だけ、`--changed` なら変わった部品だけ流す。gate check と gate merge は `.gate` から `--changed` で呼び、gate before-push は全部品を流す。例の多い部品は組に分けて同時に流し、結果は部品ごとの1行にまとめる（`--verbose` では分けない）

@@ -102,6 +102,44 @@ RSpec.describe "harness/test/run" do
     expect(sub).not_to include("先の仕様")
   end
 
+  def numbered(range, name: "p", failing: nil)
+    examples = range.map { "  it(\"例#{it}\") { File.write(#{sandbox.path('ran').inspect}, \"#{it}\\n\", mode: \"a\"); expect(#{it == failing}).to eq false }\n" }
+    "requirement \"#{name} は、多い仕様\" do\n#{examples.join}end\n"
+  end
+
+  def numbers_ran = sandbox.read("ran").lines.map(&:to_i).sort
+
+  it "例の多い部品は組に分けて流し、例を1回ずつ流して、足した件数を部品の1行に部品の順で出す" do
+    part(numbered(1..40, name: "a"), name: "a")
+    write_part("tools", "b", "  requirement(\"b は、仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
+    result = run_tests(verbose: false)
+    expect(result.exit_code).to eq(0), result.output
+    expect(result.stdout).to eq "a 40 examples, 0 failures\nb 1 example, 0 failures\n2 parts, 41 examples, 0 failed\n"
+    expect(numbers_ran).to eq (1..40).to_a
+    ran = run_tests("a").stdout
+    expect((1..40).count { ran.include?("例#{it}\n") }).to eq 40
+  end
+
+  it "組の1つで例が落ちると、落ちた例の名前・場所・中身を出し、部品を1回だけ数えて exit 1" do
+    part(numbered(1..40, failing: 23))
+    result = run_tests(verbose: false)
+    expect(result.exit_code).to eq 1
+    expect(result.stdout).to start_with("p 40 examples, 1 failure\n\nFailures:\n")
+    expect(result.stdout).to include("多い仕様 例23").and include("p_spec.rb:27").and include("expected: false")
+    expect(result.stdout).to end_with("1 parts, 40 examples, 1 failed\nfailed parts: p\n")
+    expect(numbers_ran).to eq (1..40).to_a
+  end
+
+  it "組に分けた部品の読み込みのエラーは、原因を1回だけ出して exit 1" do
+    part(numbered(1..40))
+    sandbox.write("harness/tools/p/broken_spec.rb", "raise \"load boom\"\n")
+    result = run_tests(verbose: false)
+    expect(result.exit_code).to eq 1
+    expect(result.stdout.scan("RuntimeError").size).to eq(1), result.stdout
+    expect(result.stdout).to include("load boom").and include("1 error occurred outside of examples")
+    expect(result.stdout).to end_with("1 parts, 0 examples, 1 failed\nfailed parts: p\n")
+  end
+
   it "--changed を付けると、GATE_FILES の変わったファイルが入る部品だけ走らせ、部品に入らないファイルは無視する" do
     part(passing)
     write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
@@ -153,6 +191,12 @@ RSpec.describe "harness/test/run" do
     result = run_tests("nothing")
     expect(result.exit_code).not_to eq 0
     expect(result.output).to include("nothing")
+  end
+
+  it "LANG と LC_* が無くても、日本語の spec を持つ部品を流せる" do
+    part(passing)
+    result = run_tests(env: Sandbox::NO_LOCALE)
+    expect(result.exit_code).to eq(0), result.output
   end
 
   it "どのフォルダから打っても動く" do
