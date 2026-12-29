@@ -342,19 +342,30 @@ RSpec.part do
     end
   end
 
-  requirement "5時間と7日の枠の両方で、使用量の割合が、経過した時間の割合に10を足した値以下のとき、start-worker は、claude で立てる" do
-    it "ちょうど経過+10 までは claude にする" do
-      pace(five: [50, 40], seven: [10, 0])
-      expect_agent("claude")
+  requirement "start-worker は、5時間と7日の枠の両方で使用量が経過した時間の割合以下のとき、claude で立てる" do
+    it "使用量が経過と同じか少なく、残りが15%以上なら claude にする" do
+      [{ five: [50, 50], seven: [10, 50] }, { five: [85, 90], seven: [10, 50] }].each do |windows|
+        pace(**windows)
+        expect_agent("claude")
+      end
     end
   end
 
-  requirement "どちらかの枠で、使用量の割合が、経過した時間の割合に10を足した値を超えたとき、start-worker は、cxgo で立てる" do
-    it "5h か 7d の片方が超えれば cxgo にする" do
-      [{ five: [51, 40] }, { five: [0, 40], seven: [61, 50] }].each do |windows|
-        pace(**windows)
-        expect_agent("cxgo")
-      end
+  requirement "start-worker は、どちらかの枠で使用量が経過した時間の割合を超えたとき、cxgo で立てる" do
+    it "5h か 7d の片方が超えれば cxgo にし、経過を超えたことを理由に出す" do
+      pace(five: [51, 50])
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の使用量が経過を超えた: 5h 使用51%/経過50%, 7d 使用0%/経過50%)"
+      pace(five: [0, 40], seven: [61, 50])
+      expect_agent("cxgo")
+    end
+  end
+
+  requirement "start-worker は、5時間か7日の枠の残りが15%未満なら、使用量が経過より遅れていても cxgo で立てる" do
+    it "残りが15%を切った枠の残りの割合も理由に出す" do
+      pace(five: [86, 99], seven: [10, 50])
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 15% 未満: 5h 使用86%/経過99%/残り14%, 7d 使用10%/経過50%/残り90%)"
+      pace(five: [10, 99], seven: [86, 99])
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 15% 未満: 5h 使用10%/経過99%/残り90%, 7d 使用86%/経過99%/残り14%)"
     end
   end
 
@@ -380,10 +391,10 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、選んだ方と、選んだ理由の数字を agent の行に出す" do
+  requirement "start-worker は、選んだ理由の行に、5時間と7日の枠の使用量と経過した時間の割合を書く" do
     it "使用と経過の割合を出す" do
-      pace(five: [21, 40], seven: [34, 29])
-      expect(expect_agent("claude")).to eq "agent claude (claude の使用量が経過+10以内: 5h 使用21%/経過40%, 7d 使用34%/経過29%)"
+      pace(five: [21, 40], seven: [29, 34])
+      expect(expect_agent("claude")).to eq "agent claude (claude の使用量が経過以内: 5h 使用21%/経過40%, 7d 使用29%/経過34%)"
     end
   end
 
