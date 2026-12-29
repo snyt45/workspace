@@ -21,12 +21,20 @@ module Talk
     end
 
     def question(fields)
+      choice = !fields["example"].nil?
       [
         "### #{fields['text']}",
-        fields["why"],
-        *fields["answers"].to_a.map { "- #{it}" },
-        *Question::META.filter_map { |label, key| "#{label}: #{fields[key]}" if fields[key] },
+        (choice ? line("example", fields) : fields["why"]),
+        *answers(fields),
+        (fields["why"] if choice),
+        *["decided", "evidence", *Question::META.values].map { line(it, fields) },
       ].compact.join("\n")
     end
+
+    def answers(fields)
+      fields["answers"].zip(fields["outcomes"].to_a).map { |answer, outcome| "- #{[answer, outcome].compact.join(': ')}" }
+    end
+
+    def line(key, fields) = ("#{Question::FIELDS.key(key)}: #{fields[key]}" if fields[key])
   end
 end

@@ -11,7 +11,8 @@ RSpec.part do
   let(:root) { sandbox.folder("talk") }
   let(:inbox) { File.join(root, "dots") }
   let(:talk_bin) { File.join(Sandbox::DOTFILES, "harness/tools/talk/talk") }
-  let(:asking) { "# 相談\n\n## 質問\n全部残しますか？\n" }
+  let(:asking) { "# 相談\n\n## 質問\n### 全部残す\n- コミットする\n- まだしない\n" }
+  let(:asked_question) { topic("全部残す", answers: ["コミットする", "まだしない"]) }
 
   before do
     sandbox.fake_command("hc", replies: {
@@ -124,51 +125,6 @@ RSpec.part do
     end
   end
 
-  requirement "「## 質問」に質問の文が1行ある場合、talk は、質問を1つ書く" do
-    it "文と、期限と待つ間を分けて書き、無ければ null にする" do
-      full = written("# 題\n\n```unscope``` を止めます。\n\n## 質問\n\n誰に見てもらいますか？\n期限: 今日まで\n待つ間: ①を直します。\n")
-      expect(full["questions"]).to eq [question("誰に見てもらいますか？", due: "今日まで", meanwhile: "①を直します。")]
-      expect(full["body"]).to eq "```unscope``` を止めます。"
-      File.delete(*Dir.glob(File.join(inbox, "*.json")))
-      expect(written(asking)["questions"]).to eq [question("全部残しますか？")]
-    end
-  end
-
-  requirement "「## 質問」に番号の付いた行が並ぶ場合、talk は、番号を外し、1行を1つの質問として順番どおりに書く" do
-    it "番号を外して、書いた順に並べる" do
-      report = written("# 題\n## 質問\n1. 残しますか？\n2. 誰が見ますか？\n10. いつ出しますか？\n")
-      expect(report["questions"]).to eq ["残しますか？", "誰が見ますか？", "いつ出しますか？"].map { question(it) }
-    end
-  end
-
-  requirement "「## 質問」に期限か待つ間に進める事がある場合、talk は、同じ報告に書かれた質問の全部に、同じ期限と待つ間に進める事を付ける" do
-    it "番号の付いた質問の全部に付ける" do
-      report = written("# 題\n## 質問\n1. 残しますか？\n2. 誰が見ますか？\n期限: 今日\n待つ間: ①を直します。\n")
-      expect(report["questions"]).to eq ["残しますか？", "誰が見ますか？"].map { question(it, due: "今日", meanwhile: "①を直します。") }
-    end
-  end
-
-  requirement "質問の文が無いか知らない形の行がある場合、talk は、何も書かず、直す行を伝えて失敗する" do
-    it "質問の文が無ければ、質問の文が無いと伝える" do
-      ["# 題\n## 質問\n", "# 題\n## 質問\n期限: 今日\n"].each do |markdown|
-        expect(refused(markdown)).to include("質問の文")
-      end
-    end
-
-    it "番号の無い2行目、空の期限、2つ目の期限は、行の番号と中身を伝える" do
-      ["もう1つの質問？", "期限:", "期限: 明日"].each do |line|
-        expect(refused("# 題\n## 質問\n残しますか？\n期限: 今日\n#{line}\n")).to include("行目", line)
-      end
-    end
-
-    it "番号の並びの中の番号の無い行と、番号だけの行は断る" do
-      ["続きの文", "2. "].each do |line|
-        expect(refused("# 題\n## 質問\n1. 残しますか？\n#{line}\n")).to include("5行目", line)
-      end
-      expect(refused("# 題\n## 質問\n残しますか？\n1. 見ますか？\n")).to include("4行目", "残しますか？")
-    end
-  end
-
   requirement "質問が最後の見出しでない場合、talk は、何も書かず、最後に置くよう伝えて失敗する" do
     it "質問の後に見出しがあれば断る" do
       expect(refused("#{asking}\n## 次\n続き\n")).to include("最後")
@@ -197,7 +153,7 @@ RSpec.part do
       [nil, [{ "text" => "x", "open" => [2] }]].each do |replies|
         old_report(0, questions: [question("一"), question("二")], replies:)
         before = contents
-        expect(written(asking)["questions"]).to eq [question("全部残しますか？")]
+        expect(written(asking)["questions"]).to eq [asked_question]
         expect(written("# 次\n")["questions"]).to eq []
         expect(contents.slice(*before.keys)).to eq before
         File.delete(*Dir.glob(File.join(inbox, "*")))
@@ -353,34 +309,147 @@ RSpec.part do
     end
   end
 
-  def topic(text, why: nil, answers: [], due: nil, meanwhile: nil, from: nil)
-    { "text" => text, "why" => why, "answers" => answers, "due" => due, "meanwhile" => meanwhile, "from" => from }
+  def topic(text, why: nil, answers: [], due: nil, meanwhile: nil, recommended: nil, example: nil, outcomes: nil, decided: nil, evidence: nil)
+    { "text" => text, "why" => why, "answers" => answers, "due" => due, "meanwhile" => meanwhile, "from" => nil,
+      "recommended" => recommended, "example" => example, "outcomes" => outcomes, "decided" => decided, "evidence" => evidence }
   end
+
+  def confirm_lines(title = "保存", *lines) = ["### #{title}", *lines, "- コミットする", "- まだしない"]
+
+  def evidence_file = sandbox.write("docs/plan.md", "計画")
+
+  def choice_fields
+    { "例" => "例: 18人の顧客の一覧", "a" => "- 行で書く: 列は増えない", "b" => "- 列に書く：列が1つ増える",
+      "推す理由" => "推す理由: 列を足さずに済む", "前の決定" => "前の決定: 12-27 に許可で持つと決めた", "根拠" => "根拠: #{evidence_file}" }
+  end
+
+  def choice_lines(changes = {}) = ["### 除く物", *choice_fields.merge(changes).values.compact]
 
   def asked(*lines) = markdown("# 相談", "", "## 質問", *lines)
 
-  requirement "「## 質問」の下に「### 題」がある場合、talk は、題、材料、答え、期限、待つ間を分けて書く" do
-    it "質問ごとに、材料の行をつなぎ、答えを順に並べ、期限と待つ間を直前の質問だけに付ける" do
-      report = written(asked("### herdr-mods の push", "4件は動いています。", "", "main へ送ります。", "- 4件を main に push する", "- まだしない",
-                             "期限: 今日まで", "待つ間: テストを直します。", "### 設定の保存", "- コミットする", "- 戻す", "- 後で決める"))
-      expect(report["questions"]).to eq [
-        topic("herdr-mods の push", why: "4件は動いています。main へ送ります。", answers: ["4件を main に push する", "まだしない"], due: "今日まで", meanwhile: "テストを直します。"),
-        topic("設定の保存", answers: ["コミットする", "戻す", "後で決める"]),
-      ]
-      expect(report["questions"].first.keys).to eq %w[text why answers due meanwhile from]
-      expect(report["body"]).to eq ""
+  requirement "案を選ぶ質問に5つの欄がそろっている場合、talk は、例・結果・前の決定・根拠を質問の JSON に書く" do
+    it "例と結果と前の決定と根拠を、バッククォートを残して書き、期限と待つ間も分ける" do
+      lines = choice_lines("例" => "例: `staff` の一覧", "根拠" => "根拠: `#{evidence_file}:1`")
+      report = written(asked(*lines, "期限: 今日まで", "待つ間: 直します。"))
+      expect(report["questions"]).to eq [topic("除く物",
+        why: "推す理由: 列を足さずに済む", answers: ["行で書く", "列に書く"], due: "今日まで", meanwhile: "直します。", recommended: "行で書く",
+        example: "`staff` の一覧", outcomes: ["列は増えない", "列が1つ増える"], decided: "12-27 に許可で持つと決めた", evidence: "`#{evidence_file}:1`")]
+      expect(report["questions"].first.keys).to eq %w[text why answers due meanwhile from recommended example outcomes decided evidence]
     end
   end
 
-  requirement "材料の無い質問がある場合、talk は、why を null にして報告を書く" do
-    it "答えだけの質問を書く" do
-      expect(written(asked("### 保存", "- 保存する", "- 戻す"))["questions"]).to eq [topic("保存", answers: ["保存する", "戻す"])]
+  requirement "推す理由の行と「推し: 未確認。」の行を、talk は、欄の名前ごと JSON の why に書く" do
+    it "どちらの行も、欄の名前を付けて書く" do
+      expect(written(asked(*choice_lines))["questions"].first["why"]).to eq "推す理由: 列を足さずに済む"
+      File.delete(*Dir.glob(File.join(inbox, "*.json")))
+      lines = choice_lines("推す理由" => "推し：未確認。`本番`の数が分かれば決まる")
+      expect(written(asked(*lines))["questions"].first["why"]).to eq "推し: 未確認。本番の数が分かれば決まる"
     end
   end
 
-  requirement "答えの無い質問がある場合、talk は、answers を空の並びにして報告を書く" do
-    it "材料だけの質問と、題だけの質問を書く" do
-      expect(written(asked("### 名前", "何にしますか。", "### 色"))["questions"]).to eq [topic("名前", why: "何にしますか。"), topic("色")]
+  requirement "案を選ぶ質問に5つの欄のどれかが無い場合、talk は、何も書かず、題と足りない物を全部伝えて断る" do
+    it "欄を1つずつ抜くと、抜いた欄の名前を出す" do
+      { "例" => "「例:」", "推す理由" => "「推す理由:」", "前の決定" => "「前の決定:」", "根拠" => "「根拠:」" }.each do |key, name|
+        expect(refused(asked(*choice_lines(key => nil)))).to include("除く物", name), key
+      end
+      expect(refused(asked(*choice_lines("b" => "- 列に書く")))).to include("除く物", "答えごとの結果")
+      expect(refused(asked("### 保存", "- 保存する", "- 戻す"))).to include("「例:」", "答えごとの結果", "「推す理由:」", "「前の決定:」", "「根拠:」")
+    end
+  end
+
+  requirement "根拠に実在するファイルもコミットも無い場合、talk は、何も書かず、見つからない根拠を伝えて断る" do
+    def repository
+      folder = sandbox.git_repository("repo")
+      sandbox.write("repo/app/model.rb", "")
+      sandbox.write("repo/app/deep/x", "")
+      sandbox.git(folder, "add", ".")
+      sandbox.git(folder, "commit", "-q", "-m", "x")
+      folder
+    end
+
+    def judged(evidence, chdir:)
+      markdown = with_test_work_line(asked(*choice_lines("根拠" => "根拠: #{evidence}")))
+      sandbox.run([talk_bin], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: markdown, chdir:)
+    end
+
+    it "打ったフォルダ、リポジトリの一番上、~/、コミットのどれかで1つ見つかれば書く" do
+      folder = repository
+      head = sandbox.git(folder, "rev-parse", "--short", "HEAD")
+      File.write(File.join(Dir.home, "memo"), "")
+      ["x", "app/model.rb:12-30", "~/memo", "コミット `#{head}`", "none.rb、x:3"].each do |evidence|
+        expect(judged(evidence, chdir: File.join(folder, "app/deep")).stderr).to eq(""), evidence
+      end
+    end
+
+    it "1つも無ければ、探した根拠を並べて断る。ブランチの名前とフォルダは根拠にしない" do
+      folder = repository
+      ["none.rb:3、コミット 0123456789", "main", "app", "~nobody-here/x"].each do |evidence|
+        result = judged(evidence, chdir: folder)
+        expect([result.exit_code, result.stdout]).to eq([1, ""]), evidence
+        expect(result.stderr).to include("見つかりません", "絶対パス")
+      end
+      expect(judged("none.rb:3、コミット 0123456789", chdir: folder).stderr).to include("none.rb、0123456789")
+    end
+  end
+
+  requirement "前の決定が「無し」の場合、talk は、断らずに、decided を null にし、.md に行を書かない" do
+    it "前の決定だけを省いて書く" do
+      expect(written(asked(*choice_lines("前の決定" => "前の決定: 無し")))["questions"].first["decided"]).to be_nil
+      expect(text).not_to include("前の決定")
+    end
+  end
+
+  requirement "「推し: 未確認。」の後に文がある場合、talk は、推す理由と根拠が無くても書き、recommended を null にする" do
+    it "答えのある質問と、答えの無い質問を書く" do
+      unsure = "推し: 未確認。本番の数が分かれば決まる"
+      report = written(asked(*choice_lines("推す理由" => unsure, "根拠" => nil), "### 名前", "例: 今は talk", "前の決定: 無し", unsure))
+      expect(report["questions"].map { it.values_at("recommended", "evidence") }).to eq [[nil, nil], [nil, nil]]
+      expect(report["questions"].last).to eq topic("名前", why: unsure, example: "今は talk")
+    end
+  end
+
+  requirement "案を選ぶ質問の推しが決まりに反する場合、talk は、何も書かず、直し方を伝えて断る" do
+    it "空の未確認、推す理由との重なり、答えの無い質問の未確認の抜け、60字超えを断る" do
+      expect(refused(asked(*choice_lines("推す理由" => "推し: 未確認。")))).to include("何が分かれば決まるかを書いて")
+      expect(refused(asked(*choice_lines, "推し: 未確認。数が分かれば"))).to include("どちらか1つ")
+      expect(refused(asked("### 名前", "例: 今は talk", "前の決定: 無し"))).to include("名前", "推し: 未確認")
+      expect(refused(asked("### 名前", "例: 今は talk", "前の決定: 無し", "推す理由: 短い", "根拠: #{evidence_file}"))).to include("推し: 未確認")
+      expect(refused(asked(*choice_lines("推す理由" => "推す理由: #{'あ' * 61}")))).to include("推す理由は60字まで", "今61字")
+      expect(refused(asked(*choice_lines("推す理由" => "推し: 未確認。#{'あ' * 61}")))).to include("60字まで", "今61字")
+      expect(written(asked(*choice_lines("推す理由" => "推す理由: #{'あ' * 60}")))["questions"].size).to eq 1
+    end
+  end
+
+  requirement "案を選ぶ質問に欄の名前の無い文がある場合、talk は、何も書かず、行の番号と移す先を伝えて断る" do
+    it "文の行を断る" do
+      expect(refused(asked(*choice_lines, "なぜ今聞くか"))).to include("11行目: なぜ今聞くか", "例:", "本文")
+    end
+  end
+
+  requirement "先頭の答えが確認の言葉で終わり、足した欄が無い場合、talk は、確認の質問の形で書く" do
+    it "7つの言葉のどれでも、材料と答え、期限、待つ間だけを書く" do
+      ["main に入れる", "push する", "コミットする", "PR にする", "マージする", "動いた", "仕上げる"].each do |answer|
+        report = written(asked("### 確認", "4件は動いています。", "", "main へ送ります。", "- #{answer}", "- まだしない", "期限: 今日"))
+        expect(report["questions"]).to eq([topic("確認", why: "4件は動いています。main へ送ります。", answers: [answer, "まだしない"], due: "今日")]), answer
+        File.delete(*Dir.glob(File.join(inbox, "*.json")))
+      end
+    end
+  end
+
+  requirement "確認の質問の形の答えでも、足した欄がある場合、talk は、案を選ぶ質問として全部の欄を見る" do
+    it "欄か結果が1つでもあれば、足りない物を断る" do
+      ["例: 4件", "推す理由: 動いた", "前の決定: 無し", "根拠: a", "推し: 未確認。触れば分かる"].each do |line|
+        expect(refused(asked(*confirm_lines("保存", line)))).to include("足りない物"), line
+      end
+      expect(refused(asked("### 保存", "- コミットする: 1件になる", "- まだしない"))).to include("足りない物")
+    end
+  end
+
+  requirement "1行の質問の形を渡されると、talk は、何も書かず、「### 題」の形で書くよう伝えて断る" do
+    it "見出しの下が空か、「### 」で始まらないか、番号の行があれば断る" do
+      [[], ["残しますか？"], ["1. 残しますか？", "### 保存"], ["期限: 今日"], [*confirm_lines, "1. 誰が見ますか？"], [*confirm_lines, "2. "]].each do |lines|
+        expect(refused(asked(*lines))).to include("「### 題」の形"), lines.join(" / ")
+      end
     end
   end
 
@@ -388,23 +457,6 @@ RSpec.part do
     it "3つの所から外して、外した後の字数で数える" do
       report = written(asked("### `abcdefgh`の`push`", "`main` へ送ります。", "- `push` する", "- まだしない"))
       expect(report["questions"]).to eq [topic("abcdefghのpush", why: "main へ送ります。", answers: ["push する", "まだしない"])]
-    end
-  end
-
-  requirement "1行の質問の形の報告を渡されると、talk は、why と answers を付けずに、今と同じ JSON を書く" do
-    it "text、due、meanwhile、from だけを書き、バッククォートも残す" do
-      questions = written(asked("1. `main` に送りますか？", "2. 残しますか？", "期限: 今日"))["questions"]
-      expect(questions).to eq [question("`main` に送りますか？", due: "今日"), question("残しますか？", due: "今日")]
-      expect(questions.first.keys).to eq %w[text due meanwhile from]
-    end
-  end
-
-  requirement "「### 題」の形と1行の質問の形が混ざる場合、talk は、行の番号とそろえる形を伝えて断る" do
-    it "「### 」の前の行と、「### 」の下の番号の行を、行の番号で断る" do
-      { ["残しますか？", "### 保存"] => 4, ["1. 残しますか？", "### 保存"] => 4, ["期限: 今日", "### 保存"] => 4,
-        ["### 保存", "1. 残しますか？"] => 5 }.each do |lines, number|
-        expect(refused(asked(*lines))).to eq "talk: 「## 質問」は、「### 題」の形か1行の質問の形の、どちらかにそろえてください（#{number}行目）\n"
-      end
     end
   end
 
@@ -416,17 +468,18 @@ RSpec.part do
       table = [
         *{ "###" => "", "### " => "", "### ``" => "", "### #{'あ' * 17}" => "あ" * 17, "### #{'a' * 33}" => "a" * 33 }
           .map { |line, title| [[line], title_error.(title)] },
-        [["### 保存", "### `保存`"], "talk: 同じ題の質問があります（5行目: 保存）\n"],
-        [["### 保存", "あ" * 40, "い" * 20, "a"], why_error.("60.5")],
-        [["### 保存", "あ" * 61], why_error.("61")],
-        [["### 保存", "- 一"], count_error],
-        [["### 保存", "- 一", "- 二", "- 三", "- 四"], count_error],
+        [[*confirm_lines, *confirm_lines("`保存`")], "talk: 同じ題の質問があります（7行目: 保存）\n"],
+        [confirm_lines("保存", "あ" * 40, "い" * 20, "a"), why_error.("60.5")],
+        [confirm_lines("保存", "あ" * 61), why_error.("61")],
+        [["### 保存", "- 仕上げる"], count_error],
+        [[*confirm_lines, "- 三", "- 四"], count_error],
         [["### 保存", "- #{'あ' * 13}", "- 戻す"], "talk: 答えは12字までにしてください（5行目: #{'あ' * 13}）\n"],
         *%w[ok OK はい いいえ yes Yes no NO `ok`].map do |answer|
           [["### 保存", "- 保存する", "- #{answer}"], "talk: 答えは、する事を名指しにしてください。例「push する」（6行目: #{answer.delete('`')}）\n"]
         end,
-        [["### 保存", "- 戻す", "- `戻す`"], "talk: 同じ答えがあります（6行目: 戻す）\n"],
-        *[["```"], ["~~~"], ["- "], ["期限:"], ["待つ間:"], ["期限: 今日", "期限: 明日"], ["待つ間: a", "待つ間: b"]].map do |lines|
+        [["### 保存", "- 戻す", "- `戻す`: 消える"], "talk: 同じ答えがあります（6行目: 戻す）\n"],
+        *[["```"], ["~~~"], ["- "], ["- : 消える"], ["期限:"], ["待つ間:"], ["例:"], ["期限: 今日", "期限: 明日"], ["待つ間: a", "待つ間: b"],
+          ["例: a", "例: b"], ["推し: 未確認。a", "推し: 未確認。b"]].map do |lines|
           [["### 保存", *lines], "talk: 「## 質問」の#{4 + lines.size}行目を直してください: #{lines.last}\n"]
         end,
       ]
@@ -434,10 +487,10 @@ RSpec.part do
 
       title = "#{'あ' * 15}ｱa"
       accepted = [
-        [["### #{title}"], ->(questions) { questions }, [topic(title)]],
-        [["### 保存", "あ" * 59, "aa"], ->(questions) { questions.first["why"] }, "#{'あ' * 59}aa"],
-        [["### 保存", "- #{'あ' * 11}aa", "- 戻す"], ->(questions) { questions.first["answers"].size }, 2],
-        [["### a", "- 戻す", "- 残す", "### b", "- 戻す", "- 残す"], ->(questions) { questions.size }, 2],
+        [confirm_lines(title), ->(questions) { questions.first["text"] }, title],
+        [confirm_lines("保存", "あ" * 59, "aa"), ->(questions) { questions.first["why"] }, "#{'あ' * 59}aa"],
+        [["### 保存", "- #{'あ' * 7}push する", "- 戻す"], ->(questions) { questions.first["answers"].size }, 2],
+        [[*confirm_lines("a"), *confirm_lines("b")], ->(questions) { questions.size }, 2],
       ]
       accepted.each do |lines, pick, expected|
         expect(pick.(written(asked(*lines))["questions"])).to eq(expected), lines.join(" / ")
@@ -450,7 +503,7 @@ RSpec.part do
     it "見本をそのまま渡すと、本文と質問のそろった報告になる" do
       help = talk("", "--help")
       expect(help.exit_code).to eq 0
-      expect(help.stdout).to include("### ", '"1. " numbered lines', 'talk answered --topic name "text"', "stays in the report that asked it")
+      expect(help.stdout).to include("### ", "案を選ぶ質問:", "確認の質問", "断る条件", 'talk answered --topic name "text"', "stays in the report that asked it")
       old_report(0, questions: [question("残しますか？")])
       %w[-h --help].each { expect(talk("", "answered", it).stdout).to eq help.stdout }
       expect(Dir.children(inbox).grep(/replies/)).to eq []
@@ -463,6 +516,7 @@ RSpec.part do
       expect(report["questions"].size).to eq 2
       expect(report["questions"].map { it.values_at("text", "why", "due", "meanwhile") }.flatten).to all(be_a(String))
       expect(report["questions"].map { it["answers"].size }).to all(be_between(2, 3))
+      expect(report["questions"].map { it["recommended"] }).to eq ["2人に頼む", nil]
     end
   end
 
@@ -505,7 +559,7 @@ RSpec.part do
       written(asking)
       expect(reports.first["page"]).to eq report_names.first.sub("json", "html")
       expect(page).to include("<title>相談</title>")
-      expect(page).not_to include("全部残しますか？")
+      expect(page).not_to include("全部残す", "コミットする")
     end
   end
 
@@ -734,16 +788,30 @@ RSpec.part do
 
   requirement "報告の .md に、talk は、題・HTML の中身・本文・質問の順で書く" do
     it "4つを空行で区切って並べる" do
-      expect(talk(asked("### 保存", "- 保存する", "- 戻す").sub("## 質問", "本文\n\n## 質問"), "--html", html("<p>中身</p>")).stderr).to eq ""
-      expect(text).to eq "# 相談\n作業: 試し\n\n中身\n\n本文\n\n## 質問\n\n### 保存\n- 保存する\n- 戻す\n"
+      expect(talk(asked(*confirm_lines).sub("## 質問", "本文\n\n## 質問"), "--html", html("<p>中身</p>")).stderr).to eq ""
+      expect(text).to eq "# 相談\n作業: 試し\n\n中身\n\n本文\n\n## 質問\n\n### 保存\n- コミットする\n- まだしない\n"
     end
   end
 
-  requirement "質問を書く時、talk は、題・材料・答え・期限・待つ間を書く" do
-    it ".md にも、この報告の質問だけを書く" do
+  requirement "報告の .md に、talk は、質問の欄・期限・待つ間を、渡された時と同じ書き方で書く" do
+    it "確認の質問は、この報告の質問だけを書く" do
       old_report(0, questions: [question("元の質問？", due: "今日")])
-      written(asked("### 保存", "材料です。", "- 保存する", "- 戻す", "期限: 明日", "待つ間: 直します。"))
-      expect(text).to eq "# 相談\n作業: 試し\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n"
+      lines = ["### 保存", "材料です。", "- コミットする", "- 戻す", "期限: 明日", "待つ間: 直します。"]
+      written(asked(*lines))
+      expect(text).to eq "# 相談\n作業: 試し\n\n## 質問\n\n#{lines.join("\n")}\n"
+    end
+
+    it "案を選ぶ質問は、5つの欄を書く" do
+      lines = ["### 除く物", "例: 18人の一覧", "- 行で書く: 列は増えない", "- 列に書く: 列が増える", "推す理由: 列が要らない",
+               "前の決定: 許可で持つ", "根拠: #{evidence_file}", "期限: 明日"]
+      written(asked(*lines))
+      expect(text).to end_with "## 質問\n\n#{lines.join("\n")}\n"
+    end
+
+    it "答えの無い未確認の質問も同じに書く" do
+      lines = ["### 名前", "例: 今は talk", "推し: 未確認。使えば分かる"]
+      written(asked(*lines, "前の決定: 無し"))
+      expect(text).to end_with "## 質問\n\n#{lines.join("\n")}\n"
     end
   end
 
@@ -938,7 +1006,7 @@ RSpec.part do
   requirement "題と作業の行の間に空行があっても、talk は、作業の行を読む" do
     it "空行を飛ばして読み、本文の行の番号はずらさない" do
       expect(written_raw("# 題", "", " ", "新しい作業: 色付け", "", "本文").values_at("topic", "body")).to eq ["色付け", "本文"]
-      expect(refused_work("# 題", "", "新しい作業: 直し", "## 質問", "残しますか？", "期限:")).to include("6行目")
+      expect(refused_work("# 題", "", "新しい作業: 直し", "## 質問", "### 保存", "期限:")).to include("6行目")
     end
   end
 
@@ -1026,7 +1094,8 @@ RSpec.part do
     it "3つの書き方を出し、出した見本はそのまま書ける" do
       help = talk("", "--help").stdout
       expect(help).to include("新しい作業: name", "作業: name ", "作業: name、終了")
-      sample = File.read(File.join(Sandbox::DOTFILES, "harness/tools/talk/sample.md"))
+      folder = File.join(Sandbox::DOTFILES, "harness/tools/talk")
+      sample = File.read(File.join(folder, "sample.md")).gsub("{talk}", folder)
       expect(help).to include(sample)
       expect(written_raw(*sample.lines(chomp: true))["topic"]).to eq "権限の直し"
     end

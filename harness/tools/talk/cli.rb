@@ -1,7 +1,9 @@
 require_relative "browser"
+require_relative "choice"
 require_relative "failed"
 require_relative "inbox"
 require_relative "page"
+require_relative "question"
 require_relative "report"
 require_relative "report_text"
 require_relative "show"
@@ -35,11 +37,33 @@ module Talk
         作業: name           a report of a work that is already here (this also reopens a finished one)
         作業: name、終了     the last report of the work (新しい作業: name、終了 starts and ends a work in one report)
       A report without this line is refused. An older report in the space that has no work name goes by its title.
-      "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question:
-      the lines of the block are the material to choose from, and each "- " line is an answer (the first one is your proposal).
-      #{Question::META.keys.map { "\"#{it}: \"" }.join(" and ")} belong to the question above them. Material, answers and both of these are optional.
-      Widths, a half-width character counting 0.5: title 1-#{Question::TITLE_WIDTH}, material #{Question::WHY_WIDTH}, answer #{Question::ANSWER_WIDTH}; 2 or 3 answers, or none.
-      The one-line form also works (one line, or "1. " numbered lines; #{Question::META.keys.join(" and ")} then apply to all). Everything else is shown as Markdown.
+      "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question.
+      「- 」の行が答えで、先頭がリードの案。欄は1行に1つ。
+
+      案を選ぶ質問:
+        例: 実在の物で、今どうなっているか。どの答えでも同じ事もここに1回だけ書く
+        - 答え: この答えを選ぶと例がどう変わるか（最初の「: 」か「：」で分ける）
+        推す理由: 先頭の答えを推す理由（#{Choice::REASON_WIDTH}字まで）
+        前の決定: この答えに関わる、前に決めた事。無ければ「無し」
+        根拠: ファイルかコミットを「、」で区切る。後ろの行の番号（:12、:12-30）は付けてよい
+        調べても決まらない時は、「推す理由:」の代わりに「推し: 未確認。何が分かれば決まるか」（#{Choice::REASON_WIDTH}字まで）。「根拠:」は無くてよい
+        答えの並びの無い質問は、「例:」「前の決定:」「推し: 未確認」を書く
+
+      確認の質問（先頭の答えが #{Question::CONFIRM_ENDINGS.map { "「#{it}」" }.join} のどれかで終わり、上の欄と結果が1つも無い物）:
+        材料の文（#{Question::WHY_WIDTH}字まで）と「- 答え」を書く
+
+      どちらにも #{Question::META.keys.map { "\"#{it}: \"" }.join(" と ")} を書ける（無くてよい）。
+      Widths, a half-width character counting 0.5: title 1-#{Question::TITLE_WIDTH}, answer #{Question::ANSWER_WIDTH}; 2 or 3 answers, or none.
+
+      断る条件（何も書かない）:
+        案を選ぶ質問に、例・答えごとの結果・推す理由・前の決定・根拠のどれかが無い
+        根拠に、あるファイルもコミットも1つも無い（今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探す）
+        「推し: 未確認。」の後が空、または「推す理由:」と両方ある
+        案を選ぶ質問に、欄の名前の無い文の行がある（「例:」か本文へ移す）
+        字数か答えの数が上の決まりを超える、答えが #{Question::VAGUE_ANSWERS.join(" ")} のどれか、同じ題か同じ答えがある
+        「## #{Report::QUESTION}」の下が「### 題」の形でない
+
+      Everything else is shown as Markdown.
       A question stays in the report that asked it and is not copied to later reports.
       After a reply to only some of the questions of a report, the rest of them stay unanswered there.
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
@@ -54,6 +78,7 @@ module Talk
 
     SAMPLE = File.join(__dir__, "sample.md")
     HTML_SAMPLE = File.join(__dir__, "sample.html")
+    SAMPLE_FOLDER = "{talk}"
 
     def initialize(args, input: $stdin)
       @args = args
@@ -82,9 +107,11 @@ module Talk
     end
 
     def show_usage
-      puts USAGE, "", File.read(HTML_SAMPLE), "", File.read(SAMPLE)
+      puts USAGE, "", File.read(HTML_SAMPLE), "", sample
       0
     end
+
+    def sample = File.read(SAMPLE).gsub(SAMPLE_FOLDER, __dir__)
 
     def write_report
       raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?

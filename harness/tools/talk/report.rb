@@ -5,9 +5,10 @@ require_relative "work_line"
 module Talk
   class Report
     QUESTION = Question::SECTION
-    NUMBERED = /\A\d+\.(?: +|\z)/
     # 理由: CommonMark では、後ろにバッククォートがある ``` の行は、コードの開きでなく行内コード
     FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
+
+    NUMBERED = /\A\d+\.(?: +|\z)/
 
     Line = Data.define(:number, :text)
     Section = Data.define(:heading, :lines)
@@ -63,21 +64,19 @@ module Talk
     end
 
     def parse_questions(lines)
-      lines.any? { heading?(it) } ? parse_titled(lines) : parse_single_lines(lines)
-    end
-
-    def parse_titled(lines)
-      refuse_mixed_forms(lines)
+      refuse_single_line_form(lines)
       refuse_fences(lines)
       lines.slice_before { heading?(it) }.each_with_object([]) do |(heading, *body), questions|
         add_question(questions, heading, Question.new(heading, body))
       end
     end
 
-    def refuse_mixed_forms(lines)
-      line = heading?(lines.first) ? lines.find { it.text.match?(NUMBERED) } : lines.first
-      return unless line
-      raise Failed, "「## #{QUESTION}」は、「### 題」の形か1行の質問の形の、どちらかにそろえてください（#{line.number}行目）"
+    def refuse_single_line_form(lines)
+      first = lines.first
+      line = first && heading?(first) ? lines.find { it.text.match?(NUMBERED) } : first
+      return if first && !line
+      at = "（#{line.number}行目: #{line.text}）" if line
+      raise Failed, "「## #{QUESTION}」の下は、質問ごとに「### 題」の形で書いてください#{at}"
     end
 
     def refuse_fences(lines)
@@ -94,32 +93,6 @@ module Talk
     end
 
     def heading?(line) = line.text.match?(Question::HEADING)
-
-    def parse_single_lines(lines)
-      texts = []
-      meta = Question::META.values.to_h { [it, nil] }
-      numbered = lines.any? { it.text.match?(NUMBERED) }
-      lines.each do |line|
-        label, value = line.text.match(Question::META_LINE)&.captures
-        if label
-          value = value.strip
-          unknown_line(line) if value.empty? || meta[Question::META[label]]
-          meta[Question::META[label]] = value
-        else
-          unknown_line(line) if numbered ? !line.text.match?(NUMBERED) : !texts.empty?
-          text = line.text.sub(NUMBERED, "").strip
-          unknown_line(line) if text.empty?
-          texts << text
-        end
-      end
-      raise Failed, "「## #{QUESTION}」の下に質問の文がありません" if texts.empty?
-      texts.map { { "text" => it, **meta, "from" => nil } }
-    end
-
-    def unknown_line(line)
-      raise Failed, "#{Question.broken(line)}\n" \
-                    "書ける行は、質問の文1行か「1. 」の形の行の並び#{Question::META.keys.map { "、「#{it}: 」" }.join}です"
-    end
 
     def body_of(sections)
       sections.map do |section|
