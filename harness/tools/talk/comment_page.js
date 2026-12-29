@@ -1,24 +1,34 @@
 (() => {
-  const OWN = ".tk-card,.tk-bar,.tk-foot,script,style";
+  const OWN = ".tk-card,.tk-bar,.tk-float,script,style";
   const BLOCK = "table,ol,ul,p,pre,h1,h2,h3,blockquote,dl";
   const HIGHLIGHT = "talkComment";
   const STYLE = `
-.tk-card{margin:8px 0 12px;border:1px solid var(--bd);border-left:3px solid var(--acc);border-radius:8px;background:var(--surface);padding:6px 12px 8px;font-size:14px}
+.tk-card{margin:8px 0 12px;border:1px solid var(--bd);border-left:3px solid var(--acc);border-radius:8px;background:var(--surface);padding:8px 12px;font-size:14px;display:flex;gap:12px;align-items:flex-start}
 .tk-card[hidden]{display:none}
-.tk-card header{display:flex;gap:12px;align-items:baseline;color:var(--dim);font-size:12px}
-.tk-card header b{color:var(--acc)}
+.tk-card .tk-body{flex:1;min-width:0}
 .tk-card .tk-text{white-space:pre-wrap}
-.tk-card .tk-quote{color:var(--muted);margin-top:4px;white-space:pre-wrap}
+.tk-card .tk-quote{color:var(--muted);margin-bottom:4px;white-space:pre-wrap}
 .tk-card .tk-field{min-height:52px;margin-top:4px;padding:5px 8px;background:var(--bg);border:1px solid var(--acc);border-radius:6px;white-space:pre-wrap;outline:none;caret-animation:manual}
 .tk-card .tk-error{color:#f28b7d;font-size:12px;margin-top:4px}
-.tk-button{cursor:pointer;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:1px 9px;font-size:12px;background:var(--bg)}
-.tk-button:hover{border-color:var(--acc)}
-.tk-actions{display:flex;gap:6px;margin-top:4px}
+.tk-button{cursor:pointer;color:var(--dim);font-size:12px;padding:2px 7px;border-radius:5px;border:1px solid transparent;background:transparent;font-family:inherit}
+.tk-button:hover{color:var(--fg);background:var(--bd)}
+.tk-button.tk-save{border-color:var(--bd)}
+.tk-actions{display:flex;gap:2px;flex:none}
 .tk-bar{position:absolute;display:flex;gap:6px;background:var(--surface);border:1px solid var(--acc);border-radius:8px;padding:4px 6px;z-index:9}
-.tk-foot{position:sticky;bottom:0;margin-top:24px;padding:8px 12px;background:var(--surface);border:1px solid var(--bd);border-radius:8px;font-size:13px}
-.tk-foot[hidden]{display:none}
-.tk-foot-row,.tk-foot-item{display:flex;gap:10px;align-items:baseline}
-.tk-foot-row span,.tk-foot-item span{flex:1}
+.tk-float{position:fixed;top:14px;right:16px;z-index:9;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+.tk-float[hidden]{display:none}
+.tk-pill,.tk-panel{pointer-events:auto}
+.tk-pill{display:flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:15px;background:var(--surface);border:1px solid var(--bd);box-shadow:0 4px 14px #0008;font-size:12.5px;color:var(--fg);cursor:pointer;font-family:inherit}
+.tk-pill.on{border-color:var(--acc)}
+.tk-pill svg{width:14px;height:14px;stroke:var(--acc);fill:none;stroke-width:1.6}
+.tk-pill b{font-variant-numeric:tabular-nums}
+.tk-panel{width:320px;max-width:calc(100vw - 32px);max-height:calc(100vh - 68px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--bd);border-radius:12px;box-shadow:0 12px 32px #000a;padding:6px;font-size:13px}
+.tk-item{padding:8px 10px;border-radius:8px;position:relative;cursor:pointer}
+.tk-item:hover,.tk-item.hover{background:var(--bd)}
+.tk-item .tk-quote{color:var(--acc);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:52px}
+.tk-item .tk-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.55}
+.tk-item .tk-button{position:absolute;top:6px;right:6px;visibility:hidden}
+.tk-item:hover .tk-button,.tk-item.hover .tk-button{visibility:visible}
 .tk-note{color:var(--dim);font-size:12px}
 ::highlight(${HIGHLIGHT}){background:#e3b34150}
 `;
@@ -26,7 +36,7 @@
   let marks = null;
   let ready = false;
   let style = null;
-  let footer = null;
+  let float = null;
   let bar = null;
   let cards = [];
   let listOpen = false;
@@ -129,7 +139,7 @@
     if (end <= start) return null;
     const ranges = rangesFromOffsets(start, end, nodes);
     if (ranges.length === 0) return null;
-    return { start, end, quote, ranges, endNode: range.endContainer };
+    return { start, end, quote, ranges };
   }
 
   function anchorOfNode(node) {
@@ -150,7 +160,7 @@
       below.after(card);
       return;
     }
-    document.body.insertBefore(card, footer && footer.parentNode === document.body ? footer : null);
+    document.body.append(card);
   }
 
   function inHiddenTable(card) {
@@ -171,7 +181,7 @@
     card.saveFailed = failed;
     if (failed && !card.errorEl) {
       card.errorEl = el("div", "tk-error", "保存できませんでした");
-      card.el.append(card.errorEl);
+      card.bodyEl.append(card.errorEl);
     } else if (!failed && card.errorEl) {
       card.errorEl.remove();
       card.errorEl = null;
@@ -181,31 +191,34 @@
   function renderCard(card) {
     card.el.replaceChildren();
     card.errorEl = null;
-    const header = el("header");
-    header.append(el("b", "", "コメント"));
-    card.el.append(header);
-    if (card.missing) card.el.append(el("div", "tk-quote", card.quote));
+    const body = el("div", "tk-body");
+    card.bodyEl = body;
+    if (card.missing) body.append(el("div", "tk-quote", card.quote));
     if (card.writing) {
       const field = el("div", "tk-field");
       field.contentEditable = "plaintext-only";
       field.textContent = card.text;
       field.addEventListener("input", () => {
         card.text = field.innerText;
-        renderFooter();
-        save({ card, kind: "write" });
+        renderFloat();
+        save({ kind: "write", cards: [card] });
       });
-      card.el.append(field);
+      body.append(field);
       card.field = field;
-      const actions = el("div", "tk-actions");
-      actions.append(button("決める", () => decide(card)));
-      card.el.append(actions);
     } else {
       card.field = null;
-      card.el.append(el("div", "tk-text", card.text));
-      const actions = el("div", "tk-actions");
-      actions.append(button("直す", () => edit(card)), button("消す", () => removeCard(card, { notify: true })));
-      card.el.append(actions);
+      body.append(el("div", "tk-text", card.text));
     }
+    card.el.append(body);
+    const actions = el("div", "tk-actions");
+    if (card.writing) {
+      const saveButton = button("Save", () => decide(card));
+      saveButton.classList.add("tk-save");
+      actions.append(saveButton);
+    } else {
+      actions.append(button("Edit", () => edit(card)), button("Delete", () => removeCard(card, { notify: true })));
+    }
+    card.el.append(actions);
     if (card.saveFailed) showSaveError(card, true);
   }
 
@@ -228,7 +241,7 @@
       const { block, section } = anchorOfNode(card.ranges.at(-1).endContainer);
       placeCard(card.el, block, section);
     } else {
-      document.body.insertBefore(card.el, footer && footer.parentNode === document.body ? footer : null);
+      document.body.append(card.el);
     }
     card.el.hidden = inHiddenTable(card);
   }
@@ -246,6 +259,7 @@
       saveFailed: false,
       errorEl: null,
       field: null,
+      bodyEl: null,
       el: el("div", "tk-card"),
     };
     card.el.dataset.id = card.id;
@@ -255,9 +269,9 @@
     return card;
   }
 
-  function save(operation = null) {
+  function save(operation) {
     revision += 1;
-    if (operation) pendingOps.set(revision, operation);
+    pendingOps.set(revision, operation);
     const comments = cards.map(({ id, quote, start, end, text }) => ({ id, quote, start, end, text }));
     send({ type: "save", revision, comments });
   }
@@ -272,15 +286,15 @@
     card.saveFailed = true;
     attachCard(card);
     renderCard(card);
-    renderFooter();
+    renderFloat();
   }
 
   function removeCard(card, { notify = true } = {}) {
     for (const range of card.ranges) marks?.delete(range);
     card.el.remove();
     cards = cards.filter((other) => other !== card);
-    renderFooter();
-    if (notify) save({ card, kind: "delete" });
+    renderFloat();
+    if (notify) save({ kind: "delete", cards: [card] });
   }
 
   function edit(card) {
@@ -298,47 +312,59 @@
     card.writing = false;
     card.el.hidden = inHiddenTable(card);
     renderCard(card);
-    renderFooter();
-    save({ card, kind: "decide" });
+    renderFloat();
+    save({ kind: "decide", cards: [card] });
   }
 
-  function renderFooter() {
-    if (!footer) return;
+  function renderFloat() {
+    if (!float) return;
     const shown = comments();
-    footer.replaceChildren();
+    float.replaceChildren();
     if (shown.length === 0) {
-      footer.hidden = true;
+      float.hidden = true;
       listOpen = false;
       return;
     }
-    footer.hidden = false;
-    const row = el("div", "tk-foot-row");
-    row.append(
-      el("span", "", `溜めたコメント ${shown.length}件`),
-      button(listOpen ? "一覧を閉じる" : "一覧", () => {
-        listOpen = !listOpen;
-        renderFooter();
-      }),
-    );
-    footer.append(row);
+    float.hidden = false;
+    const pill = el("button", `tk-pill${listOpen ? " on" : ""}`);
+    pill.type = "button";
+    pill.innerHTML = `<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z" stroke-linejoin="round"/></svg><b>${shown.length}</b>`;
+    pill.addEventListener("click", (event) => {
+      event.preventDefault();
+      listOpen = !listOpen;
+      renderFloat();
+    });
+    float.append(pill);
     if (!listOpen) return;
+    const panel = el("div", "tk-panel");
     for (const card of shown) {
-      const item = el("div", "tk-foot-item");
-      const head = card.quote.replace(/\s+/g, " ").slice(0, 18);
-      item.append(el("span", "", `「${head}」 ${card.text}`));
+      const item = el("div", "tk-item");
+      item.append(el("div", "tk-quote", card.quote.replace(/\s+/g, " ")));
+      item.append(el("div", "tk-text", card.text));
       if (inHiddenTable(card)) {
-        item.append(el("span", "tk-note", "別の質問の表にあります"));
+        item.append(el("div", "tk-note", "別の質問の表にあります"));
       } else {
-        item.append(button("そこへ移る", () => card.el.scrollIntoView({ block: "center" })));
+        item.addEventListener("click", () => {
+          card.el.scrollIntoView({ block: "center" });
+          listOpen = false;
+          renderFloat();
+        });
       }
-      item.append(button("消す", () => removeCard(card, { notify: true })));
-      footer.append(item);
+      const remove = button("Delete", (event) => {
+        event.stopPropagation();
+        removeCard(card, { notify: true });
+      });
+      item.append(remove);
+      item.addEventListener("mouseenter", () => item.classList.add("hover"));
+      item.addEventListener("mouseleave", () => item.classList.remove("hover"));
+      panel.append(item);
     }
+    float.append(panel);
   }
 
   function syncTables() {
     for (const card of cards) card.el.hidden = inHiddenTable(card);
-    if (listOpen) renderFooter();
+    if (listOpen) renderFloat();
   }
 
   function hideBar() {
@@ -350,7 +376,7 @@
     const rect = spot.ranges[0].getBoundingClientRect();
     const bodyRect = document.body.getBoundingClientRect();
     bar = el("div", "tk-bar");
-    bar.append(button("コメント", () => openComment(spot)));
+    bar.append(button("Comment", () => openComment(spot)));
     bar.style.left = `${rect.left - bodyRect.left}px`;
     bar.style.top = `${rect.bottom - bodyRect.top + 4}px`;
     document.body.append(bar);
@@ -375,6 +401,13 @@
     hideBar();
     const spot = picked();
     if (spot) showBar(spot);
+  }
+
+  function onDocumentClick(event) {
+    if (!listOpen) return;
+    if (event.target?.closest?.(".tk-float")) return;
+    listOpen = false;
+    renderFloat();
   }
 
   function restoreComment(comment) {
@@ -415,11 +448,12 @@
     style = el("style");
     style.textContent = STYLE;
     document.head.append(style);
-    footer = el("div", "tk-foot");
-    footer.hidden = true;
-    document.body.append(footer);
+    float = el("div", "tk-float");
+    float.hidden = true;
+    document.body.append(float);
     addEventListener("mouseup", onMouseUp, true);
     addEventListener("hashchange", syncTables);
+    document.addEventListener("click", onDocumentClick, true);
     observer = new MutationObserver((records) => {
       if (records.some((record) => record.target.matches?.(".talk-choice"))) syncTables();
     });
@@ -440,39 +474,44 @@
         setupUi();
       }
       for (const comment of message.comments ?? []) restoreComment(comment);
-      renderFooter();
+      renderFloat();
     } else if (message.type === "saved") {
       const operation = takeOperation(message);
-      if (operation && cards.includes(operation.card)) showSaveError(operation.card, false);
+      if (!operation) return;
+      for (const card of operation.cards) {
+        if (cards.includes(card)) showSaveError(card, false);
+      }
     } else if (message.type === "save_failed") {
       const operation = takeOperation(message);
       if (!operation) return;
-      const card = operation.card;
       if (operation.kind === "delete") {
-        restoreRemoved(card);
+        for (const card of operation.cards) restoreRemoved(card);
       } else if (operation.kind === "decide") {
-        if (cards.includes(card)) {
+        for (const card of operation.cards) {
+          if (!cards.includes(card)) continue;
           card.writing = true;
           card.saveFailed = true;
           renderCard(card);
-          renderFooter();
         }
-      } else if (cards.includes(card)) {
-        showSaveError(card, true);
+        renderFloat();
+      } else {
+        for (const card of operation.cards) {
+          if (cards.includes(card)) showSaveError(card, true);
+        }
       }
     } else if (message.type === "remove") {
-      let keptCard = null;
+      const kept = [];
       for (const sent of message.comments ?? []) {
         const card = cards.find((it) => it.id === sent.id && it.text === sent.text);
         if (card) {
           removeCard(card, { notify: false });
         } else {
           const other = cards.find((it) => it.id === sent.id);
-          if (other) keptCard ??= other;
+          if (other && !kept.includes(other)) kept.push(other);
         }
       }
-      renderFooter();
-      if (keptCard) save({ card: keptCard, kind: "write" });
+      renderFloat();
+      if (kept.length > 0) save({ kind: "write", cards: kept });
     }
   }
 

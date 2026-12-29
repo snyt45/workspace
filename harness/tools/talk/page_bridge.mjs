@@ -79,14 +79,13 @@ const HANDLERS = {
     const offered = cleanComments(message.comments);
     const replies = readReplies(repliesPath(reportFolder, base));
     const kept = unsent(offered, replies);
-    const revision = { revision: message.revision };
     try {
       writeComments(commentsPath(reportFolder, base), kept);
     } catch {
-      sendToPage(state, contextId, { type: "save_failed", ...revision });
+      sendToPage(state, contextId, { type: "save_failed", revision: message.revision });
       return;
     }
-    sendToPage(state, contextId, { type: "saved", ...revision });
+    sendToPage(state, contextId, { type: "saved", revision: message.revision });
     const sent = offered.filter((comment) => !kept.includes(comment));
     if (sent.length > 0) {
       sendToPage(state, contextId, { type: "remove", comments: sent.map(({ id, text }) => ({ id, text })) });

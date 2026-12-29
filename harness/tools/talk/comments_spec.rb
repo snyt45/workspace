@@ -115,11 +115,15 @@ RSpec.part do
       #{libraries}
       <script>
       (() => {
-        const report = (value) => { document.documentElement.dataset.result = encodeURIComponent(JSON.stringify(value)); };
+        const report = (value) => {
+          const encoded = encodeURIComponent(JSON.stringify(value));
+          document.documentElement.dataset.result = encoded;
+          if (window.parent !== window) window.parent.postMessage(encoded, "*");
+        };
         const pageText = () => {
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
             acceptNode(node) {
-              return node.parentElement?.closest(".tk-card,.tk-bar,.tk-foot,script,style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+              return node.parentElement?.closest(".tk-card,.tk-bar,.tk-float,script,style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
             },
           });
           let text = "";
@@ -159,8 +163,17 @@ RSpec.part do
     html.sub("</body>") { probe }
   end
 
-  def probe(html, scenario, script: true)
-    file = sandbox.write("probe-#{@probe_count = (@probe_count || 0) + 1}.html", with_probe(html, scenario, script:))
+  def probe(html, scenario, script: true, frame_width: nil)
+    @probe_count = (@probe_count || 0) + 1
+    inner = sandbox.write("probe-#{@probe_count}.html", with_probe(html, scenario, script:))
+    file = inner
+    if frame_width
+      file = sandbox.write("frame-#{@probe_count}.html", <<~HTML)
+        <!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#110b07}iframe{width:#{frame_width}px;height:700px;border:0;display:block}</style>
+        <iframe src="#{File.basename(inner)}"></iframe>
+        <script>addEventListener("message", (event) => { document.documentElement.dataset.result = String(event.data); });</script>
+      HTML
+    end
     dom = sandbox.run([CHROME, "--headless=new", "--user-data-dir=#{sandbox.folder('profile')}", "--no-first-run",
                        "--use-mock-keychain", "--virtual-time-budget=2000", "--dump-dom", "file://#{file}"]).stdout
     raw = dom[/data-result="([^"]*)"/, 1]
@@ -170,16 +183,7 @@ RSpec.part do
     result
   end
 
-  def open_card(body = "本文の段落です。")
-    probe(page_html(body), <<~JS)
-      window.talkReceive({ type: "comments", comments: [] });
-      const paragraph = find("p", "本文の段落");
-      selectText(paragraph, 0, 3);
-      click("コメント");
-    JS
-  end
-
-  requirement "talk は、ページの文をマウスでなぞると、選んだ所のすぐ下に「コメント」のボタンを出す" do
+  requirement "talk は、ページの文をマウスでなぞると、選んだ所のすぐ下に「Comment」のボタンを出す" do
     it "文を選ぶと下にボタンが出て、選ぶのをやめると消える" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
@@ -194,13 +198,13 @@ RSpec.part do
         document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
         report({ label: button?.textContent ?? null, gap, after: document.querySelector(".tk-bar") !== null });
       JS
-      expect(result["label"]).to eq "コメント"
+      expect(result["label"]).to eq "Comment"
       expect(result["gap"]).to be_between(0, 8)
       expect(result["after"]).to be false
     end
   end
 
-  requirement "talk は、コメントを押すと、選んだ文に色を付け、段落や表や箇条書きやコードのすぐ下にカードを出す" do
+  requirement "talk は、「Comment」を押すと、選んだ文に色を付け、段落や表や箇条書きやコードのすぐ下にカードを出す" do
     it "4種類の要素のどれでも、すぐ下に書く欄のあるカードを出し、文に色を付ける" do
       body = "本文の段落です。\n\n- 箇条書きの項目です。\n\n| 列1 | 列2 |\n|---|---|\n| セル | 値 |\n\n```ruby\ndef a = 1\n```\n"
       result = probe(page_html(body), <<~JS)
@@ -221,7 +225,7 @@ RSpec.part do
             selection.removeAllRanges();
             selection.addRange(range);
             block.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-            click("コメント");
+            click("Comment");
             const card = block.nextElementSibling;
             placed[selector] = { card: card?.classList.contains("tk-card") ?? false, field: Boolean(card?.querySelector(".tk-field")) };
             getSelection().removeAllRanges();
@@ -240,12 +244,29 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const dt = find("dt", "推す理由");
         selectText(dt, 0, 3);
-        click("コメント");
+        click("Comment");
         const dl = dt.closest("dl");
         report({ afterDl: dl.nextElementSibling?.classList.contains("tk-card") ?? false,
                  insideDl: Boolean(dl.querySelector(".tk-card")) });
       JS
       expect(result).to eq("afterDl" => true, "insideDl" => false)
+    end
+  end
+
+  requirement "talk は、書く欄のあるカードに、「Save」のボタンを出す" do
+    it "書く欄のカードに Save のボタンを枠付きで出し、ほかのボタンは出さない" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const card = document.querySelector(".tk-card");
+        const save = card.querySelector(".tk-save");
+        const style = save ? getComputedStyle(save) : null;
+        report({ labels: buttonsIn(card).map((node) => node.textContent), saveClass: save?.classList.contains("tk-save") ?? false,
+                 border: style ? [style.borderStyle, style.borderWidth] : null });
+      JS
+      expect(result).to eq("labels" => ["Save"], "saveClass" => true, "border" => ["solid", "1px"])
     end
   end
 
@@ -255,7 +276,7 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         const field = document.querySelector(".tk-field");
         type(field, "あ");
         type(field, "あい");
@@ -298,9 +319,9 @@ RSpec.part do
         const first = find("p", "前の段落");
         const second = find("p", "後の段落");
         selectText(first, 1, 4);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "中");
-        click("決める");
+        click("Save");
         const firstNode = document.createTreeWalker(first, NodeFilter.SHOW_TEXT).nextNode();
         const secondNode = document.createTreeWalker(second, NodeFilter.SHOW_TEXT).nextNode();
         const range = document.createRange();
@@ -310,7 +331,7 @@ RSpec.part do
         selection.removeAllRanges();
         selection.addRange(range);
         second.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "後");
         const last = window.__sent.filter((message) => message.type === "save").at(-1).comments.at(-1);
         report({ quote: last.quote, sliced: pageText().slice(last.start, last.end),
@@ -322,31 +343,36 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、カードの「決める」を押すと、欄を閉じ、書いた文と「直す」「消す」のボタンを出す" do
-    it "書いた文を文字で出し、欄をなくす" do
+  requirement "talk は、書き終えたカードに、書いた文と、文の右に「Edit」「Delete」のボタンを出し、「コメント」の札を出さない" do
+    it "書いた文の右に Edit と Delete を出し、欄とコメントの札をなくす" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "直す文");
-        click("決める");
+        click("Save");
         const card = document.querySelector(".tk-card");
-        report({ field: card.querySelector(".tk-field") !== null, text: card.querySelector(".tk-text")?.textContent ?? null,
-                 buttons: buttonsIn(card).map((node) => node.textContent) });
+        const text = card.querySelector(".tk-text");
+        const actions = card.querySelector(".tk-actions");
+        report({ field: card.querySelector(".tk-field") !== null, text: text?.textContent ?? null,
+                 buttons: buttonsIn(actions).map((node) => node.textContent),
+                 right: actions.getBoundingClientRect().left >= text.getBoundingClientRect().right - 1,
+                 label: card.textContent.includes("コメント"), header: Boolean(card.querySelector("header")) });
       JS
-      expect(result).to eq("field" => false, "text" => "直す文", "buttons" => %w[直す 消す])
+      expect(result).to eq("field" => false, "text" => "直す文", "buttons" => %w[Edit Delete], "right" => true,
+                           "label" => false, "header" => false)
     end
   end
 
-  requirement "talk は、欄が空のまま「決める」を押すと、カードを消す" do
+  requirement "talk は、欄が空のまま「Save」を押すと、カードを消す" do
     it "書く欄もカードも残さない" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
-        click("決める");
+        click("Comment");
+        click("Save");
         report({ cards: document.querySelectorAll(".tk-card").length,
                  highlights: CSS.highlights.get("talkComment")?.size ?? 0,
                  saved: window.__sent.filter((message) => message.type === "save").at(-1)?.comments ?? null });
@@ -357,36 +383,36 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、カードの「直す」を押すと、書いた文の入った欄を出す" do
+  requirement "talk は、カードの「Edit」を押すと、書いた文の入った欄を出す" do
     it "直前の文を入れた欄を出し、書き足した文で決め直せる" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "直す前");
-        click("決める");
-        click("直す");
+        click("Save");
+        click("Edit");
         const field = document.querySelector(".tk-field");
         const shown = field?.innerText ?? null;
         type(field, "直した後");
-        click("決める");
+        click("Save");
         report({ shown, text: document.querySelector(".tk-text")?.textContent ?? null });
       JS
       expect(result).to eq("shown" => "直す前", "text" => "直した後")
     end
   end
 
-  requirement "talk は、カードの「消す」を押すと、カードと文の色を消し、.comments.json からも外す" do
+  requirement "talk は、カードの「Delete」を押すと、カードと文の色を消し、.comments.json からも外す" do
     it "カードと色を消し、消した後のコメントで save を送る" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "消す文");
-        click("決める");
-        click("消す");
+        click("Save");
+        click("Delete");
         report({ cards: document.querySelectorAll(".tk-card").length,
                  highlights: CSS.highlights.get("talkComment")?.size ?? 0,
                  saved: window.__sent.filter((message) => message.type === "save").at(-1)?.comments ?? null });
@@ -397,58 +423,232 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、コメントが1件以上ある間、ページの下の端に、件数と「一覧」のボタンを出す" do
-    it "コメントが無い間は隠し、書いたら件数と一覧のボタンを出す" do
-      result = probe(page_html, <<~JS)
+  requirement "talk は、コメントが1件以上ある間、ページの右上に、吹き出しの絵と件数の入ったボタンを、スクロールしても動かない所に出す" do
+    it "コメントが無い間は隠し、書いたら右上に絵と件数のボタンを fixed で出し、スクロールしても動かない" do
+      body = (["本文の段落です。"] * 40).join("\n\n")
+      result = probe(page_html(body), <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
-        const before = document.querySelector(".tk-foot")?.hidden ?? null;
+        const before = { hidden: document.querySelector(".tk-float").hidden, pill: document.querySelector(".tk-pill") !== null };
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
-        const opened = document.querySelector(".tk-foot")?.hidden ?? null;
+        click("Comment");
         const field = document.querySelector(".tk-field");
         type(field, "  ");
-        const blank = document.querySelector(".tk-foot")?.hidden ?? null;
+        const blank = document.querySelector(".tk-pill") !== null;
         type(field, "書いた");
-        const footer = document.querySelector(".tk-foot");
-        report({ before, opened, blank, hidden: footer.hidden, text: footer.textContent,
-                 buttons: buttonsIn(footer).map((node) => node.textContent) });
+        const pill = document.querySelector(".tk-pill");
+        const box = document.querySelector(".tk-float");
+        const rect = pill.getBoundingClientRect();
+        const style = getComputedStyle(box);
+        const beforeScroll = rect.top;
+        window.scrollTo(0, 400);
+        const afterScroll = pill.getBoundingClientRect().top;
+        report({
+          before, blank,
+          icon: Boolean(pill.querySelector("svg path")),
+          count: pill.querySelector("b")?.textContent ?? null,
+          position: style.position,
+          top: Math.round(rect.top),
+          right: Math.round(document.documentElement.clientWidth - rect.right),
+          stayed: Math.round(afterScroll) === Math.round(beforeScroll),
+          scrolled: window.scrollY > 0,
+        });
       JS
-      expect(result["before"]).to be true
-      expect(result["opened"]).to be true
-      expect(result["blank"]).to be true
-      expect(result["hidden"]).to be false
-      expect(result["text"]).to include("1件")
-      expect(result["buttons"]).to eq ["一覧"]
+      expect(result).to eq("before" => { "hidden" => true, "pill" => false }, "blank" => false, "icon" => true, "count" => "1",
+                           "position" => "fixed", "top" => 14, "right" => 16, "stayed" => true, "scrolled" => true)
     end
   end
 
-  requirement "talk は、「一覧」を押すと、コメントごとに、選んだ文の頭と、書いた文と、移るボタンと「消す」のボタンを出す" do
-    it "選んだ文の頭と文と2つのボタンを出し、消すとカードを消し、移るでカードを画面に入れる" do
+  requirement "talk は、コメントが0件の間、右上のボタンも一覧も出さない" do
+    it "開いた直後と、空白だけの文では、ボタンも一覧もない" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
-        Element.prototype.scrollIntoView = function () { window.__movedTo = this; };
+        const before = { pill: document.querySelector(".tk-pill") !== null, panel: document.querySelector(".tk-panel") !== null };
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
-        type(document.querySelector(".tk-field"), "あい");
-        click("決める");
-        click("一覧");
-        const item = document.querySelector(".tk-foot-item");
-        const shown = { text: item?.textContent ?? null, buttons: buttonsIn(item).map((node) => node.textContent) };
-        click("そこへ移る", item);
-        const moved = window.__movedTo?.classList.contains("tk-card") ?? false;
-        click("消す", item);
-        report({ shown, moved, cards: document.querySelectorAll(".tk-card").length });
+        click("Comment");
+        type(document.querySelector(".tk-field"), "  ");
+        report({ before, pill: document.querySelector(".tk-pill") !== null, panel: document.querySelector(".tk-panel") !== null,
+                 hidden: document.querySelector(".tk-float").hidden });
       JS
-      expect(result["shown"]["text"]).to include("「本文の」", "あい")
-      expect(result["shown"]["buttons"]).to eq %w[そこへ移る 消す]
-      expect(result["moved"]).to be true
-      expect(result["cards"]).to eq 0
+      expect(result).to eq("before" => { "pill" => false, "panel" => false }, "pill" => false, "panel" => false, "hidden" => true)
     end
   end
 
-  requirement "talk は、前にコメントを付けた報告を開くと、送っていないコメントを、付けた所に、書いた文ごと出す" do
+  requirement "talk は、報告のページの下の端に、件数と一覧の帯を出さない" do
+    it "コメントを付けても、下の帯や溜めたコメントの文を出さない" do
+      result = probe(page_html, <<~JS)
+        const start = pageText().indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "書いた文" }] });
+        report({ foot: document.querySelector(".tk-foot") !== null,
+                 band: document.body.innerText.includes("溜めたコメント"),
+                 float: document.querySelector(".tk-float")?.hidden ?? null });
+      JS
+      expect(result).to eq("foot" => false, "band" => false, "float" => false)
+    end
+  end
+
+  requirement "talk は、右上のボタンを押すと、ボタンのすぐ下に一覧を浮かせて出す" do
+    it "ボタンの下に右端をそろえて一覧を出し、幅が狭い時も左にはみ出さない" do
+      scenario = <<~JS
+        const start = pageText().indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "書いた文" }] });
+        document.querySelector(".tk-pill").click();
+        const panel = document.querySelector(".tk-panel");
+        const pillRect = document.querySelector(".tk-pill").getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        report({ panel: Boolean(panel), gap: Math.round(panelRect.top - pillRect.bottom),
+                 rightAligned: Math.abs(panelRect.right - pillRect.right) < 1,
+                 width: Math.round(panelRect.width), left: panelRect.left, right: panelRect.right,
+                 viewport: document.documentElement.clientWidth });
+      JS
+      result = probe(page_html, scenario)
+      expect(result).to include("panel" => true, "gap" => 8, "rightAligned" => true, "width" => 320)
+      narrow = probe(page_html, scenario, frame_width: 340)
+      expect(narrow["panel"]).to be true
+      expect(narrow["viewport"]).to eq 340
+      expect(narrow["left"]).to be >= 0
+      expect(narrow["right"]).to be <= 340
+      expect(narrow["rightAligned"]).to be true
+    end
+  end
+
+  requirement "talk は、一覧が出ている間に、右上のボタンか一覧の外を押すと、一覧を閉じる" do
+    it "ボタンをもう一度押すと閉じ、一覧の外を押しても閉じる" do
+      result = probe(page_html, <<~JS)
+        const start = pageText().indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "あい" }] });
+        document.querySelector(".tk-pill").click();
+        const opened = { panel: document.querySelector(".tk-panel") !== null, on: document.querySelector(".tk-pill").classList.contains("on") };
+        document.querySelector(".tk-pill").click();
+        const closedByPill = { panel: document.querySelector(".tk-panel") !== null, on: document.querySelector(".tk-pill").classList.contains("on") };
+        document.querySelector(".tk-pill").click();
+        document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        document.querySelector(".tk-pill").click();
+        const pillRect = document.querySelector(".tk-pill").getBoundingClientRect();
+        const panelRect = document.querySelector(".tk-panel").getBoundingClientRect();
+        const gapPoint = document.elementFromPoint(panelRect.left + 10, (pillRect.bottom + panelRect.top) / 2);
+        const leftPoint = document.elementFromPoint(pillRect.left - 10, pillRect.top + pillRect.height / 2);
+        const passThrough = Boolean(gapPoint && leftPoint && !gapPoint.closest(".tk-float") && !leftPoint.closest(".tk-float"));
+        gapPoint?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        report({ opened, closedByPill, closedByOutside: document.querySelector(".tk-panel") === null,
+                 onAfterOutside: document.querySelector(".tk-pill").classList.contains("on"),
+                 passThrough, closedByGap: document.querySelector(".tk-panel") === null });
+      JS
+      expect(result).to eq("opened" => { "panel" => true, "on" => true },
+                           "closedByPill" => { "panel" => false, "on" => false },
+                           "closedByOutside" => true, "onAfterOutside" => false,
+                           "passThrough" => true, "closedByGap" => true)
+    end
+  end
+
+  requirement "talk は、一覧の1件に、選んだ文を1行（はみ出す分は … にする）と、書いた文を2行まで出す" do
+    it "選んだ文を1行で省略し、書いた文を2行に限る" do
+      result = probe(page_html, <<~JS)
+        const start = pageText().indexOf("本文の");
+        const long = "長いコメントです。".repeat(12);
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の段落です", start, end: start + 7, text: long }] });
+        document.querySelector(".tk-pill").click();
+        const item = document.querySelector(".tk-item");
+        const quote = getComputedStyle(item.querySelector(".tk-quote"));
+        const text = item.querySelector(".tk-text");
+        const comment = getComputedStyle(text);
+        const twoLines = parseFloat(comment.lineHeight);
+        report({ quote: [quote.whiteSpace, quote.overflow, quote.textOverflow],
+                 comment: [comment.webkitLineClamp, comment.overflow,
+                           text.clientHeight > twoLines && text.clientHeight <= twoLines * 2 + 1],
+                 quoteText: item.querySelector(".tk-quote")?.textContent ?? null,
+                 text: text.textContent });
+      JS
+      expect(result["quote"]).to eq ["nowrap", "hidden", "ellipsis"]
+      expect(result["comment"]).to eq ["2", "hidden", true]
+      expect(result["quoteText"]).to eq "本文の段落です"
+      expect(result["text"]).to eq "長いコメントです。" * 12
+    end
+  end
+
+  requirement "talk は、一覧の1件を押すと、付けた所のカードへページを動かし、一覧を閉じる" do
+    it "押した1件のカードを画面に入れ、一覧を閉じる" do
+      result = probe(page_html, <<~JS)
+        Element.prototype.scrollIntoView = function () { window.__movedTo = this; };
+        const start = pageText().indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "あい" }] });
+        document.querySelector(".tk-pill").click();
+        document.querySelector(".tk-item").click();
+        report({ moved: window.__movedTo?.classList.contains("tk-card") ?? false,
+                 panel: document.querySelector(".tk-panel") !== null, pill: Boolean(document.querySelector(".tk-pill")) });
+      JS
+      expect(result).to eq("moved" => true, "panel" => false, "pill" => true)
+    end
+  end
+
+  requirement "talk は、一覧の1件にマウスを重ねると「Delete」のボタンを出し、押すとコメントを消して、一覧は開いたままにする" do
+    it "重ねた時だけ Delete を出し、押すとカードを消して一覧を開いたままにする" do
+      result = probe(page_html, <<~JS)
+        Element.prototype.scrollIntoView = function () { window.__movedTo = this; };
+        const text = pageText();
+        const start = text.indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [
+          { id: "k1", quote: "本文の", start, end: start + 3, text: "一つ目" },
+          { id: "k2", quote: "段落で", start: start + 3, end: start + 6, text: "二つ目" },
+        ] });
+        document.querySelector(".tk-pill").click();
+        const item = document.querySelector(".tk-item");
+        const remove = item.querySelector(".tk-button");
+        const before = getComputedStyle(remove).visibility;
+        item.dispatchEvent(new MouseEvent("mouseenter"));
+        const hovered = { class: item.classList.contains("hover"), visibility: getComputedStyle(remove).visibility };
+        remove.click();
+        report({ before, hovered, cards: document.querySelectorAll(".tk-card").length,
+                 panel: document.querySelector(".tk-panel") !== null,
+                 count: document.querySelector(".tk-pill b")?.textContent ?? null,
+                 moved: Boolean(window.__movedTo) });
+      JS
+      expect(result).to eq("before" => "hidden", "hovered" => { "class" => true, "visibility" => "visible" },
+                           "cards" => 1, "panel" => true, "count" => "1", "moved" => false)
+    end
+
+    it "開いたまま件数が変わっても一覧を保ち、最後の1件を消すとボタンごと消える" do
+      result = probe(page_html, <<~JS)
+        const text = pageText();
+        const start = text.indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [
+          { id: "k1", quote: "本文の", start, end: start + 3, text: "一つ目" },
+          { id: "k2", quote: "段落で", start: start + 3, end: start + 6, text: "二つ目" },
+        ] });
+        document.querySelector(".tk-pill").click();
+        document.querySelector(".tk-item .tk-button").click();
+        const afterOne = { panel: document.querySelector(".tk-panel") !== null, count: document.querySelector(".tk-pill b")?.textContent ?? null };
+        document.querySelector(".tk-item .tk-button").click();
+        report({ afterOne, afterLast: { hidden: document.querySelector(".tk-float").hidden,
+                                        pill: document.querySelector(".tk-pill") !== null,
+                                        panel: document.querySelector(".tk-panel") !== null } });
+      JS
+      expect(result).to eq("afterOne" => { "panel" => true, "count" => "1" },
+                           "afterLast" => { "hidden" => true, "pill" => false, "panel" => false })
+    end
+  end
+
+  requirement "talk は、一覧が画面の高さに収まらない場合、一覧の中だけをスクロールさせる" do
+    it "件数が多い時は、一覧に高さの上限を設けて中だけをスクロールする" do
+      result = probe(page_html("本文です。"), <<~JS)
+        const comments = Array.from({ length: 25 }, (_, index) => ({ id: `k${index}`, quote: "本文です", start: 0, end: 4, text: `コメント${index}\n二行目` }));
+        window.talkReceive({ type: "comments", comments });
+        document.querySelector(".tk-pill").click();
+        const panel = document.querySelector(".tk-panel");
+        const style = getComputedStyle(panel);
+        const rect = panel.getBoundingClientRect();
+        panel.scrollTop = 120;
+        report({ overflowY: style.overflowY, overscroll: style.overscrollBehavior,
+                 scrolls: panel.scrollHeight > panel.clientHeight,
+                 scrolled: panel.scrollTop > 0, bottomInside: rect.bottom <= innerHeight, pageY: window.scrollY });
+      JS
+      expect(result).to eq("overflowY" => "auto", "overscroll" => "contain", "scrolls" => true,
+                           "scrolled" => true, "bottomInside" => true, "pageY" => 0)
+    end
+  end
+
+  requirement "talk は、前にコメントを付けた報告を開くと、送っていないコメントを、付けた所に、書いた所までの文ごと出す" do
     it "保存した位置のすぐ下に、書いた文のカードと色を出す" do
       result = probe(page_html, <<~JS)
         const paragraph = find("p", "本文の段落");
@@ -501,13 +701,11 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "消えた文", start: 9999, end: 9994, text: "書いた" }] });
         const cards = document.querySelectorAll(".tk-card");
         const card = cards[0];
-        const body = [...document.body.children];
         report({ cards: cards.length, quote: card.querySelector(".tk-quote")?.textContent ?? null,
                  text: card.querySelector(".tk-text")?.textContent ?? null,
-                 beforeFooter: card.nextElementSibling?.classList.contains("tk-foot") ?? false,
-                 atEnd: body.indexOf(card) >= body.length - 2 });
+                 atEnd: card === document.body.lastElementChild });
       JS
-      expect(result).to eq("cards" => 1, "quote" => "消えた文", "text" => "書いた", "beforeFooter" => true, "atEnd" => true)
+      expect(result).to eq("cards" => 1, "quote" => "消えた文", "text" => "書いた", "atEnd" => true)
     end
   end
 
@@ -562,7 +760,7 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "残す文");
         const revision = window.__sent.filter((message) => message.type === "save").at(-1).revision;
         window.talkReceive({ type: "save_failed", revision });
@@ -586,14 +784,14 @@ RSpec.part do
       expect(message).to eq("type" => "save_failed", "revision" => 5)
     end
 
-    it "「決める」の保存に失敗すると、欄に文を残して保存できませんでしたと出す" do
+    it "「Save」の保存に失敗すると、欄に文を残して保存できませんでしたと出す" do
       result = probe(page_html, <<~JS)
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "残す文");
-        click("決める");
+        click("Save");
         const revision = window.__sent.filter((message) => message.type === "save").at(-1).revision;
         window.talkReceive({ type: "save_failed", revision });
         const card = document.querySelector(".tk-card");
@@ -603,13 +801,13 @@ RSpec.part do
       expect(result).to eq("field" => "残す文", "error" => "保存できませんでした")
     end
 
-    it "「消す」の保存に失敗すると、カードを戻し、欄に文を残して保存できませんでしたと出す" do
+    it "「Delete」の保存に失敗すると、カードを戻し、欄に文を残して保存できませんでしたと出す" do
       result = probe(page_html, <<~JS)
         const paragraph = find("p", "本文の段落");
         const text = pageText();
         const start = text.indexOf("本文の");
         window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "残す文" }] });
-        click("消す");
+        click("Delete");
         const revision = window.__sent.filter((message) => message.type === "save").at(-1).revision;
         window.talkReceive({ type: "save_failed", revision });
         const card = document.querySelector(".tk-card");
@@ -622,6 +820,23 @@ RSpec.part do
       expect(result).to eq("cards" => 1, "afterParagraph" => true, "field" => "残す文",
                            "error" => "保存できませんでした", "highlights" => 1)
     end
+
+    it "remove の後で残したカードの保存に失敗すると、残した全部のカードに保存できませんでしたと出す" do
+      result = probe(page_html, <<~JS)
+        const text = pageText();
+        const start = text.indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [
+          { id: "k1", quote: "本文の", start, end: start + 3, text: "書き足し一" },
+          { id: "k2", quote: "段落で", start: start + 3, end: start + 6, text: "書き足し二" },
+        ] });
+        window.talkReceive({ type: "remove", comments: [{ id: "k1", text: "送った一" }, { id: "k2", text: "送った二" }] });
+        const revision = window.__sent.filter((message) => message.type === "save").at(-1).revision;
+        window.talkReceive({ type: "save_failed", revision });
+        report({ cards: document.querySelectorAll(".tk-card").length,
+                 errors: [...document.querySelectorAll(".tk-card .tk-error")].map((node) => node.textContent) });
+      JS
+      expect(result).to eq("cards" => 2, "errors" => ["保存できませんでした", "保存できませんでした"])
+    end
   end
 
   requirement "talk は、欄の中で Escape を押しても、窓を閉じず、書いた文を消さない" do
@@ -631,7 +846,7 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         const field = document.querySelector(".tk-field");
         type(field, "残す文");
         field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -649,7 +864,7 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         const field = document.querySelector(".tk-field");
         type(field, "残す文");
         field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -677,7 +892,7 @@ RSpec.part do
         window.talkReceive({ type: "comments", comments: [] });
         const paragraph = find("p", "本文の段落");
         selectText(paragraph, 0, 3);
-        click("コメント");
+        click("Comment");
         const field = document.querySelector(".tk-field");
         type(field, "文");
         field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
@@ -709,31 +924,32 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、質問の表が隠れている間、付けたコメントのカードも隠し、一覧には別の質問の表にありますと出す" do
-    it "表を隠すとカードも隠れ、一覧の行は移るボタンの代わりに文を出す" do
+  requirement "talk は、コメントを付けた質問の表が隠れている間、一覧の1件に「別の質問の表にあります」と出し、押してもページを動かさない" do
+    it "表を隠すとカードも隠れ、一覧の1件は注記を出して押しても動かない" do
       result = probe(page_html("本文です。", questions: [choice_question("一つ目"), choice_question("二つ目")]), <<~JS)
+        Element.prototype.scrollIntoView = function () { window.__movedTo = this; };
         window.talkReceive({ type: "comments", comments: [] });
         const section = document.querySelector('.talk-choice[data-question="2"]');
         const paragraph = [...section.querySelectorAll("p")].find((node) => node.textContent.includes("例:"));
         selectText(paragraph, 0, 2);
-        click("コメント");
+        click("Comment");
         type(document.querySelector(".tk-field"), "表へのコメント");
-        click("決める");
-        click("一覧");
-        const shownBefore = { hidden: document.querySelector(".tk-card").hidden,
-                              move: buttonsIn(document.querySelector(".tk-foot-item")).map((node) => node.textContent) };
+        click("Save");
+        document.querySelector(".tk-pill").click();
+        const before = { hidden: document.querySelector(".tk-card").hidden,
+                         note: document.querySelector(".tk-item").textContent.includes("別の質問の表にあります") };
         location.hash = "#talk-question-1";
         dispatchEvent(new HashChangeEvent("hashchange"));
-        const item = document.querySelector(".tk-foot-item");
-        const shownAfter = { hidden: document.querySelector(".tk-card").hidden,
-                             text: item?.textContent ?? null,
-                             move: buttonsIn(item).map((node) => node.textContent) };
-        report({ before: shownBefore, after: shownAfter });
+        const item = document.querySelector(".tk-item");
+        const after = { hidden: document.querySelector(".tk-card").hidden,
+                        note: item?.textContent.includes("別の質問の表にあります") ?? false,
+                        buttons: buttonsIn(item).map((node) => node.textContent) };
+        item.click();
+        report({ before, after, moved: Boolean(window.__movedTo), panel: document.querySelector(".tk-panel") !== null });
       JS
-      expect(result["before"]).to eq("hidden" => false, "move" => %w[そこへ移る 消す])
-      expect(result["after"]["hidden"]).to be true
-      expect(result["after"]["text"]).to include("別の質問の表にあります")
-      expect(result["after"]["move"]).to eq ["消す"]
+      expect(result).to eq("before" => { "hidden" => false, "note" => false },
+                           "after" => { "hidden" => true, "note" => true, "buttons" => ["Delete"] },
+                           "moved" => false, "panel" => true)
     end
   end
 
