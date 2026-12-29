@@ -11,13 +11,13 @@ module Review
     CONFIRM_BATCH = 4
     AT_ONCE = 8
 
-    def initialize(plan:, change:, previous: nil, criteria: Criteria.new)
+    def initialize(plan:, change:, previous: nil, criteria: nil)
       @plan = plan
       @repo = change.repo
       @previous = previous && Previous.new(previous, plan)
       @later = @previous && change.since(@previous.tree)
       @read = @later || change
-      @prompts = Prompts.new(plan:, change: @read, criteria:, previous: @previous)
+      @prompts = Prompts.new(plan:, change: @read, criteria: criteria || Criteria.new(root: @repo.dir), previous: @previous)
       @spendings = Queue.new
     end
 

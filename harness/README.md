@@ -61,7 +61,7 @@ gate の外では、guardrails が操作の前後や返事の時に自動で動�
 
 ![受け入れ基準の使われ方と守られ方](criteria-flow.svg)
 
-確認項目の全文は [acceptance-criteria.yml](acceptance-criteria.yml) にある。コードや文章の細かい基準は、design-principles・writing-rules・nihongo のスキルが持つ。
+確認項目の全文は [acceptance-criteria.yml](acceptance-criteria.yml) にある。コードや文章の細かい基準は、design-principles・writing-rules・nihongo のスキルが持つ。差分のレビューは、リポジトリの一番上に `.review-criteria.yml` があれば、`replace:` の `from` と `to` の組で確認項目の文を置き換えて AI に渡す（`from` は acceptance-criteria.yml の文と同じ文）。`from` が共通の基準に無い時や形が違う時は、理由を出して失敗する。
 
 ## レビュー
 

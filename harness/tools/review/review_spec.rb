@@ -3,21 +3,8 @@ require_relative "review_world"
 RSpec.part do
   include_context "review world"
 
-  CRITERIA = <<~YAML
-    criteria:
-    - name: 価値がある
-      items:
-      - role: 初見レビュー
-        text: 目的を満たしている
-    - name: 変更しやすい
-      items:
-      - role: 敵対的レビュー
-        text: 責務が分かれている
-  YAML
-
   before do
     world.write("plan.yml", ReviewWorld::PLAN)
-    world.write("criteria.yml", CRITERIA)
     commit("app/a.rb", "x = 1\n")
   end
 
@@ -65,14 +52,33 @@ RSpec.part do
     end
   end
 
-  requirement "review は、形の崩れた基準では合格にせず、0でない終了コードで終わる" do
-    it "終わる" do
+  requirement "review は、リポジトリの一番上に .review-criteria.yml がある時は基準の文を置き換え先に替え、無い時は共通の基準を変えずに渡す" do
+    it "置き換えた文だけを確認項目に渡す" do
+      world.write("repo/.review-criteria.yml", "replace:\n- from: 計画の目的を満たしている\n  to: 置き換えた確認項目\n")
+      replaced = run_review
+      expect([replaced.exit_code, prompt("first").include?("- 置き換えた確認項目")]).to eq([0, true])
+      expect(prompt("first")).not_to include("- 計画の目的を満たしている")
+      expect(prompt("adversarial")).to include("- 責務が分かれている")
+      File.delete(world.path("repo/.review-criteria.yml"))
+      original = run_review
+      expect([original.exit_code, prompt("first").include?("- 計画の目的を満たしている")]).to eq([0, true])
+      expect(prompt("first")).not_to include("置き換えた確認項目")
+    end
+  end
+
+  requirement "review は、.review-criteria.yml の形が決まりと違うか置き換え元の文が共通の基準に無い時は、理由を出して失敗する" do
+    it "合格にせず、理由を標準エラーに出す" do
       world.write("repo/app/a.rb", "x = 2\n")
-      results = ["criteria: [", "criteria: 1", "- 1", "criteria:\n- name: 1\n  items: []"].map do |yaml|
-        world.write("criteria.yml", yaml)
+      malformed = ["replace: [", "replace: 1", "- 1", "replace:\n- from: 計画の目的を満たしている\n", "replace:\n- from: 1\n  to: 2\n", "other: []"]
+      shapes = malformed.map do |yaml|
+        world.write("repo/.review-criteria.yml", yaml)
         run_review
       end
-      expect(results.map { |r| [r.exit_code.zero?, r.stdout.include?("pass")] }).to eq([[false, false]] * 4)
+      world.write("repo/.review-criteria.yml", "replace:\n- from: 無い文\n  to: 置き換え先\n")
+      missing = run_review
+      results = shapes + [missing]
+      expect(results.map { [it.exit_code, it.stdout.empty?, it.stderr.empty?] }).to eq([[2, true, false]] * results.size)
+      expect(missing.stderr).to include("無い文")
     end
   end
 end

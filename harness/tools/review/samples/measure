@@ -139,7 +139,7 @@ def review(setup, criteria)
   repo = Repo.new(setup[:folder])
   files = File.readlines(setup[:files], chomp: true, encoding: "UTF-8") if setup[:files]
   change = Change.new(repo, from: setup[:base] || "HEAD", tree: repo.tree_now, within: files)
-  timed { Review::DiffReview.new(plan: plan_of(setup), change:, criteria: Review::Criteria.new(criteria)).call }
+  timed { Review::DiffReview.new(plan: plan_of(setup), change:, criteria: Review::Criteria.new(file: criteria)).call }
 end
 
 def review_plan(setup) = timed { Review::PlanReview.new(plan: plan_of(setup), repo: Repo.new(setup[:folder])).call }

@@ -30,8 +30,8 @@ RSpec.shared_context "review world" do
     world.git(repo, "commit", "-q", "-m", path)
   end
 
-  def run_review(*args, env: {}, plan: world.path("plan.yml"), criteria: world.path("criteria.yml"), chdir: repo)
-    command = [File.join(ReviewWorld::ROOT, "run_for_tests.rb"), "--plan", plan, *(["--criteria", criteria] if criteria), *args]
+  def run_review(*args, env: {}, plan: world.path("plan.yml"), chdir: repo)
+    command = [File.join(ReviewWorld::ROOT, "run_for_tests.rb"), "--plan", plan, *args]
     world.run(command, env: review_env.merge(env), chdir:)
   end
 end
