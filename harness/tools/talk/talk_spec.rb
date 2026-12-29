@@ -1596,7 +1596,7 @@ RSpec.part do
   end
 
   requirement "開閉の中のコードの枠と書かれた行の背景を、talk は、手本の色で出す" do
-    it "本物の Chrome で、開閉の中のコードだけ緑がかった暗い色にし、本文のコードは今の色のままにする" do
+    it "本物の Chrome で、開閉の中のコードと本文のコードの背景と、書かれた行の背景を出す" do
       sandbox.write("src/order.rb", "a = 1\n")
       written(markdown("# 題", "", "```ruby", "a = 1", "```", "", "| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |"))
       probe = <<~JS
@@ -1613,7 +1613,7 @@ RSpec.part do
         </script></body>
       JS
       dom = dom_of(page.sub("</body>", probe))
-      expect(dom).to include('data-code="rgb(29, 35, 33)"', 'data-hit="rgb(74, 64, 20)"', 'data-plain="rgb(27, 20, 15)"')
+      expect(dom).to include('data-code="rgb(29, 35, 33)"', 'data-hit="rgb(74, 64, 20)"', 'data-plain="rgb(29, 35, 33)"')
     end
   end
 
