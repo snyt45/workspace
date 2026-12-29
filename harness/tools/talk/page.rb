@@ -5,6 +5,8 @@ require_relative "markdown"
 
 module Talk
   class Page
+    Rendered = Data.define(:html, :source_markdown)
+
     WIDTH = 824
     SIDE_PADDING = 24
     TEMPLATE = File.join(__dir__, "page.html")
@@ -20,8 +22,9 @@ module Talk
       @html_file = html_file && File.expand_path(html_file)
     end
 
-    def to_html
-      body, fragment = Markdown.to_html(@body, read_html)
+    def render
+      source = read_source
+      body, fragment, source_markdown = Markdown.render(@body, html: embed(source), source:)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
         "{{style}}" => STYLE,
@@ -30,14 +33,16 @@ module Talk
         "{{html}}" => html_part(fragment),
         "{{body}}" => body,
       }
-      File.read(TEMPLATE).gsub(Regexp.union(values.keys), values)
+      Rendered.new(File.read(TEMPLATE).gsub(Regexp.union(values.keys), values), source_markdown)
     end
 
     private
 
-    def read_html
+    def read_source = @html_file ? Fragment.read(@html_file) : ""
+
+    def embed(source)
       return "" unless @html_file
-      Embed.new(File.dirname(@html_file)).call(Fragment.read(@html_file))
+      Embed.new(File.dirname(@html_file)).call(source)
     end
 
     def html_part(fragment)

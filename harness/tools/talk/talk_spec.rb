@@ -60,7 +60,7 @@ RSpec.part do
       result = talk("# 直しの報告\n")
       expect([result.exit_code, result.stderr]).to eq [0, ""]
       expect(result.stdout).to eq "#{inbox}/#{report_names.first}\n"
-      expect(Dir.children(inbox).sort).to eq [report_names.first.sub("json", "html"), report_names.first]
+      expect(Dir.children(inbox).sort).to eq %w[html json md].map { report_names.first.sub("json", it) }
       report = reports.first
       expect(report).to include("title" => "直しの報告", "body" => "", "questions" => [])
       expect(report["at"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00\z/)
@@ -249,13 +249,13 @@ RSpec.part do
   requirement "報告が30件を超える場合、talk は、古い報告を、返事と前に作った画像ごと消して30件にする" do
     it "新しい30件と、残す報告の返事だけを残す" do
       names = (0...31).map { old_report(it, replies: []) }
-      names.each { |name| %w[png html].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
+      names.each { |name| %w[png html md].each { File.write(File.join(inbox, "#{name}.#{it}"), it) } }
       talk("# 次\n")
       expect(report_names.size).to eq 30
       expect(report_names.first).to eq "#{names[2]}.json"
       expect(Dir.children(inbox).grep(/replies/).sort).to eq names.drop(2).map { "#{it}.replies.json" }
       expect(Dir.children(inbox).grep(/png/).sort).to eq names.drop(2).map { "#{it}.png" }
-      expect(Dir.children(inbox).grep(/html/).sort[...-1]).to eq names.drop(2).map { "#{it}.html" }
+      %w[html md].each { |type| expect(Dir.children(inbox).grep(/#{type}\z/).sort[...-1]).to eq names.drop(2).map { "#{it}.#{type}" } }
     end
   end
 
@@ -263,7 +263,7 @@ RSpec.part do
     it "続けて書いた3件が、別々のファイルに残る" do
       %w[一 二 三].map { |title| Thread.new { talk("# #{title}\n") } }.each(&:join)
       expect(reports.map { it["title"] }).to contain_exactly("一", "二", "三")
-      expect(Dir.children(inbox).size).to eq 6
+      expect(Dir.children(inbox).size).to eq 9
       expect(reports.map { File.read(File.join(inbox, it["page"]))[%r{<title>(.*)</title>}, 1] }).to eq reports.map { it["title"] }
     end
   end
@@ -448,7 +448,7 @@ RSpec.part do
                            env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
       expect([result.exit_code, result.stderr]).to eq [0, ""]
       name = report_names.first.delete_suffix(".json")
-      expect(Dir.children(inbox).sort).to eq ["#{name}.html", "#{name}.json"]
+      expect(Dir.children(inbox).sort).to eq ["#{name}.html", "#{name}.json", "#{name}.md"]
       expect(reports.first.keys).to eq %w[title at body questions page]
     end
   end
@@ -679,6 +679,168 @@ RSpec.part do
       result = sandbox.run([File.join(copy, "talk/talk")], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: "# 題\n")
       expect([result.exit_code, result.stdout]).to eq [1, ""]
       expect(result.stderr).to include("markdown-exit", "mise -C #{sandbox.path('copy')} run agent-files-render")
+      expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  def text = File.read(File.join(inbox, report_names.last.sub("json", "md")))
+
+  def text_of_html(content)
+    File.delete(*Dir.glob(File.join(inbox, "*")))
+    expect(with_html(content).stderr).to eq ""
+    text.delete_prefix("# 題\n\n").delete_suffix("\n\n本文の段落\n")
+  end
+
+  requirement "報告を書くと、talk は、報告の JSON と同じ名前の .md を、同じフォルダに書く" do
+    it "JSON と名前をそろえ、一時ファイルを残さない" do
+      written("# 題\n")
+      expect(text).to eq "# 題\n"
+      expect(Dir.children(inbox).grep(/\A\./)).to eq []
+    end
+  end
+
+  requirement "報告の .md に、talk は、題・HTML の中身・本文・質問の順で書く" do
+    it "4つを空行で区切って並べる" do
+      expect(talk(asked("### 保存", "- 保存する", "- 戻す").sub("## 質問", "本文\n\n## 質問"), "--html", html("<p>中身</p>")).stderr).to eq ""
+      expect(text).to eq "# 相談\n\n中身\n\n本文\n\n## 質問\n\n### 保存\n- 保存する\n- 戻す\n"
+    end
+  end
+
+  requirement "質問を書く時、talk は、題・材料・答え・期限・待つ間を書き、前から残した質問も含める" do
+    it "新しい質問の後ろに、前の報告の質問を書く" do
+      old_report(0, questions: [question("元の質問？", due: "今日")])
+      written(asked("### 保存", "材料です。", "- 保存する", "- 戻す", "期限: 明日", "待つ間: 直します。"))
+      expect(text).to eq "# 相談\n\n## 質問\n\n### 保存\n材料です。\n- 保存する\n- 戻す\n期限: 明日\n待つ間: 直します。\n\n### 元の質問？\n期限: 今日\n"
+    end
+  end
+
+  requirement "報告に質問が無い場合、talk は、.md に質問の見出しを書かない" do
+    it "題と本文だけにする" do
+      written("# 題\n\n本文\n")
+      expect(text).to eq "# 題\n\n本文\n"
+    end
+  end
+
+  requirement "HTML の見出し・段落・箇条書き・表・リンク・コードを、talk は、Markdown の同じ形で書く" do
+    it "それぞれの要素を Markdown にする" do
+      content = <<~HTML
+        <h2>見出し</h2><p>段落 <a href="https://example.com/">先</a> <code>user_lists</code></p>
+        <ul><li>一<ul><li>内</li></ul></li><li>二</li></ul><ol start="3"><li>三</li></ol>
+        <table><tr><th colspan="1">両方</th><th></th></tr><tr><td></td><td>a|b</td></tr></table>
+        <table><tr><td>見出し無し</td><td>b</td></tr></table>
+        <pre><code class="language-ruby">def a
+          "```"
+        end</code></pre>
+      HTML
+      expect(text_of_html(content)).to eq [
+        '## 見出し',
+        '',
+        '段落 [先](https://example.com/) `user_lists`',
+        '',
+        '- 一',
+        '  - 内',
+        '- 二',
+        '',
+        '3. 三',
+        '',
+        '| 両方 |  |',
+        '| --- | --- |',
+        '|  | a\\|b |',
+        '',
+        '| 見出し無し | b |',
+        '| --- | --- |',
+        '',
+        '````ruby',
+        'def a',
+        '  "```"',
+        'end',
+        '````',
+      ].join("\n")
+    end
+  end
+
+  requirement "結合したマス（colspan か rowspan）のある表を、talk は、.md に HTML の表のまま書く" do
+    it "またがる指定を残し、画像のデータは書かない" do
+      data = "data:image/png;base64,UE5H"
+      %w[colspan rowspan].each do |span|
+        content = %(<table><tr><td #{span}="2" style="background:url(#{data})"><img src="#{data}" alt="画面"></td>) +
+                  %(<td><a href="#{data}">先</a></td></tr></table>)
+        written_text = text_of_html(content)
+        expect(written_text).to start_with("<table>").and include(%(<td #{span}="2">画面</td>), "<a>先</a>")
+        expect(written_text).not_to include("UE5H", "|")
+      end
+    end
+  end
+
+  requirement "表のマスの中に改行がある場合、talk は、改行を空白にして、表の行を1行に保つ" do
+    it "br と段落を空白にする" do
+      content = "<table><tr><th>見出し</th></tr><tr><td>一<br>二\n<p>三</p><ul><li>四</li></ul></td></tr></table>"
+      expect(text_of_html(content)).to eq "| 見出し |\n| --- |\n| 一 二 三 - 四 |"
+    end
+  end
+
+  requirement "HTML の script と style の中身を、talk は、.md に書かない" do
+    it "本文の文字だけを書く" do
+      expect(text_of_html("<style>p{color:red}</style><p>中身</p><script>alert(1)</script>")).to eq "中身"
+    end
+  end
+
+  requirement "HTML の画像か図を、talk は、説明の文か「（図）」で書く" do
+    it "img・svg・canvas の説明を書き、無ければ「（図）」にする" do
+      content = %(<p><img src="data:image/png;base64,AA==" alt="画面"></p><p><img src="data:image/png;base64,AA=="></p>) +
+                %(<div><svg aria-label="流れ"><rect/></svg></div><div><svg><title>構成</title></svg></div><div><canvas></canvas></div>)
+      expect(text_of_html(content)).to eq "画面\n\n（図）\n\n流れ\n\n構成\n\n（図）"
+    end
+  end
+
+  requirement "画像を中に入れた HTML でも、talk は、画像のデータを .md に書かない" do
+    it "手元の画像も、data: の画像とリンクも、データを書かない" do
+      sandbox.write("a.png", "PNG")
+      content = %(<img src="a.png" alt="絵"><div style="background:url(a.png)">中</div><a href="data:image/png;base64,UE5H">先</a>)
+      written_text = text_of_html(content)
+      expect(written_text).to include("絵", "中", "先")
+      expect(written_text).not_to include("data:", "UE5H")
+    end
+  end
+
+  requirement "リンク先の途中に data: の字がある場合、talk は、リンク先を .md に残す" do
+    it "データでないリンクはそのまま書く" do
+      expect(text_of_html(%(<a href="https://example.com/?q=data:json,csv">先</a>))).to eq "[先](https://example.com/?q=data:json,csv)"
+    end
+  end
+
+  requirement "talk print を打つと、talk は、一番新しい報告の .md の中身を出す" do
+    it "新しい方の .md をそのまま出す" do
+      written("# 前\n")
+      sleep 1
+      written("# 後\n\n本文\n")
+      result = talk("", "print")
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [0, "# 後\n\n本文\n", ""]
+    end
+  end
+
+  requirement "報告が1件も無い場合、talk は、print で理由を出して失敗する" do
+    it "標準出力には何も出さない" do
+      result = talk("", "print")
+      expect([result.exit_code, result.stdout, result.stderr]).to eq [1, "", "talk: space の置き場に報告がありません\n"]
+    end
+  end
+
+  requirement "一番新しい報告に .md が無い場合、talk は、print で JSON の題と本文を出す" do
+    it "前に書かれた報告を出す" do
+      File.write(File.join(inbox, "20200101-000000.json"), JSON.generate("title" => "古い", "body" => "本文"))
+      expect(talk("", "print").stdout).to eq "# 古い\n\n本文\n"
+    end
+  end
+
+  requirement "報告の .md を書けない場合、talk は、理由を出して失敗し、書きかけを置き場に残さない" do
+    it ".md を置く所で失敗すると、ページも JSON も残らない" do
+      stub = sandbox.write("no_md.rb", <<~RUBY)
+        File.singleton_class.prepend(Module.new do
+          def link(source, target) = target.end_with?(".md") ? raise(Errno::ENOSPC) : super
+        end)
+      RUBY
+      expect(refused("# 題\n", env: { "RUBYOPT" => "-r#{stub}" })).to start_with("talk: 報告を書けません: No space left on device")
       expect(Dir.children(inbox)).to eq []
     end
   end

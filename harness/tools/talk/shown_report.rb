@@ -8,7 +8,7 @@ module Talk
       @path = File.expand_path(path)
     end
 
-    def markdown = ["# #{fields['title']}", fields["body"]].reject { it.to_s.empty? }.join("\n\n")
+    def markdown = written_markdown || ["# #{fields['title']}", fields["body"]].reject { it.to_s.empty? }.join("\n\n")
 
     def page_url
       name = fields["page"]
@@ -18,6 +18,13 @@ module Talk
     end
 
     private
+
+    def written_markdown
+      file = @path.sub(/\.json\z/, ".md")
+      File.read(file) if File.file?(file)
+    rescue SystemCallError => e
+      raise Failed, "報告を読めません: #{e.message.lines.first.to_s.strip}"
+    end
 
     def fields
       @fields ||= JSON.parse(File.read(@path))

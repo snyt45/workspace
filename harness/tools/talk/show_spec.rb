@@ -255,6 +255,15 @@ RSpec.part do
     end
   end
 
+  requirement "ページを開けない場合、talk は、show で .md の中身を出す" do
+    it "JSON の題と本文でなく、隣の .md を出す" do
+      File.write(File.join(fake, "bare.md"), "# 全文\n\n図の中身も\n")
+      output = refused_show(write_report("bare", page: false))
+      expect(output).to include("# 全文", "図の中身も")
+      expect(output).not_to include("本文 bare")
+    end
+  end
+
   requirement "talk は、show と turn で、skills の置き場にリンクを作らない" do
     it "常駐とページを起こす時点で、初回の設定を済んだことにする記録が talk だけの置き場にある" do
       show = start_show

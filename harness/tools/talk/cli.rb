@@ -3,6 +3,7 @@ require_relative "failed"
 require_relative "inbox"
 require_relative "page"
 require_relative "report"
+require_relative "report_text"
 require_relative "show"
 require_relative "shown_report"
 require_relative "space"
@@ -15,6 +16,8 @@ module Talk
              talk --html file.html < report.md
                                     puts file.html above the Markdown of report.md on the page
       Each report is also written as one page (<name>.html next to <name>.json): file.html above the Markdown.
+      The same content is written as text to <name>.md: title, file.html as Markdown, report.md, questions.
+             talk print             prints the .md of the newest report
       Local images read by file.html are put inside the page, and a missing one is refused.
              talk show report.json  shows the page of a written report in this terminal until the page closes
              talk turn report.json  replaces the page that talk show is showing
@@ -62,6 +65,7 @@ module Talk
       in ["show", path] then return Show.new(path).call
       in ["turn", path] then Browser.new.turn(ShownReport.new(path).page_url)
       in ["answered", *] then write_answer
+      in ["print"] then puts ShownReport.new(open_inbox.newest_report).markdown
       else write_report
       end
       0
@@ -76,10 +80,11 @@ module Talk
       raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read).to_h
-      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).to_html
+      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).render
       titles = report["questions"].map { it["text"] }
       report["questions"] += inbox.unanswered_questions.reject { titles.include?(it["text"]) }
-      puts inbox.write(report, page:)
+      text = ReportText.new(report, html_markdown: page.source_markdown).to_s
+      puts inbox.write(report, page: page.html, text:)
     end
 
     def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")

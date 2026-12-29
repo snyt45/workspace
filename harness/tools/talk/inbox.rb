@@ -22,8 +22,7 @@ module Talk
     end
 
     def answer(text)
-      name = report_names.last
-      raise Failed, "space の置き場に報告がありません" unless name
+      name = newest_name
       raise Failed, "一番新しい報告に質問がありません: #{path(name)}" if questions_of(name).empty?
       reply = { "text" => text, "at" => Time.now.getlocal(JST).iso8601 }
       replies = replies_of(name)
@@ -32,29 +31,39 @@ module Talk
       replace_replies(name, [*replies, reply])
     end
 
-    def write(report, page:)
-      file = create(report, page)
+    def newest_report = path(newest_name)
+
+    def write(report, page:, text:)
+      file = create(report, page, text)
       remove_old
       file
     end
 
     private
 
+    def newest_name
+      report_names.last or raise Failed, "space の置き場に報告がありません"
+    end
+
     # 理由: File.link は同じ名前があると失敗するので、同時に書いても前の報告を上書きしない。名前は秒までなので、次の秒まで待つ
-    def create(report, page)
+    def create(report, page, text)
       temporary = path(".#{Process.pid}.tmp")
       temporary_page = path(".#{Process.pid}.html")
+      temporary_text = path(".#{Process.pid}.md")
       File.write(temporary_page, page)
+      File.write(temporary_text, text)
       loop do
         now = Time.now.getlocal(JST)
         name = now.strftime("%Y%m%d-%H%M%S")
         File.write(temporary, JSON.pretty_generate(report.merge("at" => now.iso8601, "page" => "#{name}.html")))
         file = path("#{name}.json")
-        return file if link_all(temporary_page => path("#{name}.html"), temporary => file)
+        return file if link_all(temporary_page => path("#{name}.html"), temporary_text => path("#{name}.md"), temporary => file)
         sleep 0.1
       end
+    rescue SystemCallError => e
+      raise Failed, "報告を書けません: #{e.message.lines.first.to_s.strip}"
     ensure
-      FileUtils.rm_f([temporary, temporary_page])
+      FileUtils.rm_f([temporary, temporary_page, temporary_text])
     end
 
     def link_all(links)
@@ -63,8 +72,9 @@ module Talk
         File.link(source, target)
         linked << target
       end
-    rescue Errno::EEXIST
+    rescue SystemCallError => e
       FileUtils.rm_f(linked)
+      raise unless e.is_a?(Errno::EEXIST)
       false
     end
 
@@ -114,7 +124,7 @@ module Talk
 
     def remove_old
       report_names[...-KEEP]&.each do |name|
-        FileUtils.rm_f([path(name), path(replies_name(name)), path(name.sub(/\.json\z/, ".png")), path(name.sub(/\.json\z/, ".html"))])
+        FileUtils.rm_f([path(name), path(replies_name(name)), *%w[png html md].map { path(name.sub(/json\z/, it)) }])
       end
     end
 
