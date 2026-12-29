@@ -1,6 +1,7 @@
 require "cgi/escape"
 require "json"
 require_relative "failed"
+require_relative "question_tables"
 require_relative "stored_report"
 
 module Talk
@@ -8,6 +9,8 @@ module Talk
     def initialize(path)
       @path = File.expand_path(path)
     end
+
+    def url(question) = question ? "#{page_url}#{QuestionTables::ANCHOR}#{question}" : page_url
 
     def markdown = written_markdown || ["# #{fields['title']}", fields["body"]].reject { it.to_s.empty? }.join("\n\n")
 

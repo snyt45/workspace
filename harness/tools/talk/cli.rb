@@ -14,6 +14,7 @@ require_relative "work_line"
 module Talk
   class Cli
     ANSWERED_USAGE = "usage: talk answered --topic 作業の名前 \"text\" (talk --help)"
+    SHOW_USAGE = "usage: talk show|turn report.json [--question number] (number is 0 or more, talk --help)"
     USAGE = <<~TEXT
       talk - write one report (and its questions) to the report window of this herdr space
       usage: talk < report.md       prints the written report
@@ -25,6 +26,9 @@ module Talk
       Local images read by file.html are put inside the page, and a missing one is refused.
              talk show report.json  shows the page of a written report in this terminal until the page closes
              talk turn report.json  replaces the page that talk show is showing
+             --question number (show and turn) shows only the table of one question. number counts "questions"
+                                    of report.json from 1; 0, or a question without a table, shows none.
+                                    Without --question, the page shows the tables of all the questions.
              talk answered --topic name "text"
                                     writes text as the reply to every report of the work that has an unanswered
                                     question, and prints the written files
@@ -97,13 +101,21 @@ module Talk
 
     def run_command
       case @args
-      in ["show", path] then return Show.new(path).call
-      in ["turn", path] then Browser.new.turn(ShownReport.new(path).page_url)
+      in ["show", path, *options] then return Show.new(path, question: question_number(options)).call
+      in ["turn", path, *options] then Browser.new.turn(ShownReport.new(path).url(question_number(options)))
       in ["answered", *] then write_answer
       in ["print"] then puts ShownReport.new(open_inbox.newest_report).markdown
       else write_report
       end
       0
+    end
+
+    def question_number(options)
+      case options
+      in [] then nil
+      in ["--question", /\A\d+\z/ => number] then number.to_i
+      else raise Failed, SHOW_USAGE
+      end
     end
 
     def show_usage
@@ -117,7 +129,7 @@ module Talk
       raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read, work_names: inbox.work_names).to_h
-      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1]).render
+      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1], questions: report["questions"]).render
       text = ReportText.new(report, html_markdown: page.source_markdown).to_s
       puts inbox.write(report, page: page.html, text:)
     end

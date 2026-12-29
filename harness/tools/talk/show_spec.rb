@@ -105,10 +105,10 @@ RSpec.part do
     file
   end
 
-  def start_show(path = report)
+  def start_show(path = report, *options)
     input, keys = IO.pipe
     output, screen = IO.pipe
-    pid = spawn({ **ENV.to_h.slice("HOME"), **env }, talk_bin, "show", path, in: input, out: screen, err: screen)
+    pid = spawn({ **ENV.to_h.slice("HOME"), **env }, talk_bin, "show", path, *options, in: input, out: screen, err: screen)
     [input, screen].each(&:close)
     (@started ||= []) << pid
     { pid:, keys:, output: }
@@ -189,6 +189,31 @@ RSpec.part do
       expect(actions.first["env"].keys).not_to include("TERM_PROGRAM", "HC_TERMINAL_ID")
       close_page
       expect(finish(show).exitstatus).to eq 0
+    end
+  end
+
+  requirement "talk は、show と turn に --question と番号を渡すと、ページの URL の最後に番号を付ける" do
+    it "show は開く URL に、turn は替える URL に付け、番号が無ければ付けない" do
+      show = start_show(report, "--question", "2")
+      wait_for_page
+      expect(record("url")).to eq "#{page_url('first')}#talk-question-2"
+      talk_turn = ->(*options) { sandbox.run([talk_bin, "turn", report, *options], env:) }
+      expect(talk_turn.("--question", "0").exit_code).to eq 0
+      expect(record("url")).to eq "#{page_url('first')}#talk-question-0"
+      expect(talk_turn.().exit_code).to eq 0
+      expect(record("url")).to eq page_url("first")
+      close_page
+      expect(finish(show).exitstatus).to eq 0
+    end
+  end
+
+  requirement "talk は、--question の後が0以上の整数でない場合、使い方を伝えて断る" do
+    it "show と turn のどちらも、terminal-browser を呼ばずに終了コード1で終わる" do
+      %w[show turn].product([["--question"], ["--question", "-1"], ["--question", "a"], ["--question", "1", "x"], ["1"]]).each do |command, options|
+        result = sandbox.run([talk_bin, command, report, *options], env:)
+        expect([result.exit_code, result.stderr]).to eq([1, "talk: usage: talk show|turn report.json [--question number] (number is 0 or more, talk --help)\n"]), options.join(" ")
+      end
+      expect(record("calls")).to be nil
     end
   end
 

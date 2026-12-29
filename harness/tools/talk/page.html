@@ -10,11 +10,22 @@ blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--bd);color:
 hr{border:0;border-top:1px solid var(--bd);margin:20px 0}
 img{max-width:100%}
 .talk-title{margin:0 0 16px}
+.talk-choice{margin:0 0 24px;padding:12px 14px 14px;border:1px solid color-mix(in srgb,var(--acc) 30%,var(--bd));border-left:3px solid var(--acc);border-radius:8px;background:var(--surface)}
+.talk-choice h2{margin:0 0 4px;font-size:18px}
+.talk-opened{margin:0;font-size:12px;color:var(--acc)}
+.talk-choice:not([hidden])~.talk-title{font-size:15px}
+.talk-choice td:first-child{width:12.4em;font-weight:600}
+.talk-choice .talk-best td{background:color-mix(in srgb,var(--acc) 11%,var(--surface))}
+.talk-tag{display:inline-block;font-size:11px;line-height:17px;padding:0 6px;border-radius:4px;background:var(--acc);color:var(--bg)}
+.talk-choice dl{display:grid;grid-template-columns:5em minmax(0,1fr);gap:4px 8px;margin:10px 0 0}
+.talk-choice dt{color:var(--muted)}
+.talk-choice dd{margin:0}
+.talk-choice code{background:var(--bg)}
 .talk-html+.talk-body:not(:empty){margin-top:24px;border-top:1px solid var(--bd);padding-top:8px}
 </style>
 <script>addEventListener("keydown",(e)=>{if(e.key==="Escape")window.close()},true)</script>
 </head><body>
-<h1 class="talk-title">{{title}}</h1>
+{{questions}}<h1 class="talk-title">{{title}}</h1>
 {{html}}<div class="talk-body">
 {{body}}
 </div>

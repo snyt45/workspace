@@ -2,6 +2,7 @@ require "cgi/escape"
 require_relative "embed"
 require_relative "fragment"
 require_relative "markdown"
+require_relative "question_tables"
 
 module Talk
   class Page
@@ -16,10 +17,11 @@ module Talk
     FONT = STYLE.match(/font:(?<size>\d+px)\S* "(?<name>[^"]+)"/).then { "#{it[:name]} #{it[:size]}" }
     COLORS = STYLE[/:root\{(.*?)\}/, 1].scan(/--[\w-]+/).join(" ")
 
-    def initialize(title:, body:, html_file: nil)
+    def initialize(title:, body:, html_file: nil, questions: [])
       @title = title
       @body = body
       @html_file = html_file && File.expand_path(html_file)
+      @questions = questions
     end
 
     def render
@@ -30,6 +32,7 @@ module Talk
         "{{style}}" => STYLE,
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
+        "{{questions}}" => QuestionTables.new(@questions).to_html,
         "{{html}}" => html_part(fragment),
         "{{body}}" => body,
       }

@@ -642,6 +642,98 @@ RSpec.part do
     end
   end
 
+  def tables_in_chrome(hash = "", clicked: nil)
+    probe = <<~JS
+      <script>
+      addEventListener("load", () => {
+        const report = () => {
+          const shown = [...document.querySelectorAll(".talk-choice")].filter((it) => !it.hidden)
+          document.body.dataset.shown = shown.map((it) => it.dataset.question).join(",")
+          document.body.dataset.labels = shown.filter((it) => !it.querySelector(".talk-opened").hidden).length
+          document.body.dataset.title = getComputedStyle(document.querySelector(".talk-title")).fontSize
+        }
+        #{clicked ? "addEventListener('hashchange', report); location.hash = #{clicked.to_json}" : 'report()'}
+      })
+      </script></body>
+    JS
+    file = sandbox.write("probe.html", page.sub("</body>") { probe })
+    dom = sandbox.run([chrome_app, "--headless=new", "--user-data-dir=#{sandbox.folder('profile')}", "--no-first-run", "--use-mock-keychain",
+                       "--virtual-time-budget=2000", "--dump-dom", "file://#{file}#{hash}"]).stdout
+    body = dom[/<body[^>]*>/]
+    %w[shown labels title].map { body[/data-#{it}="([^"]*)"/, 1] }
+  end
+
+  def two_choices_and_a_confirmation
+    written(asked(*choice_lines, *confirm_lines, "### 名前", "例: 今は talk", "前の決定: 無し", "推し: 未確認。使えば分かる"))
+  end
+
+  def table_of(number) = page[%r{<section class="talk-choice" data-question="#{number}">.*?</section>}m]
+
+  requirement "案を選ぶ質問のある報告を書くと、talk は、質問ごとの表を、ページの報告の題より上に書く" do
+    it "題、例、答えごとの結果、推す理由、前の決定、根拠を上から順に出し、すすめる答えに札と色を付ける" do
+      two_choices_and_a_confirmation
+      expect(page.index('<section class="talk-choice"')).to be < page.index('<h1 class="talk-title">')
+      table = table_of(1)
+      order = ["<h2>除く物</h2>", "例: 18人の顧客の一覧", "行で書く", "列は増えない", "<dt>推す理由</dt><dd>列を足さずに済む</dd>",
+               "<dt>前の決定</dt><dd>12-27 に許可で持つと決めた</dd>", "<dt>根拠</dt>"]
+      expect(order.map { table.index(it) }).to eq order.map { table.index(it) }.sort
+      expect(table).to include(%(<tr class="talk-best"><td>行で書く<br><span class="talk-tag">すすめる答え</span></td>), "<tr><td>列に書く</td><td>列が1つ増える</td></tr>")
+      expect(table.scan("すすめる答え").size).to eq 1
+    end
+  end
+
+  requirement "確認の質問の場合、talk は、質問の表をページに書かない" do
+    it "案を選ぶ質問の表だけを書く" do
+      two_choices_and_a_confirmation
+      expect(page.scan(/data-question="(\d+)"/).flatten).to eq %w[1 3]
+      expect(page).not_to include("コミットする")
+    end
+  end
+
+  requirement "推しが未確認の場合、talk は、札を付けず、未確認と分かれば決まる事を出す" do
+    it "根拠は、書いてあれば出し、無ければ出さない。答えの無い質問は、結果の表も出さない" do
+      unsure = "推し: 未確認。数が分かれば決まる"
+      written(asked(*choice_lines("推す理由" => unsure), "### 名前", "例: 今は talk", "前の決定: 無し", unsure))
+      expect(table_of(1)).to include("<dt>推し</dt><dd>未確認。数が分かれば決まる</dd>", "<dt>根拠</dt>", "<table>")
+      expect(table_of(1)).not_to include("推す理由", "すすめる答え", "talk-best")
+      expect(table_of(2)).not_to include("<table>", "根拠", "前の決定")
+    end
+  end
+
+  requirement "質問の欄に HTML の記号かバッククォートがある場合、talk は、文字とコードの形で出す" do
+    it "例、結果、前の決定、根拠のバッククォートをコードにし、タグは作らない" do
+      written(asked(*choice_lines("例" => "例: `<b>` の一覧", "a" => "- 行で書く: `x<y` になる", "前の決定" => "前の決定: `a` に決めた",
+                                  "根拠" => "根拠: `#{evidence_file}`", "推す理由" => "推す理由: <i>が要らない")))
+      expect(table_of(1)).to include("例: <code>&lt;b&gt;</code> の一覧", "<td><code>x&lt;y</code> になる</td>",
+                                     "<dd><code>a</code> に決めた</dd>", "<dd><code>#{evidence_file}</code></dd>", "&lt;i&gt;が要らない")
+      expect(table_of(1)).not_to include("<b>", "<i>")
+    end
+  end
+
+  requirement "--question に番号がある場合、talk は、番号の表だけを出して、表の上に「右で開いている質問」と出す" do
+    it "本物の Chrome で、番号の表だけを出し、0 と表の無い番号では1つも出さず、番号が無ければ全部出す" do
+      two_choices_and_a_confirmation
+      expect(tables_in_chrome).to eq ["1,3", "0", "15px"]
+      expect(tables_in_chrome("#talk-question-3")).to eq ["3", "1", "15px"]
+      expect(tables_in_chrome("#talk-question-0")).to eq ["", "0", "21px"]
+      expect(tables_in_chrome("#talk-question-2")).to eq ["", "0", "21px"]
+    end
+  end
+
+  requirement "ページの中のリンクを押しても、talk は、出している質問の表を替えない" do
+    it "本物の Chrome で、番号の形でない # に替えても、同じ表のままにする" do
+      two_choices_and_a_confirmation
+      expect(tables_in_chrome("#talk-question-3", clicked: "#next")).to eq ["3", "1", "15px"]
+      expect(tables_in_chrome("#talk-question-3", clicked: "#talk-question-1")).to eq ["1", "1", "15px"]
+    end
+  end
+
+  requirement "--help を渡すと、talk は、--question の書き方と、番号の数え方を出す" do
+    it "show と turn の番号の数え方と、0 の意味を出す" do
+      expect(talk("", "--help").stdout).to include("--question number (show and turn)", "from 1", "0, or a question without a table")
+    end
+  end
+
   def code_blocks = page.scan(%r{<pre><code[^>]*>(.*?)</code></pre>}m).flatten
   def colored(kind, text) = %(<span style="color:var(--code-token-#{kind})">#{text}</span>)
   def text_of(block) = CGI.unescapeHTML(block.gsub(%r{</?span[^>]*>}, ""))

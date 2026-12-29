@@ -5,13 +5,14 @@ require_relative "shown_report"
 
 module Talk
   class Show
-    def initialize(path, browser: Browser.new)
+    def initialize(path, question: nil, browser: Browser.new)
       @report = ShownReport.new(path)
       @browser = browser
+      @question = question
     end
 
     def call
-      @browser.show(@report.page_url)
+      @browser.show(@report.url(@question))
       0
     rescue Failed, SystemCallError => e
       show_text(e.message)
