@@ -1,5 +1,5 @@
 require "fileutils"
-require "open3"
+require_relative "../talk/page"
 require_relative "failed"
 require_relative "file_kind"
 
@@ -8,20 +8,18 @@ module AgentFiles
     BIN_DIR = File.dirname(File.realpath(__FILE__))
     # 読ませる HTML の土台の CSS。足す時に写しの中（<style>）へ入れる。HTML は <link href="agent-files.css"> と書くだけでよい
     SHARED_CSS = File.join(BIN_DIR, "agent-files.css")
-    # comark の Markdown を、部品と CSS を中に入れた1枚の HTML に描く道具（node。npm ci は mise run agent-files-render）
-    RENDER = File.join(BIN_DIR, "render/render.mjs")
     SHARED_CSS_LINK = /<link\b[^>]*\bhref\s*=\s*(?:"agent-files\.css"|'agent-files\.css'|agent-files\.css(?=[\s>\/]))[^>]*>/i
 
     def initialize(dir)
       @dir = dir
     end
 
-    def needed?(file) = FileKind.comark?(file) || gone_after_restart?(file) || links_shared_css?(file)
+    def needed?(file) = FileKind.markdown?(file) || gone_after_restart?(file) || links_shared_css?(file)
 
     def make(file, now, title)
       FileUtils.mkdir_p(@dir)
       name = "#{now.strftime('%Y%m%d-%H%M%S-%L')}-#{File.basename(file)}"
-      return File.join(@dir, name.sub(/\.[^.]+\z/, ".html")).tap { File.write(it, render_comark(file, title)) } if FileKind.comark?(file)
+      return File.join(@dir, name.sub(/\.[^.]+\z/, ".html")).tap { File.write(it, render_markdown(file, title)) } if FileKind.markdown?(file)
       File.join(@dir, name).tap do |target|
         FileKind.html?(file) ? File.write(target, with_shared_css_inside(File.read(file).scrub)) : FileUtils.cp(file, target)
       end
@@ -51,11 +49,10 @@ module AgentFiles
     # 写しの HTML は外のファイルを読まない1枚にする（GitHub の PR・issue に付ける時もそのまま使える）
     def with_shared_css_inside(html) = html.sub(SHARED_CSS_LINK) { "<style>#{File.read(SHARED_CSS)}</style>" }
 
-    def render_comark(file, title)
-      raise Failed, "run mise run agent-files-render first (no #{File.dirname(RENDER)}/node_modules)" unless File.directory?(File.join(File.dirname(RENDER), "node_modules"))
-      html, error, status = Open3.capture3("node", RENDER, file, title, SHARED_CSS)
-      raise Failed, "could not draw #{file}: #{error.strip}" unless status.success?
-      html
+    def render_markdown(file, title)
+      Talk::Page.new(title:, body: File.read(file, encoding: "UTF-8").scrub, title_heading: false, place_tables: false).render.html
+    rescue Talk::Failed => e
+      raise Failed, e.message
     end
   end
 end

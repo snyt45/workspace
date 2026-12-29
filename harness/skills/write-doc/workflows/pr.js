@@ -1,10 +1,10 @@
 export const meta = {
   name: 'pr',
-  description: 'PR の説明を、差分から事実を集めて pr の型で書き（中身は write-doc に任せる）、同じ中身を1枚にした comark の md も作る',
+  description: 'PR の説明を、差分から事実を集めて pr の型で書き（中身は write-doc に任せる）、同じ中身を1枚にした md も作る',
   whenToUse: 'PR の説明を書く・書き直すとき。呼ぶ側は、リポジトリの場所と比べる先のブランチを渡す。テストの結果や今の本文は、持っていれば渡す。返り値の onePage（md のパス）を PR の Artifacts に付ける手順は write-doc スキルの pr-artifact.md',
   phases: [
     { title: 'Write Doc', detail: 'pr の型の骨組みと、差分から集める事実の一覧を write-doc に渡す' },
-    { title: 'One Pager', detail: '仕上がった説明だけから、カード・表・図の comark の md を1枚書く（調べ直さない）' },
+    { title: 'One Pager', detail: '仕上がった説明だけから、見出し・表・番号の md を1枚書く（調べ直さない）' },
   ],
 }
 

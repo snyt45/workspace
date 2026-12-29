@@ -27,8 +27,9 @@ module AgentFiles
         agent-files add [--from <name>] <file> <title>
                                                        add a line to the history (the same file moves to the top)
                                                        and print the path that is opened later (the copy, if one is made).
-                                                       A comark Markdown file (.md, .markdown) is drawn to one HTML file (comark-ui
-                                                       parts and Mermaid, the CSS inside, no outside file) and the copy is opened later.
+                                                       A Markdown file (.md, .markdown) is drawn to one HTML file (the talk
+                                                       report look: headings, tables, colored code; the CSS inside, no
+                                                       outside file) and the copy is opened later.
                                                        A file under /tmp is copied now and the copy is opened later
                                                        (/tmp is gone after a restart); add it again after changing it.
                                                        HTML that links agent-files.css gets the shared look: it is copied
@@ -36,7 +37,7 @@ module AgentFiles
           --from <name>  who showed it (the agent's name). Left out, it is the name of this herdr-app terminal (hc get), or "-"
         agent-files from-reply                         for the Stop hook: read its JSON on stdin and add the files on their own lines
                                                        (a leading "- " and backquotes around them removed; inside code blocks not read).
-                                                       Add a file the history has no line for (title: comark Markdown's first "# " heading,
+                                                       Add a file the history has no line for (title: Markdown's first "# " heading,
                                                        HTML's <title>, else the file name). If it has one, add it again with the same title
                                                        and name only when the line has a copy that is gone or out of date.
                                                        Prints nothing. A missing file, a folder, and the copies here are skipped.

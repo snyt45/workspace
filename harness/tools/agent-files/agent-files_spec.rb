@@ -223,22 +223,74 @@ RSpec.part do
     end
   end
 
-  requirement "comark の Markdown を add すると、agent-files は、図と部品を描き、題をエスケープした、外を読まない HTML を写す" do
-    it "Mermaid の図と部品を描き、リンクは残し、外へ通信せず、外を読まない決まりと、エスケープした題を入れる" do
+  requirement "Markdown を add すると、agent-files は、talk の報告の本文と同じ描き方の HTML を1枚写す" do
+    it "報告のページと同じ CSS で見出し・表・色付きのコードを描き、題を見出しにせず、外へ通信せずに外を読まない決まりを入れる" do
       sandbox.write("requests", "")
-      markdown = "# 見本\n\n本文の1行と[資料](https://docs.example.com/a)。\n\n::card-group\n:::card{title=\"カード\"}\n中身\n:::\n::\n\n```mermaid\nflowchart LR\n  A --> B\n```\n"
+      markdown = "# 見本\n\n本文の1行と[資料](https://docs.example.com/a)。\n\n## 節\n\n| 列 | 中身 |\n|---|---|\n| 一 | 二 |\n\n```ruby\ndef a = 1\n```\n"
       sandbox.write("work/page.md", markdown)
       files = Dir.children(work).sort
       env = { "NODE_OPTIONS" => "--import=file://#{fake_network}", "FAKE_NETWORK_LOG" => sandbox.path("requests") }
-      copy = agent_files("add", "page.md", "見本", env:).stdout.chomp
+      copy = agent_files("add", "page.md", "<b>&", env:).stdout.chomp
       html = File.read(copy)
-      expect(html).to include("<svg", "<title>見本</title>", "color-scheme: light dark", 'href="https://docs.example.com/a"', ">資料<")
-      expect(html).not_to include("<img")
+      expect(copy).to start_with("#{reads}/").and end_with("-page.html")
+      expect(html).to include(File.read(File.join(Sandbox::DOTFILES, "harness/tools/talk/style.css")), '<div class="talk-body">')
+      expect(html).to include("<h1>見本</h1>", "<h2>節</h2>", "<table>", '<span style="color:var(--code-token-keyword)">def</span>',
+                              'href="https://docs.example.com/a"', ">資料<")
+      expect(html).to include("<title>&lt;b&gt;&amp;</title>")
+      expect(html).not_to include('<h1 class="talk-title">', "<main>")
+      expect(html.scan("<h1").size).to eq 1
       expect(html).to include(%(<meta http-equiv="Content-Security-Policy" content="default-src 'none';))
       expect(sandbox.read("requests")).to eq ""
       expect(Dir.children(work).sort).to eq files
-      escaped = agent_files("add", "note.md", "<b>&").stdout.chomp
-      expect(File.read(escaped)).to include("<title>&lt;b&gt;&amp;</title>")
+    end
+  end
+
+  requirement "comark の部品の記号を使った Markdown を add すると、agent-files は、記号と属性と中の文字を文字として残す" do
+    it "カードの記号・属性・中身と注記の印を消さずに文字として出す" do
+      markdown = "::card-group\n:::card{title=\"カード\"}\n中身\n:::\n::\n\n> [!NOTE]\n> 注記\n"
+      sandbox.write("work/parts.md", markdown)
+      html = File.read(agent_files("add", "parts.md", "部品").stdout.chomp)
+      expect(html).to include("::card-group", ":::card{title=&quot;カード&quot;}", "中身", ":::", "[!NOTE]", "注記")
+      expect(html).not_to include("<svg")
+    end
+  end
+
+  requirement "mermaid の fence と HTML のタグがある Markdown を add すると、agent-files は、図を描かず文字として出す" do
+    it "fence の中の文をコードとして出し、HTML のタグを文字のままにする" do
+      markdown = "```mermaid\nflowchart LR\n  A --> B\n```\n\n<div id=\"x\">タグ</div>\n"
+      sandbox.write("work/raw.md", markdown)
+      html = File.read(agent_files("add", "raw.md", "生").stdout.chomp)
+      expect(html).to include(%(<pre><code class="language-mermaid">flowchart LR), "A --&gt; B", "&lt;div id=&quot;x&quot;&gt;タグ&lt;/div&gt;")
+      expect(html).not_to include("<svg", '<div id="x">')
+    end
+  end
+
+  requirement "先頭の列が「場所」の表がある Markdown を add すると、agent-files は、場所のファイルを読まず表のまま出す" do
+    it "無いファイルの行があっても失敗せず、表をそのまま書く" do
+      markdown = "| 場所 | 何を |\n|---|---|\n| missing.rb:1 | 入口 |\n"
+      sandbox.write("work/places.md", markdown)
+      result = agent_files("add", "places.md", "場所")
+      expect(result.exit_code).to eq(0), result.stderr
+      html = File.read(result.stdout.chomp)
+      expect(html).to include("<table>", "missing.rb:1", "入口")
+      expect(html).not_to include("<details", "読む順", "data-talk-places")
+    end
+  end
+
+  requirement "描く部品が入っていない場合、agent-files は、入れるためのコマンドを出して失敗する" do
+    it "部品の無い置き場の agent-files で Markdown を add すると、mise のコマンドを出して写しを作らない" do
+      copy = sandbox.folder("copy/harness/tools")
+      %w[talk lib].each { FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools", it), copy) }
+      FileUtils.mkdir_p(File.join(copy, "agent-files"))
+      Dir.children(File.join(Sandbox::DOTFILES, "harness/tools/agent-files")).reject { it == "render" }.each do |entry|
+        FileUtils.cp_r(File.join(Sandbox::DOTFILES, "harness/tools/agent-files", entry), File.join(copy, "agent-files", entry))
+      end
+      sandbox.write("work/page.md", "# 題\n")
+      result = sandbox.run([File.join(copy, "agent-files/agent-files"), "add", "page.md", "題"],
+                           env: { "XDG_STATE_HOME" => state, "TALK_ROOT" => talk_root, "HC_TERMINAL_ID" => nil }, chdir: work)
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("markdown-exit", "mise -C #{sandbox.path('copy')} run agent-files-render")
+      expect(history).to eq []
     end
   end
 

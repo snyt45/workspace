@@ -20,11 +20,13 @@ module Talk
     FONT = STYLE.match(/font:(?<size>\d+px)\S* "(?<name>[^"]+)"/).then { "#{it[:name]} #{it[:size]}" }
     COLORS = STYLE[/:root\{(.*?)\}/, 1].scan(/--[\w-]+/).join(" ")
 
-    def initialize(title:, body:, html_file: nil, questions: [])
+    def initialize(title:, body:, html_file: nil, questions: [], title_heading: true, place_tables: true)
       @title = title
       @body = body
       @html_file = html_file && File.expand_path(html_file)
       @questions = questions
+      @title_heading = title_heading
+      @place_tables = place_tables
     end
 
     def render
@@ -32,7 +34,7 @@ module Talk
       evidence = evidence_of(@questions)
       excerpts = evidence.map { |items| items&.excerpts }
       requests = excerpts.compact.flatten.compact.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
-      places = PlaceTables.new
+      places = @place_tables ? PlaceTables.new : nil
       rendered = Markdown.render(@body, html: embed(source), source:, evidence: requests, tables: places)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
@@ -40,14 +42,17 @@ module Talk
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
         "{{questions}}" => QuestionTables.new(@questions, evidence: shown_evidence(evidence, excerpts, rendered.evidence)).to_html,
+        "{{heading}}" => title_heading,
         "{{text_width}}" => TEXT_WIDTH.to_s,
         "{{html}}" => html_part(rendered.html),
-        "{{body}}" => places.to_html(rendered.markdown, rendered.table_evidence),
+        "{{body}}" => places ? places.to_html(rendered.markdown, rendered.table_evidence) : rendered.markdown,
       }
       Rendered.new(File.read(TEMPLATE).gsub(Regexp.union(values.keys), values), rendered.source)
     end
 
     private
+
+    def title_heading = @title_heading ? %(<h1 class="talk-title">#{CGI.escapeHTML(@title)}</h1>) : ""
 
     def read_source = @html_file ? Fragment.read(@html_file) : ""
 
