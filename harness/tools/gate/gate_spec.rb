@@ -64,6 +64,7 @@ class GateWorld < Sandbox
   end
 end
 RSpec.part do
+  TERMINAL = { "HC_TERMINAL_ID" => "T1" }
   let(:world) { GateWorld.new }
   after { world.cleanup }
   def repo = world.repo
@@ -141,6 +142,113 @@ RSpec.part do
       expect(usage.stderr).to include("usage: gate plan <plan.yml>")
       expect(File.exist?(world.path("ai/plan.prompt"))).to be false
       expect(File.exist?(state_path)).to be false
+    end
+  end
+  requirement "gate は、plan がひな形を書くと、計画中を画面に出してラベルに残す" do
+    it "1行で出し、ラベルを外さない" do
+      world.fake_command("hc")
+      written = world.gate("plan", "../new.yml", env: TERMINAL)
+      expect(written.stderr).to eq "progress 計画中\n"
+      expect(world.calls("hc")).to eq [%w[label T1 gate=計画中]]
+    end
+  end
+  requirement "gate は、end-planning では、ラベルが計画中の時だけ外し、いつも成功で終わる" do
+    it "計画中なら外し、ほかの文は残す" do
+      labels = ["計画中", "テスト中"].map do |label|
+        world.fake_command("hc", replies: { "get T1 --json" => { labels: { gate: label } }.to_json })
+        world.gate("end-planning", env: TERMINAL).exit_code
+      end
+      expect(labels).to eq [0, 0]
+      expect(world.calls("hc")).to eq [%w[get T1 --json], %w[label T1 gate=], %w[get T1 --json]]
+    end
+
+    it "git の外、端末の外、読めないラベルでも、何も書かずに成功で終わる" do
+      world.fake_command("hc", exit_code: 1)
+      outside = world.gate("end-planning", at: world.path("ai"))
+      expect(world.calls("hc")).to eq []
+      unreadable = world.gate("end-planning", env: TERMINAL)
+      world.fake_command("hc", replies: { "get T1 --json" => "[" })
+      broken = world.gate("end-planning", env: TERMINAL)
+      expect([outside, unreadable, broken].map { [it.exit_code, it.output] }).to eq [[0, ""]] * 3
+      expect(world.calls("hc").map(&:first)).to eq %w[get get]
+    end
+  end
+  requirement "gate は、plan のレビューの間、計画のレビュー中を画面とラベルに出して外す" do
+    it "通る時も落ちる時も外し、レビューを始めない時は出さない" do
+      world.fake_command("hc")
+      passed = world.gate("plan", "../app.yml", env: TERMINAL)
+      world.write("ai/plan.fail", "broken")
+      broken = world.gate("plan", "../doc.yml", env: TERMINAL)
+      world.write("app.yml", "title: 題\n")
+      short = world.gate("plan", "../app.yml", env: TERMINAL)
+      expect([passed, broken, short].map(&:exit_code)).to eq [0, 1, 1]
+      expect(passed.stderr).to eq "progress 計画のレビュー中\n"
+      expect(world.calls("hc")).to eq [%w[label T1 gate=計画のレビュー中], %w[label T1 gate=]] * 2
+    end
+  end
+  requirement "gate は、merge の間の段を画面とラベルに出して外す" do
+    def merge_after_main_moved(check)
+      world.fake_command("hc")
+      prepare_merge(rules: "  - run: #{check}\n    when: app/**\n")
+      commit_in(side = add_side)
+      move_main
+      world.gate("merge", "side", env: TERMINAL)
+    end
+
+    it "検査の間だけ、取り込み前のテスト中に替える" do
+      result = merge_after_main_moved("\"true\"")
+      texts = ["main へ取り込み中", "取り込み前のテスト中", "main へ取り込み中"]
+      expect(result.exit_code).to eq(0), result.output
+      expect(result.stderr.lines(chomp: true).grep(/\Aprogress /)).to eq texts.map { "progress #{it}" }
+      expect(world.calls("hc").map(&:last)).to eq [*texts, ""].map { "gate=#{it}" }
+    end
+
+    it "検査が落ちても、途中で止められても、ラベルを外す" do
+      merged = merge_after_main_moved("test ! -e ../stop || kill -INT $PPID; test ! -e ../fail")
+      expect(merged.exit_code).to eq 0
+      %w[fail stop].each do |switch|
+        FileUtils.rm_f(world.path("fail"))
+        world.write(switch, "")
+        world.write("side/app/a.txt", "#{switch}\n")
+        world.git(world.path("side"), "commit", "-q", "-m", switch, "app/a.txt")
+        expect(world.gate("merge", "side", env: TERMINAL).exit_code).not_to eq 0
+        expect(world.calls("hc").last).to eq %w[label T1 gate=]
+      end
+    end
+  end
+  requirement "gate は、before-push の間、push 前のテスト中を画面とラベルに出して外す" do
+    it "通る時も、落ちる時も、途中で止められた時も外す" do
+      world.fake_command("hc")
+      codes = ["\"true\"", "\"false\"", "kill -INT $PPID"].map do |step|
+        world.write("repo/.gate", "push:\n  before:\n    - #{step}\n")
+        result = world.gate("before-push", env: TERMINAL)
+        expect(result.stderr).to include("progress push 前のテスト中")
+        result.exit_code == 0
+      end
+      expect(codes).to eq [true, false, false]
+      expect(world.calls("hc")).to eq [["label", "T1", "gate=push 前のテスト中"], %w[label T1 gate=]] * 3
+    end
+  end
+  requirement "gate は、plan と before-push では、端末の外とラベルを書けない時も合否を変えない" do
+    it "端末の外では hc を呼ばず、書けなくても成功で終わる" do
+      world.write("repo/.gate", "push:\n  before:\n    - \"true\"\n")
+      world.fake_command("hc", exit_code: 1)
+      outside = [world.gate("plan", "../app.yml"), world.gate("before-push")]
+      expect(world.calls("hc")).to eq []
+      inside = [world.gate("plan", "../app.yml", env: TERMINAL), world.gate("before-push", env: TERMINAL)]
+      expect([*outside, *inside].map(&:exit_code)).to eq [0] * 4
+    end
+  end
+  requirement "gate は、start、ok、abort、log、tests では、ラベルを読まず、書かない" do
+    it "hc を呼ばない" do
+      world.fake_command("hc")
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      world.gate("start", "../app.yml", env: TERMINAL)
+      world.gate("abort", env: TERMINAL)
+      open_and_change
+      world.gate("check")
+      %w[ok log tests].each { expect(world.gate(it, env: TERMINAL).exit_code).to eq 0 }
+      expect(world.calls("hc")).to eq []
     end
   end
   requirement "gate は、開いている間は2つ目の start を断り、開いていない間は check と ok を断る" do
@@ -1169,7 +1277,7 @@ RSpec.part do
       unknown = world.gate("unknown")
       check = world.gate("check", "--unknown")
       log = world.gate("log", "a", "b")
-      expect([unknown.exit_code, unknown.stderr]).to eq [1, "gate: usage: gate plan|start|check|ok|abort|log|merge|before-push|tests (gate --help)\n"]
+      expect([unknown.exit_code, unknown.stderr]).to eq [1, "gate: usage: gate plan|start|check|ok|abort|log|merge|before-push|tests|end-planning (gate --help)\n"]
       expect([check.exit_code, check.stderr]).to eq [1, "gate: usage: gate check [--approve-comments]\n"]
       expect([log.exit_code, log.stderr]).to eq [1, "gate: usage: gate log [<commit>]\n"]
       expect(attempts).to eq []

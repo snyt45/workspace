@@ -1,56 +1,56 @@
-class Gate::Progress
-  BOTH = "テスト・レビュー中"
-  TESTS = "テスト中"
-  REVIEW = "レビュー中"
+require_relative "../lib/hc"
+require_relative "screen"
+require_relative "work"
 
-  def initialize(screen, terminal: ENV["HC_TERMINAL_ID"].to_s)
+class Gate::Progress
+  PLANNING = "計画中"
+
+  def initialize(screen = Gate::Screen.new, terminal: ENV["HC_TERMINAL_ID"].to_s)
     @screen = screen
     @terminal = terminal
-    @running = []
-    @active = false
-    @lock = Mutex.new
+    @shown = false
   end
 
-  def start
-    @lock.synchronize do
-      @active = true
-      @running = %i[tests review]
-      show
-    end
+  def during(text)
+    show(text)
+    yield
+  ensure
+    clear
   end
 
-  def done(part)
-    @lock.synchronize do
-      return unless @active
-      @running.delete(part)
-      show unless @running.empty?
-    end
+  def show(text)
+    @shown = true
+    @screen.progress(text)
+    write_label(text)
   end
 
   def clear
-    @lock.synchronize do
-      return unless @active
-      @active = false
-      write_label("gate=")
-    end
+    return unless @shown
+    @shown = false
+    write_label("")
+  end
+
+  def keep_planning
+    @screen.progress(PLANNING)
+    write_label(PLANNING)
+  end
+
+  def clear_planning
+    write_label("") if label == PLANNING
   end
 
   private
 
-  def show
-    text = message
-    @screen.progress(text)
-    write_label("gate=#{text}")
-  end
-
-  def message
-    return BOTH if @running.size == 2
-    @running.include?(:tests) ? TESTS : REVIEW
-  end
-
-  def write_label(value)
+  def label
     return if @terminal.empty?
-    system("hc", "label", @terminal, value, out: File::NULL, err: File::NULL)
+    Hc.json("get", @terminal, "--json", err: File::NULL).dig("labels", "gate")
+  rescue StandardError
+    nil
+  end
+
+  def write_label(text)
+    return if @terminal.empty?
+    system("hc", "label", @terminal, "gate=#{text}", out: File::NULL, err: File::NULL)
   rescue SystemCallError
     false
   end

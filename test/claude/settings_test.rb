@@ -46,3 +46,17 @@ describe "Claude Code が起動するコマンドに渡す env" do
     assert_includes run_with(env_for_user, *command).output, "127.0.0.1:1"
   end
 end
+
+describe "Claude Code の Stop の hook" do
+  settings = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json")))
+  command = settings.dig("hooks", "Stop").flat_map { it["hooks"] }.map { it["command"] }.find { it.end_with?(" end-planning") }
+
+  let(:sandbox) { Sandbox.new }
+  after { sandbox.cleanup }
+
+  it "計画中のラベルを外すコマンドは、git と herdr の外でも、何も出さずに成功する" do
+    File.symlink(Sandbox::DOTFILES, File.join(sandbox.folder("home"), ".dotfiles"))
+    result = sandbox.run(["sh", "-c", command], env: { "HOME" => sandbox.path("home"), "HC_TERMINAL_ID" => nil })
+    assert_equal [true, ""], [result.success?, result.output]
+  end
+end

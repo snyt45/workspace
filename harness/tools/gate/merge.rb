@@ -1,14 +1,27 @@
 require "shellwords"
 require_relative "../lib/worktree_list"
+require_relative "progress"
 require_relative "tick"
 require_relative "work"
 
 class Gate::Merge
-  def initialize(work) = (@main, @dotgate, @log = work, work.dotgate, work.records.merge_log)
+  MERGING = "main へ取り込み中"
+  TESTING = "取り込み前のテスト中"
+
+  def initialize(work)
+    @main, @dotgate, @log = work, work.dotgate, work.records.merge_log
+    @progress = Gate::Progress.new
+  end
 
   def call(branch)
     raise Gate::Failed, Gate::Dotgate::NO_BEFORE_PUSH if @dotgate.before_push_steps.empty?
     @branch = branch
+    @progress.during(MERGING) { merge }
+  end
+
+  private
+
+  def merge
     stage("start") { find_checkouts }
     stage("check") { check_ready }
     stage("rebase") { rebase_on_target }
@@ -18,8 +31,6 @@ class Gate::Merge
     @dotgate.cleanup_steps.each { |command| stage(command) { run(@main.repo.dir, *Shellwords.split(command), @branch) } }
     puts "merged: #{@merged}"
   end
-
-  private
 
   def stage(name)
     yield
@@ -68,7 +79,11 @@ class Gate::Merge
 
   def check_rebased
     paths = Change.new(@side.repo, from: @target, tree: @tested).paths
-    @dotgate.checks(paths).each_key { |command| stage(command) { expect_success(*@dotgate.run(command, paths, at: @side.repo.dir)) } }
+    commands = @dotgate.checks(paths).keys
+    return if commands.empty?
+    @progress.show(TESTING)
+    commands.each { |command| stage(command) { expect_success(*@dotgate.run(command, paths, at: @side.repo.dir)) } }
+    @progress.show(MERGING)
   end
 
   def fast_forward

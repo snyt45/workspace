@@ -1,6 +1,7 @@
 require "fileutils"
 require_relative "../review/plan_review"
 require_relative "plan_file"
+require_relative "progress"
 require_relative "work"
 
 class Gate::PlanCheck
@@ -13,7 +14,12 @@ class Gate::PlanCheck
   }
   TEMPLATE = (Plan::TEXT_KEYS + Plan::LIST_KEYS).map { "# #{HINTS.fetch(it)}\n#{it}:\n" }.join
 
-  def initialize(work) = @work = work
+  REVIEWING = "計画のレビュー中"
+
+  def initialize(work)
+    @work = work
+    @progress = Gate::Progress.new
+  end
 
   def call(path)
     plan_file = Gate::PlanFile.new(path, @work)
@@ -27,10 +33,11 @@ class Gate::PlanCheck
     FileUtils.mkdir_p(File.dirname(file))
     File.write(file, TEMPLATE)
     puts "wrote an empty plan: #{file}", "fill in the keys, then run again: gate plan #{Shellwords.escape(file)}"
+    @progress.keep_planning
   end
 
   def reviewed(file, plan)
-    review = Review::PlanReview.new(plan:, repo: @work.repo, previous: @work.records.plan_review(file)).call
+    review = @progress.during(REVIEWING) { Review::PlanReview.new(plan:, repo: @work.repo, previous: @work.records.plan_review(file)).call }
     @work.records.keep_plan_review(file, review.to_h.merge("passed" => review.passed?))
     raise Gate::Failed, ["plan review found a required issue; not passed", *review.previous_lines, *review.required_lines].join("\n") unless review.passed?
     puts "passed: #{plan.title}", "plan: #{file}", review.previous_lines, review.optional_lines

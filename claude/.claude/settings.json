@@ -134,6 +134,11 @@
           },
           {
             "type": "command",
+            "command": "~/.dotfiles/harness/tools/gate/gate end-planning",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "~/.claude/statusline.rb reply-tokens",
             "timeout": 10
           }

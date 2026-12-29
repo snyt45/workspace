@@ -1,6 +1,6 @@
 require_relative "../review/diff_review"
 require_relative "comments"
-require_relative "progress"
+require_relative "check_progress"
 require_relative "screen"
 require_relative "work"
 
@@ -63,7 +63,7 @@ class Gate::Check
   end
 
   def checks_and_review_rows
-    @progress = Gate::Progress.new(@screen)
+    @progress = Gate::CheckProgress.new(Gate::Progress.new(@screen))
     @progress.start
     review = start_review
     checked = check_rows
