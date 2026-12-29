@@ -24,7 +24,7 @@ async function main() {
   const PLACE_HEADER = "場所";
   const highlighter = new Highlighter(modules);
   const markdownExit = createMarkdownExit({ html: false, highlight: (code, name) => highlighter.spans(code, name) });
-  markdownExit.renderer.rules.talk_place_row = (tokens, index) => `<tr data-talk-place="${tokens[index].meta}"></tr>`;
+  markdownExit.renderer.rules.talk_place_table = (tokens, index) => `<div data-talk-places="${tokens[index].meta}"></div>`;
 
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const lines = input[Symbol.asyncIterator]();
@@ -43,11 +43,11 @@ async function main() {
 
   async function placeTables(tokens, env, lines) {
     const found = findPlaceTables(tokens, env);
-    process.stdout.write(`${JSON.stringify({ tables: found.map(({ columns, rows }) => ({ columns, rows: rows.map((cells) => ({ cells })) })) })}\n`);
+    process.stdout.write(`${JSON.stringify({ tables: found.map(({ rows }) => ({ rows: rows.map((cells) => ({ cells })) })) })}\n`);
     const reply = await lines.next();
     if (reply.done) process.exit(1);
     const { tables = [], evidence = [] } = JSON.parse(reply.value);
-    applyPlaceRows(tokens, found, tables);
+    applyPlaceTables(tokens, found, tables);
     return evidence;
   }
 
@@ -73,34 +73,23 @@ async function main() {
   function readTable(tokens, start, end, env) {
     const header = [];
     const rows = [];
-    const ranges = [];
     let inHead = false;
-    let headStart = null;
-    let head = null;
     let current = null;
     for (let index = start + 1; index < end; index += 1) {
       const token = tokens[index];
-      if (token.type === "thead_open") {
-        inHead = true;
-        headStart = index;
-      } else if (token.type === "thead_close") {
-        inHead = false;
-        head = { start: headStart, end: index };
-      } else if (token.type === "tr_open") current = { start: index, end: index, cells: [] };
+      if (token.type === "thead_open") inHead = true;
+      else if (token.type === "thead_close") inHead = false;
+      else if (token.type === "tr_open") current = [];
       else if (token.type === "th_open" || token.type === "td_open") {
-        current.cells.push(readCell(tokens[index + 1], env));
+        current.push(readCell(tokens[index + 1], env));
         index += 2;
       } else if (token.type === "tr_close") {
-        current.end = index;
-        if (inHead) header.push(...current.cells);
-        else {
-          rows.push(current.cells);
-          ranges.push({ start: current.start, end: current.end });
-        }
+        if (inHead) header.push(...current);
+        else rows.push(current);
       }
     }
     if (header.length === 0 || header[0].text !== PLACE_HEADER) return null;
-    return { start, head, columns: header.length, rows, ranges };
+    return { start, end, rows };
   }
 
   function readCell(inline, env) {
@@ -111,19 +100,15 @@ async function main() {
     };
   }
 
-  function applyPlaceRows(tokens, found, transforms) {
+  function applyPlaceTables(tokens, found, transforms) {
     const edits = [];
     found.forEach((table, tableIndex) => {
       if (!transforms[tableIndex]) return;
-      tokens[table.start].attrJoin("class", "talk-place-table");
-      if (table.head) edits.push({ ...table.head, marker: null });
-      table.ranges.forEach((range, rowIndex) => {
-        const marker = new Token("talk_place_row", "tr", 0);
-        marker.meta = `${tableIndex}-${rowIndex}`;
-        edits.push({ ...range, marker });
-      });
+      const marker = new Token("talk_place_table", "div", 0);
+      marker.meta = String(tableIndex);
+      edits.push({ start: table.start, end: table.end, marker });
     });
     edits.sort((left, right) => right.start - left.start)
-      .forEach(({ start, end, marker }) => tokens.splice(start, end - start + 1, ...(marker ? [marker] : [])));
+      .forEach(({ start, end, marker }) => tokens.splice(start, end - start + 1, marker));
   }
 }

@@ -1251,42 +1251,52 @@ RSpec.part do
     end
   end
 
-  requirement "行の番号のあるファイルの根拠を、talk は、閉じた開閉の行に場所を出して書く" do
-    it "開いていない details の summary に、パスと行の番号を出す" do
+  requirement "行の番号のあるファイルの根拠を、talk は、件数だけの見出しの閉じた開閉1つにまとめて書く" do
+    it "開いていない details の summary に件数だけを書き、中に場所とコードを出す" do
       sandbox.write("src/sample.rb", "a = 1\nb = 2\nc = 3\n")
       table = evidence_table("src/sample.rb:2")
-      expect(table).to include("<details><summary><code>src/sample.rb:2</code></summary><pre><code>")
+      expect(table).to include("<details><summary>根拠 1件</summary><ul>", %(<p class="path">src/sample.rb:2</p><pre><code>))
       expect(table).not_to include("<details open")
     end
 
     it "名前が「コミット」で始まるファイルも、ファイルの根拠として読む" do
       sandbox.write("コミット規約.md", "a\n")
-      expect(evidence_table("コミット規約.md:1")).to include("<summary><code>コミット規約.md:1</code></summary>")
+      expect(evidence_table("コミット規約.md:1")).to include("<summary>根拠 1件</summary>", %(<p class="path">コミット規約.md:1</p>))
+    end
+
+    it "複数の根拠を、1つの開閉の中に書かれた順の並びで出す" do
+      sandbox.write("a.rb", "a = 1\n")
+      sandbox.write("b.rb", "b = 2\n")
+      table = evidence_table("a.rb:1、b.rb:1")
+      expect(table.scan("<details>").size).to eq 1
+      expect(table).to include("<summary>根拠 2件</summary>")
+      expect(table.index(%(<p class="path">a.rb:1</p>))).to be < table.index(%(<p class="path">b.rb:1</p>))
     end
   end
 
-  requirement "根拠の場所の後ろに（）で文がある場合、talk は、（）の文を場所より先に閉じた行に出す" do
-    it "（）の文を summary の先に置き、場所を後に置く" do
+  requirement "根拠の場所の後ろに（）で文がある場合、talk は、（）の文を場所より先に開閉の中に出す" do
+    it "（）の文を場所の前の行に置く" do
       sandbox.write("src/sample.rb", "a = 1\n")
       table = evidence_table("src/sample.rb:1（この行が入口）")
-      expect(table).to include("<summary>この行が入口 <code>src/sample.rb:1</code></summary>")
+      expect(table).to include("<li><p>この行が入口</p>", %(<p class="path">src/sample.rb:1</p><pre><code>))
     end
 
     it "（）の文に（）が入れ子でも、文を場所と分けて出す" do
       sandbox.write("src/sample.rb", "a = 1\n")
       table = evidence_table("src/sample.rb:1（呼び出し元（cli）の分）")
-      expect(table).to include("<summary>呼び出し元（cli）の分 <code>src/sample.rb:1</code></summary>")
+      expect(table).to include("<li><p>呼び出し元（cli）の分</p>", %(<p class="path">src/sample.rb:1</p>))
     end
   end
 
   requirement "（）の中に「、」がある場合も、talk は、根拠を（）の中で分けない" do
-    it "文の中の「、」を区切りにせず、2件の根拠として出す" do
+    it "文の中の「、」を区切りにせず、2件の根拠として並べる" do
       sandbox.write("a.rb", "a = 1\n")
       sandbox.write("b.rb", "b = 2\n")
       evidence = "a.rb:1（一つ目、の文）、b.rb:1（二つ目）"
       table = evidence_table(evidence)
-      expect(table.scan("<details>").size).to eq 2
-      expect(table).to include("<summary>一つ目、の文 <code>a.rb:1</code></summary>", "<summary>二つ目 <code>b.rb:1</code></summary>")
+      expect(table.scan("<li>").size).to eq 2
+      expect(table).to include("<li><p>一つ目、の文</p>", "<li><p>二つ目</p>")
+      expect(table.index("一つ目、の文")).to be < table.index("二つ目")
       expect(reports.last["questions"].first["evidence"]).to eq evidence
     end
   end
@@ -1386,33 +1396,39 @@ RSpec.part do
     page[%r{<div class="talk-body">.*}m]
   end
 
-  requirement "本文に先頭の列の見出しが「場所」の表がある場合、talk は、行の番号のあるファイルの行を開閉にする" do
-    it "開いていない details の summary に文と場所を出し、前後3行を番号と色付きで出す" do
+  requirement "本文に先頭の列の見出しが「場所」の表がある場合、talk は、表の代わりに件数だけの見出しの閉じた開閉1つを出す" do
+    it "閉じた details の中に、文・場所・前後3行のコードを枠線なしの並びで出す" do
       lines = (1..10).map { |number| number == 6 ? "def total = 1" : "value_#{number} = #{number}" }
       sandbox.write("src/order.rb", "#{lines.join("\n")}\n")
       body = body_section("| 場所 | 何を |", "|---|---|", "| `src/order.rb:6` | 入口の判定 |")
-      expect(body).to include(%(<table class="talk-place-table">), "<tbody>")
-      expect(body).not_to include("<thead>", "<th>")
-      expect(body).to include(%(<tr><td colspan="2"><details><summary>入口の判定 <code>src/order.rb:6</code></summary><pre><code>))
-      expect(body).not_to include("<details open")
+      expect(body).to include("<details><summary>読む順 1件</summary><ul><li>")
+      expect(body).not_to include("<table", "<thead>", "<th>", "<details open")
+      expect(body).to include(%(<p>入口の判定</p><p class="path">src/order.rb:6</p><pre><code>))
       expect(body.scan(%r{<span class="ln">(\d+)</span>}).flatten).to eq %w[3 4 5 6 7 8 9]
       expect(body).to include(%(<span class="l hit"><span class="ln">6</span>), "--code-token-keyword", "--code-token-constant")
+    end
+
+    it "見出しにファイルの名前と説明を書かず、表の行の数だけを書く" do
+      sandbox.write("src/order.rb", (1..10).map { "value_#{_1} = #{_1}" }.join("\n") + "\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:2 | 一 |", "| src/order.rb:8 | 二 |")
+      summary = body[%r{<summary>(.*?)</summary>}, 1]
+      expect(summary).to eq "読む順 2件"
     end
   end
 
   requirement "閉じた行に、talk は、2列目より後ろの欄の文を先に、場所を後に出す" do
-    it "複数の欄の文を並べた後に、パスと行の番号の code を置く" do
+    it "複数の欄の文を並べた後に、場所の行を置く" do
       sandbox.write("src/order.rb", "a = 1\nb = 2\nc = 3\n")
       body = body_section("| 場所 | 何を | メモ |", "|---|---|---|", "| src/order.rb:2 | 二番目 | メモ二 |")
-      expect(body).to include("<summary>二番目 メモ二 <code>src/order.rb:2</code></summary>")
+      expect(body).to include(%(<p>二番目 メモ二</p><p class="path">src/order.rb:2</p>))
     end
   end
 
   requirement "talk は、表の行を、書いた順に並べる" do
-    it "表に書いた行の順のまま details を並べる" do
+    it "表に書いた行の順のまま details の並びにする" do
       sandbox.write("src/order.rb", (1..10).map { "value_#{_1} = #{_1}" }.join("\n") + "\n")
       body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:2 | 一 |", "| src/order.rb:8 | 二 |")
-      expect(body.index("<summary>一 <code>src/order.rb:2</code>")).to be < body.index("<summary>二 <code>src/order.rb:8</code>")
+      expect(body.index(%(<p>一</p><p class="path">src/order.rb:2</p>))).to be < body.index(%(<p>二</p><p class="path">src/order.rb:8</p>))
     end
   end
 
@@ -1434,22 +1450,44 @@ RSpec.part do
     end
   end
 
-  requirement "開閉にする行と行の番号の無い行が同じ表にある場合、talk は、無い行を文と場所の文字で出す" do
-    it "行の番号の無い行を details にせず、文と場所の文字の1つのセルにする" do
+  requirement "開閉にする行と行の番号の無い行が同じ表にある場合、talk は、無い行を文と場所だけで出す" do
+    it "行の番号の無い行を、同じ開閉の中で文と場所の行にする" do
       sandbox.write("src/order.rb", "a = 1\n")
       body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |", "| `docs/note.md` | 説明 |")
       expect(body.scan("<details").size).to eq 1
-      expect(body).to include("<summary>入口 <code>src/order.rb:1</code></summary>")
-      expect(body).to include(%(<tr><td colspan="2">説明 <code>docs/note.md</code></td></tr>))
+      expect(body).to include("<summary>読む順 2件</summary>", %(<p>入口</p><p class="path">src/order.rb:1</p><pre><code>))
+      expect(body).to include(%(<li><p>説明</p><p class="path"><code>docs/note.md</code></p></li>))
     end
   end
 
-  requirement "場所の欄に行の番号のある場所と無い場所が混ざる場合、talk は、区切って出す" do
-    it "開閉の後に br で区切り、行の番号の無い場所を「、」でつなぐ" do
+  requirement "場所の欄に行の番号のある場所と無い場所が混ざる場合、talk は、文を1回だけ出して場所とコードを書いた順に並べる" do
+    it "行の文を1回にし、行の番号の無い場所はコードを付けずに順に並べる" do
       sandbox.write("src/order.rb", "a = 1\n")
       body = body_section("| 場所 | 何を |", "|---|---|", "| `src/order.rb:1`、`docs/note.md`、`other.md` | 説明 |")
       expect(body.scan("<details").size).to eq 1
-      expect(body).to include("</details><br>説明 docs/note.md、other.md</td>")
+      expect(body.scan("<li>").size).to eq 1
+      expect(body.scan("<p>説明</p>").size).to eq 1
+      expect(body.scan("<pre>").size).to eq 1
+      text = body[%r{<li>.*</li>}m]
+      expect(text).to include(%(<p>説明</p><p class="path">src/order.rb:1</p>))
+      expect(text).to include(%(</pre><p class="path">docs/note.md</p><p class="path">other.md</p></li>))
+    end
+  end
+
+  requirement "行の番号の無い行に書いた Markdown のリンクを、talk は、押せる形のまま開閉の中に出す" do
+    it "場所の欄のリンクを、エスケープせずにリンクのまま出す" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |", "| [PR #12](https://example.com/pull/12) | 変更の説明 |")
+      expect(body).to include(%(<li><p>変更の説明</p><p class="path"><a href="https://example.com/pull/12">PR #12</a></p></li>))
+    end
+  end
+
+  requirement "場所の欄が（）だけの行を、talk は、文に分けずに場所として1回だけ出す" do
+    it "（）の中の文を、文と場所に分けずに1行で出す" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |", "| （全体） | 説明 |")
+      expect(body).to include(%(<li><p>説明</p><p class="path">（全体）</p></li>))
+      expect(body).not_to include("全体</p><p")
     end
   end
 
@@ -1500,10 +1538,10 @@ RSpec.part do
     end
   end
 
-  requirement "--help を渡すと、talk は、見出しを「場所」にした表が開閉になる事と断る条件を出す" do
-    it "場所の表の開閉、別の作業場所の書き方、表で断る条件を出す" do
+  requirement "--help を渡すと、talk は、表と根拠が件数だけの開閉1つになる事と断る条件を出す" do
+    it "件数の開閉、別の作業場所の書き方、表で断る条件を出す" do
       help = talk("", "--help").stdout
-      expect(help).to include("見出しを「場所」にした表", "閉じた開閉の行", "別の作業場所のファイルは、絶対パスか ~/", "見つからない場所を全部書いて断る", "ファイルの行の数を書いて断る", "0か逆順")
+      expect(help).to include("見出しを「場所」にした表", "読む順 4件", "根拠 3件", "別の作業場所のファイルは、絶対パスか ~/", "見つからない場所を全部書いて断る", "ファイルの行の数を書いて断る", "0か逆順")
     end
   end
 
@@ -1517,12 +1555,18 @@ RSpec.part do
     end
   end
 
-  requirement "場所の欄に2つの行の番号を書いた行を、talk は、2つの開閉にする" do
-    it "2つの details を、書いた順に出し、前後3行のコードを付ける" do
+  requirement "場所の欄に2つの行の番号を書いた行を、talk は、文を1回だけ出して2つの場所とコードの組にする" do
+    it "1つの details の中で、文を1回にし、場所とコードの組を書いた順に並べる" do
       sandbox.write("src/order.rb", (1..10).map { "value_#{_1} = #{_1}" }.join("\n") + "\n")
       body = body_section("| 場所 | 何を |", "|---|---|", "| src/order.rb:2、src/order.rb:8 | 入口と出口 |")
-      expect(body.scan("<details").size).to eq 2
-      expect(body).to include("<summary>入口と出口 <code>src/order.rb:2</code></summary>", "<summary>入口と出口 <code>src/order.rb:8</code></summary>")
+      expect(body.scan("<details").size).to eq 1
+      expect(body.scan("<li>").size).to eq 1
+      expect(body.scan("<p>入口と出口</p>").size).to eq 1
+      expect(body.scan("<pre>").size).to eq 2
+      item = body[%r{<li>.*</li>}m]
+      expect(item).to include(%(<p>入口と出口</p><p class="path">src/order.rb:2</p><pre><code>))
+      expect(item.index("src/order.rb:2")).to be < item.index("src/order.rb:8")
+      expect(item).to include(%(</pre><p class="path">src/order.rb:8</p>))
     end
   end
 
@@ -1547,26 +1591,49 @@ RSpec.part do
     it "U+2028を含む本文とコードで、報告を断らずに書く" do
       sandbox.write("src/order.rb", "a = \"\u2028\"\n")
       body = body_section("行\u2028の続き", "", "| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |")
-      expect(body).to include("<summary>入口 <code>src/order.rb:1</code></summary>")
+      expect(body).to include("<summary>読む順 1件</summary>", %(<p>入口</p><p class="path">src/order.rb:1</p>))
     end
   end
 
-  requirement "長い行のコードを開いても、talk は、本文の表をページの幅に収める" do
-    it "本物の Chrome で、長い行を開いた表の幅とページの幅が本文の幅を超えない" do
+  requirement "開閉の中のコードの枠と書かれた行の背景を、talk は、手本の色で出す" do
+    it "本物の Chrome で、開閉の中のコードだけ緑がかった暗い色にし、本文のコードは今の色のままにする" do
+      sandbox.write("src/order.rb", "a = 1\n")
+      written(markdown("# 題", "", "```ruby", "a = 1", "```", "", "| 場所 | 何を |", "|---|---|", "| src/order.rb:1 | 入口 |"))
+      probe = <<~JS
+        <script>
+        addEventListener("load", () => {
+          document.querySelector(".talk-body details").open = true
+          const code = document.querySelector(".talk-body details pre")
+          const hit = document.querySelector(".talk-body details .hit")
+          const plain = document.querySelector(".talk-body > pre")
+          document.body.dataset.code = getComputedStyle(code).backgroundColor
+          document.body.dataset.hit = getComputedStyle(hit).backgroundColor
+          document.body.dataset.plain = getComputedStyle(plain).backgroundColor
+        })
+        </script></body>
+      JS
+      dom = dom_of(page.sub("</body>", probe))
+      expect(dom).to include('data-code="rgb(29, 35, 33)"', 'data-hit="rgb(74, 64, 20)"', 'data-plain="rgb(27, 20, 15)"')
+    end
+  end
+
+  requirement "長い行のコードを開いても、talk は、コードの枠の中だけを横に動かせるようにし、ページの幅を広げない" do
+    it "本物の Chrome で、長い行を開いたコードの枠が横に動き、ページの幅は画面の幅を超えない" do
       sandbox.write("src/long.rb", "value = #{'a' * 400}\n")
       written(markdown("# 題", "", "| 場所 | 何を |", "|---|---|", "| src/long.rb:1 | 長い行 |"))
       probe = <<~JS
         <script>
         addEventListener("load", () => {
           document.querySelector(".talk-body details").open = true
-          const table = document.querySelector(".talk-body .talk-place-table")
-          document.body.dataset.fit = String(table.getBoundingClientRect().width <= document.body.clientWidth)
+          const pre = document.querySelector(".talk-body details pre")
+          document.body.dataset.scrolls = String(pre.scrollWidth > pre.clientWidth)
+          document.body.dataset.overflow = getComputedStyle(pre).overflowX
           document.body.dataset.page = String(document.documentElement.scrollWidth <= document.documentElement.clientWidth)
         })
         </script></body>
       JS
       dom = dom_of(page.sub("</body>", probe))
-      expect(dom).to include('data-fit="true"', 'data-page="true"')
+      expect(dom).to include('data-scrolls="true"', 'data-overflow="auto"', 'data-page="true"')
     end
   end
 end

@@ -56,16 +56,10 @@ module Talk
     end
 
     def evidence_html(number)
-      items = (@evidence[number - 1] || []).map { |shown| evidence_item(shown) }
-      items.each_with_index.map do |(html, block), index|
-        previous = index.positive? ? items[index - 1] : nil
-        "#{previous && !previous[1] && !block ? '<br>' : ''}#{html}"
-      end.join
-    end
-
-    def evidence_item(shown)
-      return [marked(shown.entry.written), false] unless shown.excerpt
-      [EvidenceHtml.new(shown).details, true]
+      shown = @evidence[number - 1] || []
+      return shown.map { |item| marked(item.entry.written) }.join("<br>") if shown.none?(&:excerpt)
+      items = shown.map { |item| EvidenceHtml::Item.new(text_html: nil, places: [item]) }
+      EvidenceHtml.new("根拠 #{shown.size}件", items).details
     end
 
     def why(text)

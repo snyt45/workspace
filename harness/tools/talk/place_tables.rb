@@ -1,14 +1,13 @@
-require "cgi/escape"
 require_relative "evidence"
 require_relative "evidence_html"
 
 module Talk
   class PlaceTables
-    MARKER = /<tr data-talk-place="(\d+)-(\d+)"><\/tr>/
+    MARKER = /<div data-talk-places="(\d+)"><\/div>/
 
-    Row = Data.define(:cells, :entries, :others, :excerpts)
-    Table = Data.define(:columns, :rows) do
-      def transformed? = rows.any? { |row| row.entries.any? }
+    Row = Data.define(:cells, :entries, :excerpts)
+    Table = Data.define(:rows) do
+      def transformed? = rows.any? { |row| row.entries.any?(&:lines) }
     end
 
     def initialize
@@ -26,24 +25,22 @@ module Talk
       shown_lines = highlighted.to_a.each
       html.gsub(MARKER) do
         table = @tables.fetch(Regexp.last_match(1).to_i)
-        row = table.rows.fetch(Regexp.last_match(2).to_i)
-        %(<tr><td colspan="#{table.columns}">#{replacement(row, shown_lines)}</td></tr>)
+        details(table, shown_lines)
       end
     end
 
     private
 
     def read_table(info)
-      rows = info.fetch("rows").map { |row| read_row(row.fetch("cells")) }
-      Table.new(columns: info.fetch("columns"), rows:)
+      Table.new(rows: info.fetch("rows").map { |row| read_row(row.fetch("cells")) })
     end
 
     def read_row(cells)
       entries = Evidence.new(cells.first.fetch("text")).entries
-      Row.new(cells:, entries: entries.select(&:lines), others: entries.reject(&:lines), excerpts: nil)
+      Row.new(cells:, entries:, excerpts: nil)
     end
 
-    def toggle_entries = @tables.flat_map { |table| table.rows.flat_map(&:entries) }
+    def toggle_entries = @tables.flat_map { |table| table.rows.flat_map { |row| row.entries.select(&:lines) } }
 
     def attach_excerpts
       @tables = @tables.map do |table|
@@ -56,31 +53,29 @@ module Talk
       all_excerpts.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
     end
 
-    def all_excerpts = @tables.flat_map { |table| table.rows.flat_map(&:excerpts) }
+    def all_excerpts = @tables.flat_map { |table| table.rows.flat_map(&:excerpts) }.compact
 
-    def replacement(row, shown_lines)
-      return plain_text(row) if row.entries.empty?
-      details = row.entries.zip(row.excerpts).map do |entry, excerpt|
-        shown = Evidence::Shown.new(entry:, excerpt:, highlighted: shown_lines.next)
-        EvidenceHtml.new(shown, prefix: text_of(row)).details
+    def details(table, shown_lines)
+      items = table.rows.map do |row|
+        places = row.entries.any?(&:lines) ? shown_places(row, shown_lines) : [cell_place(row)]
+        EvidenceHtml::Item.new(text_html: text_of(row), places: places.compact)
       end
-      details << plain_others(row) unless row.others.empty?
-      details.join("<br>")
+      EvidenceHtml.new("読む順 #{table.rows.size}件", items).details
     end
 
-    def plain_text(row)
-      [text_of(row), row.cells.first.fetch("html").strip].reject(&:empty?).join(" ")
+    def shown_places(row, shown_lines)
+      row.entries.zip(row.excerpts).map do |entry, excerpt|
+        Evidence::Shown.new(entry:, excerpt:, highlighted: excerpt && shown_lines.next)
+      end
     end
 
-    def plain_others(row)
-      places = row.others.map { |entry| escape(entry.written) }.join("、")
-      [text_of(row), places].reject(&:empty?).join(" ")
+    def cell_place(row)
+      html = row.cells.first.fetch("html").strip
+      EvidenceHtml::HtmlPlace.new(html:) unless html.empty?
     end
 
     def text_of(row)
       row.cells.drop(1).map { |cell| cell.fetch("html").strip }.reject(&:empty?).join(" ")
     end
-
-    def escape(text) = CGI.escapeHTML(text)
   end
 end
