@@ -7,7 +7,7 @@ module Commit
   class Cli
     USAGE = "hook - guardrails/commit の hook。gate を通らない git commit を止め、main への push は確認を出す"
 
-    GATE_STEPS = "This repository commits through gate: open it with gate start, verify with gate check, commit with gate ok"
+    GATE_STEPS = "This repository commits through gate: review the plan with gate plan, open it with gate start, verify with gate check, commit with gate ok"
 
     def initialize(hook)
       @hook = hook

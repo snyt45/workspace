@@ -20,7 +20,7 @@
 番号は図の番号。7 の後は、リポジトリで道が分かれる。仕事のリポジトリは、main の作業場所の `.gate` に `push` の `before` が無いリポジトリを指す。
 
 1. 依頼する（ユーザー）
-2. 計画を開く（lead）: 計画を YAML（title・purpose・spec・scope・design）で書き、worktree を作って `gate start <計画.yml>` を打つ。AI の計画のレビューに必須の指摘が無ければ開くので、worker に渡す。計画の書き方は [write-plan](skills/write-plan)
+2. 計画を開く（lead）: 計画を YAML（title・purpose・spec・scope・design）で書き、`gate plan <計画.yml>` で通し、worktree を作って `gate start <計画.yml>` で開き、worker に渡す。`gate plan` は、AI の計画のレビューに必須の指摘が無ければ通る。`gate start` は、通った時のままの計画だけを開く。計画の書き方は [write-plan](skills/write-plan)
 3. 作る（worker）
 4. コアのコードを見る（ユーザー）: 仕事のリポジトリだけ。コアのコード（機能の判断が入っている所）ができたら worker が止まり、lead が取り次いで、ユーザーが実物を見て ok する
 5. 確かめる（worker）: `gate check`。通ったら lead に報告する。ブランチに main を merge か rebase してコミットが増えた時は、開き直さずに打ち直す（取り込まなくても、dotfiles の道の `gate merge` が rebase する）
@@ -41,15 +41,16 @@ dotfiles の道（`push` の `before` があるリポジトリ。今は dotfiles
 
 | 番号とコマンド | 通らなかった時 | 誰が何をするか |
 |---|---|---|
-| 2 `gate start` | 開かない | lead が出た理由を直して打ち直す。前の gate が開いたままなら、`gate ok` か `gate abort` で閉じる |
+| 2 `gate plan` | 通らない | lead が出た理由を直して打ち直す |
+| 2 `gate start` | 開かない | 通った後に計画を直した時と、通していない時は、lead が `gate plan` を打つ。前の gate が開いたままなら、`gate ok` か `gate abort` で閉じる |
 | 4 と 7（実物を見る） | ok が出ない | lead が直す所を worker に伝え、直したら先へ進み直す |
-| 5 `gate check` | title・purpose・spec が開いた時から変わった | worker が知らせ、lead が `gate abort` → `gate start` で開き直す |
+| 5 `gate check` | title・purpose・spec が開いた時から変わった | worker が知らせ、lead が `gate abort` → `gate plan` → `gate start` で開き直す |
 | 5 `gate check` | scope の外の変更、検査、レビューで落ちた | worker が直して打ち直す。scope を足すのは lead |
 | 5 `gate check` | 足したコメントがある | worker が消す。ユーザーが残してよいと言ったら、lead が `gate check --approve-comments` |
 | 5 `gate check` | レビューの不合格が合計3回（ほかの失敗は数えない） | worker は知らせて止まる。lead が計画を見直して開き直すと、0回に戻る |
 | 6 `gate ok` | 断られた | worker が check を打ち直す |
 | dotfiles の 9 `gate before-push` | 落ちた | lead が原因の直しを作業にして main に入れてから打ち直す |
-| dotfiles の 8 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
+| dotfiles の 8 `gate merge` | main に入る前に落ちた（main は変わらない） | lead が原因を直して打ち直す。コードを直す時は、worktree で新しい `gate plan` → `gate start` → `gate ok` の後。出力は共通の git フォルダの `gate/merge.log` |
 | dotfiles の 8 `gate merge` | 後片付けで落ちた（main には入っている） | lead が原因を直して `wt rm <ブランチ>`。出力は同じ所 |
 
 各コマンドの動きは `gate --help` と [gate](tools/gate) にある。`gate check` が流す検査（`check` の `run` と `when`）と、push の前に `gate before-push` が流すコマンド（`push` の `before`）と、`gate merge` が後片付けに流すコマンド（`merge` の `after`）は、リポジトリ直下の `.gate` に YAML で書く。`*` や `{` で始まる glob は、YAML では引用符で囲む。完了と push の前に手元で流すテストの範囲も `.gate` だけが決める。流していない範囲は実物を見せる画面か報告に書き、CI があれば CI に任せる。どのファイルを変えると何が流れるか、`gate before-push` と `gate merge` が何を流すか、どの行にも当たらないファイルがいくつあるかは、`gate tests` で見える。`gate check` の画面には、流したコマンドごとに当たったファイルと出力の最後の1行が出て、どの行にも当たらないファイルは `no test for` で名前が出る。検査とレビューの間は、まだ終わっていない物の名前（`テスト・レビュー中`・`テスト中`・`レビュー中`）を `progress` の行に出し、herdr の端末の中では同じ文を端末の `gate` のラベルに書く。閉じた計画の記録は `gate log` で読める。

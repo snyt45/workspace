@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="私の依頼が lead、gate start、worker、gate check、レビュー、gate ok を通って main に入り、下の守りが lead と worker の操作を止めるか知らせる図"><style>svg{font-family:"Hiragino Sans",sans-serif}
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="私の依頼が lead、gate plan、gate start、worker、gate check、レビュー、gate ok を通って main に入り、下の守りが lead と worker の操作を止めるか知らせる図"><style>svg{font-family:"Hiragino Sans",sans-serif}
 text{fill:#172026;font-size:14px}.n{font-size:17px;font-weight:700}.z{font-weight:700}
 text.s{fill:#46545d}text.d{fill:#1f5fbf;font-weight:700}text.w{fill:#b3321f;font-weight:700}
 .b{stroke-width:1.5}.decide{fill:#e3edfb;stroke:#1f5fbf}.ai{fill:#e9edef;stroke:#4b5860}.tool{fill:#dcf1ed;stroke:#0d7467}.plain{fill:#fff;stroke:#4b5860}.stop{fill:#fbe7e3;stroke:#b3321f}
@@ -7,7 +7,7 @@ text.s{fill:#46545d}text.d{fill:#1f5fbf;font-weight:700}text.w{fill:#b3321f;font
 <rect x="15" y="16" width="1170" height="50" rx="7" class="b decide"/>
 <text x="600" y="47" text-anchor="middle" class="n">私（決める）</text>
 <rect x="15" y="180" width="130" height="72" rx="7" class="b ai"/><text x="80" y="210" text-anchor="middle" class="n">lead</text><text x="80" y="234" text-anchor="middle" class="s">分けて渡す AI</text>
-<rect x="172" y="180" width="135" height="72" rx="7" class="b tool"/><text x="239.5" y="210" text-anchor="middle" class="n">gate start</text><text x="239.5" y="234" text-anchor="middle" class="s">計画を AI が読む</text>
+<rect x="172" y="180" width="135" height="72" rx="7" class="b tool"/><text x="239.5" y="204" text-anchor="middle" class="n">gate plan</text><text x="239.5" y="224" text-anchor="middle" class="s">→ gate start</text><text x="239.5" y="243" text-anchor="middle" class="s">計画を AI が読む</text>
 <rect x="334" y="180" width="130" height="72" rx="7" class="b ai"/><text x="399" y="210" text-anchor="middle" class="n">worker</text><text x="399" y="234" text-anchor="middle" class="s">計画1つを作る AI</text>
 <rect x="491" y="180" width="135" height="72" rx="7" class="b tool"/><text x="558.5" y="210" text-anchor="middle" class="n">gate check</text><text x="558.5" y="234" text-anchor="middle" class="s">差分を確かめる</text>
 <rect x="653" y="180" width="130" height="72" rx="7" class="b ai"/><text x="718" y="210" text-anchor="middle" class="n">レビュー</text><text x="718" y="234" text-anchor="middle" class="s">AI が差分を読む</text>

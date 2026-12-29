@@ -55,7 +55,7 @@ gh stack rebase --upstack --no-trunk
 まとめ直すのは、push する前のコミットだけ。gate のあるリポジトリでは、次の順にする。
 
 1. `git reset --soft <まとめる最初のコミット>^`
-2. `gate start <計画>`。計画の scope には、戻した差分の全部を入れる
+2. `gate plan <計画>` で通してから `gate start <計画>`。計画の scope には、戻した差分の全部を入れる
 3. `gate check`
 4. `gate ok`
 5. 上にブランチがあれば積み直す

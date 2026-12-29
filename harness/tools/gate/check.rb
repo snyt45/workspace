@@ -17,7 +17,7 @@ class Gate::Check
   end
 
   def call(*args)
-    raise Gate::Failed, "#{MAX_FAILURES} failures. ask the lead to look at the plan again, then gate abort and gate start" if @work.failures >= MAX_FAILURES
+    raise Gate::Failed, "#{MAX_FAILURES} failures. ask the lead to look at the plan again, then gate abort, gate plan and gate start" if @work.failures >= MAX_FAILURES
     @approving = args.include?(APPROVE)
     @plan = @work.plan_now
     @change = @work.own_change
@@ -47,7 +47,7 @@ class Gate::Check
     opened = @work.plan
     return @screen.failed("plan", "plan file is gone: #{@work.plan_file}") unless @plan
     return @screen.failed("plan", "plan has missing or malformed keys: #{@plan.missing.join(', ')}") unless @plan.valid?
-    return @screen.failed("plan", "title, purpose or spec changed since start (gate abort, then gate start)") unless @plan.promise == opened.promise
+    return @screen.failed("plan", "title, purpose or spec changed since start (gate abort, gate plan, then gate start)") unless @plan.promise == opened.promise
     changed = %i[scope design].reject { @plan.public_send(it) == opened.public_send(it) }
     @screen.rows("plan", @plan.title, *changed.map { "· #{it} changed" })
   end
