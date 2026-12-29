@@ -26,7 +26,7 @@ SKILL.md の各場面で、herdr ですることを足す。
 - 端末のいるタブの id を知る: `hc get <番号> --json | jq -r '.labels."herdr.tab"'`
 - 端末のいる space の id を知る: `hc get <番号> --json | jq -r '.labels."herdr.space"'`
 - 端末の pid を知る: `hc get <番号> --json | jq -r .pid`
-- 端末の一覧を見る: `hc ls --json | jq -r '.terminals[] | "\(.address) \(.labels.name // .name // "-") \(.status // .state)"'`
+- 端末の一覧を見る: `hc ls --json | jq -r '.terminals[] | "\(.address) \(.where) \(.state)"'`（名前は `hc get <番号> --json | jq -r .labels.name` で見る）
 - 端末のラベルを付け直す: `hc label <番号> <キー>=<値> | jq -c .labels`
 - 端末の手が止まるか終わるまで待つ: `hc wait <番号> --timeout 110`
 - 端末を終わらせる: `hc kill <番号> >/dev/null`
