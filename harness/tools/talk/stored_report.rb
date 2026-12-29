@@ -40,6 +40,14 @@ module Talk
 
     def replies = File.exist?(replies_file) ? JSON.parse(File.read(replies_file)) : []
 
+    def comments
+      return [] unless File.exist?(comments_file)
+      parsed = JSON.parse(File.read(comments_file))
+      parsed.is_a?(Array) ? parsed : []
+    rescue JSON::ParserError, SystemCallError
+      []
+    end
+
     def record(reply)
       return unless unanswered?
       existed = File.exist?(replies_file)

@@ -9,6 +9,8 @@ module Talk
     KEEP = 30
     JST = "+09:00"
 
+    Written = Data.define(:path, :notice)
+
     def initialize(space, store: ReportStore.new)
       @folder = store.folder(space)
       return if File.directory?(@folder)
@@ -30,10 +32,12 @@ module Talk
 
     def newest_report = newest.path
 
-    def write(report, page:, text:)
+    def write(report, page:, text:, replace: false)
+      previous = replace ? replace_target(report) : nil
       written = create(report, page, text)
-      remove_old(written.name)
-      written.path
+      notice = previous && remove_previous(previous)
+      remove_old(written.name, keep: notice && previous.name)
+      Written.new(path: written.path, notice:)
     end
 
     private
@@ -41,6 +45,25 @@ module Talk
     def reports = report_names.map { stored(it) }
     def stored(name) = StoredReport.new(@folder, name)
     def names_of(reports) = WorkNames.new(reports.reverse.filter_map(&:work_name))
+
+    def replace_target(report)
+      work = report["topic"]
+      previous = reports.select { |it| it.work_name && WorkNames.same?(it.work_name, work) }.last
+      unless previous
+        raise Failed, "作業「#{work}」の前の報告がありません。--replace は、同じ作業の前の報告を置き換えます\n#{work_names.list}"
+      end
+      raise Failed, "前の報告に返事があります。--replace を付けずに書いてください: #{previous.path}" if previous.replies.any?
+      raise Failed, "前の報告にコメントがあります。--replace を付けずに書いてください: #{previous.path}" if previous.comments.any?
+      previous
+    end
+
+    def remove_previous(previous)
+      if previous.replies.any? || previous.comments.any?
+        return "前の報告に返事かコメントが届いたので、前の報告を残しました: #{previous.path}"
+      end
+      previous.remove
+      nil
+    end
 
     def refuse_nothing_to_answer(work, of_work)
       last = of_work.reverse.flat_map { it.replies.reverse }.max_by { it["at"].to_s }
@@ -64,10 +87,10 @@ module Talk
       raise Failed, "報告を書けません: #{e.message.lines.first.to_s.strip}"
     end
 
-    def remove_old(written)
+    def remove_old(written, keep: nil)
       excess = report_names.size - KEEP
       return if excess <= 0
-      reports.reject { it.name == written || it.unanswered? }.first(excess).each(&:remove)
+      reports.reject { it.name == written || it.name == keep || it.unanswered? }.first(excess).each(&:remove)
     end
 
     def report_names = ReportStore.names(@folder)

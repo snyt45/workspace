@@ -1636,4 +1636,217 @@ RSpec.part do
       expect(dom).to include('data-scrolls="true"', 'data-overflow="auto"', 'data-page="true"')
     end
   end
+
+  def report_files(name)
+    %w[html md].each { |ext| File.write(File.join(inbox, "#{name}.#{ext}"), ext) }
+  end
+
+  def replace_markdown(title = "直した", work: "色付け")
+    markdown("# #{title}", "作業: #{work}", "", "本文")
+  end
+
+  requirement "talk --replace を付けると、talk は、新しい報告を書いた後に同じ作業の前の報告を消す" do
+    it "同じ作業の一番新しい1件だけを、ページと .md も含めて消し、古い報告とほかの作業を残す" do
+      older = old_report(0, work: "色付け")
+      previous = old_report(1, work: "色付け")
+      other = old_report(2, work: "窓")
+      [older, previous].each { |name| report_files(name) }
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      name = File.basename(result.stdout.chomp)
+      expect(report_names).to eq ["#{older}.json", "#{other}.json", name]
+      expect(report_names).not_to include("#{previous}.json")
+      expect(Dir.glob(File.join(inbox, "#{previous}.*"))).to eq []
+      expect(File.exist?(File.join(inbox, "#{older}.html"))).to be true
+      expect(File.exist?(File.join(inbox, "#{other}.json"))).to be true
+    end
+  end
+
+  requirement "前の報告を消すと、talk は、前の報告のページと .md も一緒に消す" do
+    it "消した報告の名前のページと .md を残さない" do
+      previous = old_report(0, work: "色付け")
+      report_files(previous)
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(Dir.glob(File.join(inbox, "#{previous}.*"))).to eq []
+    end
+  end
+
+  requirement "新しい報告を書けない場合も、talk は、--replace で前の報告を消さずに残す" do
+    it ".md を書く所で失敗しても、前の報告の JSON とページと .md を残す" do
+      previous = old_report(0, work: "色付け")
+      report_files(previous)
+      stub = sandbox.write("no_md.rb", <<~RUBY)
+        File.singleton_class.prepend(Module.new do
+          def link(source, target) = target.end_with?(".md") ? raise(Errno::ENOSPC) : super
+        end)
+      RUBY
+      result = talk(replace_markdown, "--replace", fill: false, env: { "RUBYOPT" => "-r#{stub}" })
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("報告を書けません")
+      expected = %w[json html md].map { "#{previous}.#{it}" }.sort
+      expect(Dir.children(inbox).sort).to eq expected
+    end
+  end
+
+  requirement "前の報告に返事がある場合、talk は、--replace で何も書かず断る" do
+    it "返事がある事と --replace を付けずに書く事を出し、前の報告を残す" do
+      previous = old_report(0, work: "色付け", replies: [{ "text" => "済み", "at" => "2026-12-29T10:00:00+09:00" }])
+      report_files(previous)
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("返事があります", "--replace を付けずに書いてください", "#{previous}.json")
+      expect(report_names).to eq ["#{previous}.json"]
+    end
+  end
+
+  requirement "前の報告にコメントがある場合、talk は、--replace で何も書かず断る" do
+    it "コメントがある事と --replace を付けずに書く事を出し、空の .comments.json では断らない" do
+      previous = old_report(0, work: "色付け")
+      comments = File.join(inbox, "#{previous}.comments.json")
+      File.write(comments, JSON.generate([{ "id" => "k1", "quote" => "文", "start" => 0, "end" => 1, "text" => "直す" }]))
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("コメントがあります", "--replace を付けずに書いてください", "#{previous}.json")
+      expect(report_names).to eq ["#{previous}.json"]
+      File.write(comments, "[]")
+      replaced = talk(replace_markdown, "--replace", fill: false)
+      expect([replaced.exit_code, replaced.stderr]).to eq [0, ""]
+      expect(report_names).not_to include("#{previous}.json")
+    end
+  end
+
+  def late_feedback(file, content)
+    previous = old_report(0, work: "色付け")
+    report_files(previous)
+    target = File.join(inbox, "#{previous}.#{file}")
+    stub = sandbox.write("late.rb", <<~RUBY)
+      File.singleton_class.prepend(Module.new do
+        def write(path, *args)
+          late = #{target.inspect}
+          super(late, #{content.inspect}) if path.to_s.end_with?(".tmp") && !File.exist?(late)
+          super
+        end
+      end)
+    RUBY
+    result = talk(replace_markdown, "--replace", fill: false, env: { "RUBYOPT" => "-r#{stub}" })
+    expect([result.exit_code, result.stdout.empty?]).to eq [0, false]
+    expect(result.stderr).to include("残しました", "#{previous}.json")
+    expect(report_names.size).to eq 2
+    expect(report_names).to include("#{previous}.json")
+    expect(File.exist?(File.join(inbox, "#{previous}.html"))).to be true
+    expect(File.exist?(target)).to be true
+  end
+
+  requirement "新しい報告を書いている間に返事かコメントが届いた時、talk は、前の報告を残して標準エラーに出す" do
+    it "書いている間に届いたコメントでも、前の報告を消さずに残す" do
+      late_feedback("comments.json", '[{"id":"k1","text":"後から"}]')
+    end
+
+    it "書いている間に届いた返事でも、前の報告を消さずに残す" do
+      late_feedback("replies.json", '[{"text":"後から","at":"2026-12-29T11:00:00+09:00"}]')
+    end
+  end
+
+  requirement "同じ作業の前の報告が無い場合、talk は、--replace で今ある作業を並べて断る" do
+    it "新しい作業の名前で渡すと、今ある作業を新しい順に並べて断り、何も書かない" do
+      old_report(0, work: "色付け")
+      old_report(1, work: "窓")
+      result = talk(markdown("# 直した", "新しい作業: 一覧"), "--replace", fill: false)
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("一覧", "前の報告がありません", "今ある作業（新しい順）:\n- 窓\n- 色付け")
+      expect(report_names).to eq ["20200101-000000.json", "20200101-000001.json"]
+    end
+
+    it "置き場に報告が無い時は、今ある作業が無いと伝える" do
+      result = talk(markdown("# 直した", "新しい作業: 一覧"), "--replace", fill: false)
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("今ある作業はありません")
+    end
+  end
+
+  requirement "talk は、--replace と --html をどちらの順に書いても同じ結果にする" do
+    it "2つの順でも前の報告を置き換え、HTML をページの上に置く" do
+      content = "<p>図の中身</p>"
+      file = html(content)
+      outcomes = [["--replace", "--html", file], ["--html", file, "--replace"]].map do |args|
+        previous = old_report(0, work: "色付け")
+        result = talk(replace_markdown, *args, fill: false)
+        expect([result.exit_code, result.stderr]).to eq [0, ""]
+        report = JSON.parse(File.read(result.stdout.chomp))
+        rendered = File.read(File.join(inbox, report["page"]))
+        old_left = report_names.include?("#{previous}.json")
+        FileUtils.rm_rf(inbox)
+        FileUtils.mkdir_p(inbox)
+        { "old_left" => old_left, "has_html" => rendered.include?(content), "title" => report["title"], "body" => report["body"] }
+      end
+      expect(outcomes.uniq.size).to eq 1
+      expect(outcomes.first).to eq("old_left" => false, "has_html" => true, "title" => "直した", "body" => "本文")
+    end
+  end
+
+  requirement "--replace を付けずに書くと、talk は、前の報告を消さない" do
+    it "同じ作業の前の報告を残し、新しい報告を増やす" do
+      previous = old_report(0, work: "色付け")
+      result = talk(replace_markdown, fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(report_names.size).to eq 2
+      expect(report_names).to include("#{previous}.json")
+    end
+  end
+
+  requirement "報告が上限の30件ある時に --replace を打つと、talk は、関係の無い報告を消さない" do
+    it "前の報告だけを消し、一番古い報告を残して30件を保つ" do
+      names = (0...30).map { |number| old_report(number, work: number == 29 ? "色付け" : "作業#{number}") }
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(report_names.size).to eq 30
+      expect(report_names).not_to include("#{names[29]}.json")
+      expect(report_names).to include("#{names[0]}.json")
+    end
+  end
+
+  requirement "前の報告を残した時は、talk は、置き場が上限でも前の報告を消さない" do
+    it "30件で後の報告が全部答えていない質問を持つ時も、残した前の報告を残す" do
+      previous = old_report(0, work: "色付け")
+      report_files(previous)
+      (1...30).each { |number| old_report(number, work: "作業#{number}", questions: [question("一")]) }
+      target = File.join(inbox, "#{previous}.comments.json")
+      stub = sandbox.write("late.rb", <<~RUBY)
+        File.singleton_class.prepend(Module.new do
+          def write(path, *args)
+            late = #{target.inspect}
+            super(late, '[{"id":"k1","text":"後から"}]') if path.to_s.end_with?(".tmp") && !File.exist?(late)
+            super
+          end
+        end)
+      RUBY
+      result = talk(replace_markdown, "--replace", fill: false, env: { "RUBYOPT" => "-r#{stub}" })
+      expect(result.exit_code).to eq 0
+      expect(result.stderr).to include("残しました")
+      expect(report_names.size).to eq 31
+      expect(report_names).to include("#{previous}.json")
+      expect(File.exist?(target)).to be true
+    end
+  end
+
+  requirement "前の報告に答えていない質問がある場合も、talk は、--replace で前の報告と質問を消す" do
+    it "返事が無ければ断らず、前の報告と一緒に質問を消す" do
+      previous = old_report(0, work: "色付け", questions: [question("一")])
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(report_names.size).to eq 1
+      expect(report_names).not_to include("#{previous}.json")
+    end
+  end
+
+  requirement "--help を渡すと、talk は、--replace の書き方と断る条件を出す" do
+    it "置き換えの順、--html との順、返事とコメントと前の報告の無い時の断り方を出す" do
+      help = talk("", "--help").stdout
+      expect(help).to include("--replace", "同じ作業の、書く前に一番新しかった報告", "どちらの順", "--html", "返事があります", "コメントがあります",
+                              "--replace を付けずに書いてください", "新しい順", "前の報告を残し", "標準エラー", "答えていない質問",
+                              "except that --replace removes the newest earlier report of the work even if it has unanswered questions",
+                              "write them again in the fixed report")
+    end
+  end
 end

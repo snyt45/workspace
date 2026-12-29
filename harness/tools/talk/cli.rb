@@ -20,6 +20,9 @@ module Talk
       usage: talk < report.md       prints the written report
              talk --html file.html < report.md
                                     puts file.html above the Markdown of report.md on the page
+             talk --replace < report.md
+                                    writes the new report, then removes the newest earlier report of the same work
+                                    with its page and .md. --replace can be used with --html in either order.
       Each report is also written as one page (<name>.html next to <name>.json): file.html above the Markdown.
       The same content is written as text to <name>.md: title, file.html as Markdown, report.md, questions.
              talk print             prints the .md of the newest report
@@ -34,13 +37,21 @@ module Talk
                                     question, and prints the written files
       The space needs its folder, made by hand: #{ReportStore::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps #{Inbox::KEEP} reports, removing the oldest ones with no unanswered question first.
-      A report with an unanswered question is never removed.
+      A report with an unanswered question is never removed, except that --replace removes the newest earlier report of the work even if it has unanswered questions (questions left only in that earlier report are removed with it; write them again in the fixed report).
       The first line must be "# title".
       The next line (blank lines may come between) says which work the report is about. One report is about one work.
         新しい作業: name     starts a work. name is 1-#{WorkLine::NAME_WIDTH} wide, counted like a question title
         作業: name           a report of a work that is already here (this also reopens a finished one)
         作業: name、終了     the last report of the work (新しい作業: name、終了 starts and ends a work in one report)
       A report without this line is refused. An older report in the space that has no work name goes by its title.
+      --replace: 同じ作業の、書く前に一番新しかった報告を、書いた後に消して置き換える。
+        作業の名前は、報告の「作業: 名前」の行で決める。「新しい作業:」で始めた報告を直す時は、行を「作業: 名前」に変える。
+        --html とは、どちらの順に書いてもよい。新しい報告を書けなかった時は、前の報告を残す。
+        消すのは前の報告1件だけ。もっと古い報告の答えていない質問には触らない。
+        断る条件（何も書かない）:
+          前の報告に返事かコメントがある（返事があります、コメントがあります。--replace を付けずに書いてください）
+          同じ作業の前の報告が無い（今ある作業の名前を新しい順に並べて断る）
+        新しい報告を書いている間に、前の報告へ返事かコメントが届いた時は、前の報告を残し、残した事と前の報告の場所を標準エラーに出す。
       "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question.
       「- 」の行が答えで、先頭がリードの案。欄は1行に1つ。
 
@@ -138,16 +149,38 @@ module Talk
 
     def sample = File.read(SAMPLE).gsub(SAMPLE_FOLDER, __dir__)
 
+    WriteOptions = Data.define(:html_file, :replace)
+
     def write_report
-      raise Failed, "usage: talk [--html file.html] < report.md (talk --help)" unless report_arguments? && !@input.tty?
+      options = write_options
+      raise Failed, "usage: talk [--replace] [--html file.html] < report.md (talk --help)" unless options && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read, work_names: inbox.work_names).to_h
-      page = Page.new(title: report["title"], body: report["body"], html_file: @args[1], questions: report["questions"]).render
+      page = Page.new(title: report["title"], body: report["body"], html_file: options.html_file, questions: report["questions"]).render
       text = ReportText.new(report, html_markdown: page.source_markdown).to_s
-      puts inbox.write(report, page: page.html, text:)
+      written = inbox.write(report, page: page.html, text:, replace: options.replace)
+      warn "talk: #{written.notice}" if written.notice
+      puts written.path
     end
 
-    def report_arguments? = @args.empty? || (@args.size == 2 && @args.first == "--html")
+    def write_options
+      html_file = nil
+      replace = false
+      args = @args.dup
+      until args.empty?
+        case args.shift
+        when "--replace"
+          return if replace
+          replace = true
+        when "--html"
+          return if html_file || args.empty?
+          html_file = args.shift
+        else
+          return
+        end
+      end
+      WriteOptions.new(html_file:, replace:)
+    end
 
     def write_answer
       return refuse_no_work unless @args.include?("--topic")
