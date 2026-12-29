@@ -1,5 +1,7 @@
 require "cgi/escape"
+require "io/console"
 require "json"
+require "pty"
 require "timeout"
 require "uri"
 require_relative "../../test/spec_helper"
@@ -16,6 +18,7 @@ RSpec.part do
     rescue Errno::ESRCH, Errno::ECHILD
       nil
     end
+    (@ptys || []).each { |io| io.close unless io.closed? }
     sandbox.cleanup
   end
 
@@ -55,6 +58,48 @@ RSpec.part do
   def bridge_log(fake)
     file = File.join(fake, "log")
     File.exist?(file) ? File.readlines(file, chomp: true).map { JSON.parse(it) } : []
+  end
+
+  def start_bridge_pty(folder, url, rows: 24, cols: 80, fake: sandbox.folder("fake-cdp"))
+    env = {
+      "FAKE_CDP_DIR" => fake,
+      "FAKE_CDP_QUEUE" => File.join(fake, "queue"),
+      "FAKE_CDP_URL" => url,
+      "NODE_OPTIONS" => "--import=file://#{FAKE_CDP}",
+      "BRIDGE_LOG" => File.join(fake, "bridge.log"),
+    }
+    master, writer, pid = PTY.spawn(env, "sh", "-c", 'exec node "$@" >"$BRIDGE_LOG" 2>&1', "sh", BRIDGE,
+                                    "ws://127.0.0.1:1/devtools/browser/fake", folder, Talk::Markdown::MODULES)
+    master.winsize = [rows, cols]
+    (@bridges ||= []) << pid
+    (@ptys ||= []) << master << writer
+    wait_for { bridge_log(fake).any? { it["method"] == "Page.addScriptToEvaluateOnNewDocument" } }
+    { fake:, master: }
+  end
+
+  def ready_bridge_pty(folder, url, rows: 24, cols: 80)
+    bridge = start_bridge_pty(folder, url, rows:, cols:)
+    emit_events(bridge[:fake], context_event, binding_event(message: { type: "load" }))
+    wait_for { evaluate_messages(bridge[:fake]).any? { it.first["type"] == "caret_grid" } }
+    bridge
+  end
+
+  def read_tty(master, seconds: 0.4, until_text: nil)
+    buffer = +""
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + seconds
+    loop do
+      if IO.select([master], nil, nil, 0.05)
+        begin
+          buffer << master.read_nonblock(4096)
+        rescue IO::WaitReadable
+        rescue EOFError, Errno::EIO
+          break
+        end
+      end
+      break if until_text && buffer.include?(until_text)
+      break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    end
+    buffer
   end
 
   def emit_events(fake, *events)
@@ -1049,6 +1094,407 @@ RSpec.part do
                  sent: window.__sent });
       JS
       expect(result).to eq("bar" => false, "cards" => 0, "sent" => [{ "type" => "load" }])
+    end
+  end
+
+  requirement "talk は、欄に文字カーソルがある間、端末のカーソルを欄の文字カーソルの所に置き続ける" do
+    it "位置を受け取ると端末へ行と桁を書き、描き直しの後も書き続け、行と桁をページにも送る" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      grid = evaluate_messages(bridge[:fake]).find { it.first["type"] == "caret_grid" }.first
+      expect(grid).to eq("type" => "caret_grid", "rows" => 24, "cols" => 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      out = read_tty(bridge[:master], seconds: 0.45)
+      expect(out.scan("\e[13;41H").size).to be >= 2
+      bridge[:master].winsize = [20, 60]
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      wait_for { evaluate_messages(bridge[:fake]).any? { it.first["type"] == "caret_grid" && it.first["rows"] == 20 } }
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[11;31H")).to include("\e[11;31H")
+    end
+  end
+
+  requirement "talk は、端末のカーソルの行の真ん中と欄の文字カーソルの真ん中の上下のずれを2px以内にする" do
+    it "欄の文字カーソルの真ん中を端末の行の真ん中に合わせ、位置を送る" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "あいうえお");
+        const node = field.firstChild;
+        const range = document.createRange();
+        range.setStart(node, 2);
+        range.setEnd(node, 2);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+        const caret = window.__sent.filter((message) => message.type === "caret").at(-1);
+        const box = getSelection().getRangeAt(0).getBoundingClientRect();
+        const cell = innerHeight / 24;
+        const center = box.top + box.height / 2;
+        const row = Math.min(23, Math.max(0, Math.floor(center / cell)));
+        report({ at: caret?.at ?? null, diff: Math.abs(center - (row + 0.5) * cell),
+                 sentDiff: caret ? Math.abs(caret.at.y * innerHeight - (Math.floor(caret.at.y * 24) + 0.5) * cell) : null,
+                 xDiff: caret ? Math.abs(caret.at.x - box.left / innerWidth) : null });
+      JS
+      expect(result["at"]).not_to be_nil
+      expect(result["diff"]).to be <= 2
+      expect(result["sentDiff"]).to be <= 2
+      expect(result["xDiff"]).to be < 1e-6
+    end
+  end
+
+  requirement "talk は、欄の文が2行以上ある場合も、文字カーソルのある行に上下2pxのずれで端末のカーソルを置く" do
+    it "2行目の文字カーソルを、2行目に当たる行の真ん中に合わせる" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "一行目\\n二行目");
+        const first = document.createRange();
+        first.setStart(field.firstChild, 0);
+        first.setEnd(field.firstChild, 0);
+        const firstBox = first.getBoundingClientRect();
+        const node = field.childNodes[field.childNodes.length - 1];
+        const range = document.createRange();
+        range.setStart(node, node.length);
+        range.setEnd(node, node.length);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+        const caret = window.__sent.filter((message) => message.type === "caret").at(-1);
+        const box = getSelection().getRangeAt(0).getBoundingClientRect();
+        const cell = innerHeight / 24;
+        const center = box.top + box.height / 2;
+        report({ at: caret?.at ?? null, firstCenter: firstBox.top + firstBox.height / 2, center,
+                 diff: caret ? Math.abs(center - (Math.floor(caret.at.y * 24) + 0.5) * cell) : null });
+      JS
+      expect(result["at"]).not_to be_nil
+      expect(result["center"]).to be > result["firstCenter"] + 5
+      expect(result["diff"]).to be <= 2
+    end
+
+    it "選択の端が欄の要素にある場合も、末尾の行に合わせる" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "一行目\\n二行目");
+        const node = field.childNodes[field.childNodes.length - 1];
+        const range = document.createRange();
+        range.selectNodeContents(field);
+        range.collapse(false);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+        const caret = window.__sent.filter((message) => message.type === "caret").at(-1);
+        const lastRange = document.createRange();
+        lastRange.setStart(node, node.length);
+        lastRange.setEnd(node, node.length);
+        const lastBox = lastRange.getBoundingClientRect();
+        const center = lastBox.top + lastBox.height / 2;
+        report({ at: caret ? caret.at : "missing", elementBoundary: range.startContainer === field,
+                 diff: caret ? Math.abs(caret.at.y * innerHeight - center) : null });
+      JS
+      expect(result["elementBoundary"]).to be true
+      expect(result["at"]).not_to eq("missing")
+      expect(result["diff"]).to be <= 2
+    end
+
+    it "編集で開いた2行の欄の末尾の文字に合わせる" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const text = pageText();
+        const start = text.indexOf("本文の");
+        window.talkReceive({ type: "comments", comments: [{ id: "k1", quote: "本文の", start, end: start + 3, text: "一行目\\n二行目" }] });
+        click("Edit", document.querySelector(".tk-card"));
+        const field = document.querySelector(".tk-field");
+        const node = field.firstChild;
+        const at = node.data.indexOf("二行目");
+        const probe = document.createRange();
+        probe.setStart(node, at + 1);
+        probe.setEnd(node, at + 1);
+        const probeBox = probe.getBoundingClientRect();
+        const caret = window.__sent.filter((message) => message.type === "caret").at(-1);
+        report({ at: caret ? caret.at : "missing",
+                 diff: caret ? Math.abs(caret.at.y * innerHeight - (probeBox.top + probeBox.height / 2)) : null });
+      JS
+      expect(result["at"]).not_to eq("missing")
+      expect(result["diff"]).to be <= 2
+    end
+  end
+
+  requirement "talk は、欄の文字カーソルが少しずつスクロールしても、欄の余白を1行の高さの範囲に保つ" do
+    it "5pxずつ10回スクロールしても、欄の余白は行の半分ほどに収まり、欄はページと一緒に動く" do
+      body = "本文の段落です。\n\n#{(1..80).map { |number| "段落#{number}の文です。" }.join("\n\n")}"
+      result = probe(page_html(body), <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "あいう");
+        const baseMargin = parseFloat(getComputedStyle(field).marginTop) || 0;
+        const startTop = field.getBoundingClientRect().top;
+        const offsets = [];
+        for (let index = 0; index < 10; index += 1) {
+          window.scrollBy(0, 5);
+          dispatchEvent(new Event("scroll"));
+          offsets.push(parseFloat(field.style.marginTop) - baseMargin);
+        }
+        report({ maxOffset: Math.max(...offsets.map(Math.abs)), cell: innerHeight / 24,
+                 moved: Math.abs(field.getBoundingClientRect().top - startTop) });
+      JS
+      expect(result["maxOffset"]).to be <= result["cell"] / 2 + 2
+      expect(result["moved"]).to be > 20
+    end
+  end
+
+  requirement "talk は、端末のカーソルを置く桁を、欄の文字カーソルの左の端に一番近い桁にする" do
+    it "左の端に近い方の桁を選び、丸めで隣の桁になる位置でも近い方を取る" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 2.6 / 80, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;4H")).to include("\e[13;4H")
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 2.4 / 80, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;3H")).to include("\e[13;3H")
+    end
+  end
+
+  requirement "talk は、欄の文字カーソルが動くと、端末のカーソルを動いた後の所へ置き直す" do
+    it "書き足し、スクロール、大きさの変更で新しい位置を送る" do
+      body = "本文の段落です。\n\n#{(1..80).map { |number| "段落#{number}の文です。" }.join("\n\n")}"
+      result = probe(page_html(body), <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "最初の長い文を書いて折り返させるための文です。");
+        const carets = () => window.__sent.filter((message) => message.type === "caret");
+        const first = carets().at(-1);
+        type(field, "最初の長い文を書いて折り返させるための文です。\\n次の行");
+        const node = field.childNodes[field.childNodes.length - 1];
+        const range = document.createRange();
+        range.setStart(node, node.length);
+        range.setEnd(node, node.length);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+        const moved = carets().at(-1);
+        window.scrollBy(0, 20);
+        dispatchEvent(new Event("scroll"));
+        const scrolled = carets().at(-1);
+        const beforeResize = carets().length;
+        const beforeResizeY = scrolled ? scrolled.at.y : null;
+        document.body.style.width = "300px";
+        dispatchEvent(new Event("resize"));
+        const afterResizeMsg = carets().at(-1);
+        report({ first: first ? first.at : "missing", moved: moved ? moved.at : "missing",
+                 scrolled: scrolled ? scrolled.at : "missing", beforeResize, afterResize: carets().length,
+                 resizeY: afterResizeMsg ? afterResizeMsg.at.y : null, beforeResizeY });
+      JS
+      expect(result["first"]).not_to be_nil
+      expect(result["moved"]).not_to be_nil
+      expect(result["moved"]["y"]).to be > result["first"]["y"]
+      expect(result["scrolled"]["y"]).not_to be_within(1e-4).of(result["moved"]["y"])
+      expect(result["afterResize"]).to be > result["beforeResize"]
+      expect(result["resizeY"]).not_to be_within(1e-4).of(result["beforeResizeY"])
+    end
+
+    it "新しい位置を受け取ると、端末にも新しい行と桁を書く" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;41H")).to include("\e[13;41H")
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.25, "y" => 0.25 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[7;21H")).to include("\e[7;21H")
+    end
+
+    it "端末の行の数が変わった合図を受けると、新しい行に合わせ直す" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "あいうえお");
+        const carets = () => window.__sent.filter((message) => message.type === "caret");
+        const beforeCols = carets().length;
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 60 });
+        const afterCols = carets().length;
+        window.talkReceive({ type: "caret_grid", rows: 13, cols: 80 });
+        const caret = carets().at(-1);
+        const box = field.getBoundingClientRect();
+        const cell = innerHeight / 13;
+        const range = document.createRange();
+        range.setStart(field.firstChild, 5);
+        range.setEnd(field.firstChild, 5);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        const caretBox = selection.getRangeAt(0).getBoundingClientRect();
+        const center = caretBox.top + caretBox.height / 2;
+        report({ at: caret ? caret.at : "missing", diff: caret ? Math.abs(center - (Math.floor(caret.at.y * 13) + 0.5) * cell) : null,
+                 beforeCols, afterCols, fieldTop: box.top });
+      JS
+      expect(result["at"]).not_to eq("missing")
+      expect(result["diff"]).to be <= 2
+      expect(result["afterCols"]).to be > result["beforeCols"]
+    end
+  end
+
+  requirement "talk は、欄の文字カーソルが画面の外にある間、端末のカーソルを動かさない" do
+    it "画面の外へスクロールすると null を送り、戻ると位置を送る" do
+      body = "本文の段落です。\n\n#{(1..80).map { |number| "段落#{number}の文です。" }.join("\n\n")}"
+      result = probe(page_html(body), <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 24, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "あいう");
+        const carets = () => window.__sent.filter((message) => message.type === "caret");
+        const insideMsg = carets().at(-1);
+        const inside = insideMsg ? insideMsg.at : "missing";
+        window.scrollTo(0, 400);
+        dispatchEvent(new Event("scroll"));
+        const outsideMsg = carets().at(-1);
+        const outside = outsideMsg ? outsideMsg.at : "missing";
+        window.scrollTo(0, 0);
+        dispatchEvent(new Event("scroll"));
+        const backMsg = carets().at(-1);
+        const back = backMsg ? backMsg.at : "missing";
+        report({ inside, outside, back });
+      JS
+      expect(result["inside"]).not_to be_nil
+      expect(result["outside"]).to be_nil
+      expect(result["back"]).not_to be_nil
+    end
+
+    it "null を受け取ると、端末への書き込みをやめる" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.2, "y" => 0.2 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[5;17H")).to include("\e[5;17H")
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: nil }))
+      sleep 0.12
+      read_tty(bridge[:master], seconds: 0.06)
+      expect(read_tty(bridge[:master], seconds: 0.25)).to eq ""
+    end
+  end
+
+  requirement "talk は、欄から出ると、端末のカーソルを動かすのをやめる" do
+    it "欄から離れると null を送り、欄に付けた余白を元に戻す" do
+      result = probe(page_html, <<~JS)
+        window.talkReceive({ type: "comments", comments: [] });
+        window.talkReceive({ type: "caret_grid", rows: 13, cols: 80 });
+        const paragraph = find("p", "本文の段落");
+        selectText(paragraph, 0, 3);
+        click("Comment");
+        const field = document.querySelector(".tk-field");
+        type(field, "あいう");
+        const shifted = field.style.marginTop;
+        field.blur();
+        field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        const last = window.__sent.filter((message) => message.type === "caret").at(-1);
+        report({ shifted, last: last ? last.at : "missing", margin: field.style.marginTop });
+      JS
+      expect(result["shifted"]).not_to eq ""
+      expect(result["last"]).to be_nil
+      expect(result["margin"]).to eq ""
+    end
+  end
+
+  requirement "位置が0以上1以下の数でない場合、talk は、端末に何も書かない" do
+    it "文字列や範囲の外の位置や欠けた位置では、端末に何も書かない" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = start_bridge_pty(folder, url, rows: 24, cols: 80)
+      bad = [{ "x" => "0.5", "y" => 0.5 }, { "x" => 0.5, "y" => 1.1 }, { "x" => -0.1, "y" => 0.5 }, { "y" => 0.5 }, nil]
+      emit_events(bridge[:fake], context_event, *bad.map { |at| binding_event(message: { type: "caret", at: at }) })
+      sleep 0.3
+      expect(read_tty(bridge[:master], seconds: 0.1)).to eq ""
+      expect(evaluate_messages(bridge[:fake])).to eq []
+    end
+
+    it "正しい位置の後に範囲外の位置が届いたら、書き込みをやめる" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;41H")).to include("\e[13;41H")
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 1.2, "y" => 0.5 } }))
+      sleep 0.12
+      read_tty(bridge[:master], seconds: 0.06)
+      expect(read_tty(bridge[:master], seconds: 0.25)).to eq ""
+    end
+  end
+
+  requirement "talk は、ページが渡した報告と同じフォルダの報告のページでない間、位置を捨てて端末に何も書かない" do
+    it "外のサイトや別のフォルダのページから届いた位置は捨てる" do
+      folder = sandbox.folder("report")
+      other = sandbox.folder("other")
+      report_files(folder, "first")
+      other_url = report_files(other, "second")
+      bridge = start_bridge_pty(folder, "https://example.com/page.html", rows: 24, cols: 80)
+      emit_events(bridge[:fake], context_event,
+                  binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }),
+                  navigated_event(other_url),
+                  binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      sleep 0.3
+      expect(read_tty(bridge[:master], seconds: 0.1)).to eq ""
+      expect(evaluate_messages(bridge[:fake])).to eq []
+    end
+
+    it "報告のページから外のサイトへ移ったら、続けていた書き込みをやめる" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;41H")).to include("\e[13;41H")
+      emit_events(bridge[:fake], navigated_event("https://example.com/"))
+      sleep 0.12
+      read_tty(bridge[:master], seconds: 0.06)
+      expect(read_tty(bridge[:master], seconds: 0.25)).to eq ""
+    end
+  end
+
+  requirement "talk は、別のページに切り替わったら、前のページの欄の位置を書き続けない" do
+    it "もう1つのページがつながったら、前のページのタイマーを止める" do
+      folder = sandbox.folder("report")
+      url = report_files(folder, "first")
+      bridge = ready_bridge_pty(folder, url, rows: 24, cols: 80)
+      emit_events(bridge[:fake], binding_event(message: { type: "caret", at: { "x" => 0.5, "y" => 0.5 } }))
+      expect(read_tty(bridge[:master], seconds: 1.0, until_text: "\e[13;41H")).to include("\e[13;41H")
+      emit_events(bridge[:fake], { "method" => "Target.attachedToTarget",
+                                  "params" => { "sessionId" => "S2", "targetInfo" => { "type" => "page", "targetId" => "T2", "url" => "https://example.com/" } } })
+      wait_for { bridge_log(bridge[:fake]).any? { it["sessionId"] == "S2" } }
+      sleep 0.12
+      read_tty(bridge[:master], seconds: 0.06)
+      expect(read_tty(bridge[:master], seconds: 0.25)).to eq ""
     end
   end
 end

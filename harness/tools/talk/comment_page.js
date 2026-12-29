@@ -55,6 +55,10 @@
   let observer = null;
   let revision = 0;
   const pendingOps = new Map();
+  let grid = null;
+  let caretField = null;
+  let caretBaseMargin = 0;
+  let lastCaret = "null";
 
   addEventListener(
     "keydown",
@@ -92,6 +96,155 @@
     } catch {
       return false;
     }
+  };
+
+  const sendCaret = (at) => {
+    const key = at ? `${at.x},${at.y}` : "null";
+    if (key === lastCaret) return;
+    lastCaret = key;
+    send({ type: "caret", at });
+  };
+
+  const activeCaretField = () => {
+    const node = document.activeElement;
+    if (!node || !node.classList?.contains("tk-field") || !node.isConnected) return null;
+    return node.closest("[hidden]") ? null : node;
+  };
+
+  const collapsedRect = (node, offset) => {
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset);
+    const rects = range.getClientRects();
+    const rect = rects.length ? rects[0] : range.getBoundingClientRect();
+    return rect && (rect.height > 0 || rect.width > 0) ? rect : null;
+  };
+
+  const firstTextNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node;
+    for (const child of node.childNodes) {
+      const found = firstTextNode(child);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const lastTextNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node;
+    for (let index = node.childNodes.length - 1; index >= 0; index -= 1) {
+      const found = lastTextNode(node.childNodes[index]);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const fieldMetrics = (field) => {
+    const box = field.getBoundingClientRect();
+    const style = getComputedStyle(field);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+    const height = parseFloat(style.fontSize) || lineHeight;
+    const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const top = box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+    return { left, top, lineHeight, height };
+  };
+
+  const boundaryRect = (field, container, offset) => {
+    if (container.nodeType === Node.TEXT_NODE) return collapsedRect(container, offset);
+    if (container.nodeType !== Node.ELEMENT_NODE) return null;
+    const children = [...container.childNodes];
+    for (let index = offset - 1; index >= 0; index -= 1) {
+      const child = children[index];
+      if (child.nodeType === Node.ELEMENT_NODE && child.nodeName === "BR") {
+        const { left, lineHeight, height } = fieldMetrics(field);
+        const top = child.getBoundingClientRect().top + lineHeight;
+        return { left, top, right: left, bottom: top + height, width: 0, height };
+      }
+      const text = lastTextNode(child);
+      const rect = text && collapsedRect(text, text.data.length);
+      if (rect) return rect;
+    }
+    for (let index = offset; index < children.length; index += 1) {
+      const text = firstTextNode(children[index]);
+      const rect = text && collapsedRect(text, 0);
+      if (rect) return rect;
+    }
+    return null;
+  };
+
+  const caretRectOf = (field) => {
+    const selection = getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    if (range && field.contains(range.startContainer)) {
+      const rect = boundaryRect(field, range.startContainer, range.startOffset);
+      if (rect) return rect;
+    }
+    const { left, top, lineHeight, height } = fieldMetrics(field);
+    const centeredTop = top + (lineHeight - height) / 2;
+    return { left, top: centeredTop, right: left, bottom: centeredTop + height, width: 0, height };
+  };
+
+  const caretVisible = (rect) => {
+    if (!rect) return false;
+    const center = rect.top + rect.height / 2;
+    return center >= 0 && center <= innerHeight && rect.left >= 0 && rect.left <= innerWidth;
+  };
+
+  const resetCaretField = () => {
+    if (caretField) caretField.style.marginTop = "";
+    caretField = null;
+    caretBaseMargin = 0;
+  };
+
+  const alignCaret = (field) => {
+    field.style.marginTop = `${caretBaseMargin}px`;
+    let current = caretRectOf(field);
+    if (!grid || !(grid.rows > 0)) return current;
+    const cellHeight = innerHeight / grid.rows;
+    if (!(cellHeight > 0)) return current;
+    const limit = cellHeight / 2 + 1;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const center = current.top + current.height / 2;
+      const row = Math.max(0, Math.min(grid.rows - 1, Math.floor(center / cellHeight)));
+      const delta = (row + 0.5) * cellHeight - center;
+      if (Math.abs(delta) < 0.05) break;
+      const applied = (parseFloat(field.style.marginTop) || 0) - caretBaseMargin;
+      const next = Math.max(-limit, Math.min(limit, applied + delta));
+      if (Math.abs(next - applied) < 0.01) break;
+      field.style.marginTop = `${caretBaseMargin + next}px`;
+      current = caretRectOf(field);
+    }
+    return current;
+  };
+
+  function updateCaret() {
+    const field = activeCaretField();
+    if (field !== caretField) {
+      resetCaretField();
+      if (field) {
+        caretField = field;
+        caretBaseMargin = parseFloat(getComputedStyle(field).marginTop) || 0;
+      }
+    }
+    if (!field) {
+      sendCaret(null);
+      return;
+    }
+    let rect = caretRectOf(field);
+    if (!caretVisible(rect)) {
+      sendCaret(null);
+      return;
+    }
+    rect = alignCaret(field);
+    if (!caretVisible(rect)) {
+      sendCaret(null);
+      return;
+    }
+    sendCaret({ x: rect.left / innerWidth, y: (rect.top + rect.height / 2) / innerHeight });
+  }
+
+  const leaveCaret = () => {
+    resetCaretField();
+    sendCaret(null);
   };
 
   function textNodes() {
@@ -239,12 +392,14 @@
     if (!field) return;
     field.focus();
     const selection = getSelection();
-    if (!selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(field);
-    range.collapse(false);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(field);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    updateCaret();
   }
 
   function attachCard(card) {
@@ -307,6 +462,7 @@
     cards = cards.filter((other) => other !== card);
     renderFloat();
     if (notify) save({ kind: "delete", cards: [card] });
+    updateCaret();
   }
 
   function edit(card) {
@@ -326,6 +482,7 @@
     renderCard(card);
     renderFloat();
     save({ kind: "decide", cards: [card] });
+    updateCaret();
   }
 
   function renderFloat() {
@@ -378,6 +535,7 @@
     for (const card of cards) card.el.hidden = inHiddenTable(card);
     for (const card of explains) card.el.hidden = inHiddenTable(card);
     if (listOpen) renderFloat();
+    updateCaret();
   }
 
   function hideBar() {
@@ -572,6 +730,14 @@
     addEventListener("mouseup", onMouseUp, true);
     addEventListener("hashchange", syncTables);
     document.addEventListener("click", onDocumentClick, true);
+    for (const name of ["focusin", "focusout", "input", "resize"]) addEventListener(name, updateCaret, true);
+    addEventListener("scroll", updateCaret, true);
+    addEventListener("blur", leaveCaret);
+    document.addEventListener("selectionchange", updateCaret);
+    document.addEventListener("visibilitychange", () => (document.hidden ? leaveCaret() : updateCaret()));
+    setInterval(() => {
+      if (caretField) updateCaret();
+    }, 100);
     observer = new MutationObserver((records) => {
       if (records.some((record) => record.target.matches?.(".talk-choice"))) syncTables();
     });
@@ -593,6 +759,11 @@
       }
       for (const comment of message.comments ?? []) restoreComment(comment);
       renderFloat();
+    } else if (message.type === "caret_grid") {
+      if (Number.isInteger(message.rows) && message.rows > 0 && Number.isInteger(message.cols) && message.cols > 0) {
+        grid = { rows: message.rows, cols: message.cols };
+        lastCaret = "null";
+      }
     } else if (message.type === "saved") {
       const operation = takeOperation(message);
       if (!operation) return;
@@ -647,6 +818,7 @@
       card.status = card.turns.some((it) => it.state === "waiting") ? "waiting" : "answered";
       renderExplain(card);
     }
+    updateCaret();
   }
 
   window.talkReceive = receive;

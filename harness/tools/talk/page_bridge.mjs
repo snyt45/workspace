@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, writeSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -73,6 +74,74 @@ function sendToPage(state, contextId, message) {
   send("Runtime.evaluate", { expression: `window.talkReceive(${JSON.stringify(message)})`, contextId }, state.sessionId);
 }
 
+const TTY = "/dev/tty";
+const CARET_MS = 50;
+let tty = undefined;
+
+function terminalFd() {
+  if (tty !== undefined) return tty;
+  try {
+    tty = openSync(TTY, "w");
+  } catch {
+    tty = null;
+  }
+  return tty;
+}
+
+function terminalSize() {
+  if (terminalFd() === null) return null;
+  try {
+    const [rows, cols] = execFileSync("stty", ["-f", TTY, "size"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+      .trim().split(/\s+/).map(Number);
+    return Number.isInteger(rows) && rows > 0 && Number.isInteger(cols) && cols > 0 ? { rows, cols } : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopCaret(state) {
+  if (state.caretTimer) {
+    clearInterval(state.caretTimer);
+    state.caretTimer = null;
+  }
+}
+
+function stopOtherCarets(keep) {
+  for (const state of sessions.values()) {
+    if (state !== keep) stopCaret(state);
+  }
+}
+
+function validCaret(at) {
+  return at !== null && typeof at === "object" &&
+    typeof at.x === "number" && Number.isFinite(at.x) && at.x >= 0 && at.x <= 1 &&
+    typeof at.y === "number" && Number.isFinite(at.y) && at.y >= 0 && at.y <= 1;
+}
+
+function caretCell(size, at) {
+  const row = Math.max(1, Math.min(size.rows, Math.floor(at.y * size.rows) + 1));
+  const column = Math.min(size.cols, Math.max(0, Math.round(at.x * size.cols)) + 1);
+  return { row, column };
+}
+
+function sendGrid(state, contextId, size) {
+  const key = `${size.rows}x${size.cols}`;
+  if (state.grid === key) return false;
+  state.grid = key;
+  sendToPage(state, contextId, { type: "caret_grid", rows: size.rows, cols: size.cols });
+  return true;
+}
+
+function writeCaret(state, place) {
+  const fd = terminalFd();
+  if (fd === null) return stopCaret(state);
+  try {
+    writeSync(fd, `\x1b[${place.row};${place.column}H`);
+  } catch {
+    stopCaret(state);
+  }
+}
+
 const HANDLERS = {
   load(state, base, _message, contextId) {
     const comments = unsent(
@@ -80,6 +149,8 @@ const HANDLERS = {
       readReplies(repliesPath(reportFolder, base)),
     );
     sendToPage(state, contextId, { type: "comments", comments });
+    const size = terminalSize();
+    if (size) sendGrid(state, contextId, size);
   },
   save(state, base, message, contextId) {
     const offered = cleanComments(message.comments);
@@ -96,6 +167,16 @@ const HANDLERS = {
     if (sent.length > 0) {
       sendToPage(state, contextId, { type: "remove", comments: sent.map(({ id, text }) => ({ id, text })) });
     }
+  },
+  caret(state, _base, message, contextId) {
+    stopCaret(state);
+    stopOtherCarets(state);
+    const size = terminalSize();
+    if (!validCaret(message.at) || !size) return;
+    if (sendGrid(state, contextId, size)) return;
+    const place = caretCell(size, message.at);
+    writeCaret(state, place);
+    state.caretTimer = setInterval(() => writeCaret(state, place), CARET_MS);
   },
   explain(state, base, message, contextId) {
     if (typeof message.cardId !== "string" || typeof message.quote !== "string" || message.quote.trim() === "") return;
@@ -120,8 +201,11 @@ async function attach({ sessionId, targetInfo }) {
     contexts: new Map(),
     pageContextId: null,
     base: null,
+    caretTimer: null,
+    grid: null,
   };
   sessions.set(sessionId, state);
+  stopOtherCarets(state);
   send("Runtime.enable", {}, sessionId);
   send("Page.enable", {}, sessionId);
   const tree = await call("Page.getFrameTree", {}, sessionId);
@@ -139,7 +223,11 @@ function handlePageMessage(state, params) {
   const frameId = state.contexts.get(params.executionContextId);
   const url = frameId ? state.urls.get(frameId) : null;
   const base = url ? reportBaseOf(url) : null;
-  if (!base) return;
+  if (!base) {
+    stopCaret(state);
+    state.grid = null;
+    return;
+  }
   let message;
   try {
     message = JSON.parse(params.payload);
@@ -170,6 +258,8 @@ function handleSessionEvent(sessionId, method, params) {
       state.pageContextId = null;
       state.base = null;
       explainer.stopOwner(state);
+      stopCaret(state);
+      state.grid = null;
     }
   } else if (method === "Page.navigatedWithinDocument") {
     state.urls.set(params.frameId, params.url);
@@ -216,6 +306,7 @@ socket.addEventListener("message", ({ data }) => {
     if (state) {
       sessions.delete(message.params.sessionId);
       explainer.stopOwner(state);
+      stopCaret(state);
     }
   } else if (message.sessionId && message.method) {
     handleSessionEvent(message.sessionId, message.method, message.params ?? {});
@@ -225,6 +316,12 @@ let shuttingDown = false;
 async function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
+  for (const state of sessions.values()) stopCaret(state);
+  if (tty !== undefined && tty !== null) {
+    try {
+      closeSync(tty);
+    } catch {}
+  }
   await explainer.stopAll();
   explainer.removeFolder();
   process.exit(code);
