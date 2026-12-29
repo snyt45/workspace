@@ -343,8 +343,8 @@ RSpec.part do
   end
 
   requirement "start-worker は、5時間と7日の枠の両方で使用量が経過した時間の割合以下のとき、claude で立てる" do
-    it "使用量が経過と同じか少なく、残りが15%以上なら claude にする" do
-      [{ five: [50, 50], seven: [10, 50] }, { five: [85, 90], seven: [10, 50] }].each do |windows|
+    it "使用量が経過と同じか少なく、残りが30%以上なら claude にする" do
+      [{ five: [50, 50], seven: [10, 50] }, { five: [70, 90], seven: [10, 50] }].each do |windows|
         pace(**windows)
         expect_agent("claude")
       end
@@ -360,12 +360,12 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、5時間か7日の枠の残りが15%未満なら、使用量が経過より遅れていても cxgo で立てる" do
-    it "残りが15%を切った枠の残りの割合も理由に出す" do
-      pace(five: [86, 99], seven: [10, 50])
-      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 15% 未満: 5h 使用86%/経過99%/残り14%, 7d 使用10%/経過50%/残り90%)"
-      pace(five: [10, 99], seven: [86, 99])
-      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 15% 未満: 5h 使用10%/経過99%/残り90%, 7d 使用86%/経過99%/残り14%)"
+  requirement "start-worker は、5時間か7日の枠の残りが30%未満なら、使用量が経過より遅れていても cxgo で立てる" do
+    it "残りが30%を切った枠の残りの割合も理由に出す" do
+      pace(five: [71, 99], seven: [10, 50])
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 30% 未満: 5h 使用71%/経過99%/残り29%, 7d 使用10%/経過50%/残り90%)"
+      pace(five: [10, 99], seven: [71, 99])
+      expect(expect_agent("cxgo")).to eq "agent cxgo (claude の残りが 30% 未満: 5h 使用10%/経過99%/残り90%, 7d 使用71%/経過99%/残り29%)"
     end
   end
 

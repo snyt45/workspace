@@ -4,7 +4,7 @@ require "open3"
 module StartWorker
   class AgentChoice
     CXGO_FULL = 98
-    CLAUDE_MIN_REMAINING = 15
+    CLAUDE_MIN_REMAINING = 30
 
     Choice = Data.define(:agent, :reason) do
       def line = "agent #{agent} (#{reason})"
