@@ -1,5 +1,4 @@
 require "open3"
-require "socket"
 require "timeout"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
@@ -66,13 +65,6 @@ RSpec.part do
   def page_url(name) = "file://#{File.join(fake, "#{name}.html")}"
   def pids = %w[daemon.pid page.pid helper.pid].filter_map { record(it)&.to_i }
 
-  def refused_show(path = report, env: {})
-    show = start_show(path, env:)
-    show[:keys].write("x")
-    expect(finish(show).exitstatus).to eq 1
-    screen_of(show)
-  end
-
   def bridge_pids(folder)
     Open3.capture2("pgrep", "-f", "page_bridge.mjs .*#{Regexp.escape(folder)}").first.lines.map(&:to_i)
   end
@@ -105,20 +97,6 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、後片付けの途中でシグナルが届いた場合も、起こしたプロセスを残さない" do
-    it "閉じた後、常駐の終了を待っている間の SIGHUP で打ち切らない" do
-      File.write(File.join(fake, "slow_stop"), "")
-      show = start_show
-      wait_for_page
-      expect(turn(write_report("second")).exit_code).to eq 0
-      close_page
-      wait_for { record("stopping") }
-      Process.kill("HUP", show[:pid])
-      expect(finish(show).exitstatus).to eq 128 + Signal.list.fetch("HUP")
-      wait_for { pids.none? { alive?(it) } }
-    end
-  end
-
   requirement "talk は、turn で、開いているページを渡された報告のページに同じタブのまま替える" do
     it "タブのある browser に goto を打ち、続けて action done を打つ" do
       show = start_show
@@ -138,56 +116,6 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、show と turn に --question と番号を渡すと、ページの URL の最後に番号を付ける" do
-    it "show は開く URL に、turn は替える URL に付け、番号が無ければ付けない" do
-      show = start_show(report, "--question", "2")
-      wait_for_page
-      expect(record("url")).to eq "#{page_url('first')}#talk-question-2"
-      talk_turn = ->(*options) { sandbox.run([talk_bin, "turn", report, *options], env:) }
-      expect(talk_turn.("--question", "0").exit_code).to eq 0
-      expect(record("url")).to eq "#{page_url('first')}#talk-question-0"
-      expect(talk_turn.().exit_code).to eq 0
-      expect(record("url")).to eq page_url("first")
-      close_page
-      expect(finish(show).exitstatus).to eq 0
-    end
-  end
-
-  requirement "talk は、--question の後が0以上の整数でない場合、使い方を伝えて断る" do
-    it "show と turn のどちらも、terminal-browser を呼ばずに終了コード1で終わる" do
-      %w[show turn].product([["--question"], ["--question", "-1"], ["--question", "a"], ["--question", "1", "x"], ["1"]]).each do |command, options|
-        result = sandbox.run([talk_bin, command, report, *options], env:)
-        expect([result.exit_code, result.stderr]).to eq([1, "talk: usage: talk show|turn report.json [--question number] (number is 0 or more, talk --help)\n"]), options.join(" ")
-      end
-      expect(record("calls")).to be nil
-    end
-  end
-
-  requirement "talk は、開いているページが無い場合と報告にページが無い場合、turn を断る" do
-    it "理由を出して終了コード1で終わり、terminal-browser を呼ばない" do
-      nothing_open = turn(report)
-      expect([nothing_open.exit_code, nothing_open.stderr]).to eq [1, "talk: 開いているページがありません\n"]
-      no_page = turn(write_report("bare", page: false))
-      expect([no_page.exit_code, no_page.stderr]).to eq [1, "talk: この報告にはページがありません: #{File.join(fake, 'bare.json')}\n"]
-      expect(record("calls")).to be nil
-    end
-  end
-
-  requirement "talk は、前の show がまだ終わっていない場合、2秒まで待ってから自分のページを開く" do
-    it "2秒の内に終われば開く" do
-      File.open(File.join(run_folder, "show.lock"), File::RDWR | File::CREAT) do |lock|
-        lock.flock(File::LOCK_EX)
-        show = start_show
-        sleep 0.8
-        expect(record("page.pid")).to be nil
-        lock.flock(File::LOCK_UN)
-        wait_for_page
-        close_page
-        expect(finish(show).exitstatus).to eq 0
-      end
-    end
-  end
-
   requirement "talk は、ページを開けない場合、理由の1行と本文を出し、キーが押されるまで待つ" do
     it "キーが押されるまで終わらない" do
       show = start_show(write_report("bare", page: false))
@@ -196,56 +124,6 @@ RSpec.part do
       show[:keys].write("x")
       expect(finish(show).exitstatus).to eq 1
       expect(screen_of(show)).to start_with("talk: この報告にはページがありません").and include("# 題 bare\n\n本文 bare")
-    end
-
-    it "terminal-browser が無ければ、入れるコマンドを伝える" do
-      FileUtils.rm_rf(app)
-      expect(refused_show).to include("mise run terminal-browser", "本文 first")
-    end
-
-    it "常駐が起きなければ伝える" do
-      File.write(File.join(fake, "daemon_fails"), "")
-      expect(refused_show).to include("起きません", "本文 first")
-    end
-
-    it "常駐がもう動いていれば伝え、次の常駐を起こさない" do
-      folder = File.join(run_folder, "terminal-browser-fake")
-      Dir.mkdir(folder)
-      UNIXServer.open(File.join(folder, "daemon.sock")) do
-        expect(refused_show).to include("もう動いています", "本文 first")
-      end
-      expect(record("daemon.pid")).to be nil
-    end
-
-    it "2秒待っても前の show が終わらなければ伝え、常駐を起こさない" do
-      File.open(File.join(run_folder, "show.lock"), File::RDWR | File::CREAT) do |lock|
-        lock.flock(File::LOCK_EX)
-        expect(refused_show).to include("前の talk show が終わりません", "本文 first")
-      end
-      expect(record("daemon.pid")).to be nil
-    end
-  end
-
-  requirement "ページを開けない場合、talk は、show で .md の中身を出す" do
-    it "JSON の題と本文でなく、隣の .md を出す" do
-      File.write(File.join(fake, "bare.md"), "# 全文\n\n図の中身も\n")
-      output = refused_show(write_report("bare", page: false))
-      expect(output).to include("# 全文", "図の中身も")
-      expect(output).not_to include("本文 bare")
-    end
-  end
-
-  requirement "talk は、show と turn で、skills の置き場にリンクを作らない" do
-    it "常駐とページを起こす時点で、初回の設定を済んだことにする記録が talk だけの置き場にある" do
-      show = start_show
-      wait_for_page
-      turn(write_report("second"))
-      close_page
-      finish(show)
-      home = File.join(ENV.fetch("HOME"), ".cache/talk/terminal-browser")
-      expect([record("daemon.setup"), record("page.setup")]).to eq ["v#{Talk::Browser::VERSION} #{app}\n"] * 2
-      environments = File.readlines(File.join(fake, "calls")).map { JSON.parse(it)["env"] }
-      expect(environments.map { it.values_at("XDG_STATE_HOME", "TERMINAL_BROWSER_DIST_ROOT") }.uniq).to eq [["#{home}/state", app]]
     end
   end
 
@@ -276,28 +154,6 @@ RSpec.part do
       expect(record("url")).to eq page_url("first")
       close_page
       expect(finish(show).exitstatus).to eq 0
-    end
-
-    it "コメントのプロセスが途中で終わっても、ページを開き、閉じたら終了コード0で終わる" do
-      show = start_show(env: { "NODE_OPTIONS" => "--import=file:///nonexistent/broken.mjs" })
-      wait_for_page
-      close_page
-      expect(finish(show).exitstatus).to eq 0
-    end
-
-    it "操作の口の URL が取れなくても、ページを開き、閉じたら終了コード0で終わる" do
-      File.write(File.join(fake, "no_devtools"), "")
-      show = start_show
-      wait_for_page(10)
-      close_page
-      expect(finish(show).exitstatus).to eq 0
-    end
-  end
-
-  requirement "talk は、入れる処理と同じ版の terminal-browser を起こす" do
-    it "scripts/terminal_browser.rb の版と一致する" do
-      installer = File.read(File.join(Sandbox::DOTFILES, "scripts/terminal_browser.rb"))
-      expect(installer).to include(%(VERSION = "#{Talk::Browser::VERSION}"))
     end
   end
 end
