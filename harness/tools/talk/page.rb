@@ -1,5 +1,6 @@
 require "cgi/escape"
 require_relative "embed"
+require_relative "evidence"
 require_relative "fragment"
 require_relative "markdown"
 require_relative "question_tables"
@@ -27,13 +28,16 @@ module Talk
 
     def render
       source = read_source
-      body, fragment, source_markdown = Markdown.render(@body, html: embed(source), source:)
+      evidence = evidence_of(@questions)
+      excerpts = evidence.map { |items| items&.excerpts }
+      requests = excerpts.compact.flatten.compact.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
+      body, fragment, source_markdown, highlighted = Markdown.render(@body, html: embed(source), source:, evidence: requests)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
         "{{style}}" => STYLE,
         "{{width}}" => (WIDTH + SIDE_PADDING * 2).to_s,
         "{{side}}" => SIDE_PADDING.to_s,
-        "{{questions}}" => QuestionTables.new(@questions).to_html,
+        "{{questions}}" => QuestionTables.new(@questions, evidence: shown_evidence(evidence, excerpts, highlighted)).to_html,
         "{{text_width}}" => TEXT_WIDTH.to_s,
         "{{html}}" => html_part(fragment),
         "{{body}}" => body,
@@ -53,6 +57,20 @@ module Talk
     def html_part(fragment)
       return "" unless @html_file
       %(<div class="talk-html">\n#{fragment}\n#{CLOSERS}</div>\n)
+    end
+
+    def evidence_of(questions)
+      questions.map { |question| Evidence.new(question["evidence"]) if question["evidence"] }
+    end
+
+    def shown_evidence(evidence, excerpts, highlighted)
+      queue = highlighted.each
+      evidence.each_with_index.map do |items, index|
+        next unless items
+        items.entries.zip(excerpts[index]).map do |entry, excerpt|
+          Evidence::Shown.new(entry:, excerpt:, highlighted: excerpt ? queue.next : nil)
+        end
+      end
     end
   end
 end

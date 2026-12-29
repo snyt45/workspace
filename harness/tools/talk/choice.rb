@@ -1,4 +1,3 @@
-require_relative "evidence"
 require_relative "failed"
 require_relative "label"
 
@@ -23,7 +22,6 @@ module Talk
       refuse_missing
       refuse_empty_unsure
       check_width
-      check_evidence
       { why:, recommended:, example: @fields["example"], outcomes: (@outcomes unless @answers.empty?), decided:, evidence: @fields["evidence"] }
     end
 
@@ -72,10 +70,6 @@ module Talk
       return if size <= REASON_WIDTH
       name = reason ? "推す理由" : "「推し: 未確認。」の後の文"
       raise Failed, "#{name}は#{REASON_WIDTH}字までにしてください（#{@title}: 今#{format('%g', size)}字）"
-    end
-
-    def check_evidence
-      Evidence.new(@fields["evidence"]).check if @fields["evidence"]
     end
 
     def why = reason ? "#{REASON}#{Label.plain(reason)}" : "#{UNSURE}#{Label.plain(unsure)}"

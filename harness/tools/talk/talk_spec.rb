@@ -357,11 +357,11 @@ RSpec.part do
     end
   end
 
-  requirement "根拠に実在するファイルもコミットも無い場合、talk は、何も書かず、見つからない根拠を伝えて断る" do
+  requirement "根拠のファイルとコミットを確かめ、talk は、全部見つかれば書き、1つでも無ければ断る" do
     def repository
       folder = sandbox.git_repository("repo")
-      sandbox.write("repo/app/model.rb", "")
-      sandbox.write("repo/app/deep/x", "")
+      sandbox.write("repo/app/model.rb", "a = 1\nb = 2\nc = 3\n")
+      sandbox.write("repo/app/deep/x", "x = 1\n")
       sandbox.git(folder, "add", ".")
       sandbox.git(folder, "commit", "-q", "-m", "x")
       folder
@@ -372,16 +372,16 @@ RSpec.part do
       sandbox.run([talk_bin], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: markdown, chdir:)
     end
 
-    it "打ったフォルダ、リポジトリの一番上、~/、コミットのどれかで1つ見つかれば書く" do
+    it "打ったフォルダ、リポジトリの一番上、~/、コミットのどれかで見つかり、全部あれば書く" do
       folder = repository
       head = sandbox.git(folder, "rev-parse", "--short", "HEAD")
       File.write(File.join(Dir.home, "memo"), "")
-      ["x", "app/model.rb:12-30", "~/memo", "コミット `#{head}`", "none.rb、x:3"].each do |evidence|
+      ["x:1", "app/model.rb:1-3", "~/memo", "コミット `#{head}`", "x:1、app/model.rb:1"].each do |evidence|
         expect(judged(evidence, chdir: File.join(folder, "app/deep")).stderr).to eq(""), evidence
       end
     end
 
-    it "1つも無ければ、探した根拠を並べて断る。ブランチの名前とフォルダは根拠にしない" do
+    it "1つでも無ければ、見つからない場所を全部並べて断る。ブランチの名前とフォルダは根拠にしない" do
       folder = repository
       ["none.rb:3、コミット 0123456789", "main", "app", "~nobody-here/x"].each do |evidence|
         result = judged(evidence, chdir: folder)
@@ -1190,6 +1190,194 @@ RSpec.part do
       sample = File.read(File.join(folder, "sample.md")).gsub("{talk}", folder)
       expect(help).to include(sample)
       expect(written_raw(*sample.lines(chomp: true))["topic"]).to eq "権限の直し"
+    end
+  end
+
+  def evidence_table(evidence)
+    written(asked(*choice_lines("根拠" => "根拠: #{evidence}")))
+    table_of(1)
+  end
+
+  requirement "根拠のファイルかコミットが1つでも見つからない場合、talk は、見つからない場所を全部書いて断る" do
+    it "見つからない場所だけを、質問をまたいで全部挙げ、報告を書かない" do
+      sandbox.write("here.rb", "a = 1\n")
+      sandbox.write("a.rb", "a = 1\nb = 2\n")
+      message = refused(asked(
+        *choice_lines("根拠" => "根拠: missing.rb:1、here.rb:1、other.rb、コミット 0123456789"),
+        "### 別の質問", "例: x", "- する: a", "- しない: b", "推す理由: y", "前の決定: 無し", "根拠: a.rb:1、:10、a.rb:1、（補足）",
+      ))
+      expect(message).to include("missing.rb、other.rb、0123456789、:10、（補足）")
+      expect(message).not_to include("here.rb", "a.rb")
+      expect(Dir.children(inbox)).to eq []
+    end
+  end
+
+  requirement "根拠が「、」だけの質問がある場合、talk は、何も書かず、見つからない根拠として断る" do
+    it "別の質問の根拠が正しくても、根拠の無い質問があれば断る" do
+      sandbox.write("a.rb", "a = 1\n")
+      message = refused(asked(
+        *choice_lines("根拠" => "根拠: a.rb:1"),
+        "### 空の根拠", "例: x", "- する: a", "- しない: b", "推す理由: y", "前の決定: 無し", "根拠: 、",
+      ))
+      expect(message).to include("見つかりません")
+    end
+  end
+
+  requirement "根拠の行の番号がファイルの行の数を超えている場合、talk は、場所と行の数を出して断る" do
+    it "1行の番号でも範囲でも、超えていればファイルの行の数を添えて断る" do
+      sandbox.write("short.rb", "a = 1\nb = 2\n")
+      ["short.rb:3", "short.rb:1-3"].each do |evidence|
+        message = refused(asked(*choice_lines("根拠" => "根拠: #{evidence}")))
+        expect(message).to include(evidence, "2行")
+      end
+    end
+  end
+
+  requirement "根拠の行の番号が0か逆順の場合、talk は、直し方を伝えて断る" do
+    it "0の行と逆順の範囲を、書かれた場所とともに断る" do
+      sandbox.write("lines.rb", "a = 1\nb = 2\n")
+      ["lines.rb:0", "lines.rb:2-1"].each do |evidence|
+        message = refused(asked(*choice_lines("根拠" => "根拠: #{evidence}")))
+        expect(message).to include(evidence, "1から始めて", "小さい順")
+      end
+    end
+  end
+
+  requirement "根拠を「、」で区切って複数書いた場合、talk は、質問の表に1件ずつ1行で出す" do
+    it "並べた根拠を、書いた順に1件ずつ分ける" do
+      first = sandbox.write("first.md", "a\n")
+      second = sandbox.write("second.md", "b\n")
+      expect(evidence_table("`#{first}`、`#{second}`")).to include("<dt>根拠</dt><dd><code>#{first}</code><br><code>#{second}</code></dd>")
+    end
+  end
+
+  requirement "行の番号のあるファイルの根拠を、talk は、閉じた開閉の行に場所を出して書く" do
+    it "開いていない details の summary に、パスと行の番号を出す" do
+      sandbox.write("src/sample.rb", "a = 1\nb = 2\nc = 3\n")
+      table = evidence_table("src/sample.rb:2")
+      expect(table).to include("<details><summary><code>src/sample.rb:2</code></summary><pre><code>")
+      expect(table).not_to include("<details open")
+    end
+
+    it "名前が「コミット」で始まるファイルも、ファイルの根拠として読む" do
+      sandbox.write("コミット規約.md", "a\n")
+      expect(evidence_table("コミット規約.md:1")).to include("<summary><code>コミット規約.md:1</code></summary>")
+    end
+  end
+
+  requirement "根拠の場所の後ろに（）で文がある場合、talk は、（）の文を場所より先に閉じた行に出す" do
+    it "（）の文を summary の先に置き、場所を後に置く" do
+      sandbox.write("src/sample.rb", "a = 1\n")
+      table = evidence_table("src/sample.rb:1（この行が入口）")
+      expect(table).to include("<summary>この行が入口 <code>src/sample.rb:1</code></summary>")
+    end
+
+    it "（）の文に（）が入れ子でも、文を場所と分けて出す" do
+      sandbox.write("src/sample.rb", "a = 1\n")
+      table = evidence_table("src/sample.rb:1（呼び出し元（cli）の分）")
+      expect(table).to include("<summary>呼び出し元（cli）の分 <code>src/sample.rb:1</code></summary>")
+    end
+  end
+
+  requirement "（）の中に「、」がある場合も、talk は、根拠を（）の中で分けない" do
+    it "文の中の「、」を区切りにせず、2件の根拠として出す" do
+      sandbox.write("a.rb", "a = 1\n")
+      sandbox.write("b.rb", "b = 2\n")
+      evidence = "a.rb:1（一つ目、の文）、b.rb:1（二つ目）"
+      table = evidence_table(evidence)
+      expect(table.scan("<details>").size).to eq 2
+      expect(table).to include("<summary>一つ目、の文 <code>a.rb:1</code></summary>", "<summary>二つ目 <code>b.rb:1</code></summary>")
+      expect(reports.last["questions"].first["evidence"]).to eq evidence
+    end
+  end
+
+  requirement "行の番号のある根拠を開くと、talk は、書かれた行と前後3行のコードを番号付きで出す" do
+    it "前後3行までを番号付きの行にし、言語の色を付ける" do
+      lines = (1..10).map { |number| number == 6 ? "def total = 1" : "value_#{number} = #{number}" }
+      sandbox.write("src/sample.rb", "#{lines.join("\n")}\n")
+      table = evidence_table("src/sample.rb:6")
+      expect(table.scan(%r{<span class="ln">(\d+)</span>}).flatten).to eq %w[3 4 5 6 7 8 9]
+      expect(table).to include(%(<span class="l hit"><span class="ln">6</span>), "--code-token-keyword", "--code-token-constant")
+    end
+  end
+
+  requirement "開いたコードの中で、talk は、根拠に書かれた行だけ背景の色を変える" do
+    it "書かれた行の範囲だけに hit を付け、前後の行には付けない" do
+      sandbox.write("src/sample.rb", "#{(1..10).map { |number| "value_#{number} = #{number}" }.join("\n")}\n")
+      table = evidence_table("src/sample.rb:5-6")
+      expect(table.scan(%r{<span class="l hit"><span class="ln">(\d+)</span>}).flatten).to eq %w[5 6]
+      expect(table).to include(%(<span class="l"><span class="ln">4</span>), %(<span class="l"><span class="ln">7</span>))
+    end
+  end
+
+  requirement "色を付ける言語に当たらないファイルの場合、talk は、根拠のコードを色を付けずに出す" do
+    it "行の番号は付け、色の span は付けず、記号を文字のまま出す" do
+      sandbox.write("notes.txt", "a < b\nc = 1\n")
+      table = evidence_table("notes.txt:1")
+      details = table[%r{<details>.*?</details>}m]
+      expect(details).to include(%(<span class="l hit"><span class="ln">1</span>a &lt; b</span>))
+      expect(details).not_to include(%(style="color:))
+    end
+  end
+
+  requirement "UTF-8でないファイルの根拠も、talk は、断らずにコードを出す" do
+    it "Shift_JIS のファイルを文字化けの置き換えで読み、行の番号を付ける" do
+      File.binwrite(sandbox.path("sjis.txt"), "あ = 1\n".encode("Shift_JIS"))
+      table = evidence_table("sjis.txt:1")
+      expect(table).to include("<details>", %(<span class="l hit"><span class="ln">1</span>))
+    end
+  end
+
+  requirement "行の番号の無いファイルとコミットの根拠を、talk は、開閉にせず書かれた文字のまま出す" do
+    it "ファイル名とコミットを、details にせずコードの形で並べる" do
+      folder = sandbox.git_repository("repo")
+      sandbox.write("repo/plain", "x = 1\n")
+      sandbox.git(folder, "add", ".")
+      sandbox.git(folder, "commit", "-q", "-m", "x")
+      head = sandbox.git(folder, "rev-parse", "--short", "HEAD")
+      markdown = with_test_work_line(asked(*choice_lines("根拠" => "根拠: plain、コミット `#{head}`")))
+      result = sandbox.run([talk_bin], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: markdown, chdir: folder)
+      expect(result.stderr).to eq ""
+      html = File.read(File.join(inbox, JSON.parse(File.read(result.stdout.chomp))["page"]))
+      table = html[%r{<section class="talk-choice" data-question="1">.*?</section>}m]
+      expect(table).not_to include("<details")
+      expect(table).to include("<dd>plain<br>コミット <code>#{head}</code></dd>")
+    end
+  end
+
+  requirement "報告を書く時、talk は、根拠のコードをページの中に書く" do
+    it "ファイルの書かれた行を、ページの開閉の中に入れる" do
+      sandbox.write("src/sample.rb", "def total = 1\n")
+      table = evidence_table("src/sample.rb:1")
+      expect(table).to include(%(<span class="l hit"><span class="ln">1</span>), "total")
+    end
+  end
+
+  requirement "報告を書いた後に根拠のファイルが変わっても、talk は、ページに書いた時のコードを出す" do
+    it "報告の後にファイルを書き換えても、ページは書いた時の文字のまま" do
+      path = sandbox.write("src/sample.rb", "old_value = 1\n")
+      evidence_table("src/sample.rb:1")
+      File.write(path, "new_value = 2\n")
+      expect(page).to include("old_value", "1")
+      expect(page).not_to include("new_value")
+    end
+  end
+
+  requirement "talk print を打つと、talk は、根拠を今と同じ1行の文字のまま出す" do
+    it "行の番号と（）の文を、書いた1行のまま .md と JSON に残す" do
+      sandbox.write("src/sample.rb", "a = 1\n")
+      line = "根拠: src/sample.rb:1（入口）"
+      written(asked(*choice_lines("根拠" => line)))
+      expect(text).to include("#{line}\n")
+      expect(talk("", "print").stdout).to include("#{line}\n")
+      expect(reports.last["questions"].first["evidence"]).to eq "src/sample.rb:1（入口）"
+    end
+  end
+
+  requirement "talk は、--help で、根拠に付けられる（）の文と、根拠で断る条件を書く" do
+    it "（）の文の付け方と、見つからない時と行が超えた時に断ることを出す" do
+      help = talk("", "--help").stdout
+      expect(help).to include("「（文）」", "文の中の「、」では区切らない", "見つからないファイルかコミット", "ファイルの行の数を超えている")
     end
   end
 end

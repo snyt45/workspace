@@ -27,14 +27,19 @@ export class Highlighter {
     this.#modules = modules;
   }
 
-  async spans(code, name) {
-    const language = LANGUAGES.get(name.toLowerCase());
-    if (!language) return "";
+  async lines(code, name) {
+    const language = typeof name === "string" ? LANGUAGES.get(name.toLowerCase()) : undefined;
+    if (!language) return null;
     const core = await this.#load(language);
     const lines = core.codeToTokensBase(code, { lang: language, theme: "css-variables" });
     return lines.map((tokens) => tokens.map(({ content, color }) =>
       color === PLAIN || !content.trim() ? escape(content) : `<span style="color:${color}">${escape(content)}</span>`,
-    ).join("")).join("\n");
+    ).join(""));
+  }
+
+  async spans(code, name) {
+    const lines = await this.lines(code, name);
+    return lines ? lines.join("\n") : "";
   }
 
   async fragment(html) {

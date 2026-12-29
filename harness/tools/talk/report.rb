@@ -1,4 +1,5 @@
 require_relative "failed"
+require_relative "evidence"
 require_relative "question"
 require_relative "work_line"
 
@@ -60,7 +61,12 @@ module Talk
     def take_questions(sections)
       index = sections.index { it.heading == QUESTION } or return []
       raise Failed, "「## #{QUESTION}」は最後の見出しにしてください" unless index == sections.size - 1
-      parse_questions(sections.pop.lines.reject { it.text.strip.empty? })
+      parse_questions(sections.pop.lines.reject { it.text.strip.empty? }).tap { |questions| check_evidence(questions) }
+    end
+
+    def check_evidence(questions)
+      texts = questions.filter_map { |question| question["evidence"] }
+      Evidence.check(texts) unless texts.empty?
     end
 
     def parse_questions(lines)
