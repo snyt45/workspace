@@ -1,5 +1,6 @@
 require_relative "../lib/terminal_browser"
 require_relative "failed"
+require_relative "markdown"
 
 module Talk
   class Browser < TerminalBrowser
@@ -11,7 +12,7 @@ module Talk
     end
 
     def show(url, report_folder:)
-      super(url, companion: ->(devtools) { ["node", BRIDGE, devtools, report_folder] })
+      super(url, companion: ->(devtools) { ["node", BRIDGE, devtools, report_folder, Markdown::MODULES] })
     end
 
     def turn(url)

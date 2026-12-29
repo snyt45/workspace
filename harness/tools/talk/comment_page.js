@@ -30,6 +30,17 @@
 .tk-item .tk-button{position:absolute;top:6px;right:6px;visibility:hidden}
 .tk-item:hover .tk-button,.tk-item.hover .tk-button{visibility:visible}
 .tk-note{color:var(--dim);font-size:12px}
+.tk-explain{border-left-color:var(--term)}
+.tk-explain header{display:flex;gap:12px;align-items:baseline;color:var(--dim);font-size:12px}
+.tk-explain header b{color:var(--term)}
+.tk-explain .tk-status{color:var(--dim);font-size:12px}
+.tk-explain .tk-question{color:var(--muted);margin-top:6px;white-space:pre-wrap}
+.tk-explain .tk-answer{margin-top:4px}
+.tk-explain .tk-answer>:first-child{margin-top:0}
+.tk-explain .tk-answer>:last-child{margin-bottom:0}
+.tk-explain .tk-answer h1,.tk-explain .tk-answer h2,.tk-explain .tk-answer h3{font-size:15px;margin:8px 0 4px}
+.tk-explain .tk-answer code{background:var(--bg)}
+.tk-explain .tk-answer pre{background:var(--bg);padding:6px 8px;border-radius:5px;overflow-x:auto}
 ::highlight(${HIGHLIGHT}){background:#e3b34150}
 `;
 
@@ -39,6 +50,7 @@
   let float = null;
   let bar = null;
   let cards = [];
+  let explains = [];
   let listOpen = false;
   let observer = null;
   let revision = 0;
@@ -169,7 +181,7 @@
   }
 
   function newId() {
-    const taken = new Set(cards.map((card) => card.id));
+    const taken = new Set([...cards, ...explains].map((card) => card.id));
     let id;
     do {
       id = `k${Math.random().toString(36).slice(2, 9)}`;
@@ -364,6 +376,7 @@
 
   function syncTables() {
     for (const card of cards) card.el.hidden = inHiddenTable(card);
+    for (const card of explains) card.el.hidden = inHiddenTable(card);
     if (listOpen) renderFloat();
   }
 
@@ -376,7 +389,7 @@
     const rect = spot.ranges[0].getBoundingClientRect();
     const bodyRect = document.body.getBoundingClientRect();
     bar = el("div", "tk-bar");
-    bar.append(button("Comment", () => openComment(spot)));
+    bar.append(button("Comment", () => openComment(spot)), button("Explain", () => openExplain(spot)));
     bar.style.left = `${rect.left - bodyRect.left}px`;
     bar.style.top = `${rect.bottom - bodyRect.top + 4}px`;
     document.body.append(bar);
@@ -394,6 +407,111 @@
       writing: true,
     });
     focusField(card);
+  }
+
+  function renderExplain(card) {
+    card.el.replaceChildren();
+    card.field = null;
+    const body = el("div", "tk-body");
+    const header = el("header");
+    header.append(el("b", "", "Explain"));
+    if (card.status === "waiting") header.append(el("span", "tk-status", "答えを待っています…"));
+    body.append(header);
+    for (const turn of card.turns) {
+      if (turn.question !== null) body.append(el("div", "tk-question", `✦ ${turn.question}`));
+      if (turn.html !== null) {
+        const answer = el("div", "tk-answer");
+        answer.innerHTML = turn.html;
+        body.append(answer);
+      }
+      if (turn.state === "failed") body.append(el("div", "tk-error", turn.reason));
+    }
+    if (card.writing) {
+      const field = el("div", "tk-field");
+      field.contentEditable = "plaintext-only";
+      field.textContent = card.draft;
+      field.addEventListener("input", () => {
+        card.draft = field.innerText;
+      });
+      body.append(field);
+      card.field = field;
+    }
+    card.el.append(body);
+    const actions = el("div", "tk-actions");
+    if (card.writing) {
+      actions.append(button("Ask", () => submitQuestion(card)));
+    } else if (card.status !== "waiting" && card.canFollowUp) {
+      actions.append(button("Ask more", () => followUp(card)));
+    }
+    if (!card.writing && card.turns.some((turn) => turn.text !== null)) {
+      actions.append(button("Comment", () => toComment(card)));
+    }
+    actions.append(button("Close", () => closeExplain(card)));
+    card.el.append(actions);
+  }
+
+  function openExplain(spot) {
+    hideBar();
+    getSelection()?.removeAllRanges();
+    const card = {
+      id: newId(),
+      quote: spot.quote,
+      start: spot.start,
+      end: spot.end,
+      ranges: spot.ranges,
+      turns: [],
+      status: "waiting",
+      writing: false,
+      draft: "",
+      canFollowUp: false,
+      field: null,
+      el: el("div", "tk-card tk-explain"),
+    };
+    card.el.dataset.id = card.id;
+    explains.push(card);
+    const { block, section } = anchorOfNode(card.ranges.at(-1).endContainer);
+    placeCard(card.el, block, section);
+    card.el.hidden = inHiddenTable(card);
+    startTurn(card, null);
+    send({ type: "explain", cardId: card.id, quote: card.quote });
+  }
+
+  function startTurn(card, question) {
+    card.turns.push({ question, html: null, text: null, state: "waiting", reason: null });
+    card.status = "waiting";
+    renderExplain(card);
+  }
+
+  function followUp(card) {
+    card.writing = true;
+    renderExplain(card);
+    focusField(card);
+  }
+
+  function submitQuestion(card) {
+    const question = (card.field ? card.field.innerText : card.draft).trim();
+    if (!question) return;
+    card.writing = false;
+    card.draft = "";
+    startTurn(card, question);
+    send({ type: "explain_ask", cardId: card.id, question });
+  }
+
+  function toComment(card) {
+    const last = [...card.turns].reverse().find((turn) => turn.text !== null);
+    if (!last) return;
+    const text = `説明「${last.text}」について: `;
+    const ranges = rangesFromOffsets(card.start, card.end, textNodes());
+    const comment = addCard({ quote: card.quote, start: card.start, end: card.end, text, ranges, writing: true });
+    renderFloat();
+    save({ kind: "write", cards: [comment] });
+    focusField(comment);
+  }
+
+  function closeExplain(card) {
+    card.el.remove();
+    explains = explains.filter((other) => other !== card);
+    send({ type: "close_explain", cardId: card.id });
   }
 
   function onMouseUp(event) {
@@ -512,6 +630,22 @@
       }
       renderFloat();
       if (kept.length > 0) save({ kind: "write", cards: kept });
+    } else if (message.type === "explain_answer" || message.type === "explain_error") {
+      const card = explains.find((it) => it.id === message.cardId);
+      if (!card) return;
+      const turn = [...card.turns].reverse().find((it) => it.state === "waiting");
+      if (!turn) return;
+      card.canFollowUp = Boolean(message.canFollowUp);
+      if (message.type === "explain_answer") {
+        turn.state = "done";
+        turn.html = String(message.html ?? "");
+        turn.text = String(message.text ?? "");
+      } else {
+        turn.state = "failed";
+        turn.reason = String(message.reason ?? "");
+      }
+      card.status = card.turns.some((it) => it.state === "waiting") ? "waiting" : "answered";
+      renderExplain(card);
     }
   }
 

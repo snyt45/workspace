@@ -11,10 +11,11 @@ import {
   unsent,
   writeComments,
 } from "./comment_store.mjs";
+import { Explainer, TIMEOUT_MS } from "./explain.mjs";
 
-const [, , devtoolsUrl, reportFolderArgument] = process.argv;
-if (!devtoolsUrl || !reportFolderArgument) {
-  console.error("usage: page_bridge.mjs <devtools-url> <report-folder>");
+const [, , devtoolsUrl, reportFolderArgument, modulesArgument] = process.argv;
+if (!devtoolsUrl || !reportFolderArgument || !modulesArgument) {
+  console.error("usage: page_bridge.mjs <devtools-url> <report-folder> <modules>");
   process.exit(1);
 }
 const reportFolder = resolve(reportFolderArgument);
@@ -26,6 +27,11 @@ const PAGE_SCRIPT = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "
 const sessions = new Map();
 let nextId = 0;
 const pending = new Map();
+const explainer = new Explainer({
+  folder: reportFolder,
+  modules: modulesArgument,
+  timeoutMs: Number(process.env.TALK_EXPLAIN_TIMEOUT_MS) || TIMEOUT_MS,
+});
 
 const socket = new WebSocket(devtoolsUrl);
 
@@ -91,6 +97,18 @@ const HANDLERS = {
       sendToPage(state, contextId, { type: "remove", comments: sent.map(({ id, text }) => ({ id, text })) });
     }
   },
+  explain(state, base, message, contextId) {
+    if (typeof message.cardId !== "string" || typeof message.quote !== "string" || message.quote.trim() === "") return;
+    explainer.explain(message.cardId, base, message.quote, (reply) => sendToPage(state, contextId, reply), state);
+  },
+  explain_ask(state, base, message, contextId) {
+    if (typeof message.cardId !== "string" || typeof message.question !== "string" || message.question.trim() === "") return;
+    explainer.ask(message.cardId, message.question, (reply) => sendToPage(state, contextId, reply));
+  },
+  close_explain(state, base, message) {
+    if (typeof message.cardId !== "string") return;
+    explainer.close(message.cardId);
+  },
 };
 
 async function attach({ sessionId, targetInfo }) {
@@ -151,6 +169,7 @@ function handleSessionEvent(sessionId, method, params) {
       state.mainFrameId = frame.id;
       state.pageContextId = null;
       state.base = null;
+      explainer.stopOwner(state);
     }
   } else if (method === "Page.navigatedWithinDocument") {
     state.urls.set(params.frameId, params.url);
@@ -193,18 +212,33 @@ socket.addEventListener("message", ({ data }) => {
   if (message.method === "Target.attachedToTarget") {
     attach(message.params);
   } else if (message.method === "Target.detachedFromTarget") {
-    sessions.delete(message.params.sessionId);
+    const state = sessions.get(message.params.sessionId);
+    if (state) {
+      sessions.delete(message.params.sessionId);
+      explainer.stopOwner(state);
+    }
   } else if (message.sessionId && message.method) {
     handleSessionEvent(message.sessionId, message.method, message.params ?? {});
   }
 });
+let shuttingDown = false;
+async function shutdown(code) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await explainer.stopAll();
+  explainer.removeFolder();
+  process.exit(code);
+}
+process.on("SIGTERM", () => shutdown(0));
+process.on("SIGINT", () => shutdown(0));
+process.on("SIGHUP", () => shutdown(0));
 socket.addEventListener("error", () => {
   console.error("terminal-browser の操作の口につながりません");
-  process.exit(1);
+  shutdown(1);
 });
 socket.addEventListener("close", () => {
   console.error("terminal-browser の操作の口が切れました");
-  process.exit(1);
+  shutdown(1);
 });
 
 setInterval(pollReplies, POLL_MS);
