@@ -49,7 +49,7 @@ RSpec.part do
 
   def old_report(number, questions: [], replies: nil, work: nil, title: "古い#{number}")
     name = format("20200101-%06d", number)
-    fields = { "title" => title, "topic" => work, "image" => { "file" => "#{name}.png" }, "questions" => questions }.compact
+    fields = { "title" => title, "topic" => work, "questions" => questions }.compact
     File.write(File.join(inbox, "#{name}.json"), JSON.generate(fields))
     File.write(File.join(inbox, "#{name}.replies.json"), JSON.generate(replies)) if replies
     name

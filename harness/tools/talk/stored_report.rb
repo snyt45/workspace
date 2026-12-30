@@ -8,7 +8,6 @@ module Talk
     TEXT = "md"
     REPLIES = "replies.json"
     COMMENTS = "comments.json"
-    OLD_IMAGE = "png"
 
     attr_reader :name
 
@@ -60,7 +59,7 @@ module Talk
     end
 
     def remove
-      FileUtils.rm_f([path, replies_file, comments_file, page_file, text_file, in_folder(beside(OLD_IMAGE))])
+      FileUtils.rm_f([path, replies_file, comments_file, page_file, text_file])
     end
 
     private
