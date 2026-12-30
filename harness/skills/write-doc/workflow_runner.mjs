@@ -60,7 +60,7 @@ const answers = {
 'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), answers: replies(), page_check_stdout: 'ok  x\nng  y' }),
   'gather-facts': () => ({ facts: ['集めた事実'] }),
   'draft-document': () => ({ file: '/tmp/draft.md', left: ['下書きの残り'] }),
-  'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings(), answers: replies() }),
+  'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings(), answers: replies(), lint_stdout: failed('lint_left') ? 'draft.md:3: 前置きと締めの決まり文句「結論から言うと」: 消して、用件から書く' : '' }),
   writeOnePager: () => ({ path: '/tmp/one.md' }),
 }
 
@@ -83,9 +83,10 @@ const requests = {
   document: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS }],
   documentWithFacts: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS, facts: FACTS }],
   documentWithModel: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS, models: { read: 'sonnet' } }],
+  documentWithRepo: ['write-doc', { brief: '議題', type: 'agenda', sections: SECTIONS, repo: '/r/repo' }],
   pr: ['pr', { repo: '/r/repo', base: 'main', facts: { ...FACTS, C: ['c'], D: ['d'] } }],
 }
-const kind = scenario.startsWith('document_with_facts') ? 'documentWithFacts' : scenario === 'document_with_model' ? 'documentWithModel' : scenario.startsWith('document') ? 'document' : scenario.startsWith('pr') ? 'pr' : 'research'
+const kind = scenario.startsWith('document_with_facts') ? 'documentWithFacts' : scenario === 'document_with_model' ? 'documentWithModel' : scenario.startsWith('document_with_repo') ? 'documentWithRepo' : scenario.startsWith('document') ? 'document' : scenario.startsWith('pr') ? 'pr' : 'research'
 const [name, args] = requests[kind]
 const result = await run(name, args)
 process.stdout.write(JSON.stringify({ prompts, schemas, models, calls, phases, result }))

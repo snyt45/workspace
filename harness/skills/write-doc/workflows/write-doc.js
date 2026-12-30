@@ -53,6 +53,7 @@ async function writeDocument() {
     markdown: polished.markdown,
     chars: polished.markdown.length,
     ...reviewOutcome(freshEyes, polished, draft.left),
+    lint: polished.lint_stdout,
   }
 }
 
@@ -171,6 +172,8 @@ function polishDocument(draft, outline, freshEyes) {
   return ask('polish-document', {
     何の文書か: request.brief,
     型: typeFile,
+    '型の名前': request.type,
+    'リポジトリの場所': request.repo,
     '字数の上限': `${charLimit} 字`,
     '今の下書きのファイル': draft.file,
     '初見レビューの結果': freshEyesAsText(freshEyes),
@@ -272,7 +275,7 @@ const unfixedList = { type: 'array', items: { type: 'object', properties: { numb
 const answerList = { type: 'array', items: { type: 'object', properties: { number: { type: 'integer' }, result: { type: 'string', enum: ['合っていた', '直した', '直さなかった'] }, reason: { type: 'string' } }, required: ['number', 'result', 'reason'] } }
 const FACTS_SCHEMA = { type: 'object', properties: { facts: stringList }, required: ['facts'] }
 const DRAFT_SCHEMA = { type: 'object', properties: { file: { type: 'string' }, left: stringList }, required: ['file', 'left'] }
-const POLISHED_DOCUMENT_SCHEMA = polishedSchema({ markdown: { type: 'string' } })
+const POLISHED_DOCUMENT_SCHEMA = polishedSchema({ markdown: { type: 'string' }, lint_stdout: { type: 'string' } })
 const READERS_SCHEMA = { type: 'object', properties: { stdout: { type: 'string' } }, required: ['stdout'] }
 const PAGE_SCHEMA = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' }, file: { type: 'string' } }, required: ['url', 'question', 'conclusion', 'file'] }
 const POLISHED_PAGE_SCHEMA = polishedSchema({ url: { type: 'string' }, page_check_stdout: { type: 'string' } })

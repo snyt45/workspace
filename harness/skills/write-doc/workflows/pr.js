@@ -29,6 +29,7 @@ function writeDescription() {
   return workflow('write-doc', {
     brief: request.brief || 'GitHub の PR の説明文。読み手はこの PR をレビューするエンジニア。1 分で、何のための変更で、どこまで動き、何を見ればよいかを掴み、レビューの観点を決める。',
     type: 'pr',
+    repo: request.repo,
     context: [request.context, PR_WRITING_RULES].filter(Boolean).join('\n'),
     maxChars: request.maxChars,
     sources: [`${request.repo} の git diff ${baseBranch}...HEAD と、そのファイルの中身`],
