@@ -25,12 +25,12 @@
 4. コアのコードを見る（ユーザー）: 仕事のリポジトリだけ。コアのコード（機能の判断が入っている所）ができたら worker が止まり、lead が取り次いで、ユーザーが実物を見て ok する
 5. 確かめる（worker）: `gate check`。通ったら lead に報告する。ブランチに main を merge か rebase してコミットが増えた時は、開き直さずに打ち直す（取り込まなくても、dotfiles の道の `gate merge` が rebase する）
 6. コミットする（lead）: ユーザーに聞かずに、worktree で `gate ok`。check が通した差分だけがコミットされ、gate が閉じる
-7. 実物を見る（ユーザー）: 差分を読み、仕事のリポジトリなら PR にしてよいか、dotfiles なら main に入れてよいかを決める。dotfiles で返事を待つ差分は1件まで
+7. 実物を見る（ユーザー）: 仕事のリポジトリなら、差分を読み、PR にしてよいかを決める。dotfiles の道は、lead が聞かずに 8 へ進む。名前や見た目の方向、消すと戻せない物、権限・認証・設定の許可、費用が増える事が入る直しだけは、main に入れる前に確認1枚で決める
 
-dotfiles の道（`push` の `before` があるリポジトリ。今は dotfiles）:
+dotfiles の道（`push` の `before` があるリポジトリ。今は dotfiles と herdr-mods）:
 
 8. main に入れる（lead）: main の作業場所で `gate merge <ブランチ>` を打つと、main に入り、計画の一覧の行に印が付き、worktree が消える
-9. push を決める（ユーザー）: lead が main の作業場所で `gate before-push` を打ち、送る変更の表と1つずつの説明を見せてから聞く。見せる形は [push.md](skills/lead/push.md) にある
+9. push を決める（ユーザー）: 頼まれた作業が終わった所で1日1回、lead が main の作業場所で `gate before-push` と秘密の点検を通し、1日のまとめを兼ねた確認1枚で聞く。手順は [push.md](skills/lead/push.md) にある
 10. push する（lead）
 
 仕事のリポジトリの道:
@@ -107,7 +107,7 @@ guardrails:
 | [commit](guardrails/commit) | gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す |
 | [confidential](guardrails/confidential) | 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする |
 | [comment](guardrails/comment) | 編集で足されたコメントを知らせる（止めない） |
-| [reply](guardrails/reply) | 根拠の無い「確かめた」を差し戻す。報告の窓を使う space のリードが talk を打たずに報告か質問で終えると、先に talk で出すように差し戻す。talk で書いた報告の題を返事に書かずに終えると、会話にも出すように差し戻す |
+| [reply](guardrails/reply) | 根拠の無い「確かめた」を差し戻す。報告の窓を使う space のリードが talk を打たずに質問で終えると、先に talk で出し、返事に同じ確認1枚の全文を貼るように差し戻す。talk で書いた報告の題を返事に書かずに終えると、会話にも出すように差し戻す |
 | [read-before-write](guardrails/read-before-write) | 品質のスキルを読む前の書き込みを止める |
 | 認証情報を渡さない設定（hook ではない） | AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている |
 

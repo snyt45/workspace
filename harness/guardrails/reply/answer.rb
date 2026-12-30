@@ -3,7 +3,7 @@ require_relative "../lib/result"
 module Reply
   class Answer
     EVIDENCE_REQUEST = "実行したコマンドと、その出力の一部を `コマンド` → `出力の一部` の形で同じ行に付けるか、確かめていないと書き直す。"
-    REPORT_REQUEST = "この space は報告の窓を使う。報告と質問は先に talk で出し、返事には、窓に書いた報告の全文を貼るか、ページをアーティファクトに上げてその URL・報告の題・結論・質問と答えを書く。窓からの返事への短い答えなら、このまま終えてよい。"
+    REPORT_REQUEST = "この space は報告の窓を使う。報告と質問は先に talk で出し、返事には同じ確認1枚の全文を、開閉の中身を除いて貼る。ほかの報告の返事の形は lead の report.md の「リードが報告と質問を届ける所」に従う。窓からの返事への短い答えなら、このまま終えてよい。"
     REWRITE_NOTE = "直した返事は、最初に「（guardrails/reply の指摘で直す）」と1行書いてから。"
     HEADLINE = "No evidence for lines that say you checked:"
     REPORT_HEADLINE = "Reports and questions to the user go through talk first:"

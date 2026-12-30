@@ -92,31 +92,29 @@ RSpec.part do
       expect(result.output).to include(Reply::Evidence::MISMATCH, line)
     end
   end
-  requirement "報告の窓を使う space のリードが talk を打たずに「Status: 」の行がある返事で終えると、reply は、talk で出すよう1回だけ差し戻す" do
-    it "差し戻す" do
-      result = reply_hook("作業を進めます。\nStatus: 1 working", runs: [], env: talk_env)
-      expect(verdict(result)).to eq :block
-      expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::STATUS_LINE)
-      expect(reason(result)).not_to include(Reply::Answer::REWRITE_NOTE)
-    end
-  end
-  requirement "報告の窓を使う space のリードが talk を打たずに最後の行を「？」か「か。」で終えると、reply は、先に talk で出すよう1回だけ差し戻す" do
+  requirement "リードが talk を打たずに質問で終わると、reply は、先に talk で出し、返事に同じ確認1枚の全文を貼るように差し戻す" do
     it "？で終わる" do
       result = reply_hook("どちらにします？", runs: [], env: talk_env)
       expect(verdict(result)).to eq :block
       expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::QUESTION_LINE)
+      expect(reason(result)).not_to include(Reply::Answer::REWRITE_NOTE)
+    end
+  end
+  requirement "返事に「Status: 」の行があるだけでは、reply は、差し戻さない" do
+    it "通す" do
+      expect(verdict(reply_hook("作業を進めます。\nStatus: 1 working", runs: [], env: talk_env))).to eq :pass
     end
   end
   requirement "今の番（前の返事を終えてから今の返事まで）に talk を打っていれば、reply は、報告の出し方で差し戻さない" do
     it "今の番の talk を数える" do
       records = [user_input("次へ進めて"), *bash("talk", report_path)]
-      expect(verdict(reply_hook("進めました。\nStatus: 1 working", records:, env: talk_env))).to eq :pass
+      expect(verdict(reply_hook("どちらにします？", records:, env: talk_env))).to eq :pass
     end
   end
   requirement "前の番に打った talk は、reply は、今の番の報告に使わない" do
     it "前の返事までの talk を数えない" do
       records = [user_input("次へ進めて"), *bash("talk", report_path), turn_end, user_input("もう一度")]
-      result = reply_hook("Status: 1 working", records:, env: talk_env)
+      result = reply_hook("どちらにします？", records:, env: talk_env)
       expect(verdict(result)).to eq :block
       expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST)
     end
@@ -124,13 +122,13 @@ RSpec.part do
   requirement "端末を調べられない場合、reply は、報告の出し方で差し戻さず、ほかの検査を続ける" do
     it "報告の出し方だけなら通す" do
       env = { "TALK_ROOT" => world.path("talk"), "HC_TERMINAL_ID" => "T-lead" }
-      expect(verdict(reply_hook("Status: 1 working", runs: [], env:))).to eq :pass
+      expect(verdict(reply_hook("どちらにします？", runs: [], env:))).to eq :pass
     end
   end
   requirement "書き込みの形でない talk は、reply は、打ったと数えない" do
     it "--help" do
       records = [user_input("見せて"), *bash("talk --help", report_path)]
-      result = reply_hook("Status: 1 working", records:, env: talk_env)
+      result = reply_hook("どちらにします？", records:, env: talk_env)
       expect(verdict(result)).to eq :block
       expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST)
     end
@@ -138,7 +136,7 @@ RSpec.part do
   requirement "talk が断るか報告の .json のパスが出ないと、reply は、打ったと数えない" do
     it "tool_result が失敗" do
       records = [user_input("出して"), *bash("talk", report_path, failed: true)]
-      result = reply_hook("Status: 1 working", records:, env: talk_env)
+      result = reply_hook("どちらにします？", records:, env: talk_env)
       expect(verdict(result)).to eq :block
       expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST)
     end
@@ -146,7 +144,7 @@ RSpec.part do
   requirement "talk を書き込みの形で打って報告の .json のパスが出ると、reply は、報告の出し方で差し戻さない" do
     it "引数なし" do
       records = [user_input("出して"), *bash("talk <<'EOF'\n# 題\n新しい作業: 試し\nEOF", report_path)]
-      expect(verdict(reply_hook("Status: 1 working", records:, env: talk_env))).to eq :pass
+      expect(verdict(reply_hook("どちらにします？", records:, env: talk_env))).to eq :pass
     end
   end
   requirement "今の番に talk で書いた報告の題が返事に無いと、reply は、会話にも報告を出すよう1回だけ差し戻す" do

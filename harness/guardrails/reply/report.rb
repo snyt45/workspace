@@ -6,10 +6,8 @@ require_relative "../../tools/lib/report_store"
 
 module Reply
   class Report
-    STATUS_PREFIX = "Status: "
     QUESTION_ENDINGS = %w[？ か。].freeze
     LEAD_TAB = "lead"
-    STATUS_LINE = "返事に「Status: 」で始まる行がある"
     QUESTION_LINE = "返事の最後の行が「？」か「か。」で終わる"
     MISSING_TITLE = "返事に、書いた報告の題が無い"
 
@@ -32,10 +30,7 @@ module Reply
     private
 
     def report_style_reasons
-      reasons = []
-      reasons << STATUS_LINE if visible_lines.any? { it.start_with?(STATUS_PREFIX) }
-      reasons << QUESTION_LINE if visible_lines.last&.end_with?(*QUESTION_ENDINGS)
-      reasons
+      visible_lines.last&.end_with?(*QUESTION_ENDINGS) ? [QUESTION_LINE] : []
     end
 
     def missing_title_reasons
