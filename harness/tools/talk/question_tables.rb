@@ -1,5 +1,6 @@
 require "cgi/escape"
 require_relative "choice"
+require_relative "confirmation"
 require_relative "evidence_html"
 
 module Talk
@@ -19,22 +20,42 @@ module Talk
     end
 
     def to_html
-      tables = @questions.each.with_index(1).filter_map { |question, number| table(question, number) if question["example"] }
+      tables = @questions.each.with_index(1).filter_map { |question, number| box(question, number) }
       tables.empty? ? "" : "#{tables.join}#{SCRIPT}"
     end
 
     private
 
-    def table(question, number)
+    def box(question, number)
+      content = if question["trouble"] then confirmation(question)
+                elsif question["example"] then choice(question, number)
+                end
+      return unless content
       <<~HTML
         <section class="talk-choice" data-question="#{number}">
         <p class="talk-opened" hidden>右で開いている質問</p>
         <h2>#{escape(question['text'])}</h2>
-        <p>例: #{marked(question['example'])}</p>
-        #{outcomes(question)}<dl>#{details(question, number).map { |name, value| "<dt>#{name}</dt><dd>#{value}</dd>" }.join}</dl>
+        #{content}
         </section>
       HTML
     end
+
+    def choice(question, number)
+      list = details(question, number).map { |name, value| "<dt>#{name}</dt><dd>#{value}</dd>" }.join
+      "<p>例: #{marked(question['example'])}</p>\n#{outcomes(question)}<dl>#{list}</dl>"
+    end
+
+    def confirmation(question)
+      [
+        part("推す理由", question["why"].delete_prefix(Choice::REASON)),
+        "<ul>#{question['answers'].map { item(it, it == question['recommended']) }.join}</ul>",
+        *Confirmation::FIELDS.filter_map { |name, key| part(name, question[key]) if question[key] },
+      ].join("\n")
+    end
+
+    def part(name, text) = "<h3>#{name}</h3>\n<p>#{escape(text)}</p>"
+    def item(answer, recommended) = "<li>#{escape(answer)}#{" #{tag}" if recommended}</li>"
+    def tag = %(<span class="talk-tag">すすめる答え</span>)
 
     def outcomes(question)
       return "" unless question["outcomes"]
@@ -43,8 +64,7 @@ module Talk
     end
 
     def row(answer, outcome, recommended)
-      tag = %(<br><span class="talk-tag">すすめる答え</span>) if recommended
-      "<tr#{%( class="talk-best") if recommended}><td>#{escape(answer)}#{tag}</td><td>#{marked(outcome)}</td></tr>"
+      "<tr#{%( class="talk-best") if recommended}><td>#{escape(answer)}#{"<br>#{tag}" if recommended}</td><td>#{marked(outcome)}</td></tr>"
     end
 
     def details(question, number)

@@ -3,7 +3,8 @@ require_relative "label"
 
 module Talk
   class Choice
-    REASON = "推す理由: "
+    REASON_FIELD = { "推す理由" => "reason" }
+    REASON = "#{REASON_FIELD.keys.first}: "
     UNSURE = "推し: 未確認。"
     NO_DECISION = "無し"
     REASON_WIDTH = 60
@@ -32,7 +33,7 @@ module Talk
 
     def refuse_plain_line
       line = @plain_lines.first or return
-      raise Failed, "案を選ぶ質問に、欄の名前の無い文は書けません（#{line.number}行目: #{line.text}）。「例:」か本文へ移してください"
+      raise Failed, "案を選ぶ質問に、欄の名前の無い文は書けません（#{line.number}行目: #{line.text}）。「例:」か本文へ移してください。確認の質問なら「#{Confirmation::MARK}:」などの欄で書きます"
     end
 
     def refuse_both

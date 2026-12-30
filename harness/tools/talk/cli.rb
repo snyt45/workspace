@@ -16,7 +16,7 @@ module Talk
     ANSWERED_USAGE = "usage: talk answered --topic 作業の名前 \"text\" (talk --help)"
     SHOW_USAGE = "usage: talk show|turn report.json [--question number] (number is 0 or more, talk --help)"
     USAGE = <<~TEXT
-      talk - write one report (and its questions) to the report window of this herdr space
+      talk - write one report (and its question) to the report window of this herdr space
       usage: talk < report.md       prints the written report
              talk --html file.html < report.md
                                     puts file.html above the Markdown of report.md on the page
@@ -52,7 +52,7 @@ module Talk
           前の報告に返事かコメントがある（返事があります、コメントがあります。--replace を付けずに書いてください）
           同じ作業の前の報告が無い（今ある作業の名前を新しい順に並べて断る）
         新しい報告を書いている間に、前の報告へ返事かコメントが届いた時は、前の報告を残し、残した事と前の報告の場所を標準エラーに出す。
-      "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block for each question.
+      "## #{Report::QUESTION}" must be the last heading. Under it, write one "### title" block. A report has one question at most.
       「- 」の行が答えで、先頭がリードの案。欄は1行に1つ。
 
       案を選ぶ質問:
@@ -66,19 +66,21 @@ module Talk
         調べても決まらない時は、「推す理由:」の代わりに「推し: 未確認。何が分かれば決まるか」（#{Choice::REASON_WIDTH}字まで）。「根拠:」は無くてよい
         答えの並びの無い質問は、「例:」「前の決定:」「推し: 未確認」を書く
 
-      確認の質問（先頭の答えが #{Question::CONFIRM_ENDINGS.map { "「#{it}」" }.join} のどれかで終わり、上の欄と結果が1つも無い物）:
-        材料の文（#{Question::WHY_WIDTH}字まで）と「- 答え」を書く
+      確認の質問（「#{Confirmation::MARK}:」の行がある物）。気をつける事は無くてよい。字数の上限は無く、1つの欄は1行で、一覧は本文に書く。見本は一番最後に出る。
 
       どちらにも #{Question::META.keys.map { "\"#{it}: \"" }.join(" と ")} を書ける（無くてよい）。
       Widths, a half-width character counting 0.5: title 1-#{Question::TITLE_WIDTH}, answer #{Question::ANSWER_WIDTH}; 2 or 3 answers, or none.
 
       断る条件（何も書かない）:
+        確認の質問に、答えると変わる事・放っておくと・推す理由・2〜3個の答えのどれかが無い
+        確認の質問に、欄の名前の無い文、答えの後ろの結果、案を選ぶ質問の欄がある
+        質問が2つ以上ある
         案を選ぶ質問に、例・答えごとの結果・推す理由・前の決定・根拠のどれかが無い
         根拠に、見つからないファイルかコミットがある（見つからない場所を全部書き、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探す）
         根拠の行の番号が、ファイルの行の数を超えている（場所とファイルの行の数を書く）
         「推し: 未確認。」の後が空、または「推す理由:」と両方ある
         案を選ぶ質問に、欄の名前の無い文の行がある（「例:」か本文へ移す）
-        字数か答えの数が上の決まりを超える、答えが #{Question::VAGUE_ANSWERS.join(" ")} のどれか、同じ題か同じ答えがある
+        字数か答えの数が上の決まりを超える、答えが #{Question::VAGUE_ANSWERS.join(" ")} のどれか、同じ答えがある
         「## #{Report::QUESTION}」の下が「### 題」の形でない
 
       Everything else is shown as Markdown.
@@ -93,7 +95,6 @@ module Talk
                                    行の番号がファイルの行の数を超えている時は、場所とファイルの行の数を書いて断る。
                                    行の番号が0か逆順の時は、1から始めて小さい順に書くよう伝えて断る。
       A question stays in the report that asked it and is not copied to later reports.
-      After a reply to only some of the questions of a report, the rest of them stay unanswered there.
       file.html is only the content: no <!doctype>, <head> or colors of the page. It is put on a dark page at most #{Page::WIDTH}px wide
       with #{Page::FONT} and styled headings, tables and code. Colors: #{Page::COLORS}.
       Code is colored when its language is written: ```ruby in report.md, <pre><code class="language-ruby"> in file.html.
@@ -120,11 +121,12 @@ module Talk
               With <pre> inside instead of a place, the written code is shown without reading a file.
               A place without a line number (:12 or :12-30), a missing file and a line past the end of the
               file are refused.
-      A sample of file.html, then one of report.md, follows.
+      A sample of file.html, one of report.md, then one of a confirmation question follow.
     TEXT
 
     SAMPLE = File.join(__dir__, "sample.md")
     HTML_SAMPLE = File.join(__dir__, "sample.html")
+    CONFIRM_SAMPLE = File.join(__dir__, "sample_confirm.md")
     SAMPLE_FOLDER = "{talk}"
 
     def initialize(args, input: $stdin)
@@ -162,7 +164,7 @@ module Talk
     end
 
     def show_usage
-      puts USAGE, "", File.read(HTML_SAMPLE), "", sample
+      puts USAGE, "", File.read(HTML_SAMPLE), "", sample, "", File.read(CONFIRM_SAMPLE)
       0
     end
 

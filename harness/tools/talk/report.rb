@@ -72,9 +72,14 @@ module Talk
     def parse_questions(lines)
       refuse_single_line_form(lines)
       refuse_fences(lines)
-      lines.slice_before { heading?(it) }.each_with_object([]) do |(heading, *body), questions|
-        add_question(questions, heading, Question.new(heading, body))
-      end
+      blocks = lines.slice_before { heading?(it) }.to_a
+      refuse_second(blocks)
+      blocks.map { |heading, *body| Question.new(heading, body).to_h }
+    end
+
+    def refuse_second(blocks)
+      heading = blocks.dig(1, 0) or return
+      raise Failed, "「## #{QUESTION}」の下の質問は1つにしてください（#{heading.number}行目: #{heading.text}）"
     end
 
     def refuse_single_line_form(lines)
@@ -88,14 +93,6 @@ module Talk
     def refuse_fences(lines)
       fence = lines.find { it.text.match?(FENCE) }
       raise Failed, Question.broken(fence) if fence
-    end
-
-    def add_question(questions, heading, question)
-      hash = question.to_h
-      if questions.any? { it["text"] == question.title }
-        raise Failed, "同じ題の質問があります（#{heading.number}行目: #{question.title}）"
-      end
-      questions << hash
     end
 
     def heading?(line) = line.text.match?(Question::HEADING)

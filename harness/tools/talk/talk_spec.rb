@@ -10,7 +10,7 @@ RSpec.part do
   let(:root) { sandbox.folder("talk") }
   let(:inbox) { File.join(root, "dots") }
   let(:talk_bin) { File.join(Sandbox::DOTFILES, "harness/tools/talk/talk") }
-  let(:asking) { "# 相談\n\n## 質問\n### 全部残す\n- コミットする\n- まだしない\n" }
+  let(:asking) { "# 相談\n\n## 質問\n### 全部残す\n- コミットする\n- まだしない\n困っている事: 未保存\n答えると変わる事: 残る\n放っておくと: 消える\n推す理由: 通った\n" }
 
   before do
     sandbox.fake_command("hc", replies: {
@@ -112,6 +112,28 @@ RSpec.part do
 
   def asked(*lines) = markdown("# 相談", "", "## 質問", *lines)
 
+  def confirm_lines(without: nil)
+    ["### 直しを送る", "- 送る", "- まだ送らない", "困っている事: ここだけにある", "答えると変わる事: 使える", "放っておくと: 失う",
+     "推す理由: テストが通った"].reject { without && it.start_with?(without) }
+  end
+
+  requirement "質問に「困っている事:」の行があると、talk は、確認の質問として読み、欄の文を JSON に書く" do
+    it "5つの欄と、おすすめの先頭の答えを書く" do
+      report = written(asked(*confirm_lines, "気をつける事: 未確認"))
+      expect(report["questions"].first.values_at("trouble", "change", "if_left", "why", "caution", "recommended"))
+        .to eq ["ここだけにある", "使える", "失う", "推す理由: テストが通った", "未確認", "送る"]
+    end
+  end
+
+  requirement "確認の質問に「答えると変わる事:」「放っておくと:」「推す理由:」か2〜3個の答えが足りない場合、talk は、報告を書かず、足りない物を全部並べて失敗で終わる" do
+    it "足りない物を全部出して、何も書かない" do
+      result = talk(asked("### 直しを送る", "困っている事: ここだけにある"))
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("答えると変わる事", "放っておくと", "推す理由", "2〜3個の答え")
+      expect(report_names).to eq []
+    end
+  end
+
   requirement "根拠のファイルとコミットを確かめ、talk は、全部見つかれば書き、1つでも無ければ断る" do
     def repository
       folder = sandbox.git_repository("repo")
@@ -158,11 +180,10 @@ RSpec.part do
   def with_html(content) = talk("# 題\n\n本文の段落\n", "--html", html(content))
 
   requirement "報告を書くと、talk は、報告の隣に同じ名前のページを1つ残し、JSON の page にページのファイル名を書く" do
-    it "題を入れ、質問は入れない" do
+    it "題を入れる" do
       written(asking)
       expect(reports.first["page"]).to eq report_names.first.sub("json", "html")
       expect(page).to include("<title>相談</title>")
-      expect(page).not_to include("全部残す", "コミットする")
     end
   end
 

@@ -27,7 +27,7 @@ module Talk
         (choice ? line("example", fields) : fields["why"]),
         *answers(fields),
         (fields["why"] if choice),
-        *["decided", "evidence", *Question::META.values].map { line(it, fields) },
+        *["decided", "evidence", *Confirmation::FIELDS.values, *Question::META.values].map { line(it, fields) },
       ].compact.join("\n")
     end
 
