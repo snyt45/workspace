@@ -24,7 +24,11 @@ class GateWorld < Sandbox
   def repo = path("repo")
   def plan(name = "app.yml", **changes)
     fields = { title: TITLE, purpose: PURPOSE, scope: SCOPES.fetch(name, %w[app/**]), spec: "仕様", design: "設計" }.merge(changes)
-    write(name, "title: \"#{fields[:title]}\"\npurpose: #{fields[:purpose]}\nscope:\n#{fields[:scope].map { "  - #{it}" }.join("\n")}\nspec:\n  - #{fields[:spec]}\ndesign:\n  - #{fields[:design]}\n")
+    fixes = fields.delete(:fixes)
+    lines = ["title: \"#{fields[:title]}\"", "purpose: #{fields[:purpose]}", "scope:", *fields[:scope].map { "  - #{it}" },
+             "spec:", "  - #{fields[:spec]}", "design:", "  - #{fields[:design]}"]
+    lines << "fixes: #{fixes}" if fixes
+    write(name, lines.join("\n") + "\n")
   end
   def review_fails!
     write("ai/first.json", { findings: [{ file: "app/a.txt", line: 1, text: "読めない" }] }.to_json)
@@ -82,6 +86,7 @@ RSpec.part do
   end
   def checked_files = File.exist?(world.path("checks")) ? world.read("checks") : ""
   def forget_checks = FileUtils.rm_f(world.path("checks"))
+  def closed_record = JSON.parse(File.readlines(File.join(repo, ".git/gate/log.jsonl"), chomp: true).last)
   requirement "gate は、start で計画を開き、範囲の外の前からの変更は持ち込みとして残し、範囲の中の変更は対象にする" do
     it "開いて、範囲の中だけをコミットする" do
       world.write("repo/doc/readme.txt", "memo\n")
@@ -330,6 +335,25 @@ RSpec.part do
       expect(File.read(merge_log)).to include("conflict with uncommitted changes: app/a.txt")
       expect(world.read("repo/app/a.txt")).to eq lines_with(1 => "mine")
       expect(world.git(repo, "stash", "list")).to eq ""
+    end
+  end
+  requirement "gate は、fixes に元のコミットを書いた計画を ok にすると、閉じた計画の記録に全桁のハッシュを fixes として残す" do
+    it "引用符で囲んだ短いハッシュを全桁に直して残す" do
+      original = world.git(repo, "rev-parse", "HEAD")
+      world.plan("app.yml", fixes: %("#{original[0, 7]}"))
+      open_and_change
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.gate("ok").exit_code).to eq 0
+      expect(closed_record["fixes"]).to eq [original]
+    end
+  end
+  requirement "gate は、fixes にリポジトリに無いコミットを書いた計画を plan で、AI のレビューの前に名前を出して断る" do
+    it "レビューを呼ばずに、見つからないコミットの名前を出す" do
+      world.plan("app.yml", fixes: %("0123456"))
+      result = world.gate("plan", "../app.yml")
+      expect(result.exit_code).to eq 1
+      expect(result.stderr).to include("0123456")
+      expect(File.exist?(world.path("ai/plan.prompt"))).to eq false
     end
   end
 end

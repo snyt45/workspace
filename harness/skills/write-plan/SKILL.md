@@ -19,7 +19,7 @@ Claude は、計画の md を作り、今の状態に保ち、次の1つを示�
 
 ## 計画の型（コミット1つ分）
 
-YAML のファイル（`docs/plans/` の下の `.yml`）。キーは `title`・`purpose`・`scope`・`spec`・`design` の5つで、どれも必須。読み方は `harness/tools/lib/plan.rb`。
+YAML のファイル（`docs/plans/` の下の `.yml`）。キーは `title`・`purpose`・`scope`・`spec`・`design` の5つで、どれも必須。`fixes` は任意のキーで、前に main に入れるか PR にした作業の不具合を直す計画には、元の作業のコミットを書く（ハッシュ1つか、その配列。ハッシュは引用符で囲む）。読み方は `harness/tools/lib/plan.rb`。
 
 ```yaml
 title: 名前が空の時に、登録を断る

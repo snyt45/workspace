@@ -1,5 +1,6 @@
 require "fileutils"
 require_relative "../review/plan_review"
+require_relative "fixes"
 require_relative "plan_file"
 require_relative "progress"
 require_relative "work"
@@ -37,6 +38,7 @@ class Gate::PlanCheck
   end
 
   def reviewed(file, plan)
+    Gate::Fixes.new(@work.repo).resolve(plan)
     review = @progress.during(REVIEWING) { Review::PlanReview.new(plan:, repo: @work.repo, previous: @work.records.plan_review(file)).call }
     @work.records.keep_plan_review(file, review.to_h.merge("passed" => review.passed?))
     raise Gate::Failed, ["plan review found a required issue; not passed", *review.previous_lines, *review.required_lines].join("\n") unless review.passed?

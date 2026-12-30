@@ -2,6 +2,7 @@ require "json"
 require_relative "../lib/plan"
 require_relative "../lib/change"
 require_relative "dotgate"
+require_relative "fixes"
 require_relative "records"
 
 class Gate::Work
@@ -24,8 +25,12 @@ class Gate::Work
     write("plan" => { "file" => plan_file, "text" => plan.text }, "opened_tree" => now, "carried" => carried, "attempts" => [], "passed" => nil, "approved_comments" => [])
   end
 
-  def close(outcome, change)
-    @records.add(outcome:, commit: (@repo.head if outcome == "ok"), plan: plan.text, plan_file:, branch: @repo.branch, worktree: @repo.dir, files: change.paths, attempts:)
+  def resolved_fixes = Gate::Fixes.new(@repo).resolve(plan_now)
+
+  def close(outcome, change, fixes: [])
+    record = { commit: (@repo.head if outcome == "ok"), plan: plan.text, plan_file:, branch: @repo.branch, worktree: @repo.dir, files: change.paths, attempts: }
+    record["fixes"] = fixes unless fixes.empty?
+    @records.add(outcome:, **record)
     File.delete(@file)
   end
 

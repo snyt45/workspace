@@ -3,12 +3,13 @@ require "yaml"
 class Plan
   TEXT_KEYS = %w[title purpose]
   LIST_KEYS = %w[scope spec design]
+  FIXES_KEY = "fixes"
   TITLE_CHARS = 30
   PURPOSE_SENTENCES = 2
   REFERENCE = %r{\d-\d|/}
   POINTING_WORDS = /その(?!まま)|それ(?!ぞれ)/
 
-  attr_reader :text, :title, :purpose, :scope, :spec, :design, :missing
+  attr_reader :text, :title, :purpose, :scope, :spec, :design, :fixes, :missing
 
   def self.read(text) = new(text)
 
@@ -23,6 +24,9 @@ class Plan
     data = yaml_of(text)
     @missing = data ? (TEXT_KEYS + LIST_KEYS).reject { valid_key?(it, data[it]) } : ["yaml"]
     data ||= {}
+    @fixes = fixes_of(data)
+    @missing << "fixes (quote the hash)" if @fixes.nil?
+    @fixes ||= []
     @missing += wording_problems(data.slice(*TEXT_KEYS - @missing), data["spec"])
     @title = data["title"].to_s.strip
     @purpose = data["purpose"].to_s.strip
@@ -44,6 +48,13 @@ class Plan
     data if data.is_a?(Hash)
   rescue Psych::Exception
     nil
+  end
+
+  def fixes_of(data)
+    return [] unless data.key?(FIXES_KEY)
+    value = data[FIXES_KEY]
+    return [value] if filled_text?(value)
+    value if value.is_a?(Array) && !value.empty? && value.all? { filled_text?(it) }
   end
 
   def wording_problems(texts, spec)
