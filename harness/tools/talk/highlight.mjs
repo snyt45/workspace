@@ -1,5 +1,5 @@
 const LANGUAGES = new Map(Object.entries({
-  ruby: "ruby", rb: "ruby", erb: "erb", javascript: "javascript", js: "javascript", typescript: "typescript", ts: "typescript",
+  ruby: "ruby", rb: "ruby", erb: "erb", javascript: "javascript", js: "javascript", mjs: "javascript", cjs: "javascript", typescript: "typescript", ts: "typescript",
   tsx: "tsx", json: "json", yaml: "yaml", yml: "yaml", sh: "shellscript", bash: "shellscript", zsh: "shellscript", sql: "sql",
   html: "html", css: "css", diff: "diff", lua: "lua", terraform: "terraform", tf: "terraform",
 }));
@@ -17,7 +17,7 @@ const PIECE = new RegExp([
 const CLASS = /(?:^|\s)class\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 const REAL_TAG = /<[a-z!/?]/i;
 
-const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+export const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 export class Highlighter {
   #modules;

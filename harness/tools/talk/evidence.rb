@@ -11,6 +11,7 @@ module Talk
     Entry = Data.define(:written, :place, :lines, :note, :commit) do
       def line_text = lines && (lines.begin == lines.end ? lines.begin.to_s : "#{lines.begin}-#{lines.end}")
       def place_with_lines = lines ? "#{place}:#{line_text}" : place
+      def shown_place = commit? ? "コミット #{place}" : place_with_lines
       def commit? = commit
     end
 
@@ -33,7 +34,17 @@ module Talk
       end
 
       def check_table(entries)
-        verify(entries, table: true)
+        verify(entries, kind: :table)
+      end
+
+      def check_code(texts)
+        entries = texts.flat_map { |text| new(text).entries }
+        without_lines = entries.select { |entry| entry.lines.nil? }
+        unless without_lines.empty?
+          places = without_lines.map(&:place).join(SEPARATOR)
+          raise Failed, "コードの場所に行の番号がありません: #{places}\nファイルの場所の後ろに :12 や :12-30 のように行の番号を書いてください"
+        end
+        verify(entries, kind: :code)
       end
 
       def excerpt(entry)
@@ -66,25 +77,30 @@ module Talk
         raise Failed, "根拠のファイルを読めません: #{path}（#{e.message.lines.first.to_s.strip}）"
       end
 
-      def missing_message(missing, table: false)
-        places = missing.map(&:place).join(SEPARATOR)
-        unless table
-          return "根拠のファイルかコミットが見つかりません: #{places}\n" \
-                 "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
+      def missing_message(missing, kind: :evidence)
+        places = missing.map { |entry| kind == :code ? entry.shown_place : entry.place }.join(SEPARATOR)
+        case kind
+        when :evidence
+          "根拠のファイルかコミットが見つかりません: #{places}\n" \
+            "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
+        when :table
+          "本文の表の場所のファイルが見つかりません: #{places}\n" \
+          "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
+        when :code
+          "コードの場所のファイルが見つかりません: #{places}\n" \
+          "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
         end
-        "本文の表の場所のファイルが見つかりません: #{places}\n" \
-        "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
       end
 
       private
 
-      def verify(entries, table: false)
+      def verify(entries, kind: :evidence)
         missing = entries.reject { |entry| found?(entry) }
-        raise Failed, missing_message(missing, table:) unless missing.empty?
+        raise Failed, missing_message(missing, kind:) unless missing.empty?
         invalid = entries.select { |entry| invalid_lines?(entry) }
-        raise Failed, invalid_message(invalid, table:) unless invalid.empty?
+        raise Failed, invalid_message(invalid, kind:) unless invalid.empty?
         too_long = entries.filter_map { |entry| too_long_place(entry) }
-        raise Failed, too_long_message(too_long, table:) unless too_long.empty?
+        raise Failed, too_long_message(too_long, kind:) unless too_long.empty?
       end
 
       def found?(entry)
@@ -112,13 +128,13 @@ module Talk
         status.success? ? out.chomp : ""
       end
 
-      def invalid_message(places, table: false)
-        lead = table ? "本文の表の行の番号は" : "根拠の行の番号は"
+      def invalid_message(places, kind: :evidence)
+        lead = { evidence: "根拠の行の番号は", table: "本文の表の行の番号は", code: "コードの場所の行の番号は" }.fetch(kind)
         "#{lead}、1から始めて、小さい順に書いてください: #{places.map(&:place_with_lines).join(SEPARATOR)}"
       end
 
-      def too_long_message(places, table: false)
-        lead = table ? "本文の表の行の番号が" : "根拠の行の番号が"
+      def too_long_message(places, kind: :evidence)
+        lead = { evidence: "根拠の行の番号が", table: "本文の表の行の番号が", code: "コードの場所の行の番号が" }.fetch(kind)
         "#{lead}、ファイルの行の数を超えています: #{places.join(SEPARATOR)}"
       end
     end

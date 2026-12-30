@@ -2,6 +2,7 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { Highlighter } from "./highlight.mjs";
 import { MarkdownWriter } from "./to_markdown.mjs";
+import { PartError, Parts } from "./parts.mjs";
 
 let plainRenderer = null;
 
@@ -29,24 +30,34 @@ async function main() {
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const lines = input[Symbol.asyncIterator]();
   const { markdown, html, source, evidence = [], tables = false } = JSON.parse((await lines.next()).value);
-  const env = {};
-  const tokens = markdownExit.parse(markdown, env);
-  const tableEvidence = tables ? await placeTables(tokens, env, lines) : [];
-  const coloredEvidence = await Promise.all([...evidence, ...tableEvidence].map(({ code, name }) => highlighter.lines(code, name)));
-
-  process.stdout.write(JSON.stringify({
-    markdown: await markdownExit.renderer.renderAsync(tokens, markdownExit.options, env),
-    html: await highlighter.fragment(html),
-    source: await new MarkdownWriter(modules).convert(source),
-    evidence: coloredEvidence,
-  }));
-
-  async function placeTables(tokens, env, lines) {
-    const found = findPlaceTables(tokens, env);
-    process.stdout.write(`${JSON.stringify({ tables: found.map(({ rows }) => ({ rows: rows.map((cells) => ({ cells })) })) })}\n`);
+  const ask = async (message) => {
+    process.stdout.write(`${JSON.stringify(message)}\n`);
     const reply = await lines.next();
     if (reply.done) process.exit(1);
-    const { tables = [], evidence = [] } = JSON.parse(reply.value);
+    return JSON.parse(reply.value);
+  };
+  const env = {};
+  try {
+    const tokens = markdownExit.parse(markdown, env);
+    const tableEvidence = tables ? await placeTables(tokens, env, ask) : [];
+    const coloredEvidence = await Promise.all([...evidence, ...tableEvidence].map(({ code, name }) => highlighter.lines(code, name)));
+    const bodyHtml = await new Parts(modules, highlighter).apply(html, ask);
+
+    process.stdout.write(`${JSON.stringify({
+      markdown: await markdownExit.renderer.renderAsync(tokens, markdownExit.options, env),
+      html: await highlighter.fragment(bodyHtml),
+      source: await new MarkdownWriter(modules).convert(source),
+      evidence: coloredEvidence,
+    })}\n`);
+  } catch (error) {
+    if (!(error instanceof PartError)) throw error;
+    process.stdout.write(`${JSON.stringify({ error: error.message })}\n`);
+  }
+
+  async function placeTables(tokens, env, ask) {
+    const found = findPlaceTables(tokens, env);
+    const reply = await ask({ ask: "tables", tables: found.map(({ rows }) => ({ rows: rows.map((cells) => ({ cells })) })) });
+    const { tables = [], evidence = [] } = reply;
     applyPlaceTables(tokens, found, tables);
     return evidence;
   }

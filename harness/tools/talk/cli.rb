@@ -101,6 +101,25 @@ module Talk
       In file.html, write < and & inside such code as &lt; and &amp;.
       Scripts and CSS in file.html work, so things can be clicked and can move.
       Outside files and the network do not work: the page loads nothing from them. Escape closes the page.
+      Parts in file.html (use them before writing colors or spacing of your own):
+        <table class="bars" data-good="less|more">
+              rows of before and after numbers: the 2nd column is before, the 3rd is after.
+              <table class="bars" data-good="less"><caption>検査の時間</caption>
+              <tr><th></th><th>前</th><th>後</th></tr><tr><td>talk</td><td>67秒</td><td>18秒</td></tr></table>
+              talk draws two bars per row and the written numbers, with bar lengths in the ratio to the largest
+              number of the table. data-good="less" makes an after number larger than its before red,
+              data-good="more" makes an after number smaller than its before red, and the other after bars and
+              numbers green. The caption is the box title and the header texts are the legend. Each of the two
+              cells starts with a number (commas and decimals allowed, and the unit after it has no digits);
+              the unit must be the same in the table. A missing or other data-good, an unreadable cell and
+              mixed units are refused.
+        <p class="conclusion">...</p>      a box for the conclusion
+        <div class="warn">...</div>         a box for a warning, in a different color from conclusion
+        <details class="code"><summary>title</summary>path:20-30</details>
+              closed by default; opening shows the place and the colored code with 3 lines before and after.
+              With <pre> inside instead of a place, the written code is shown without reading a file.
+              A place without a line number (:12 or :12-30), a missing file and a line past the end of the
+              file are refused.
       A sample of file.html, then one of report.md, follows.
     TEXT
 

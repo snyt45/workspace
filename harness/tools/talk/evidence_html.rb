@@ -11,7 +11,11 @@ module Talk
     end
 
     def details
-      "<details><summary>#{escape(@title)}</summary><ul>#{@items.map { |item| item_html(item) }.join}</ul></details>"
+      "<details><summary>#{escape(@title)}</summary>#{list}</details>"
+    end
+
+    def list
+      "<ul>#{@items.map { |item| item_html(item) }.join}</ul>"
     end
 
     private
@@ -39,10 +43,7 @@ module Talk
       %(<p class="path">#{escape(place_text(entry))}</p>)
     end
 
-    def place_text(entry)
-      return entry.place_with_lines if entry.lines
-      entry.commit? ? "コミット #{entry.place}" : entry.place
-    end
+    def place_text(entry) = entry.shown_place
 
     def code_html(shown)
       excerpt = shown.excerpt

@@ -241,4 +241,145 @@ RSpec.part do
       expect(report_names).to eq ["#{previous}.json"]
     end
   end
+
+  def bar_row(label)
+    page.split('<div class="talk-bars-row">').drop(1).find { |row| row.start_with?(%(<div class="talk-bars-label">#{label}</div>)) }
+  end
+
+  def markdown_of_last_report
+    File.read(File.join(inbox, reports.last["page"].sub(/\.html\z/, ".md")))
+  end
+
+  def numbered_file
+    sandbox.write("app/model.rb", (1..12).map { |number| "line #{number} = #{number}\n" }.join)
+  end
+
+  requirement "class が bars の表を、talk は、最大の数との比の長さの前後の棒と書かれた数字で出す" do
+    it "題と凡例と数字の文字を出し、棒の長さを表の一番大きい数との比で決める" do
+      content = <<~HTML
+        <table class="bars" data-good="less"><caption>検査の時間</caption>
+        <tr><th></th><th>前</th><th>後</th></tr>
+        <tr><td>talk</td><td>1,000件</td><td>250件</td></tr>
+        <tr><td>agent</td><td>400件</td><td>500件</td></tr></table>
+      HTML
+      expect(with_html(content).exit_code).to eq 0
+      expect(page).to include("検査の時間", ">前<", ">後<", "1,000件", "250件", "400件", "500件")
+      expect(page).to include("width:72.0%", "width:18.0%", "width:28.8%", "width:36.0%")
+    end
+
+    it "1未満の数だけの表でも、一番大きい数との比で棒を出し、先頭が点の小数も読む" do
+      content = %(<table class="bars" data-good="less"><tr><th></th><th>前</th><th>後</th></tr><tr><td>a</td><td>.5秒</td><td>0.25秒</td></tr></table>)
+      expect(with_html(content).exit_code).to eq 0
+      expect(page).to include(".5秒", "0.25秒", "width:72.0%", "width:36.0%")
+    end
+  end
+
+  requirement "bars の表の後の棒と数字を、talk は、data-good が less なら増えた行、more なら減った行で赤にする" do
+    it "less では増えた後だけを赤にし、more では減った後だけを赤にする" do
+      less = %(<table class="bars" data-good="less"><tr><th></th><th>前</th><th>後</th></tr><tr><td>talk</td><td>10秒</td><td>5秒</td></tr><tr><td>agent</td><td>10秒</td><td>15秒</td></tr></table>)
+      expect(with_html(less).exit_code).to eq 0
+      expect(bar_row("talk")).not_to include("talk-bars-worse")
+      expect(bar_row("agent")).to include("talk-bars-after talk-bars-worse", "talk-bars-val-worse")
+      more = %(<table class="bars" data-good="more"><tr><th></th><th>前</th><th>後</th></tr><tr><td>talk</td><td>10件</td><td>5件</td></tr><tr><td>agent</td><td>10件</td><td>15件</td></tr></table>)
+      expect(with_html(more).exit_code).to eq 0
+      expect(bar_row("talk")).to include("talk-bars-after talk-bars-worse", "talk-bars-val-worse")
+      expect(bar_row("agent")).not_to include("talk-bars-worse")
+    end
+  end
+
+  requirement "talk は、bars の表の data-good や数や単位が正しくないと、報告を書かず書き方を出して失敗する" do
+    it "data-good の書き方と、読めない欄の文字と、そろわない単位を出して、どれも何も書かない" do
+      header = "<tr><th></th><th>前</th><th>後</th></tr>"
+      cases = [
+        [%(<table class="bars" data-good="same">#{header}<tr><td>a</td><td>1秒</td><td>2秒</td></tr></table>), ["data-good", "less", "more"]],
+        [%(<table class="bars" data-good="less">#{header}<tr><td>a</td><td>約</td><td>2秒</td></tr></table>), ["約"]],
+        [%(<table class="bars" data-good="less">#{header}<tr><td>a</td><td>1秒</td><td>2件</td></tr></table>), ["秒", "件"]],
+        [%(<table class="bars" data-good="less">#{header}<tr><td>a</td><td>-5秒</td><td>2秒</td></tr></table>), ["-5秒"]],
+        [%(<table class="bars" data-good="less">#{header}<tr><td>a</td><td>1分30秒</td><td>2分</td></tr></table>), ["1分30秒"]],
+      ]
+      cases.each do |content, words|
+        result = with_html(content)
+        expect([result.exit_code, result.stdout]).to eq [1, ""]
+        expect(result.stderr).to include(*words)
+        expect(report_names).to eq []
+      end
+    end
+  end
+
+  requirement "class が code の details を、talk は、閉じた開閉にし、開くと場所と前後3行の色付きのコードを出す" do
+    it "前後3行を色付きで出し、先頭の style と script を残し、pre があればファイルを読まない" do
+      numbered_file
+      content = <<~HTML
+        <style>.custom{color:red}</style>
+        <script>var x = 1</script>
+        <details class="code" open><summary>題を出す所</summary>app/model.rb:6-7</details>
+        <details class="code"><summary>書いたコード</summary><pre><code class="language-ruby">def x = 1</code></pre></details>
+      HTML
+      expect(with_html(content).exit_code).to eq 0
+      expect(page).to include("<style>.custom{color:red}</style>", "<script>var x = 1</script>")
+      expect(page).to include(%(<details class="code"><summary>題を出す所</summary><ul><li><p class="path">app/model.rb:6-7</p>))
+      expect(page).to include('<span class="ln">3</span>', '<span class="ln">10</span>')
+      expect(page).not_to include('<span class="ln">2</span>', '<span class="ln">11</span>')
+      expect(page.scan('class="l hit"').size).to eq 2
+      expect(page[/<details class="code"><summary>題を出す所<\/summary>.*?<\/details>/m]).to include("style=\"color:")
+      expect(page).to include(%(<details class="code"><summary>書いたコード</summary><pre><code class="language-ruby">))
+    end
+  end
+
+  requirement "class が code の details のファイルや行が無いと、talk は、報告を書かず見つからない場所を出す" do
+    it "無いファイルの場所と、行の数より後ろの場所を出して、どちらも何も書かない" do
+      numbered_file
+      cases = [
+        [%(<details class="code"><summary>題</summary>no/such/file.rb:1-2</details>), ["no/such/file.rb:1-2"]],
+        [%(<details class="code"><summary>題</summary>app/model.rb:1-13</details>), ["app/model.rb:1-13", "12行"]],
+        [%(<details class="code"><summary>題</summary>app/model.rb</details>), ["app/model.rb", "行の番号"]],
+      ]
+      cases.each do |content, words|
+        result = with_html(content)
+        expect([result.exit_code, result.stdout]).to eq [1, ""]
+        expect(result.stderr).to include(*words)
+        expect(report_names).to eq []
+      end
+    end
+  end
+
+  requirement "部品を使った HTML を渡すと、talk は、.md に棒の表と箱の文と summary と場所を分けて残す" do
+    it "数字の表と箱の文と、summary と場所を分けた行と、pre のコードを書く" do
+      numbered_file
+      content = <<~HTML
+        <style>.custom{color:red}</style>
+        <p class="conclusion">結論の文</p>
+        <div class="warn"><b>注意</b>の文</div>
+        <table class="bars" data-good="less"><caption>検査の時間</caption>
+        <tr><th></th><th>前</th><th>後</th></tr><tr><td>talk</td><td>10秒</td><td>5秒</td></tr></table>
+        <details class="code"><summary>題を出す所</summary>app/model.rb:6-7</details>
+        <details class="code"><summary>書いたコード</summary><p>説明の文</p><pre><code class="language-ruby">def x = 1</code></pre><pre><code class="language-ruby">def y = 2</code></pre></details>
+      HTML
+      expect(with_html(content).exit_code).to eq 0
+      md = markdown_of_last_report
+      expect(md).to include("結論の文", "**注意**の文")
+      expect(md).to include("|  | 前 | 後 |", "| talk | 10秒 | 5秒 |")
+      expect(md).to include("題を出す所\n\napp/model.rb:6-7")
+      expect(md).not_to include("題を出す所app/model.rb")
+      expect(md).to include("書いたコード", "説明の文", "```ruby\ndef x = 1\n```", "def y = 2")
+      expect(md).not_to include("color:red")
+    end
+  end
+
+  requirement "部品の class の無い HTML を渡すと、talk は、書いた HTML を変えずに本文にする" do
+    it "部品の無い HTML をそのままページに入れる" do
+      content = %(<div class="custom" data-x='1'>  手書きのまま  </div>\n<p>文</p>)
+      expect(with_html(content).exit_code).to eq 0
+      expect(page).to include(content)
+    end
+  end
+
+  requirement "talk は、--help で3つの部品の書き方と、部品を使った HTML の見本を出す" do
+    it "部品の class と data-good の書き方と、見本の棒の表と箱と開閉を出す" do
+      result = sandbox.run([talk_bin, "--help"], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" })
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(result.stdout).to include(%(class="bars"), %(data-good="less"), %(class="conclusion"), %(class="warn"), %(class="code"))
+      expect(result.stdout).to include("検査の時間", "題を出す所")
+    end
+  end
 end
