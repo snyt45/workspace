@@ -106,7 +106,8 @@
     "defaultMode": "auto",
     "additionalDirectories": [
       "~/.claude",
-      "~/work"
+      "~/work",
+      "~/.local/state/herdr-app/talk"
     ]
   },
   "model": "opus",
