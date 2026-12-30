@@ -107,7 +107,7 @@ guardrails:
 | [commit](guardrails/commit) | gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す |
 | [confidential](guardrails/confidential) | 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする |
 | [comment](guardrails/comment) | 編集で足されたコメントを知らせる（止めない） |
-| [reply](guardrails/reply) | 根拠の無い「確かめた」を差し戻す。報告の窓を使う space のリードが talk を打たずに報告か質問で終えると、先に talk で出すように差し戻す |
+| [reply](guardrails/reply) | 根拠の無い「確かめた」を差し戻す。報告の窓を使う space のリードが talk を打たずに報告か質問で終えると、先に talk で出すように差し戻す。talk で書いた報告の題を返事に書かずに終えると、会話にも出すように差し戻す |
 | [read-before-write](guardrails/read-before-write) | 品質のスキルを読む前の書き込みを止める |
 | 認証情報を渡さない設定（hook ではない） | AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない。`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている |
 

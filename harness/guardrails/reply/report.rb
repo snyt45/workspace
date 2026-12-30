@@ -11,6 +11,7 @@ module Reply
     LEAD_TAB = "lead"
     STATUS_LINE = "返事に「Status: 」で始まる行がある"
     QUESTION_LINE = "返事の最後の行が「？」か「か。」で終わる"
+    MISSING_TITLE = "返事に、書いた報告の題が無い"
 
     Failure = Data.define(:reasons)
 
@@ -20,10 +21,10 @@ module Reply
     end
 
     def call
-      reasons = report_style_reasons
-      return nil if reasons.empty?
-      return nil if talk_written?
       return nil unless lead_in_talk_space?
+
+      reasons = talk_written? ? missing_title_reasons : report_style_reasons
+      return nil if reasons.empty?
 
       Failure.new(reasons)
     end
@@ -37,21 +38,39 @@ module Reply
       reasons
     end
 
+    def missing_title_reasons
+      report_titles.reject { |title| @reply.include?(title) }.map { |title| "#{MISSING_TITLE}（#{title}）" }
+    end
+
     def visible_lines
       @visible_lines ||= Text.new(@reply).lines_outside_code.map { Text.trim(it) }.reject { it.start_with?(">") || it.empty? }
     end
 
-    def talk_written?
-      @transcript.runs_in_turn.any? do |run|
-        TalkCommand.report?(run.command) && run.succeeded? && written_report?(run.output)
+    def talk_written? = report_paths.any?
+
+    def report_paths
+      @report_paths ||= @transcript.runs_in_turn.flat_map do |run|
+        next [] unless TalkCommand.report?(run.command) && run.succeeded?
+
+        paths_in(run.output)
       end
     end
 
-    def written_report?(output)
-      output.lines.any? do |line|
+    def paths_in(output)
+      output.lines.filter_map do |line|
         path = Text.trim(line)
-        path.include?("/") && !path.match?(Text::SPACE) && ReportStore::REPORT_FILE.match?(File.basename(path))
+        next unless path.include?("/") && !path.match?(Text::SPACE) && ReportStore::REPORT_FILE.match?(File.basename(path))
+
+        path
       end
+    end
+
+    def report_titles = report_paths.filter_map { title_of(it) }
+
+    def title_of(path)
+      JSON.parse(File.read(path))["title"]
+    rescue JSON::ParserError, SystemCallError
+      nil
     end
 
     def lead_in_talk_space?

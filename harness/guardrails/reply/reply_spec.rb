@@ -43,6 +43,7 @@ RSpec.part do
   end
 
   def report_path = "/state/talk/dots/20261229-120000.json"
+  def report_file(name, title) = world.write("talk/dots/#{name}.json", JSON.generate("title" => title))
 
   def verdict(result)
     raise "broken: exit #{result.exit_code}: #{result.output}" unless result.exit_code.zero? && result.stderr.empty?
@@ -146,6 +147,40 @@ RSpec.part do
     it "引数なし" do
       records = [user_input("出して"), *bash("talk <<'EOF'\n# 題\n新しい作業: 試し\nEOF", report_path)]
       expect(verdict(reply_hook("Status: 1 working", records:, env: talk_env))).to eq :pass
+    end
+  end
+  requirement "今の番に talk で書いた報告の題が返事に無いと、reply は、会話にも報告を出すよう1回だけ差し戻す" do
+    it "差し戻す" do
+      path = report_file("20261229-120000", "一覧の並び")
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("一覧を並べました。", records:, env: talk_env)
+      expect(verdict(result)).to eq :block
+      expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::MISSING_TITLE, "一覧の並び")
+    end
+  end
+  requirement "今の番に talk で書いた報告の題が返事にあると、reply は、報告の出し方で差し戻さない" do
+    it "題がある" do
+      path = report_file("20261229-120000", "一覧の並び")
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("# 一覧の並び\n一覧を日付の新しい順に並べました。", records:, env: talk_env)
+      expect(verdict(result)).to eq :pass
+    end
+  end
+  requirement "今の番に書いた報告が置き換えられて残っていないと、reply は、残っている報告の題だけを求める" do
+    it "残っている題だけを求める" do
+      old_path = report_file("20261229-120000", "前の題")
+      path = report_file("20261229-120500", "直した題")
+      File.delete(old_path)
+      records = [user_input("直して"), *bash("talk", old_path), *bash("talk --replace", path)]
+      result = reply_hook("直しました。\n# 直した題", records:, env: talk_env)
+      expect(verdict(result)).to eq :pass
+    end
+  end
+  requirement "報告のファイルを読めないと、reply は、読めない報告の題を求めない" do
+    it "ファイルが無い" do
+      path = world.path("talk/dots/20261229-120000.json")
+      records = [user_input("報告して"), *bash("talk", path)]
+      expect(verdict(reply_hook("一覧を並べました。", records:, env: talk_env))).to eq :pass
     end
   end
 end
