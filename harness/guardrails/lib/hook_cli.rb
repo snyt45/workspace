@@ -7,8 +7,7 @@ module Guardrails
       "command" => ["../command/cli", "Command::Cli"],
       "commit" => ["../commit/cli", "Commit::Cli"],
       "confidential" => ["../confidential/hook_cli", "Confidential::HookCli"],
-      "reply" => ["../reply/cli", "Reply::Cli"],
-      "read-before-write" => ["../read-before-write/cli", "ReadBeforeWrite::Cli"]
+      "reply" => ["../reply/cli", "Reply::Cli"]
     }.freeze
 
     USAGE = <<~TEXT

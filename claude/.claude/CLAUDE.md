@@ -5,6 +5,9 @@ Obsidian vault（my-vault）の起動用ファイル。そこから AIOS の3フ
 @~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/my-vault/CLAUDE.md
 
 @~/.claude/skills/nihongo/ALWAYS.md
+@~/.claude/skills/design-principles/SKILL.md
+@~/.claude/skills/project-goals/SKILL.md
+@~/.claude/skills/empirical-research/SKILL.md
 
 ## 人が見る物は、渡した後に critic が見る
 - 画面・図・資料・PR の説明・人に送る文が出来たら、Agent（subagent_type `critic`）を1回だけ呼び、終わりを待たずに物を渡す。渡すのは、物（パス・URL・本文）と、誰が何のために見るかだけ。画像は撮らなくてよく、経緯や自分の見立ては書かない

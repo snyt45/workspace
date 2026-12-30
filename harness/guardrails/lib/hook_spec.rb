@@ -30,10 +30,9 @@ RSpec.part do
         "command" => '{"tool_input":1}',
         "commit" => '{"tool_input":1}',
         "confidential" => '{"tool_input":1}',
-        "reply" => "{}",
-        "read-before-write" => '{"tool_name":"Edit","tool_input":1}'
+        "reply" => "{}"
       }
-      %w[command commit confidential reply read-before-write].each do |part|
+      %w[command commit confidential reply].each do |part|
         ["JSON ではない", part_errors.fetch(part)].each do |input|
           result = hook(part, input:)
           expect(result.exit_code).to eq(%w[command commit confidential].include?(part) ? 2 : 1)
