@@ -27,6 +27,8 @@ class Push
     range_for(range_selectors)
   end
 
+  def tags? = given?("--tags")
+
   def range_for(sources, remote: self.remote)
     [*sources, *remote_excludes(remote)] unless sources.empty?
   end

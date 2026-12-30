@@ -1,6 +1,7 @@
 require_relative "../lib/git_command"
 require_relative "../lib/result"
 require_relative "../../tools/gate/work"
+require_relative "approved_push"
 require_relative "push_question"
 
 module Commit
@@ -17,11 +18,21 @@ module Commit
       reason = commit_reason
       return Guardrails::Result.stop(reason) if reason
 
-      question = push_question
+      question = combined_question
       question ? Guardrails::Result.ask(question) : Guardrails::Result.none
     end
 
     private
+
+    def combined_question
+      parts = [push_question, approved_question].compact
+      parts.empty? ? nil : parts.join("\n")
+    end
+
+    def approved_question
+      questions = actions.select { GitCommand::SENDING.include?(it.kind) }.filter_map { ApprovedPush.new(it).question }
+      questions.join("\n") unless questions.empty?
+    end
 
     def commit_reason
       actions.select { it.kind == :commit }.each do |commit|

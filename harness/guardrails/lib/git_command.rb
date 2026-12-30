@@ -12,6 +12,7 @@ class GitCommand
   STACK_PUSHERS = %w[push submit sync].freeze
   HEAD_MOVERS = %w[merge rebase cherry-pick revert am pull reset switch checkout].freeze
   PUSHES = %i[push stack_push stack_link].freeze
+  SENDING = [*PUSHES, :pr_create].freeze
 
   def initialize(command, start_dir)
     @command = command
@@ -21,7 +22,7 @@ class GitCommand
   # 例: "cd a && git -C b commit -am x; git push" → [commit(a/b), push(a)]
   def actions = in_order.reject { it.kind == :move }.uniq
 
-  def push_after_move? = in_order.map(&:kind).drop_while { PUSHES.include?(it) }.intersect?(PUSHES)
+  def push_after_move? = in_order.reject { it.kind == :pr_create }.map(&:kind).drop_while { PUSHES.include?(it) }.intersect?(PUSHES)
 
   private
 
@@ -90,6 +91,7 @@ class GitCommand
 
     tokens.shift
     subcommand, command, *args = tokens
+    return Action.new(:pr_create, dir, args) if subcommand == "pr" && %w[create new].include?(command)
     return nil unless subcommand == "stack"
     return Action.new(:stack_link, dir, args) if command == "link"
 

@@ -1,9 +1,8 @@
 require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
+require_relative "../lib/push_range"
 require_relative "scan"
-require_relative "stack_link"
-require_relative "stack_push"
 
 module Confidential
   class ActionScan
@@ -15,8 +14,10 @@ module Confidential
 
     def call
       return [] unless root
+      return scan_push if GitCommand::PUSHES.include?(@action.kind)
+      return scan_commit if @action.kind == :commit
 
-      GitCommand::PUSHES.include?(@action.kind) ? scan_push : scan_commit
+      []
     end
 
     def unchecked_push = GitCommand::PUSHES.include?(@action.kind) ? @reports.flat_map(&:unchecked) : []
@@ -26,16 +27,8 @@ module Confidential
     def root = @root ||= Repo.at(@action.dir)&.dir
 
     def scan_push
-      range = reader.new(@action).range
+      range = PushRange.new(@action).range
       range ? scan("range", *range) : []
-    end
-
-    def reader
-      case @action.kind
-      when :stack_push then StackPush
-      when :stack_link then StackLink
-      else Push
-      end
     end
 
     def scan_commit

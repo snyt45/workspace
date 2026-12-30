@@ -1,8 +1,9 @@
 require_relative "../lib/push"
+require_relative "commit_lines"
 
 module Commit
   class PushQuestion
-    COMMITS_SHOWN = 10
+    include CommitLines
 
     def initialize(action)
       @dir = action.dir
@@ -24,11 +25,6 @@ module Commit
 
     def headline(source, default, commits)
       "push to #{default} (#{source.empty? ? 'delete' : source} → #{remote}/#{default}, #{commits&.size || 'unknown'} commit(s))"
-    end
-
-    def commit_lines(commits)
-      hidden = commits.drop(COMMITS_SHOWN).size
-      commits.first(COMMITS_SHOWN).map { "- #{it}" } + (hidden.zero? ? [] : ["and #{hidden} more"])
     end
 
     def remote
