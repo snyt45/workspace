@@ -8,7 +8,7 @@ require_relative "result"
 module Review
   class DiffReview
     CHUNK_BYTES = 20_000
-    CONFIRM_BATCH = 4
+    CONFIRM_BATCH = 30
     AT_ONCE = 8
 
     def initialize(plan:, change:, previous: nil, criteria: nil)
