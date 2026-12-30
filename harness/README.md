@@ -104,7 +104,7 @@ guardrails:
 
 | 守り | 何を止めるか・知らせるか |
 |---|---|
-| [command](guardrails/command) | 本番を指すコマンド、適用や一括更新のコマンド、広すぎる削除を止める |
+| [command](guardrails/command) | 本番を指すコマンド、適用や一括更新のコマンド、広すぎる削除を止める。書いたスクリプトのファイルを同じ命令で動かす時は、中身を追わない |
 | [commit](guardrails/commit) | gate が開いている時と `.gate` があるリポジトリでは、直接の `git commit` を止める。main への push は確認を出す。仕事のリポジトリでは、gate ok していない中身を送る前に確認を出す |
 | [confidential](guardrails/confidential) | 秘密情報か社内の言葉がある commit・push を止める。調べられない git push と gh stack の送る命令も止め、commit は知らせるだけにする |
 | [comment](guardrails/comment) | 編集で足されたコメントを知らせる（止めない） |
