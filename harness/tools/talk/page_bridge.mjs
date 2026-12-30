@@ -48,7 +48,7 @@ function call(method, params = {}, sessionId) {
   });
 }
 
-function reportBaseOf(url) {
+function pageNameOf(url) {
   let parsed;
   try {
     parsed = new URL(url);
@@ -64,9 +64,14 @@ function reportBaseOf(url) {
   }
   if (dirname(path) !== reportFolder) return null;
   if (!path.endsWith(".html")) return null;
-  const base = basename(path, ".html");
-  if (!existsSync(join(reportFolder, `${base}.json`))) return null;
-  return base;
+  return basename(path, ".html");
+}
+
+const hasReport = (base) => existsSync(join(reportFolder, `${base}.json`));
+
+function reportBaseOf(url) {
+  const base = pageNameOf(url);
+  return base && hasReport(base) ? base : null;
 }
 
 function sendToPage(state, contextId, message) {
@@ -222,16 +227,19 @@ function handlePageMessage(state, params) {
   if (params.name !== BINDING) return;
   const frameId = state.contexts.get(params.executionContextId);
   const url = frameId ? state.urls.get(frameId) : null;
-  const base = url ? reportBaseOf(url) : null;
-  if (!base) {
-    stopCaret(state);
-    state.grid = null;
-    return;
-  }
+  const base = url ? pageNameOf(url) : null;
   let message;
   try {
     message = JSON.parse(params.payload);
   } catch {
+    message = null;
+  }
+  if (!base || !hasReport(base)) {
+    stopCaret(state);
+    state.grid = null;
+    if (base && message?.type === "save") {
+      sendToPage(state, params.executionContextId, { type: "save_failed", revision: message.revision });
+    }
     return;
   }
   if (message === null || typeof message !== "object") return;

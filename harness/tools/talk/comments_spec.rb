@@ -359,6 +359,21 @@ RSpec.part do
     end
   end
 
+  requirement "talk は、開いているページの報告が消された場合、書いたコメントを保存せず、ページに保存の失敗を返す" do
+    it "消された後の save に save_failed を返し、コメントのファイルを作らない" do
+      folder = sandbox.folder("report")
+      fake = start_bridge(folder, report_files(folder, "first"))
+      emit_events(fake, context_event, binding_event(message: { type: "load" }))
+      wait_for_evaluate(fake)
+      FileUtils.rm([File.join(folder, "first.json"), File.join(folder, "first.html")])
+      comment = { id: "k1", quote: "first", start: 0, end: 5, text: "消えた後" }
+      emit_events(fake, binding_event(message: { type: "save", revision: 3, comments: [comment] }))
+      wait_for { evaluate_messages(fake).any? { it.first["type"] == "save_failed" } }
+      expect(evaluate_messages(fake)).to include([{ "type" => "save_failed", "revision" => 3 }, 7])
+      expect(File.exist?(comments_file(folder, "first"))).to be false
+    end
+  end
+
   requirement "talk は、欄の中で Escape を押しても、窓を閉じず、書いた文を消さない" do
     it "欄の中で Escape を押しても、窓は閉じず、欄の文が残る" do
       result = probe(page_html, <<~JS)
