@@ -6,7 +6,6 @@ module Guardrails
     PARTS = {
       "command" => ["../command/cli", "Command::Cli"],
       "commit" => ["../commit/cli", "Commit::Cli"],
-      "comment" => ["../comment/cli", "Comment::Cli"],
       "confidential" => ["../confidential/hook_cli", "Confidential::HookCli"],
       "reply" => ["../reply/cli", "Reply::Cli"],
       "read-before-write" => ["../read-before-write/cli", "ReadBeforeWrite::Cli"]
@@ -69,8 +68,6 @@ module Guardrails
         emit(JSON.generate(hookSpecificOutput: permission(name, "ask", result.text)))
       when :block
         emit(JSON.generate("systemMessage" => text(name, result), "decision" => "block", "reason" => "#{label(name)}#{result.reason}"))
-      when :context
-        emit(JSON.generate("systemMessage" => text(name, result), "hookSpecificOutput" => { "hookEventName" => "PostToolUse", "additionalContext" => "#{label(name)}#{result.reason}" }))
       when :notify
         emit(JSON.generate("systemMessage" => text(name, result)))
       when :none

@@ -3,8 +3,6 @@ module AddedComments
 
   Comment = Data.define(:line, :number, :body)
 
-  LABEL = /\A(理由|例)[:：]/
-
   TOOL_DIRECTIVE = %r{\A(shellcheck |eslint|prettier-ignore|biome-ignore|@ts-|@type\b|@jsx|istanbul |c8 |<reference |go:|
                        frozen_string_literal:|rubocop:|typed:|type:\ ?ignore|noqa|pylint:|pyright:|mypy:|ruff:|
                        fmt:\ ?(on|off|skip)|coding[:=])}x
@@ -41,7 +39,7 @@ module AddedComments
     end
   end
 
-  def plain?(comment) = !LABEL.match?(comment.body) && !TOOL_DIRECTIVE.match?(comment.body)
+  def tool_directive?(comment) = TOOL_DIRECTIVE.match?(comment.body)
 
   def schema_line_numbers(text)
     inside = false

@@ -29,12 +29,11 @@ RSpec.part do
       part_errors = {
         "command" => '{"tool_input":1}',
         "commit" => '{"tool_input":1}',
-        "comment" => '{"tool_name":"Other","tool_input":{"foo":"bar"}}',
         "confidential" => '{"tool_input":1}',
         "reply" => "{}",
         "read-before-write" => '{"tool_name":"Edit","tool_input":1}'
       }
-      %w[command commit comment confidential reply read-before-write].each do |part|
+      %w[command commit confidential reply read-before-write].each do |part|
         ["JSON ではない", part_errors.fetch(part)].each do |input|
           result = hook(part, input:)
           expect(result.exit_code).to eq(%w[command commit confidential].include?(part) ? 2 : 1)
@@ -70,9 +69,9 @@ RSpec.part do
           stop = broken_hook(file, "command", text:)
           expect(stop.exit_code).to eq 2
           expect(stop.stderr).to include("command/hook:")
-          loose = broken_hook(file, "comment", text:)
+          loose = broken_hook(file, "reply", text:)
           expect(loose.exit_code).to eq 1
-          expect(loose.stderr).to include("comment/hook:")
+          expect(loose.stderr).to include("reply/hook:")
         end
       end
     end

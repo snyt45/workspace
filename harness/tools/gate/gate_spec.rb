@@ -207,6 +207,23 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "gate rules\nfirst"
     end
   end
+  requirement "gate は、承認していないコメントを止め、承認した物と道具への指示と shebang は通す" do
+    it "理由か例で始まるコメントを止め、承認すると通す" do
+      open_and_change
+      world.write("repo/app/b.rb", "# 理由: 回避策\n# 例: 出力\nx = 1\n")
+      failed = world.gate("check")
+      expect(failed.exit_code).to eq 1
+      expect(failed.output).to include("app/b.rb:1（# 理由: 回避策）", "app/b.rb:2（# 例: 出力）")
+      expect(world.gate("check", "--approve-comments").exit_code).to eq 0
+      expect(world.gate("check").exit_code).to eq 0
+    end
+    it "道具への指示と shebang は通す" do
+      open_and_change
+      world.write("repo/app/b.rb", "# frozen_string_literal: true\nx = 1\n")
+      world.write("repo/app/run", "#!/bin/sh\necho ok\n")
+      expect(world.gate("check").exit_code).to eq 0
+    end
+  end
   requirement "gate は、check の後にコミットが増えると ok を、持ち込みのファイルに触れると check も ok も通さない" do
     it "通さない" do
       world.write("repo/doc/readme.txt", "memo\n")
