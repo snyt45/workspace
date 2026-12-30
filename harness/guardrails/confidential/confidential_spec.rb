@@ -141,6 +141,34 @@ RSpec.part do
       expect(verdict(hook("git push origin $BRANCH"))).to eq :deny
     end
   end
+  requirement "touched_tables.yml の files: の行のハッシュが、送るコミットでのパスのハッシュと同じだと、confidential は、鍵と見ずに通す" do
+    let(:list) { "app/permissions/touched_tables.yml" }
+    let(:source) { "app/controllers/api/v2/staff/user_token_controller.rb" }
+    let(:hash) { world.git(repo, "rev-parse", "HEAD:#{source}").strip }
+    let(:other_hash) { "ea587b8e2477f661a3d4b74b6787bc6f1f601384" }
+
+    before do
+      with_upstream
+      commit(source, "class UserTokenController; end\n")
+    end
+
+    it "同じハッシュの行だけなら通す" do
+      commit(list, "files:\n  #{source}: #{hash}\n")
+      expect(verdict(hook("git push"))).to eq :pass
+    end
+    it "同じでないハッシュの行だけを止める" do
+      commit(list, "files:\n  #{source}: #{hash}\n  #{source}: #{other_hash}\n")
+      result = hook("git push")
+      expect(verdict(result)).to eq :deny
+      expect(reason(result)).to include("#{list}:3")
+      expect(reason(result)).not_to include("#{list}:2")
+    end
+    it "files: の下でない行と、ほかのファイルは止める" do
+      commit(list, "tables:\n  #{source}: #{hash}\n")
+      commit("other.yml", "files:\n  #{source}: #{hash}\n")
+      expect(reason(hook("git push"))).to include("#{list}:2", "other.yml:2")
+    end
+  end
   requirement "gh stack の送る命令では、confidential は、スタックのブランチのコミットを調べる" do
     it "スタックの下のブランチで足した鍵も調べて止める" do
       with_upstream
