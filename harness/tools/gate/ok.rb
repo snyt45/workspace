@@ -1,4 +1,5 @@
 require_relative "work"
+require_relative "worker_terminal"
 require_relative "workers"
 
 class Gate::Ok
@@ -7,6 +8,7 @@ class Gate::Ok
   def initialize(work) = @work = work
 
   def call
+    raise Gate::Failed, "only the lead commits; report to the lead and ask the lead to run gate ok" if Gate::WorkerTerminal.new.worker?
     raise Gate::Failed, "check has not passed (run gate check)" unless @work.passed?
     change = @work.change
     raise Gate::Failed, "diff changed since check (run gate check again)" unless @work.passed_as?(change)

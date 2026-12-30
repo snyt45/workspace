@@ -22,5 +22,5 @@ class Gate::Workers
   end
 
   def addresses = Hc.json("ls", "--json", "--label", "worktree=#{@worktree}", "--label", "lead=#{lead}", err: File::NULL).fetch("terminals").map { it["address"] }
-  def lead = Hc.json("get", @terminal, "--json", err: File::NULL).dig("labels", "lead") || @terminal
+  def lead = Gate::Label.lead(@terminal) || @terminal
 end

@@ -109,6 +109,53 @@ RSpec.part do
       expect(world.calls("hc").map(&:first)).to eq %w[get get]
     end
   end
+  requirement "gate は、作業者の端末で start を断り、開かずにリードに頼むよう出す" do
+    it "開かない" do
+      world.fake_command("hc", replies: { "get T2 --json" => '{"labels":{"lead":"T1"}}' })
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      refused = world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T2" })
+      expect(refused.exit_code).to eq 1
+      expect(refused.stderr).to include("ask the lead")
+      expect(File.exist?(File.join(repo, ".git/gate.json"))).to be false
+    end
+  end
+  requirement "gate は、作業者の端末で ok を断り、コミットせずにリードに報告するよう出す" do
+    it "コミットしない" do
+      open_and_change
+      expect(world.gate("check").exit_code).to eq 0
+      world.fake_command("hc", replies: { "get T2 --json" => '{"labels":{"lead":"T1"}}' })
+      refused = world.gate("ok", env: { "HC_TERMINAL_ID" => "T2" })
+      expect(refused.exit_code).to eq 1
+      expect(refused.stderr).to include("report to the lead")
+      expect(world.git(repo, "log", "--format=%s")).to eq "first"
+    end
+  end
+  requirement "gate は、リードの端末と herdr の外では start と ok を今までどおり通す" do
+    it "通す" do
+      world.fake_command("hc", replies: { "get T1 --json" => '{"labels":{"name":"cyrus"}}' })
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T1" }).exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.gate("ok", env: { "HC_TERMINAL_ID" => "T1" }).exit_code).to eq 0
+      expect(world.gate("start", "../app.yml").exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed again\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.gate("ok").exit_code).to eq 0
+      expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\n#{GateWorld::TITLE}\nfirst"
+    end
+  end
+  requirement "gate は、端末を調べられない時も start と ok を今までどおり通す" do
+    it "通す" do
+      world.fake_command("hc", exit_code: 1)
+      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
+      expect(world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T2" }).exit_code).to eq 0
+      world.write("repo/app/a.txt", "changed\n")
+      expect(world.gate("check").exit_code).to eq 0
+      expect(world.gate("ok", env: { "HC_TERMINAL_ID" => "T2" }).exit_code).to eq 0
+      expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\nfirst"
+    end
+  end
   requirement "gate は、check を通っていないか、見せた差分が変わると、ok でコミットしない" do
     it "コミットしない" do
       File.symlink("../doc", File.join(repo, "app/link"))

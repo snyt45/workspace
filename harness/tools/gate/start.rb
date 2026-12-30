@@ -1,11 +1,13 @@
 require_relative "plan_file"
 require_relative "work"
+require_relative "worker_terminal"
 require_relative "workers"
 
 class Gate::Start
   def initialize(work) = @work = work
 
   def call(path)
+    raise Gate::Failed, "only the lead opens a plan; ask the lead to run gate start" if Gate::WorkerTerminal.new.worker?
     raise Gate::Failed, "already open: #{@work.plan.title} (gate ok or gate abort first)" if @work.open?
     plan_file = Gate::PlanFile.new(path, @work)
     file = plan_file.path
