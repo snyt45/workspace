@@ -1,0 +1,4 @@
+#!/opt/homebrew/opt/ruby/bin/ruby -EUTF-8
+require_relative "cli"
+
+exit HarnessTrend::Cli.new(ARGV).call

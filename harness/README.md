@@ -93,6 +93,7 @@ skills:
 tools:
 
 - [gate](tools/gate): 計画1つで開き、確かめて、コミットして取り込む
+- [harness-trend](tools/harness-trend): 前と後の期間の数から、ハーネスが良くなっているかを判定して出す
 - [review](tools/review): gate が呼ぶ、計画と差分のレビュー。合否の決め方もここにある
 - [wt](tools/wt): worktree を作る・消す・並べる。サーバーの起動と停止も持つ
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す
