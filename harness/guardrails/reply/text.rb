@@ -3,11 +3,8 @@ module Reply
     FENCE = "```"
     LINE_BREAK = /\r\n|\n|\r/
     SPACE = /[[:space:]]/
-    QUOTE = /「[^」]*」/
 
     def self.trim(text) = text.sub(/\A#{SPACE}+/, "").sub(/#{SPACE}+\z/, "")
-
-    def self.without_spaces(text) = text.gsub(/#{SPACE}+/, "")
 
     def initialize(reply)
       @reply = reply

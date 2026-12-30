@@ -1,5 +1,4 @@
 require "json"
-require_relative "text"
 
 module Reply
   class Transcript
@@ -9,11 +8,6 @@ module Reply
 
     def initialize(path)
       @path = path
-    end
-
-    # 例: [["mise run test", "[test]okwt5/5"]]（出力は空白を除く）
-    def bash_runs
-      runs.map { [it.command, Text.without_spaces(it.output)] }
     end
 
     def runs_in_turn
