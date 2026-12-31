@@ -52,12 +52,14 @@ RSpec.part do
       end
     end
   end
-  requirement "hook は、操作の後に動く部品のファイルが読み込めないと、部品の名前を出して止めずに終わる" do
+  requirement "hook は、操作を止めない部品のファイルが読み込めないと、部品の名前を出して止めずに終わる" do
     it "止めない" do
-      ["class Broken\n", nil].each do |text|
-        result = broken_hook("reply/cli.rb", "reply", text:)
-        expect(result.exit_code).to eq 1
-        expect(result.stderr).to include("reply/hook:")
+      %w[reply away].each do |part|
+        ["class Broken\n", nil].each do |text|
+          result = broken_hook("#{part}/cli.rb", part, text:)
+          expect(result.exit_code).to eq 1
+          expect(result.stderr).to include("#{part}/hook:")
+        end
       end
     end
   end

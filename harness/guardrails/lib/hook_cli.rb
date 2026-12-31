@@ -4,6 +4,7 @@ require_relative "result"
 module Guardrails
   class HookCli
     PARTS = {
+      "away" => ["../away/cli", "Away::Cli"],
       "command" => ["../command/cli", "Command::Cli"],
       "commit" => ["../commit/cli", "Commit::Cli"],
       "confidential" => ["../confidential/hook_cli", "Confidential::HookCli"],
@@ -63,6 +64,8 @@ module Guardrails
         STOPPED
       when :deny
         emit(JSON.generate("systemMessage" => text(name, result), "hookSpecificOutput" => permission(name, "deny", result.reason)))
+      when :permission_deny
+        emit(JSON.generate("hookSpecificOutput" => { "hookEventName" => "PermissionRequest", "decision" => { "behavior" => "deny", "message" => result.text } }))
       when :ask
         emit(JSON.generate(hookSpecificOutput: permission(name, "ask", result.text)))
       when :block

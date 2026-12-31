@@ -97,6 +97,7 @@ guardrails:
 | [commit](guardrails/commit) | gate を通さない直接の `git commit` を止め、main への push や gate ok していない中身の push は確認を出す |
 | [confidential](guardrails/confidential) | 秘密情報か社内の言葉がある commit・push を止めるか知らせる |
 | [reply](guardrails/reply) | lead の報告が talk に出ていないか、返事に全文が無いと差し戻す |
+| [away](guardrails/away) | ユーザーが10分以上操作も発言もしていない間は、確認の画面の代わりに断る（作業者の端末では Mac の操作だけで判定する） |
 | 認証情報を渡さない設定（hook ではない） | AI が打つ `aws` と `kubectl` は、認証情報の場所を指定しなければ、認証情報を見つけない（`claude/.claude/settings.json` の `env` が、既定の場所を `/dev/null` に変えている） |
 
 ## ハーネス自身を守る
