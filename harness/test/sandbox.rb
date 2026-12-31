@@ -125,7 +125,7 @@ RUBY
     write("bin/#{name}.json", { "replies" => replies, "reads_input" => reads_input, "picks" => picks }.to_json)
   end
 
-  # 例: roles が { "# 役: 初見レビュー" => "first" } なら、渡された文に「# 役: 初見レビュー」があれば ai/first.json を返す
+  # 例: roles が { "# 役: 探す役" => "finder" } なら、渡された文に「# 役: 探す役」があれば ai/finder.json を返す
   def fake_claude(name = "claude", roles:)
     write("bin/#{name}", FAKE_CLAUDE, executable: true)
     write("bin/#{name}.roles", roles.to_json)

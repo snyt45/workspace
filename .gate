@@ -16,8 +16,7 @@ check:
   - run: harness/tools/review/samples/measure --allow 1
     when:
       - harness/acceptance-criteria.yml
-      - harness/tools/review/prompts/first.md
-      - harness/tools/review/prompts/adversarial.md
+      - harness/tools/review/prompts/finder.md
       - harness/tools/review/prompts/confirm.md
       - harness/tools/review/prompts.rb
   - run: harness/tools/review/samples/measure --plans --allow 0

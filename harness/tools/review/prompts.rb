@@ -18,10 +18,10 @@ module Review
       @plan, @change, @criteria, @previous = plan, change, criteria, previous
     end
 
-    def reader(role, diff, part, schema)
+    def finder(diff, part, schema)
       plan, since = @previous ? ["## 前の回からの計画の差分\n\n#{@previous.plan_diff}", "前の回からの"] : ["## 計画\n\n#{@plan.text}", ""]
-      sections(File.read(File.join(FOLDER, "#{role}.md"), encoding: "UTF-8") + SHARED_RULES + (@previous ? REVIEW_AGAIN : ""), schema,
-               "## 受け持ちの確認項目\n\n#{bullets(@criteria.of(role))}", plan, "## #{since}差分#{part}\n\n#{diff}")
+      sections(File.read(File.join(FOLDER, "finder.md"), encoding: "UTF-8") + SHARED_RULES + (@previous ? REVIEW_AGAIN : ""), schema,
+               "## 受け持ちの確認項目\n\n#{bullets(@criteria.all)}", plan, "## #{since}差分#{part}\n\n#{diff}")
     end
 
     def confirm(findings, schema)

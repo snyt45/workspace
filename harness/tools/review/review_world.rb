@@ -4,7 +4,7 @@ require_relative "../../test/sandbox"
 
 module ReviewWorld
   ROOT = File.join(Sandbox::DOTFILES, "harness/tools/review")
-  ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(ROOT, "prompts", "#{role}.md"), chomp: true).first, role] }
+  ROLE_MARKERS = %w[finder confirm plan].to_h { |role| [File.readlines(File.join(ROOT, "prompts", "#{role}.md"), chomp: true).first, role] }
   PLAN = "title: 題\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 空が弾かれる\ndesign:\n  - 既存に足す\n"
 end
 
@@ -16,7 +16,7 @@ RSpec.shared_context "review world" do
   after { world.cleanup }
   before do
     world.fake_claude("fake-claude", roles: role_markers)
-    %w[first adversarial plan].each { answer(it, findings: []) }
+    %w[finder plan].each { answer(it, findings: []) }
     answer("confirm", decisions: [])
   end
 

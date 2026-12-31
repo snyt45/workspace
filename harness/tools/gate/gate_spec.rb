@@ -3,7 +3,7 @@ require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
-  ROLE_MARKERS = %w[first adversarial confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
+  ROLE_MARKERS = %w[finder confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
   FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock]
   SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
@@ -15,8 +15,7 @@ class GateWorld < Sandbox
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     fake_claude("fake-claude", roles: ROLE_MARKERS)
-    write("ai/first.json", { findings: [] }.to_json)
-    write("ai/adversarial.json", { findings: [] }.to_json)
+    write("ai/finder.json", { findings: [] }.to_json)
     write("ai/confirm.json", { decisions: [] }.to_json)
     write("ai/plan.json", { findings: [] }.to_json)
     SCOPES.each_key { plan(it) }
@@ -31,7 +30,7 @@ class GateWorld < Sandbox
     write(name, lines.join("\n") + "\n")
   end
   def review_fails!
-    write("ai/first.json", { findings: [{ file: "app/a.txt", line: 1, text: "読めない" }] }.to_json)
+    write("ai/finder.json", { findings: [{ file: "app/a.txt", line: 1, text: "読めない" }] }.to_json)
     write("ai/confirm.json", { decisions: [{ finding: "F1", scene: "読む", trace: [{ file: "app/a.txt", line: 1, quote: "changed again" }], reason: "目的に反する", required: true }] }.to_json)
   end
   def before_claude(code)
