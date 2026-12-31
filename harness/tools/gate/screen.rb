@@ -2,11 +2,8 @@ class Gate::Screen
   LABEL_WIDTH = 9
   TIME_COLUMN = 56
 
-  attr_reader :text
-
   def initialize(io = $stderr)
     @io = io
-    @text = +""
     @started = clock
     @label = nil
     @lock = Mutex.new
@@ -27,35 +24,24 @@ class Gate::Screen
   end
 
   def reused(name) = rows("checks", "✓ #{name} · reused the last pass, not run")
-
-  def progress(text)
-    @lock.synchronize { @io.puts("#{"progress".ljust(LABEL_WIDTH)}#{text}".rstrip) }
-  end
+  def progress(text) = @lock.synchronize { @io.puts("#{"progress".ljust(LABEL_WIDTH)}#{text}".rstrip) }
 
   def finish(summary)
-    line("")
-    line(with_time(summary, TIME_COLUMN + LABEL_WIDTH, @started))
+    @lock.synchronize do
+      @io.puts("")
+      @io.puts(with_time(summary, TIME_COLUMN + LABEL_WIDTH, @started))
+    end
   end
 
   private
 
   def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
   def with_time(text, width, started) = "#{text.ljust(width)} #{format('%.1fs', clock - started)}"
 
   def row(label, text)
     @lock.synchronize do
-      line_without_lock("#{(label unless label == @label).to_s.ljust(LABEL_WIDTH)}#{text}".rstrip)
+      @io.puts("#{(label unless label == @label).to_s.ljust(LABEL_WIDTH)}#{text}".rstrip)
       @label = label
     end
-  end
-
-  def line(text)
-    @lock.synchronize { line_without_lock(text) }
-  end
-
-  def line_without_lock(text)
-    @text << "#{text}\n"
-    @io.puts(text)
   end
 end

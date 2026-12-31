@@ -1,5 +1,5 @@
+require_relative "label"
 require_relative "work"
-require_relative "worker_terminal"
 require_relative "workers"
 
 class Gate::Ok

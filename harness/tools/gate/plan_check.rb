@@ -14,7 +14,6 @@ class Gate::PlanCheck
     "design" => "文の配列",
   }
   TEMPLATE = (Plan::TEXT_KEYS + Plan::LIST_KEYS).map { "# #{HINTS.fetch(it)}\n#{it}:\n" }.join
-
   REVIEWING = "計画のレビュー中"
 
   def initialize(work)

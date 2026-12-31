@@ -42,10 +42,7 @@ class Gate::Merge
   end
 
   def run(folder, *command) = expect_success(*Open3.capture2e(*command, chdir: folder))
-
-  def expect_success(out, status)
-    raise Gate::Failed, out unless status.success?
-  end
+  def expect_success(out, status) = status.success? || raise(Gate::Failed, out)
 
   def find_checkouts
     main, *others = WorktreeList.parse(@main.repo.git("worktree", "list", "--porcelain"))
@@ -105,8 +102,7 @@ class Gate::Merge
   def check_uncommitted_fits
     uncommitted = @main.repo.git("stash", "create").strip
     return if uncommitted.empty?
-    out, status = Open3.capture2e("git", "-c", "core.quotePath=false", "merge-tree", "--write-tree", "--name-only", "--no-messages",
-                                  "--merge-base=HEAD", @tested, uncommitted, chdir: @main.repo.dir)
+    out, status = Open3.capture2e("git", "-c", "core.quotePath=false", "merge-tree", "--write-tree", "--name-only", "--no-messages", "--merge-base=HEAD", @tested, uncommitted, chdir: @main.repo.dir)
     return if status.success?
     raise Gate::Failed, out unless status.exitstatus == 1
     raise Gate::Failed, "conflict with uncommitted changes: #{out.lines(chomp: true).drop(1).join(', ')}"

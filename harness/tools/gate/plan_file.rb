@@ -1,4 +1,3 @@
-require "shellwords"
 require_relative "work"
 
 class Gate::PlanFile

@@ -5,50 +5,31 @@ class GateWorld < Sandbox
   GATE = File.join(DOTFILES, "harness/tools/gate/gate")
   ROLE_MARKERS = %w[finder confirm plan].to_h { |role| [File.readlines(File.join(DOTFILES, "harness/tools/review/prompts/#{role}.md"), chomp: true).first, role] }
   FILES = %w[app/a.txt app/b.txt app/c.txt doc/readme.txt parts/clock/clock]
-  SCOPES = { "app.yml" => %w[app/**], "parts.yml" => %w[parts/**], "shared.yml" => %w[doc doc/** shared/**], "doc.yml" => %w[doc/**] }
   TITLE = "fix: 入力を検証する"
-  PURPOSE = "目的"
   def initialize
     super
     repo = git_repository("repo")
-    FILES.each { write("repo/#{it}", content_of(it)) }
+    FILES.each { write("repo/#{it}", "#{File.basename(it)}\n") }
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "first")
     fake_claude("fake-claude", roles: ROLE_MARKERS)
     write("ai/finder.json", { findings: [] }.to_json)
     write("ai/confirm.json", { decisions: [] }.to_json)
     write("ai/plan.json", { findings: [] }.to_json)
-    SCOPES.each_key { plan(it) }
+    write("app.yml", "title: \"#{TITLE}\"\npurpose: 目的\nscope:\n  - app/**\nspec:\n  - 仕様\ndesign:\n  - 設計\n")
   end
   def repo = path("repo")
-  def plan(name = "app.yml", **changes)
-    fields = { title: TITLE, purpose: PURPOSE, scope: SCOPES.fetch(name, %w[app/**]), spec: "仕様", design: "設計" }.merge(changes)
-    fixes = fields.delete(:fixes)
-    lines = ["title: \"#{fields[:title]}\"", "purpose: #{fields[:purpose]}", "scope:", *fields[:scope].map { "  - #{it}" },
-             "spec:", "  - #{fields[:spec]}", "design:", "  - #{fields[:design]}"]
-    lines << "fixes: #{fixes}" if fixes
-    write(name, lines.join("\n") + "\n")
-  end
   def review_fails!
     write("ai/finder.json", { findings: [{ file: "app/a.txt", line: 1, text: "読めない" }] }.to_json)
     write("ai/confirm.json", { decisions: [{ finding: "F1", scene: "読む", trace: [{ file: "app/a.txt", line: 1, quote: "changed again" }], reason: "目的に反する", required: true }] }.to_json)
   end
-  def before_claude(code)
-    script = File.read(path("bin/fake-claude"))
-    write("bin/fake-claude", script.sub("\n", "\n#{code}\n"), executable: true)
-  end
+  def before_claude(code) = write("bin/fake-claude", File.read(path("bin/fake-claude")).sub("\n", "\n#{code}\n"), executable: true)
   def rewrite_during_claude(file, text) = before_claude("File.write(#{File.join(repo, file).inspect}, #{text.inspect})")
-  def env
-    { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil, "HC_TERMINAL_ID" => nil }
-  end
+  def env = { "PATH" => "#{path('bin')}:#{ENV['PATH']}", "REVIEW_AI" => path("bin/fake-claude"), "REVIEW_AI_TIMEOUT_SECONDS" => "60", "GATE_FILES" => nil, "HC_TERMINAL_ID" => nil }
   def gate(*args, at: repo, env: {}) = run([GATE, *args], env: self.env.merge(env), chdir: at)
   def open_plan(file = "../app.yml", at: repo)
     planned = gate("plan", file, at:)
     planned.exit_code.zero? ? gate("start", file, at:) : planned
-  end
-  private
-  def content_of(file)
-    "#{File.basename(file)}\n"
   end
 end
 RSpec.part do
@@ -85,7 +66,19 @@ RSpec.part do
   end
   def checked_files = File.exist?(world.path("checks")) ? world.read("checks") : ""
   def forget_checks = FileUtils.rm_f(world.path("checks"))
-  def closed_record = JSON.parse(File.readlines(File.join(repo, ".git/gate/log.jsonl"), chomp: true).last)
+  def lines_with(changes = {}) = (1..10).map { "#{changes.fetch(it, it)}\n" }.join
+  def merge_into_dirty_main
+    world.write("repo/app/a.txt", lines_with)
+    world.git(repo, "commit", "-q", "-am", "ten lines")
+    prepare_merge
+    side = add_side
+    open_and_change(lines_with(1 => "side"), at: side)
+    expect(world.gate("check", at: side).exit_code).to eq 0
+    expect(world.gate("ok", at: side).exit_code).to eq 0
+    yield
+    world.gate("merge", "side")
+  end
+  def last_subject = world.git(repo, "log", "-1", "--format=%s")
   requirement "gate は、start で計画を開き、範囲の外の前からの変更は持ち込みとして残し、範囲の中の変更は対象にする" do
     it "開いて、範囲の中だけをコミットする" do
       world.write("repo/doc/readme.txt", "memo\n")
@@ -99,18 +92,6 @@ RSpec.part do
       expect(world.gate("ok").exit_code).to eq 0
       expect(world.git(repo, "show", "--name-only", "--format=")).to eq "app/b.txt"
       expect(world.git(repo, "status", "--short")).to include("doc/readme.txt", "memo.txt")
-    end
-  end
-  requirement "gate は、end-planning では、ラベルが計画中の時だけ外し、いつも成功で終わる" do
-    it "git の外、端末の外、読めないラベルでも、何も書かずに成功で終わる" do
-      world.fake_command("hc", exit_code: 1)
-      outside = world.gate("end-planning", at: world.path("ai"))
-      expect(world.calls("hc")).to eq []
-      unreadable = world.gate("end-planning", env: { "HC_TERMINAL_ID" => "T1" })
-      world.fake_command("hc", replies: { "get T1 --json" => "[" })
-      broken = world.gate("end-planning", env: { "HC_TERMINAL_ID" => "T1" })
-      expect([outside, unreadable, broken].map { [it.exit_code, it.output] }).to eq [[0, ""]] * 3
-      expect(world.calls("hc").map(&:first)).to eq %w[get get]
     end
   end
   requirement "gate は、作業者の端末で start を断り、開かずにリードに頼むよう出す" do
@@ -132,32 +113,6 @@ RSpec.part do
       expect(refused.exit_code).to eq 1
       expect(refused.stderr).to include("report to the lead")
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
-    end
-  end
-  requirement "gate は、リードの端末と herdr の外では start と ok を今までどおり通す" do
-    it "通す" do
-      world.fake_command("hc", replies: { "get T1 --json" => '{"labels":{"name":"cyrus"}}' })
-      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
-      expect(world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T1" }).exit_code).to eq 0
-      world.write("repo/app/a.txt", "changed\n")
-      expect(world.gate("check").exit_code).to eq 0
-      expect(world.gate("ok", env: { "HC_TERMINAL_ID" => "T1" }).exit_code).to eq 0
-      expect(world.gate("start", "../app.yml").exit_code).to eq 0
-      world.write("repo/app/a.txt", "changed again\n")
-      expect(world.gate("check").exit_code).to eq 0
-      expect(world.gate("ok").exit_code).to eq 0
-      expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\n#{GateWorld::TITLE}\nfirst"
-    end
-  end
-  requirement "gate は、端末を調べられない時も start と ok を今までどおり通す" do
-    it "通す" do
-      world.fake_command("hc", exit_code: 1)
-      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
-      expect(world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T2" }).exit_code).to eq 0
-      world.write("repo/app/a.txt", "changed\n")
-      expect(world.gate("check").exit_code).to eq 0
-      expect(world.gate("ok", env: { "HC_TERMINAL_ID" => "T2" }).exit_code).to eq 0
-      expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\nfirst"
     end
   end
   requirement "gate は、check を通っていないか、見せた差分が変わると、ok でコミットしない" do
@@ -241,17 +196,6 @@ RSpec.part do
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "intrude"
     end
   end
-  requirement "gate は、start の後にコミットが増えても、check を打ち直せば、今のコミットとの差だけをコミットする" do
-    it "開き直さずに通す" do
-      open_and_change
-      world.write("repo/parts/clock/clock", "other\n")
-      world.git(repo, "commit", "-q", "-m", "main moved", "parts/clock/clock")
-      expect(world.gate("check").exit_code).to eq 0
-      expect(world.gate("ok").exit_code).to eq 0
-      expect(world.git(repo, "show", "--name-only", "--format=", "HEAD")).to eq "app/a.txt"
-      expect(world.git(repo, "log", "-1", "--skip=1", "--format=%s")).to eq "main moved"
-    end
-  end
   requirement "gate は、merge で、gate ok の済んだブランチを merge.after まで順に通し、main の作業場所の今のブランチに取り込む" do
     it "取り込む" do
       world.git(repo, "checkout", "-q", "-b", "trunk")
@@ -322,19 +266,6 @@ RSpec.part do
       expect(Dir.exist?(side)).to be true
     end
   end
-  def lines_with(changes = {}) = (1..10).map { "#{changes.fetch(it, it)}\n" }.join
-  def merge_into_dirty_main
-    world.write("repo/app/a.txt", lines_with)
-    world.git(repo, "commit", "-q", "-am", "ten lines")
-    prepare_merge
-    side = add_side
-    open_and_change(lines_with(1 => "side"), at: side)
-    expect(world.gate("check", at: side).exit_code).to eq 0
-    expect(world.gate("ok", at: side).exit_code).to eq 0
-    yield
-    world.gate("merge", "side")
-  end
-  def last_subject = world.git(repo, "log", "-1", "--format=%s")
   requirement "gate は、merge で、ステージが無く、未コミットの変更がぶつからなければ、変更を残して取り込む" do
     it "離れた行の変更を残して取り込む" do
       result = merge_into_dirty_main { world.write("repo/app/a.txt", lines_with(10 => "mine")) }
@@ -353,23 +284,28 @@ RSpec.part do
       expect(world.git(repo, "stash", "list")).to eq ""
     end
   end
-  requirement "gate は、fixes に元のコミットを書いた計画を ok にすると、閉じた計画の記録に全桁のハッシュを fixes として残す" do
-    it "引用符で囲んだ短いハッシュを全桁に直して残す" do
-      original = world.git(repo, "rev-parse", "HEAD")
-      world.plan("app.yml", fixes: %("#{original[0, 7]}"))
-      open_and_change
-      expect(world.gate("check").exit_code).to eq 0
-      expect(world.gate("ok").exit_code).to eq 0
-      expect(closed_record["fixes"]).to eq [original]
+  requirement "gate は、tests か log を打つと、知らないコマンドとして断る" do
+    it "知らないコマンドとして断る" do
+      %w[tests log].each do |name|
+        result = world.gate(name)
+        expect([result.exit_code, result.stderr.include?("gate: usage: gate ")]).to eq [1, true]
+      end
     end
   end
-  requirement "gate は、fixes にリポジトリに無いコミットを書いた計画を plan で、AI のレビューの前に名前を出して断る" do
-    it "レビューを呼ばずに、見つからないコミットの名前を出す" do
-      world.plan("app.yml", fixes: %("0123456"))
-      result = world.gate("plan", "../app.yml")
-      expect(result.exit_code).to eq 1
-      expect(result.stderr).to include("0123456")
-      expect(File.exist?(world.path("ai/plan.prompt"))).to eq false
+  requirement "gate は、.gate に知らないキーか重なったキーがあると、キーの名前を出して断る" do
+    it "キーの名前を出して断る" do
+      { "nope: 1\ncheck: []\n" => "nope", "check: []\ncheck: []\n" => "check" }.each do |text, key|
+        world.write("repo/.gate", text)
+        result = world.gate("before-push")
+        expect([result.exit_code, result.stderr.include?(key)]).to eq [1, true]
+      end
+    end
+  end
+  requirement "gate は、.gate に文書が2つ以上あると、断る" do
+    it "断る" do
+      world.write("repo/.gate", "check: []\n---\ncheck: []\n")
+      result = world.gate("before-push")
+      expect([result.exit_code, result.stderr.include?("multiple documents")]).to eq [1, true]
     end
   end
 end

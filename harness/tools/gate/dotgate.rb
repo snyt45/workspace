@@ -30,9 +30,7 @@ class Gate::Dotgate
   end
 
   def run(command, paths, at: @dir) = Open3.capture2e({ "GATE_FILES" => paths.join("\n") }, command, chdir: at)
-
   def uncovered(paths) = paths - checks(paths).values.flatten
-
   def before_push_steps = @data.dig("push", "before") || []
   def cleanup_steps = @data.dig("merge", "after") || []
 
@@ -57,28 +55,25 @@ class Gate::Dotgate
     loaded = YAML.safe_load(text)
     loaded.nil? ? {} : loaded
   rescue Psych::Exception => e
-    fail_at(invalid_yaml_message(e))
-  end
-
-  def invalid_yaml_message(error)
-    return "invalid YAML at line #{error.line}, column #{error.column}: #{error.problem}" if error.is_a?(Psych::SyntaxError)
-    "invalid YAML: #{error.message.lines.first.to_s.strip}"
+    message = if e.is_a?(Psych::SyntaxError)
+      "invalid YAML at line #{e.line}, column #{e.column}: #{e.problem}"
+    else
+      "invalid YAML: #{e.message.lines.first.to_s.strip}"
+    end
+    fail_at(message)
   end
 
   def reject_duplicate_keys(node)
-    return unless node
-    if node.is_a?(Psych::Nodes::Mapping)
-      seen = {}
-      node.children.each_slice(2) do |key, value|
-        if key.is_a?(Psych::Nodes::Scalar)
-          fail_at("merge key \"<<\" is not allowed at line #{key.start_line + 1}") if key.value == "<<"
-          fail_at("duplicate key #{key.value.inspect} at line #{key.start_line + 1}") if seen.key?(key.value)
-          seen[key.value] = true
-        end
-        reject_duplicate_keys(value)
+    return unless node.respond_to?(:children) && node.children
+    return node.children.each { reject_duplicate_keys(it) } unless node.is_a?(Psych::Nodes::Mapping)
+    seen = {}
+    node.children.each_slice(2) do |key, value|
+      if key.is_a?(Psych::Nodes::Scalar)
+        fail_at("merge key \"<<\" is not allowed at line #{key.start_line + 1}") if key.value == "<<"
+        fail_at("duplicate key #{key.value.inspect} at line #{key.start_line + 1}") if seen.key?(key.value)
+        seen[key.value] = true
       end
-    elsif node.respond_to?(:children) && node.children
-      node.children.each { reject_duplicate_keys(it) }
+      reject_duplicate_keys(value)
     end
   end
 
@@ -100,8 +95,7 @@ class Gate::Dotgate
     return {} if value.nil?
     fail_at("#{name} must be a mapping with #{keys.join(', ')}") unless value.is_a?(Hash)
     reject_unknown(value, keys, name)
-    key = keys.first
-    value[key].nil? ? {} : { key => strings(value[key], "#{name}: #{key}") }
+    value[keys.first].nil? ? {} : { keys.first => strings(value[keys.first], "#{name}: #{keys.first}") }
   end
 
   def reject_unknown(hash, allowed, where)

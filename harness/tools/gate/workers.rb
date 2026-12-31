@@ -5,8 +5,7 @@ class Gate::Workers
   WORKING = "実装中"
 
   def initialize(folder, terminal: ENV["HC_TERMINAL_ID"].to_s)
-    @worktree = File.basename(folder)
-    @terminal = terminal
+    @worktree, @terminal = File.basename(folder), terminal
   end
 
   def working = write_workers(WORKING)

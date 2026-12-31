@@ -5,18 +5,16 @@ class Gate::Tick
   def initialize(records) = @records = records
 
   def call(branch, commits)
-    newest_commit_of_each_plan(branch, commits).each { tick(*it) }
+    passed = @records.passed_on(branch) { |at, reason| puts "unreadable record: #{at}: #{reason}" }
+    newest = {}
+    commits.each do |hash, subject|
+      record = passed.find { Plan.read(it["plan"].to_s).title == subject }
+      newest[record["plan_file"].to_s] = hash if record
+    end
+    newest.each { |plan_file, hash| tick(plan_file, hash) }
   end
 
   private
-
-  def newest_commit_of_each_plan(branch, commits)
-    passed = @records.passed_on(branch) { |at, reason| puts "unreadable record: #{at}: #{reason}" }
-    commits.filter_map do |hash, subject|
-      record = passed.find { Plan.read(it["plan"].to_s).title == subject }
-      [record["plan_file"].to_s, hash] if record
-    end.to_h
-  end
 
   def tick(plan_file, hash)
     list = "#{File.dirname(plan_file)}.md"

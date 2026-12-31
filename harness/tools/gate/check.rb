@@ -1,6 +1,6 @@
 require_relative "../review/diff_review"
 require_relative "comments"
-require_relative "check_progress"
+require_relative "progress"
 require_relative "screen"
 require_relative "work"
 require_relative "workers"
@@ -36,21 +36,17 @@ class Gate::Check
     raise Gate::Failed, "" unless passed
   ensure
     @progress&.clear
-    update_workers
+    if @work.open?
+      workers = Gate::Workers.new(@work.repo.dir)
+      @passed ? workers.clear : workers.working
+    end
     @work.add_attempt(attempt) if @change
   end
 
   private
 
-  def update_workers
-    return unless @work.open?
-    workers = Gate::Workers.new(@work.repo.dir)
-    @passed ? workers.clear : workers.working
-  end
-
   def comments = @comments ||= Gate::Comments.new(@change).call
   def review_failed? = !@review.nil? && !@review.passed?
-
   def changed_during_check? = @work.proof(@work.own_change) != @checked
 
   def plan_row
@@ -88,17 +84,17 @@ class Gate::Check
     @reviewing = true
     Thread.new do
       Thread.current.report_on_exception = false
-      begin
-        review.call
-      ensure
-        @progress.done(:review)
-      end
+      review.call
+    ensure
+      @progress.done(:review)
     end
   end
 
   def check_rows
-    commented = @screen.check("comments") { [comment_problems] }
-    @screen.rows("checks", *(comments & @work.approved_comments).map { "    approved: #{it}" })
+    found = comments
+    @work.approve_comments(found) if @approving
+    commented = @screen.check("comments") { [found - @work.approved_comments] }
+    @screen.rows("checks", *(found & @work.approved_comments).map { "    approved: #{it}" })
     reusable = @work.passed_checks(@change)
     commands = @work.dotgate.checks(@change.paths).to_h { |command, files| [command, reusable.include?(command) ? @screen.reused(command) : @screen.check(command) { run_check(command, files) }] }
     @passed_checks = commands.select { |_, passed| passed }.keys
@@ -107,15 +103,12 @@ class Gate::Check
   end
 
   def untested_row
-    return @screen.rows("checks", "– no #{Gate::Dotgate::NAME}, so no test runs") unless Gate::Dotgate.in?(@work.repo.dir)
+    unless Gate::Dotgate.in?(@work.repo.dir)
+      @screen.rows("checks", "– no #{Gate::Dotgate::NAME}, so no test runs")
+      return
+    end
     uncovered = @work.dotgate.uncovered(@change.paths)
     @screen.rows("checks", "– no test for #{uncovered.join(', ')}") unless uncovered.empty?
-  end
-
-  def comment_problems
-    found = comments
-    @work.approve_comments(found) if @approving
-    found - @work.approved_comments
   end
 
   def run_check(command, files)
@@ -141,6 +134,6 @@ class Gate::Check
   end
 
   def attempt
-    { "screen" => @screen.text, "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, "passed_checks" => (@keep_passed_checks ? @passed_checks.to_a : []), **(@changed ? {} : @review.to_h) }
+    { "approved_comments" => @work.approved_comments, "reviewed" => @reviewing == true, "failed" => review_failed?, "head" => @work.repo.head, "tree" => @change.tree, "passed_checks" => (@keep_passed_checks ? @passed_checks.to_a : []), **(@changed ? {} : @review.to_h) }
   end
 end

@@ -16,8 +16,22 @@ class Gate::Work
   end
 
   def dotgate = Gate::Dotgate.new(@repo.dir)
-
   def open? = File.exist?(@file)
+  def plan = Plan.read(read["plan"]["text"])
+  def plan_file = read["plan"]["file"]
+  def plan_now = (Plan.read(File.read(plan_file, encoding: "UTF-8")) if File.file?(plan_file))
+  def carried = read["carried"]
+  def attempts = read["attempts"]
+  def approved_comments = read["approved_comments"]
+  def failures = attempts.count { it["failed"] }
+  def passed? = !read["passed"].nil?
+  def passed_as?(change) = read["passed"] == proof(change)
+  def proof(change) = [@repo.head, change.tree, plan_now&.text, dotgate.text]
+  def resolved_fixes = Gate::Fixes.new(@repo).resolve(plan_now)
+  def discard = File.delete(@file)
+  def approve_comments(comments) = write(read.merge("approved_comments" => comments))
+  def add_attempt(attempt) = write(read.merge("attempts" => attempts + [attempt]))
+  def pass(change) = write(read.merge("passed" => change && proof(change)))
 
   def open(plan_file, plan)
     now = @repo.tree_now
@@ -25,25 +39,12 @@ class Gate::Work
     write("plan" => { "file" => plan_file, "text" => plan.text }, "opened_tree" => now, "carried" => carried, "attempts" => [], "passed" => nil, "approved_comments" => [])
   end
 
-  def resolved_fixes = Gate::Fixes.new(@repo).resolve(plan_now)
-
   def close(outcome, change, fixes: [])
     record = { commit: (@repo.head if outcome == "ok"), plan: plan.text, plan_file:, branch: @repo.branch, worktree: @repo.dir, files: change.paths, attempts: }
     record["fixes"] = fixes unless fixes.empty?
     @records.add(outcome:, **record)
     File.delete(@file)
   end
-
-  def discard = File.delete(@file)
-
-  def plan = Plan.read(read["plan"]["text"])
-  def plan_file = read["plan"]["file"]
-  def plan_now = (Plan.read(File.read(plan_file, encoding: "UTF-8")) if File.file?(plan_file))
-  def carried = read["carried"]
-  def attempts = read["attempts"]
-  def approved_comments = read["approved_comments"]
-
-  def failures = attempts.count { it["failed"] }
 
   def passed_checks(change)
     last = attempts.last
@@ -62,14 +63,6 @@ class Gate::Work
   end
 
   def previous_attempt = @records.previous_attempt(plan_file, @repo.head, attempts)&.then { it if @repo.try("cat-file", "-e", it["tree"].to_s) }
-
-  def approve_comments(comments) = write(read.merge("approved_comments" => comments))
-  def add_attempt(attempt) = write(read.merge("attempts" => attempts + [attempt]))
-  def pass(change) = write(read.merge("passed" => change && proof(change)))
-  def passed? = !read["passed"].nil?
-  def passed_as?(change) = read["passed"] == proof(change)
-
-  def proof(change) = [@repo.head, change.tree, plan_now&.text, dotgate.text]
 
   private
 

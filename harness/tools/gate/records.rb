@@ -2,8 +2,6 @@ require "digest"
 require "fileutils"
 require "json"
 require "time"
-require_relative "../lib/plan"
-require_relative "failed"
 
 class Gate::Records
   attr_reader :merge_log
@@ -38,8 +36,6 @@ class Gate::Records
     File.write(plan_review_file(plan_file), JSON.generate(review))
   end
 
-  def rows = all.empty? ? ["no records"] : all.reverse.map { row(it) }
-
   def readable(&on_error)
     return [] unless File.file?(@file)
     File.readlines(@file, chomp: true, encoding: "UTF-8").reject(&:empty?).each_with_index.filter_map do |line, index|
@@ -55,21 +51,8 @@ class Gate::Records
 
   def passed_on(branch, &on_error) = readable(&on_error).reverse.select { it["branch"] == branch && it["outcome"] == "ok" }
 
-  def screens(commit)
-    found = all.reverse.find { it["commit"]&.start_with?(commit) }
-    raise Gate::Failed, "no record: #{commit}" unless found
-    found["attempts"].map { it["screen"] }.join
-  end
-
   private
 
   def all = File.file?(@file) ? File.readlines(@file, chomp: true, encoding: "UTF-8").map { JSON.parse(it) } : []
-
-  def row(record)
-    mark = record["outcome"] == "ok" ? "✓ PASSED" : "✗ ABORTED"
-    place = record["branch"].to_s.empty? ? record["worktree"] : record["branch"]
-    "#{record['commit'].to_s[0, 7].ljust(7, '-')}  #{Plan.read(record['plan']).title}  #{mark} · attempt #{record["attempts"].size} · #{place}"
-  end
-
   def plan_review_file(plan_file) = File.join(@plan_reviews, "#{Digest::SHA256.hexdigest(plan_file)}.json")
 end
