@@ -49,24 +49,16 @@ module Talk
       end
     end
 
-    def excerpt_requests
-      all_excerpts.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
-    end
+    def excerpt_requests = all_excerpts.map(&:request)
 
     def all_excerpts = @tables.flat_map { |table| table.rows.flat_map(&:excerpts) }.compact
 
     def details(table, shown_lines)
       items = table.rows.map do |row|
-        places = row.entries.any?(&:lines) ? shown_places(row, shown_lines) : [cell_place(row)]
+        places = row.entries.any?(&:lines) ? Evidence.shown(row.entries, row.excerpts, shown_lines) : [cell_place(row)]
         EvidenceHtml::Item.new(text_html: text_of(row), places: places.compact)
       end
       EvidenceHtml.new("読む順 #{table.rows.size}件", items).details
-    end
-
-    def shown_places(row, shown_lines)
-      row.entries.zip(row.excerpts).map do |entry, excerpt|
-        Evidence::Shown.new(entry:, excerpt:, highlighted: excerpt && shown_lines.next)
-      end
     end
 
     def cell_place(row)

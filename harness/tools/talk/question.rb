@@ -36,7 +36,12 @@ module Talk
       check_title
       @confirmation = @lines.any? { it.text[FIELD_LINE, 1] == Confirmation::MARK }
       @lines.each { read(it) }
-      @confirmation ? confirmation : choice
+      fields = if @confirmation
+                 Confirmation.new(title, fields: @fields, answers: @answers, refused_lines: @plain_lines + @outcome_lines).to_h
+               else
+                 Choice.new(title, fields: @fields, answers: @answers, outcomes: @outcomes, plain_lines: @plain_lines).to_h
+               end
+      build(**fields)
     end
 
     private
@@ -84,16 +89,6 @@ module Talk
       raise Failed, "答えは#{ANSWER_WIDTH}字までにしてください#{at}" if Label.width(answer) > ANSWER_WIDTH
       raise Failed, "答えは、する事を名指しにしてください。例「push する」#{at}" if VAGUE_ANSWERS.include?(answer.downcase)
       raise Failed, "同じ答えがあります#{at}" if @answers.include?(answer)
-    end
-
-    def confirmation
-      fields = Confirmation.new(title, fields: @fields, answers: @answers, refused_lines: @plain_lines + @outcome_lines).to_h
-      build(**fields)
-    end
-
-    def choice
-      fields = Choice.new(title, fields: @fields, answers: @answers, outcomes: @outcomes, plain_lines: @plain_lines).to_h
-      build(**fields)
     end
 
     def build(why:, recommended:, example: nil, outcomes: nil, decided: nil, evidence: nil, trouble: nil, change: nil, if_left: nil, caution: nil)

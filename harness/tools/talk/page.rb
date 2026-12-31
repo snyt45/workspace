@@ -1,7 +1,7 @@
 require "cgi/escape"
 require_relative "embed"
 require_relative "evidence"
-require_relative "fragment"
+require_relative "failed"
 require_relative "markdown"
 require_relative "place_tables"
 require_relative "question_tables"
@@ -33,7 +33,7 @@ module Talk
       source = read_source
       evidence = evidence_of(@questions)
       excerpts = evidence.map { |items| items&.excerpts }
-      requests = excerpts.compact.flatten.compact.map { |excerpt| { "code" => excerpt.code, "name" => excerpt.language } }
+      requests = excerpts.compact.flatten.compact.map(&:request)
       places = @place_tables ? PlaceTables.new : nil
       rendered = Markdown.render(@body, html: embed(source), source:, evidence: requests, tables: places)
       values = {
@@ -54,7 +54,13 @@ module Talk
 
     def title_heading = @title_heading ? %(<h1 class="talk-title">#{CGI.escapeHTML(@title)}</h1>) : ""
 
-    def read_source = @html_file ? Fragment.read(@html_file) : ""
+    def read_source
+      return "" unless @html_file
+      raise Failed, "HTML のファイルがありません: #{@html_file}" unless File.file?(@html_file)
+      fragment = File.read(@html_file)
+      raise Failed, "HTML のファイルが空です: #{@html_file}" if fragment.strip.empty?
+      fragment
+    end
 
     def embed(source)
       return "" unless @html_file
@@ -73,10 +79,7 @@ module Talk
     def shown_evidence(evidence, excerpts, highlighted)
       queue = highlighted.each
       evidence.each_with_index.map do |items, index|
-        next unless items
-        items.entries.zip(excerpts[index]).map do |entry, excerpt|
-          Evidence::Shown.new(entry:, excerpt:, highlighted: excerpt ? queue.next : nil)
-        end
+        Evidence.shown(items.entries, excerpts[index], queue) if items
       end
     end
   end

@@ -17,20 +17,20 @@ module Talk
       raise Failed, "space #{space} は報告の窓を使わない space です（置き場のフォルダがありません: #{@folder}）"
     end
 
-    def work_names = names_of(reports)
+    def work_names = WorkNames.new(reports.reverse.filter_map(&:work_name))
 
     def answer(work, text)
       known = work_names
       found = known.find(work) or raise Failed, "作業「#{work}」はありません\n#{known.list}"
-      of_work = reports.select { it.work_name && WorkNames.same?(it.work_name, found) }
+      of_work = reports_of(found)
       reply = { "text" => text, "at" => Time.now.getlocal(JST).iso8601 }
       written = of_work.filter_map { it.record(reply) }
       written.empty? ? refuse_nothing_to_answer(found, of_work) : written
     end
 
-    def unanswered_work_names = names_of(reports.select(&:unanswered?))
+    def unanswered_work_names = WorkNames.new(reports.select(&:unanswered?).reverse.filter_map(&:work_name))
 
-    def newest_report = newest.path
+    def newest_report = (reports.last or raise Failed, "space の置き場に報告がありません").path
 
     def write(report, page:, text:, replace: false)
       previous = replace ? replace_target(report) : nil
@@ -44,11 +44,12 @@ module Talk
 
     def reports = report_names.map { stored(it) }
     def stored(name) = StoredReport.new(@folder, name)
-    def names_of(reports) = WorkNames.new(reports.reverse.filter_map(&:work_name))
+
+    def reports_of(work) = reports.select { |it| it.work_name && WorkNames.same?(it.work_name, work) }
 
     def replace_target(report)
       work = report["topic"]
-      previous = reports.select { |it| it.work_name && WorkNames.same?(it.work_name, work) }.last
+      previous = reports_of(work).last
       unless previous
         raise Failed, "作業「#{work}」の前の報告がありません。--replace は、同じ作業の前の報告を置き換えます\n#{work_names.list}"
       end
@@ -68,10 +69,6 @@ module Talk
       last = of_work.reverse.flat_map { it.replies.reverse }.max_by { it["at"].to_s }
       told = last ? "最後の返事: #{last['text']}" : "返事もありません"
       raise Failed, "作業「#{work}」に、答えていない質問はありません。#{told}"
-    end
-
-    def newest
-      reports.last or raise Failed, "space の置き場に報告がありません"
     end
 
     # 理由: 名前は秒までなので、同じ名前があれば次の秒まで待つ

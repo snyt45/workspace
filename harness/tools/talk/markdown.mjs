@@ -4,16 +4,6 @@ import { Highlighter } from "./highlight.mjs";
 import { MarkdownWriter } from "./to_markdown.mjs";
 import { PartError, Parts } from "./parts.mjs";
 
-let plainRenderer = null;
-
-export async function markdownToHtml(markdown, modules) {
-  if (!plainRenderer) {
-    const { createMarkdownExit } = await import(`${modules}/markdown-exit/dist/index.js`);
-    plainRenderer = createMarkdownExit({ html: false });
-  }
-  return plainRenderer.renderAsync(markdown);
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await main();
 }

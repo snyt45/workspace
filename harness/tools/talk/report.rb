@@ -100,12 +100,8 @@ module Talk
     def body_of(sections)
       sections.map do |section|
         heading = "## #{section.heading}" if section.heading
-        trim_blank_lines([heading, *section.lines.map(&:text)].compact)
+        [heading, *section.lines.map(&:text)].compact.drop_while { it.strip.empty? }.join("\n").rstrip
       end.reject(&:empty?).join("\n\n")
-    end
-
-    def trim_blank_lines(texts)
-      texts.drop_while { it.strip.empty? }.join("\n").rstrip
     end
   end
 end

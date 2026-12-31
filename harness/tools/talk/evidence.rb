@@ -22,6 +22,8 @@ module Talk
         extension = File.extname(path).delete_prefix(".").downcase
         extension unless extension.empty?
       end
+
+      def request = { "code" => code, "name" => language }
     end
 
     Shown = Data.define(:entry, :excerpt, :highlighted)
@@ -38,13 +40,22 @@ module Talk
       end
 
       def check_code(texts)
-        entries = texts.flat_map { |text| new(text).entries }
+        groups = texts.map { |text| new(text).entries }
+        raise Failed, "class が code の details にファイルの場所がありません" if groups.any?(&:empty?)
+        entries = groups.flatten
         without_lines = entries.select { |entry| entry.lines.nil? }
         unless without_lines.empty?
           places = without_lines.map(&:place).join(SEPARATOR)
           raise Failed, "コードの場所に行の番号がありません: #{places}\nファイルの場所の後ろに :12 や :12-30 のように行の番号を書いてください"
         end
         verify(entries, kind: :code)
+        groups
+      end
+
+      def shown(entries, excerpts, highlights)
+        entries.zip(excerpts).map do |entry, excerpt|
+          Shown.new(entry:, excerpt:, highlighted: excerpt && highlights.next)
+        end
       end
 
       def excerpt(entry)
@@ -79,15 +90,12 @@ module Talk
 
       def missing_message(missing, kind: :evidence)
         places = missing.map { |entry| kind == :code ? entry.shown_place : entry.place }.join(SEPARATOR)
-        case kind
-        when :evidence
+        if kind == :evidence
           "根拠のファイルかコミットが見つかりません: #{places}\n" \
             "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
-        when :table
-          "本文の表の場所のファイルが見つかりません: #{places}\n" \
-          "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
-        when :code
-          "コードの場所のファイルが見つかりません: #{places}\n" \
+        else
+          name = kind == :table ? "本文の表の場所" : "コードの場所"
+          "#{name}のファイルが見つかりません: #{places}\n" \
           "場所は、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探します。別の作業場所のファイルは、絶対パスか ~/ で書いてください"
         end
       end

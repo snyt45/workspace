@@ -1,6 +1,5 @@
 require_relative "evidence"
 require_relative "evidence_html"
-require_relative "failed"
 
 module Talk
   class CodeParts
@@ -11,10 +10,8 @@ module Talk
     end
 
     def places(texts)
-      raise Failed, "class が code の details にファイルの場所がありません" if texts.any? { |text| Evidence.new(text).entries.empty? }
-      Evidence.check_code(texts)
-      @groups = texts.map do |text|
-        Evidence.new(text).entries.map { |entry| Item.new(entry:, excerpt: Evidence.excerpt(entry)) }
+      @groups = Evidence.check_code(texts).map do |entries|
+        entries.map { |entry| Item.new(entry:, excerpt: Evidence.excerpt(entry)) }
       end
       { "parts" => @groups.map { |group| group.map { |item| { "code" => item.excerpt.code, "language" => item.excerpt.language } } } }
     end
