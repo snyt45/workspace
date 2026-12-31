@@ -10,7 +10,9 @@ module AgentFiles
                                      run: env.fetch("AGENT_FILES_RUN_DIR") { "/tmp/agent-files-#{Process.uid}" })
     end
 
-    def available? = !@env["HC_TERMINAL_ID"].to_s.empty? && @browser.installed?
+    def in_herdr? = !@env["HC_TERMINAL_ID"].to_s.empty?
+
+    def available? = in_herdr? && @browser.installed?
 
     def show(file)
       @browser.show(TerminalBrowser.file_url(file), companion: ->(devtools) { ["node", KEYS, devtools] })

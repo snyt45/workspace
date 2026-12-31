@@ -9,6 +9,7 @@ module AgentFiles
 
     def html?(file) = HTML.include?(File.extname(file).downcase)
     def markdown?(file) = MARKDOWN.include?(File.extname(file).downcase)
+    def image?(file) = IMAGES.include?(File.extname(file).downcase)
 
     def title_of(file)
       text = File.read(file).scrub

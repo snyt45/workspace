@@ -1,6 +1,7 @@
 require "fileutils"
 require_relative "copies"
 require_relative "failed"
+require_relative "file_kind"
 
 module AgentFiles
   TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -39,22 +40,24 @@ module AgentFiles
       with_lock { write_entry(source, title, from) }
     end
 
-    def copy?(source) = @copies.holds?(source)
+    def add_from_reply(path, from)
+      return unless File.file?(path)
+      source = File.realpath(path)
+      return if @copies.holds?(source) || listed_and_fresh?(source)
+      with_lock do
+        entry = entries.find { it.source == source }
+        return if entry && !@copies.stale?(entry)
+        write_entry(source, entry ? entry.title : FileKind.title_of(source), entry ? entry.from : from)
+      end
+    end
+
+    private
 
     # ロックの外の素早い判断。ロックの中で読み直して、もう一度決める
     def listed_and_fresh?(source)
       entry = entries.find { it.source == source }
       entry && !@copies.stale?(entry)
     end
-
-    def refresh(source, title, from)
-      with_lock do
-        entry = entries.find { it.source == source }
-        write_entry(source, entry ? entry.title : title, entry ? entry.from : from) if !entry || @copies.stale?(entry)
-      end
-    end
-
-    private
 
     # 履歴を読む → 写しを作る → 書く → 要らない写しを消す、を1つのロックの中でする
     def write_entry(source, title, from)

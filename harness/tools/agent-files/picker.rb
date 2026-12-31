@@ -2,6 +2,7 @@ require "io/console/size"
 require "open3"
 require "time"
 require_relative "../lib/fzf_list"
+require_relative "../lib/terminal_browser"
 require_relative "failed"
 require_relative "file_kind"
 require_relative "history"
@@ -79,14 +80,11 @@ module AgentFiles
     end
 
     def open_file(path, in_browser:)
-      kind = File.extname(path).downcase
-      in_herdr = !ENV["HC_TERMINAL_ID"].to_s.empty?
+      return exec("nvim", "--headless", "-R", "-c", SHOW_PREVIEW, "-c", "qa!", path) if @page.in_herdr? && FileKind.image?(path)
       if FileKind.html?(path) && !in_browser && @page.available?
         open_page(path)
-      elsif FileKind::OPENED_BY_MACOS.include?(kind) || (!in_herdr && FileKind::IMAGES.include?(kind))
+      elsif FileKind::OPENED_BY_MACOS.include?(File.extname(path).downcase) || FileKind.image?(path)
         exec("open", path)
-      elsif in_herdr && FileKind::IMAGES.include?(kind)
-        exec("nvim", "--headless", "-R", "-c", SHOW_PREVIEW, "-c", "qa!", path)
       else
         exec("nvim", "-R", path)
       end

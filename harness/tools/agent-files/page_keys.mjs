@@ -22,10 +22,9 @@ const listen = (session) => {
   send("Page.addScriptToEvaluateOnNewDocument", { source: LISTENER, worldName: WORLD, runImmediately: true }, session);
 };
 
-const openInBrowser = (url) =>
-  execFile("open", [url], (error) => {
-    if (error) console.error(`ブラウザで開けません: ${url}`);
-  });
+const openInBrowser = (url) => execFile("open", [url], (error) => {
+  if (error) console.error(`ブラウザで開けません: ${url}`);
+});
 
 socket.addEventListener("open", () => send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }));
 socket.addEventListener("message", ({ data }) => {
