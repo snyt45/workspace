@@ -191,16 +191,6 @@
         ]
       },
       {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/hook read-before-write",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "AskUserQuestion",
         "hooks": [
           {
@@ -212,16 +202,6 @@
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.dotfiles/harness/guardrails/hook comment",
-            "timeout": 10
-          }
-        ]
-      },
       {
         "matcher": "Write",
         "hooks": [
