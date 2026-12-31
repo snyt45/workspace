@@ -3,6 +3,7 @@ require "open3"
 require_relative "../../../tools/gate/work"
 require_relative "../../../tools/gate/workers"
 require_relative "../../../tools/lib/hc"
+require_relative "../../../tools/lib/plan_list_format"
 require_relative "agent_choice"
 require_relative "failure"
 require_relative "herdr"
@@ -13,6 +14,7 @@ require_relative "waiter"
 module StartWorker
   class Starter
     MAX_WORKERS = 6
+    PLAN_NUMBER = /\A\d+-\d+[A-Za-z]?\z/
 
     def initialize(options, own_terminal:)
       @options = options
@@ -26,22 +28,64 @@ module StartWorker
       raise Failure, "not inside herdr (HC_TERMINAL_ID is not set)" if @own_terminal.empty?
       folder = existing_folder
       task = task_from_stdin
-      space, own_pane = @herdr.find_own_space
-      workers = workers_with_room(space)
-      worker_name = @naming.free_name("worker")
-      lead = lead_name_or_new(own_pane)
-      choice = AgentChoice.new(claude: @options.claude).call
-      prompt = "#{@rules.text(lead:)}\n#{task}"
-      worktree = top_folder(folder)
-      terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
+      startable
+      plan = prepare_plan(folder)
+      terminal, pane, worker_name, choice, worktree = with_gate_open_note(plan) do
+        space, own_pane, workers, worker_name = startable
+        lead = lead_name_or_new(own_pane)
+        choice = AgentChoice.new(claude: @options.claude).call
+        prompt = "#{@rules.text(lead:)}\n#{plan ? "計画: #{plan[:path]}\n" : ""}#{task}"
+        worktree = top_folder(folder)
+        terminal, pane = @herdr.start(space, workers, command_for(choice.agent, folder, prompt, worker_name))
+        [terminal, pane, worker_name, choice, worktree]
+      end
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(worktree), task: @options.task)
+      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(worktree), task: plan&.fetch(:number))
       label_gate(terminal, worktree)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line
     end
 
     private
+
+    def startable
+      space, own_pane = @herdr.find_own_space
+      [space, own_pane, workers_with_room(space), @naming.free_name("worker")]
+    end
+
+    def prepare_plan(folder)
+      return unless @options.plan
+      path = File.expand_path(@options.plan)
+      raise Failure, "no such plan: #{path}" unless File.file?(path)
+      number = PlanListFormat.number_in(path)
+      raise Failure, "plan file name has no plan number: #{path}" unless number&.match?(PLAN_NUMBER)
+      return { path:, number:, gate: false } unless path.match?(/\.ya?ml\z/i)
+
+      work = Gate::Work.new(folder)
+      if work.open?
+        raise Failure, "another plan is open: #{work.plan.title} (#{work.plan_file})" unless File.expand_path(work.plan_file) == path
+        return { path:, number:, gate: true }
+      end
+      gate(folder, "plan", path)
+      gate(folder, "start", path)
+      { path:, number:, gate: true }
+    rescue Repo::Failed => e
+      raise Failure, e.message
+    end
+
+    def gate(folder, command, path)
+      result = system("gate", command, path, chdir: folder)
+      return if result
+      raise Failure, "could not run: gate #{command} #{path}" if result.nil?
+      raise Failure, ""
+    end
+
+    def with_gate_open_note(plan)
+      yield
+    rescue Failure, Hc::Failed => e
+      raise Failure, "#{e.message}. gate is left open; run the same command again to continue" if plan&.fetch(:gate)
+      raise
+    end
 
     def existing_folder
       folder = File.expand_path(@options.folder)

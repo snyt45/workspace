@@ -42,7 +42,8 @@ description: リードとして働く。頼まれたことを作業に分け、�
 
 - 渡す物は、コードを変える作業なら計画のファイル（`docs/plans/` の下の `.yml`）1つ。1コミットに1つ。型は write-plan に従う。コードを変えない調べ物は、計画の yml と gate が無くても渡してよい
 - 計画の一覧に行の無い作業を渡す時は、先に一覧にその作業の行を足す
-- コードを変える作業は、リードが `gate plan <計画>` で計画を通し、作業するフォルダで `gate start <計画>` で開いてから作業者を立てる（herdr の中でも外でも）。作業の途中で計画の title・purpose・spec を直した時だけ、リードが `gate abort` → `gate plan <計画>` → `gate start <計画>` で開き直す
+- コードを変える作業は、start-worker で立てる時は `--plan <計画>` を渡す。gate plan と gate start は start-worker が打つ
+- start-worker を通らない時（手の空いた作業者の使い回し、サブエージェント、リードが自分で直す時、herdr の外）は、リードが `gate plan <計画>` で計画を通し、作業するフォルダで `gate start <計画>` で開く。作業の途中で計画の title・purpose・spec を直した時だけ、リードが `gate abort` → `gate plan <計画>` → `gate start <計画>` で開き直す
 
 ## 手元で流すテストの範囲
 
@@ -95,7 +96,7 @@ description: リードとして働く。頼まれたことを作業に分け、�
 
 ## リードが作業者を立てるとき
 
-- `$HC_TERMINAL_ID` があれば、herdr.md の `start-worker` に `--task <番号>` を付けて立てる。番号は計画の番号で、作業者が計画の一覧の行と結び付く。作業者の決まりは start-worker が付ける
+- `$HC_TERMINAL_ID` があれば、herdr.md の `start-worker --plan <計画>` で立てる。task のラベルは計画のファイル名の番号から付き、作業者が計画の一覧の行と結び付く。作業者の決まりは start-worker が付ける
 - サブエージェントに渡す時は、依頼文の頭に `start-worker --frame` の出力を付け、`<名前>` と `<連絡先>` をリードの物に替える。場所を分けた作業者には `--separate <フォルダ>` を付ける
 
 herdr の外では、gate を開いた後に、次の手順で立てる。
