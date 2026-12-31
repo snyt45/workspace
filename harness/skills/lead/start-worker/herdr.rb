@@ -25,7 +25,9 @@ module StartWorker
       return [] unless tab
       terminals = tab["terminals"].map do |terminal|
         detail = Hc.json("get", terminal["terminal"], "--json")
-        { pane: terminal["pane"], created: detail["created_ms"], name: detail.dig("labels", "name") || terminal["terminal"] }
+        { pane: terminal["pane"], terminal: terminal["terminal"], created: detail["created_ms"],
+          name: detail.dig("labels", "name") || terminal["terminal"], task: detail.dig("labels", "task"),
+          worktree: detail.dig("labels", "worktree"), status: detail.dig("status", "state") || detail["state"] }
       end
       terminals.sort_by { it[:created] }
     end

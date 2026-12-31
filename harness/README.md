@@ -81,7 +81,7 @@ gate の外では、guardrails が操作の前後や返事の時に自動で動�
 
 skills:
 
-- [lead](skills/lead): 作業を分けて worker に渡し、報告をまとめてユーザーに返す。worker を立てる `start-worker` と、lead の引き継ぎ（handoff）も持つ
+- [lead](skills/lead): 作業を分けて worker に渡し、報告をまとめてユーザーに返す。始める時に見る物を出す `lead-start` と、worker を立てる `start-worker` と、lead の引き継ぎ（handoff）も持つ
 - [write-plan](skills/write-plan): 計画を書いて止まり、決めることを聞く
 - [prototype](skills/prototype): 方向が決まっていない時に、小さな案を並べて比べる
 - [write-doc](skills/write-doc): 読み物を workflow で作る

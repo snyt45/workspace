@@ -4,10 +4,7 @@ SKILL.md の各場面で、herdr ですることを足す。
 
 ## リードが始めるとき
 
-- 自分（`$HC_TERMINAL_ID`）のいるタブの名前を見て、`lead` でなければ `herdr-app do tab.rename` で `lead` にする
-- 自分のタブを `herdr-app do tab.move` で、space の一番左に置く
-  - なぜ: サイドバーは、一番左のタブの最初の端末の場所で、space の名前と親子を決める。作業者のタブが左に来ると、worktree の space が入れ子にならない
-- 使用量は `~/.claude/statusline.rb usage` で見る。作業者の ctx は、作業者のステータス行で見る
+- 作業者の ctx は、作業者のステータス行で見る
 
 ## リードは、いつも
 
