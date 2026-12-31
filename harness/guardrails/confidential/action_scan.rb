@@ -1,6 +1,5 @@
 require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
-require_relative "../lib/push"
 require_relative "../lib/push_range"
 require_relative "scan"
 
@@ -14,17 +13,20 @@ module Confidential
 
     def call
       return [] unless root
-      return scan_push if GitCommand::PUSHES.include?(@action.kind)
+      return scan_push if pushing?
       return scan_commit if @action.kind == :commit
 
       []
     end
 
-    def unchecked_push = GitCommand::PUSHES.include?(@action.kind) ? @reports.flat_map(&:unchecked) : []
+    def unchecked_push = pushing? ? @reports.flat_map(&:unchecked) : []
 
     private
 
+    def pushing? = GitCommand::PUSHES.include?(@action.kind)
+
     def root = @root ||= Repo.at(@action.dir)&.dir
+    def repo = @repo ||= Repo.new(root)
 
     def scan_push
       range = PushRange.new(@action).range
@@ -33,13 +35,13 @@ module Confidential
 
     def scan_commit
       found = scan("staged")
-      found += scan("tracked") if Repo.new(root).try("rev-parse", "--verify", "-q", "HEAD")
+      found += scan("tracked") if repo.try("rev-parse", "--verify", "-q", "HEAD")
       found += scan_untracked if @action.added
       found.uniq(&:text)
     end
 
     def scan_untracked
-      files = Repo.new(root).git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
+      files = repo.git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
       files.empty? ? [] : scan("files", *files.map { File.join(root, it) })
     end
 

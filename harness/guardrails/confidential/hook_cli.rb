@@ -34,40 +34,24 @@ module Confidential
 
     def git_command = @git_command ||= GitCommand.new(@hook.dig(:tool_input, :command).to_s, @hook[:cwd] || Dir.pwd)
 
-    def notes_result
-      return Guardrails::Result.none if @notes.empty?
-
-      Guardrails::Result.notify(@notes.uniq.join(" / "))
-    end
+    def notes_result = @notes.empty? ? Guardrails::Result.none : Guardrails::Result.notify(@notes.uniq.join(" / "))
 
     def block_unchecked(entries)
+      notes = bullets(entries.map(&:note).uniq)
+      advice = entries.map { it.fix || SECRET_UNCHECKED_ADVICE }.uniq.join("\n")
       Guardrails::Result.deny("stopped a push that was not checked",
-                              "#{unchecked_part(entries)}\n#{unchecked_advice(entries)}")
+                              "The push was stopped because not everything could be checked:\n#{notes}\n#{advice}")
     end
-
-    def unchecked_part(entries)
-      "The push was stopped because not everything could be checked:\n#{bullets(entries.map(&:note).uniq)}"
-    end
-
-    def unchecked_advice(entries) = entries.map { it.fix || SECRET_UNCHECKED_ADVICE }.uniq.join("\n")
 
     def block_result(findings)
-      Guardrails::Result.deny("stopped #{findings.size} finding(s)",
-                              "#{reason_parts(findings).join("\n\n")}\n#{FALSE_POSITIVE}")
+      secrets, words = findings.partition { it.kind == "secret" }
+      parts = [part("Possible secrets (values not shown)", secrets.map(&:text), SECRET_ADVICE),
+               part("Internal words in a public repository", words.map(&:text), WORD_ADVICE)].compact
+      Guardrails::Result.deny("stopped #{findings.size} finding(s)", "#{parts.join("\n\n")}\n#{FALSE_POSITIVE}")
     end
 
-    def reason_parts(findings)
-      secrets, words = findings.partition { it.kind == "secret" }
-      [
-        (secret_part(secrets) unless secrets.empty?),
-        (word_part(words) unless words.empty?)
-      ].compact
-    end
+    def part(title, texts, advice) = texts.empty? ? nil : "#{title}:\n#{bullets(texts)}\n#{advice}"
 
     def bullets(lines) = lines.map { "- #{it}" }.join("\n")
-
-    def secret_part(secrets) = "Possible secrets (values not shown):\n#{bullets(secrets.map(&:text))}\n#{SECRET_ADVICE}"
-
-    def word_part(words) = "Internal words in a public repository:\n#{bullets(words.map(&:text))}\n#{WORD_ADVICE}"
   end
 end

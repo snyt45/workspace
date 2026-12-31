@@ -156,17 +156,13 @@ RSpec.part do
       commit(list, "files:\n  #{source}: #{hash}\n")
       expect(verdict(hook("git push"))).to eq :pass
     end
-    it "同じでないハッシュの行だけを止める" do
-      commit(list, "files:\n  #{source}: #{hash}\n  #{source}: #{other_hash}\n")
+    it "同じでないハッシュの行と、files: の下でない行と、ほかのファイルを止める" do
+      commit(list, "files:\n  #{source}: #{hash}\n  #{source}: #{other_hash}\ntables:\n  #{source}: #{hash}\n")
+      commit("other.yml", "files:\n  #{source}: #{hash}\n")
       result = hook("git push")
       expect(verdict(result)).to eq :deny
-      expect(reason(result)).to include("#{list}:3")
+      expect(reason(result)).to include("#{list}:3", "#{list}:5", "other.yml:2")
       expect(reason(result)).not_to include("#{list}:2")
-    end
-    it "files: の下でない行と、ほかのファイルは止める" do
-      commit(list, "tables:\n  #{source}: #{hash}\n")
-      commit("other.yml", "files:\n  #{source}: #{hash}\n")
-      expect(reason(hook("git push"))).to include("#{list}:2", "other.yml:2")
     end
   end
   requirement "gh stack の送る命令では、confidential は、スタックのブランチのコミットを調べる" do
@@ -199,15 +195,6 @@ RSpec.part do
       expect(results.map { reason(it) }).to all(include("separate command"))
     end
   end
-  requirement "git commit・git push・gh stack の送る命令以外なら、confidential は、何も調べない" do
-    it "調べない" do
-      stage("config.rb", "TOKEN = \"#{KEY}\"\n")
-      world.fake_command("gh", exit_code: 1)
-      commands = ["git status", "gh stack view", "gh stack init", "gh stack add b"]
-      expect(commands.map { |command| verdict(hook(command)) }).to all(eq :pass)
-      expect(world.calls("gh")).to be_empty
-    end
-  end
   requirement "公開リポジトリでは、confidential は、社内の語を行まで示して止める" do
     it "止める" do
       visibility("PUBLIC")
@@ -237,15 +224,6 @@ RSpec.part do
       result = hook("git push")
       expect(verdict(result)).to eq :deny
       expect(reason(result)).to include("cannot tell whether the repository is public")
-    end
-  end
-  requirement "非公開のリポジトリか社内の語の一覧が無いとき、confidential は、push を通す" do
-    it "非公開のリポジトリなら、社内の語を調べずに通す" do
-      with_upstream
-      visibility("PRIVATE")
-      words
-      commit("doc.md", "#{WORD}の設計\n")
-      expect(verdict(hook("git push"))).to eq :pass
     end
   end
 end

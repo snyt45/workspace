@@ -16,6 +16,7 @@ module Confidential
     end
 
     def call
+      patterns = words.map { Regexp.new(it) }
       return if patterns.empty?
 
       visibility = RepositoryVisibility.new(@root).call
@@ -27,10 +28,6 @@ module Confidential
     end
 
     private
-
-    def patterns
-      @patterns ||= words.map { Regexp.new(it) }
-    end
 
     def words
       return [] unless File.file?(WORDS_FILE)
