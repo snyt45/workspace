@@ -16,7 +16,6 @@ module Wt
       worktree = @repository.choose_place_for(branch)
       Say.announce "creating worktree: #{worktree.path}"
       @repository.create(worktree)
-      recipe = Recipe.new(@repository)
       unless recipe.run("wt_prepare", worktree) && recipe.run("wt_start", worktree)
         raise Failure, "setup failed; the worktree is kept (remove it with: wt rm -f #{branch}). full log: #{worktree.log_file}"
       end
@@ -29,7 +28,6 @@ module Wt
       if !force && worktree.uncommitted_changes?
         raise Failure, "there are uncommitted changes; to discard them and remove: wt rm -f #{branch}"
       end
-      recipe = Recipe.new(@repository)
       %w[wt_stop wt_cleanup].each do |function|
         next if recipe.run(function, worktree) || force
         raise Failure, "#{function} failed; the worktree is kept (remove it anyway with: wt rm -f #{branch}). full log: #{worktree.log_file}"
@@ -41,7 +39,7 @@ module Wt
     end
 
     def run_recipe(action, checkout)
-      unless Recipe.new(@repository).run("wt_#{action}", checkout)
+      unless recipe.run("wt_#{action}", checkout)
         raise Failure, "wt_#{action} failed. full log: #{checkout.log_file}"
       end
       puts JSON.pretty_generate(@repository.describe(checkout)) if action == "start"
@@ -59,7 +57,9 @@ module Wt
       paths.each do |path|
         source = File.join(@repository.main_checkout, path)
         next Say.announce("skipped #{path}: not in the main checkout") unless File.exist?(source)
-        copy_with_clones(source, File.join(worktree.path, path))
+        destination = File.join(worktree.path, path)
+        FileUtils.mkdir_p(File.dirname(destination))
+        system("cp", "-cR", source, "#{File.dirname(destination)}/") || raise(Failure, "could not copy #{source}")
       end
     end
 
@@ -72,9 +72,6 @@ module Wt
 
     private
 
-    def copy_with_clones(source, destination)
-      FileUtils.mkdir_p(File.dirname(destination))
-      system("cp", "-cR", source, "#{File.dirname(destination)}/") || raise(Failure, "could not copy #{source}")
-    end
+    def recipe = Recipe.new(@repository)
   end
 end

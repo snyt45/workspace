@@ -6,31 +6,27 @@ require_relative "routes"
 module PortlessSwitch
   class Switcher
     def list
-      routes = Routes.new
       hosts = routes.named_hosts
       return puts("no names yet: none points anywhere and no worktree is running") if hosts.empty?
       width = hosts.map(&:size).max
-      hosts.each { |host| puts "http://#{host.ljust(width)} -> #{routes.target_of(host) || '(not set)'}" }
+      hosts.each { puts "http://#{it.ljust(width)} -> #{routes.target_of(it) || '(not set)'}" }
     end
 
     def pick_and_switch(name)
       host = "#{name}.localhost"
-      routes = Routes.new
-      worktrees = routes.worktrees_of(host)
-      chosen = Picker.new(name, worktrees, routes.target_of(host)).call
+      chosen = Picker.new(name, routes.worktrees_of(host), routes.target_of(host)).call
       point_at(name, chosen.url)
     end
 
     def point_at_worktree(name, worktree)
       host = "#{name}.localhost"
-      route = Routes.new.worktrees_of(host).find { it.worktree_name == worktree }
+      route = routes.worktrees_of(host).find { it.worktree_name == worktree }
       raise Failure, "#{worktree} is not a running worktree of http://#{host}" unless route
       point_at(name, route.url)
     end
 
     def leave(name, worktree)
       host = "#{name}.localhost"
-      routes = Routes.new
       stopped = "http://#{worktree}.#{host}"
       return unless routes.target_of(host) == stopped
       running = routes.running_worktrees_of(host, except_url: stopped)
@@ -40,6 +36,8 @@ module PortlessSwitch
     end
 
     private
+
+    def routes = @routes ||= Routes.new
 
     def point_at(name, target)
       Portless.point(name, "80", "--upstream", target)

@@ -12,7 +12,7 @@ module Wt
 
     def open_space(name, folder)
       return unless inside?
-      system("herdr-app", "do", "space.new", "--name", name, "--folder", folder, "--focus", "false", out: File::NULL) ||
+      herdr("do", "space.new", "--name", name, "--folder", folder, "--focus", "false") ||
         Say.announce("could not open a herdr space")
     end
 
@@ -22,9 +22,11 @@ module Wt
       spaces = JSON.parse(listing)&.fetch("spaces") if status.success?
       return Say.announce("could not list herdr spaces") unless spaces
       spaces.select { it["folder"] == folder && it["machine"].nil? }.each do |space|
-        system("herdr-app", "do", "space.close", "--id", space["id"], "--confirmed", "true", out: File::NULL) ||
+        herdr("do", "space.close", "--id", space["id"], "--confirmed", "true") ||
           Say.announce("could not close the herdr space #{space['id']}")
       end
     end
+
+    def herdr(*args) = system("herdr-app", *args, out: File::NULL)
   end
 end

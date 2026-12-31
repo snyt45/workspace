@@ -25,7 +25,10 @@ module PortlessSwitch
     end
 
     def call
-      return show_usage if ["-h", "--help"].include?(@args.first)
+      if ["-h", "--help"].include?(@args.first)
+        puts USAGE
+        return 0
+      end
       run_command
       0
     rescue Cancelled
@@ -36,11 +39,6 @@ module PortlessSwitch
     end
 
     private
-
-    def show_usage
-      puts USAGE
-      0
-    end
 
     def run_command
       case @args

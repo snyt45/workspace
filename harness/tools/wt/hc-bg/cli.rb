@@ -23,7 +23,10 @@ module HcBg
     end
 
     def call
-      return show_usage if ["-h", "--help"].include?(@command)
+      if ["-h", "--help"].include?(@command)
+        puts USAGE
+        return 0
+      end
       run_command
       0
     rescue Failure, Hc::Failed => e
@@ -33,35 +36,20 @@ module HcBg
 
     private
 
-    def show_usage
-      puts USAGE
-      0
-    end
-
     def run_command
       case @command
-      when "start" then start
-      when "wait" then wait
-      when "restart" then restart
+      when "start"
+        raise Failure, "usage: hc-bg start <name> <command>..." if @rest.size < 2
+        puts BackgroundTerminals.new.start(@rest.first, @rest.drop(1))
+      when "wait"
+        raise Failure, "usage: hc-bg wait <name> <url>" unless @rest.size == 2
+        UrlWait.new(*@rest).call
+      when "restart"
+        raise Failure, "usage: hc-bg restart <name>" unless @rest.size == 1
+        puts BackgroundTerminals.new.restart(@rest.first)
       when "stop" then BackgroundTerminals.new.stop
       else raise Failure, "usage: hc-bg start|wait|restart|stop ... (hc-bg --help)"
       end
-    end
-
-    def start
-      raise Failure, "usage: hc-bg start <name> <command>..." if @rest.size < 2
-      name, *command = @rest
-      puts BackgroundTerminals.new.start(name, command)
-    end
-
-    def wait
-      raise Failure, "usage: hc-bg wait <name> <url>" unless @rest.size == 2
-      UrlWait.new(*@rest).call
-    end
-
-    def restart
-      raise Failure, "usage: hc-bg restart <name>" unless @rest.size == 1
-      puts BackgroundTerminals.new.restart(@rest.first)
     end
   end
 end
