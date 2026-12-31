@@ -387,6 +387,19 @@ RSpec.part do
     end
   end
 
+  requirement "HTML の報告に閉じた開閉があると、talk は、.md の中で、開閉の題と中身を <details> と </details> の行で囲んで書く" do
+    it "class が code の開閉と class の無い開閉を、どちらも囲む" do
+      content = <<~HTML
+        <details class="code"><summary>書いたコード</summary><pre><code class="language-ruby">def x = 1</code></pre></details>
+        <details><summary>補足の題</summary><p>補足の中身</p></details>
+      HTML
+      expect(with_html(content).exit_code).to eq 0
+      md = markdown_of_last_report
+      expect(md).to include("<details>\n\n書いたコード\n\n```ruby\ndef x = 1\n```\n\n</details>")
+      expect(md).to include("<details>\n\n補足の題\n\n補足の中身\n\n</details>")
+    end
+  end
+
   requirement "部品の class の無い HTML を渡すと、talk は、書いた HTML を変えずに本文にする" do
     it "部品の無い HTML をそのままページに入れる" do
       content = %(<div class="custom" data-x='1'>  手書きのまま  </div>\n<p>文</p>)

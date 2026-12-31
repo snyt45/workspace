@@ -56,11 +56,18 @@ export class MarkdownWriter {
     turndown.addRule("codeBlock", { filter: "pre", replacement: (content, node) => this.#fence(node) });
     turndown.addRule("listItem", { filter: "li", replacement: (content, node) => this.#item(content, node) });
     turndown.addRule("table", { filter: "table", replacement: (content, node) => this.#table(node, turndown) });
-    turndown.addRule("codeDetails", {
-      filter: (node) => node.nodeName === "DETAILS" && hasClass(node, "code"),
-      replacement: (content, node) => this.#codeDetails(node, turndown),
+    turndown.addRule("details", {
+      filter: "details",
+      replacement: (content, node) => this.#details(node, turndown),
     });
     return turndown;
+  }
+
+  #details(details, turndown) {
+    const body = hasClass(details, "code")
+      ? this.#codeDetails(details, turndown)
+      : turndown.turndown(details.innerHTML).trim();
+    return `\n\n<details>\n\n${body}\n\n</details>\n\n`;
   }
 
   #codeDetails(details, turndown) {
@@ -75,8 +82,7 @@ export class MarkdownWriter {
     const content = rest.some((node) => node.nodeName === "PRE" || node.querySelector?.("pre"))
       ? rest.map(markdownOf)
       : [locationText(details)];
-    const pieces = [summaryText, ...content].filter(Boolean);
-    return `\n\n${pieces.join("\n\n")}\n\n`;
+    return [summaryText, ...content].filter(Boolean).join("\n\n");
   }
 
   #fence(pre) {

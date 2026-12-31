@@ -10,6 +10,12 @@ module Reply
     LEAD_TAB = "lead"
     QUESTION_LINE = "返事の最後の行が「？」か「か。」で終わる"
     MISSING_TITLE = "返事に、書いた報告の題が無い"
+    MISSING_BODY = "返事に、書いた報告の全文が無い"
+    EXAMPLE_LINES = 3
+    DETAILS_START = "<details>"
+    DETAILS_END = "</details>"
+    DECORATION = /[[:space:]#*_`|>~+\-\\]/
+    ORDERED_MARKER = /\A[[:space:]]*\d+[.)][[:space:]]+/
 
     Failure = Data.define(:reasons)
 
@@ -21,7 +27,7 @@ module Reply
     def call
       return nil unless lead_in_talk_space?
 
-      reasons = talk_written? ? missing_title_reasons : report_style_reasons
+      reasons = talk_written? ? report_reasons : report_style_reasons
       return nil if reasons.empty?
 
       Failure.new(reasons)
@@ -33,9 +39,76 @@ module Reply
       visible_lines.last&.end_with?(*QUESTION_ENDINGS) ? [QUESTION_LINE] : []
     end
 
-    def missing_title_reasons
-      report_titles.reject { |title| @reply.include?(title) }.map { |title| "#{MISSING_TITLE}（#{title}）" }
+    def report_reasons = report_paths.flat_map { |path| reasons_for(path) }
+
+    def reasons_for(path)
+      lines = text_lines(path)
+      return title_reasons(path) if lines.nil?
+
+      missing = missing_lines(lines)
+      missing.empty? ? [] : [missing_body_reason(path, missing)]
     end
+
+    def title_reasons(path)
+      title = title_of(path)
+      title.nil? || @reply.include?(title) ? [] : ["#{MISSING_TITLE}（#{title}）"]
+    end
+
+    def text_lines(path)
+      lines_outside_details(File.read(ReportStore.beside(path, "md"), encoding: "UTF-8"))
+    rescue SystemCallError, ArgumentError
+      nil
+    end
+
+    def lines_outside_details(text)
+      lines = text.lines.map { Text.trim(it) }
+      excluded = excluded_lines(details_markers(lines))
+      lines.each_with_index.filter_map { |line, index| line if !excluded[index] && !line.empty? }
+    end
+
+    def details_markers(lines)
+      fence = nil
+      lines.each_with_index.filter_map do |line, index|
+        if fence
+          fence = nil if closes_fence?(line, fence)
+          next
+        end
+        fence = line[/\A(?:`{3,}|~{3,})/]
+        next if fence
+
+        kind = line == DETAILS_START ? :open : (:close if line == DETAILS_END)
+        [kind, index] if kind
+      end
+    end
+
+    def closes_fence?(line, fence) = line.match?(/\A#{Regexp.escape(fence[0])}{#{fence.length},}\z/)
+
+    def excluded_lines(markers)
+      excluded = {}
+      stack = []
+      markers.each do |kind, index|
+        if kind == :open
+          stack << index
+        elsif stack.any?
+          (stack.pop..index).each { |at| excluded[at] = true }
+        end
+      end
+      excluded
+    end
+
+    def missing_lines(lines)
+      lines.reject { |line| compact_reply.include?(compact(line)) }
+    end
+
+    def missing_body_reason(path, missing)
+      examples = missing.first(EXAMPLE_LINES).join(" / ")
+      rest = missing.size > EXAMPLE_LINES ? " ほか#{missing.size - EXAMPLE_LINES}行" : ""
+      "#{MISSING_BODY}（例: #{examples}#{rest}）。全文: #{ReportStore.beside(path, 'md')}"
+    end
+
+    def compact_reply = @compact_reply ||= @reply.lines.map { compact(it) }.join
+
+    def compact(line) = line.sub(ORDERED_MARKER, "").gsub(DECORATION, "")
 
     def visible_lines
       @visible_lines ||= Text.new(@reply).lines_outside_code.map { Text.trim(it) }.reject { it.start_with?(">") || it.empty? }
@@ -59,8 +132,6 @@ module Reply
         path
       end
     end
-
-    def report_titles = report_paths.filter_map { title_of(it) }
 
     def title_of(path)
       JSON.parse(File.read(path))["title"]

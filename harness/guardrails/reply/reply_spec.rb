@@ -34,7 +34,11 @@ RSpec.part do
   end
 
   def report_path = "/state/talk/dots/20261229-120000.json"
-  def report_file(name, title) = world.write("talk/dots/#{name}.json", JSON.generate("title" => title))
+
+  def report_file(name, title, lines = [])
+    world.write("talk/dots/#{name}.md", ["# #{title}", *lines].join("\n") + "\n")
+    world.write("talk/dots/#{name}.json", JSON.generate("title" => title))
+  end
 
   def verdict(result)
     raise "broken: exit #{result.exit_code}: #{result.output}" unless result.exit_code.zero? && result.stderr.empty?
@@ -106,28 +110,56 @@ RSpec.part do
       expect(verdict(reply_hook("一覧を並べました。", records:, env: talk_env))).to eq :pass
     end
   end
-  requirement "今の番に talk で書いた報告の題が返事に無いと、reply は、会話にも報告を出すよう差し戻す" do
-    it "差し戻す" do
-      path = report_file("20261229-120000", "一覧の並び")
+  requirement "今の番に talk で書いた報告の本文か質問の行が返事に欠けていると、reply は、欠けている行の例と、全文のあるファイルの場所を出して差し戻す" do
+    it "題と最初の行だけを貼る" do
+      path = report_file("20261229-120000", "一覧の並び", ["一覧を日付の新しい順に並べました。", "## 質問", "### 並びの向き", "- 新しい順に並べる", "- 変えない"])
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("# 一覧の並び\n一覧を日付の新しい順に並べました。", records:, env: talk_env)
+      expect(verdict(result)).to eq :block
+      expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::MISSING_BODY)
+      expect(reason(result)).to include("## 質問", "ほか1行", "/talk/dots/20261229-120000.md")
+    end
+  end
+  requirement "今の番に talk で書いた報告の全文が返事にあると、reply は、報告の出し方で差し戻さない" do
+    it "全文を貼る" do
+      path = report_file("20261229-120000", "一覧の並び", ["一覧を日付の新しい順に並べました。", "## 質問", "### 並びの向き", "- 新しい順"])
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("# 一覧の並び\n\n一覧を日付の新しい順に並べました。\n\n## 質問\n### 並びの向き\n- 新しい順", records:, env: talk_env)
+      expect(verdict(result)).to eq :pass
+    end
+  end
+  requirement "閉じた開閉の題と中身だけが返事に無い場合、reply は、差し戻さない" do
+    it "開閉の外だけを貼る" do
+      lines = ["本文の文。", "<details>", "", "書いたコード", "", "```ruby", "def x = 1", "```", "", "</details>"]
+      path = report_file("20261229-120000", "一覧の並び", lines)
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("# 一覧の並び\n本文の文。", records:, env: talk_env)
+      expect(verdict(result)).to eq :pass
+    end
+  end
+  requirement "空白・空行・Markdown の飾りだけが報告と違う場合、reply は、差し戻さない" do
+    it "飾りを変えて貼る" do
+      lines = ["- **注意**の文", "| 項目 | 値 |", "| --- | --- |", "| 一覧 | 新しい順 |"]
+      path = report_file("20261229-120000", "一覧の並び", lines)
+      records = [user_input("報告して"), *bash("talk", path)]
+      result = reply_hook("一覧の並び\n\n注意の文\n\n項目 値\n\n一覧 新しい順", records:, env: talk_env)
+      expect(verdict(result)).to eq :pass
+    end
+  end
+  requirement "報告の全文のファイルを読めない場合、reply は、今までどおり題だけを見る" do
+    it "全文のファイルが無く、題も無い" do
+      path = world.write("talk/dots/20261229-120000.json", JSON.generate("title" => "一覧の並び"))
       records = [user_input("報告して"), *bash("talk", path)]
       result = reply_hook("一覧を並べました。", records:, env: talk_env)
       expect(verdict(result)).to eq :block
-      expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::MISSING_TITLE, "一覧の並び")
-    end
-  end
-  requirement "今の番に talk で書いた報告の題が返事にあると、reply は、報告の出し方で差し戻さない" do
-    it "題がある" do
-      path = report_file("20261229-120000", "一覧の並び")
-      records = [user_input("報告して"), *bash("talk", path)]
-      result = reply_hook("# 一覧の並び\n一覧を日付の新しい順に並べました。", records:, env: talk_env)
-      expect(verdict(result)).to eq :pass
+      expect(reason(result)).to include(Reply::Report::MISSING_TITLE, "一覧の並び")
     end
   end
   requirement "今の番に書いた報告が置き換えられて残っていないと、reply は、残っている報告の題だけを求める" do
     it "残っている題だけを求める" do
       old_path = report_file("20261229-120000", "前の題")
       path = report_file("20261229-120500", "直した題")
-      File.delete(old_path)
+      File.delete(old_path, old_path.sub(/\.json\z/, ".md"))
       records = [user_input("直して"), *bash("talk", old_path), *bash("talk --replace", path)]
       result = reply_hook("直しました。\n# 直した題", records:, env: talk_env)
       expect(verdict(result)).to eq :pass
