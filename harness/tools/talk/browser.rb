@@ -1,18 +1,11 @@
 require_relative "../lib/terminal_browser"
 require_relative "failed"
-require_relative "markdown"
 
 module Talk
   class Browser < TerminalBrowser
-    BRIDGE = File.join(__dir__, "page_bridge.mjs")
-
     def initialize(env: ENV)
       super(env:, failed: Failed, home: File.join(Dir.home, ".cache/talk/terminal-browser"),
             run: env.fetch("TALK_RUN_DIR") { "/tmp/talk-#{Process.uid}" })
-    end
-
-    def show(url, report_folder:)
-      super(url, companion: ->(devtools) { ["node", BRIDGE, devtools, report_folder, Markdown::MODULES] })
     end
 
     def turn(url)
@@ -26,14 +19,6 @@ module Talk
     end
 
     private
-
-    def start_companion(companion)
-      super
-    rescue Failed, SystemCallError
-      nil
-    end
-
-    def raise_companion_failure = nil
 
     def busy_reason = "前の talk show が終わりません"
     def running_reason = "#{super}（pkill -f 'browser/dist/main.js [-]-daemon' で止まります。agent-files が開いているページも閉じます）"

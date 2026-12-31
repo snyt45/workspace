@@ -11,7 +11,6 @@ module Talk
     end
 
     def url(question) = question ? "#{page_url}#{QuestionTables::ANCHOR}#{question}" : page_url
-    def folder = File.dirname(@path)
 
     def markdown = written_markdown || ["# #{fields['title']}", fields["body"]].reject { it.to_s.empty? }.join("\n\n")
 

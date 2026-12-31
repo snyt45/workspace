@@ -1,4 +1,3 @@
-require "open3"
 require "timeout"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
@@ -65,10 +64,6 @@ RSpec.part do
   def page_url(name) = "file://#{File.join(fake, "#{name}.html")}"
   def pids = %w[daemon.pid page.pid helper.pid].filter_map { record(it)&.to_i }
 
-  def bridge_pids(folder)
-    Open3.capture2("pgrep", "-f", "page_bridge.mjs .*#{Regexp.escape(folder)}").first.lines.map(&:to_i)
-  end
-
   requirement "talk は、show で報告のページを terminal-browser に出し、ページが閉じるまで終わらない" do
     it "常駐を起こしてページを開き、閉じたら終了コード0で終わり、起こした物を残さない" do
       show = start_show
@@ -127,33 +122,20 @@ RSpec.part do
     end
   end
 
-  requirement "talk は、窓を閉じると、コメントのために起こしたプロセスを残さずに終わる" do
-    it "ページを開くとコメントのプロセスが動き、閉じると止まる" do
-      fake_cdp = sandbox.folder("fake-cdp")
-      show = start_show(env: {
-        "NODE_OPTIONS" => "--import=file://#{File.join(Sandbox::DOTFILES, 'harness/tools/talk/fake_cdp.mjs')}",
-        "FAKE_CDP_DIR" => fake_cdp, "FAKE_CDP_URL" => page_url("first"),
-      })
-      wait_for_page
-      wait_for { bridge_pids(fake).any? }
-      log = File.join(fake_cdp, "log")
-      wait_for { File.exist?(log) && File.read(log).include?("Page.addScriptToEvaluateOnNewDocument") }
-      expect(File.read(log)).to include("Target.setAutoAttach")
-      pids = bridge_pids(fake)
-      close_page
-      expect(finish(show).exitstatus).to eq 0
-      wait_for { bridge_pids(fake).empty? }
-      expect(pids.select { alive?(it) }).to eq []
-    end
-  end
-
-  requirement "talk は、コメントのプロセスを起こせない場合、コメントのボタンを出さずに、ページを今と同じに開く" do
-    it "node が無くても、ページを開き、閉じたら終了コード0で終わる" do
-      show = start_show(env: { "PATH" => "/nonexistent" })
+  requirement "talk は、show で報告のページを開く時に、コメントと Explain のプロセスを起こさない" do
+    it "node を起こさず、閉じると終了コード0で終わり、起こした物を残さない" do
+      marker = sandbox.path("node-called")
+      bin = sandbox.folder("fake-bin")
+      script = "#!/bin/sh\necho \"\$@\" > #{marker}\n"
+      sandbox.write("fake-bin/node", script, executable: true)
+      show = start_show(env: { "PATH" => "#{bin}:#{ENV.fetch('PATH')}" })
       wait_for_page
       expect(record("url")).to eq page_url("first")
+      sleep 0.5
       close_page
       expect(finish(show).exitstatus).to eq 0
+      expect(File.exist?(marker)).to be false
+      expect(pids.select { alive?(it) }).to eq []
     end
   end
 end

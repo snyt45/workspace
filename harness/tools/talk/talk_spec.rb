@@ -250,6 +250,17 @@ RSpec.part do
       expect(File.exist?(File.join(inbox, "#{older}.html"))).to be true
       expect(File.exist?(File.join(inbox, "#{other}.json"))).to be true
     end
+
+    it "前の報告の隣にコメントの記録が残っていても、同じように置き換える" do
+      previous = old_report(0, work: "色付け")
+      report_files(previous)
+      base = previous.delete_suffix(".json")
+      File.write(File.join(inbox, "#{base}.comments.json"), JSON.generate([{ "id" => "c1", "text" => "残り" }]))
+      result = talk(replace_markdown, "--replace", fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      expect(report_names).to eq [File.basename(result.stdout.chomp)]
+      expect(Dir.glob(File.join(inbox, "#{base}.*"))).to eq []
+    end
   end
 
   requirement "前の報告に返事がある場合、talk は、--replace で何も書かず断る" do

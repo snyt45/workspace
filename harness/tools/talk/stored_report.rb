@@ -7,7 +7,6 @@ module Talk
     PAGE = "html"
     TEXT = "md"
     REPLIES = "replies.json"
-    COMMENTS = "comments.json"
 
     attr_reader :name
 
@@ -39,14 +38,6 @@ module Talk
 
     def replies = File.exist?(replies_file) ? JSON.parse(File.read(replies_file)) : []
 
-    def comments
-      return [] unless File.exist?(comments_file)
-      parsed = JSON.parse(File.read(comments_file))
-      parsed.is_a?(Array) ? parsed : []
-    rescue JSON::ParserError, SystemCallError
-      []
-    end
-
     def record(reply)
       return unless unanswered?
       existed = File.exist?(replies_file)
@@ -59,14 +50,13 @@ module Talk
     end
 
     def remove
-      FileUtils.rm_f([path, replies_file, comments_file, page_file, text_file])
+      FileUtils.rm_f([path, replies_file, page_file, text_file, in_folder(beside("comments.json"))])
     end
 
     private
 
     def page_file = in_folder(beside(PAGE))
     def replies_file = in_folder(beside(REPLIES))
-    def comments_file = in_folder(beside(COMMENTS))
 
     def fields
       @fields ||= JSON.parse(File.read(path))

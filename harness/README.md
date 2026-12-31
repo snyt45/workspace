@@ -87,7 +87,7 @@ tools:
 - [wt](tools/wt): worktree を作る・消す・並べ、サーバーを起動・停止する
 - [peek-agent](tools/peek-agent): 別の space の claude の端末を、このペインに映す
 - [agent-files](tools/agent-files): AI が見せたファイルと報告を一覧から選んで開く（見せ方のスキル show-file も持つ）
-- [talk](tools/talk): AI の報告と質問を、ユーザーが読んでコメントできるページにして、報告の窓の置き場に書く
+- [talk](tools/talk): AI の報告と質問を、ユーザーが読めるページにして、報告の窓の置き場に書く
 
 guardrails:
 

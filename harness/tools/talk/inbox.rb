@@ -53,13 +53,12 @@ module Talk
         raise Failed, "作業「#{work}」の前の報告がありません。--replace は、同じ作業の前の報告を置き換えます\n#{work_names.list}"
       end
       raise Failed, "前の報告に返事があります。--replace を付けずに書いてください: #{previous.path}" if previous.replies.any?
-      raise Failed, "前の報告にコメントがあります。--replace を付けずに書いてください: #{previous.path}" if previous.comments.any?
       previous
     end
 
     def remove_previous(previous)
-      if previous.replies.any? || previous.comments.any?
-        return "前の報告に返事かコメントが届いたので、前の報告を残しました: #{previous.path}"
+      if previous.replies.any?
+        return "前の報告に返事が届いたので、前の報告を残しました: #{previous.path}"
       end
       previous.remove
       nil
