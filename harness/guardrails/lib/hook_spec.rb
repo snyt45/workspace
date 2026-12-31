@@ -24,6 +24,12 @@ RSpec.part do
     groups.flat_map { it.fetch("hooks") }.map { it["command"] }
   end
 
+  requirement "hook は、Bash の許可の確認が出る直前に away が呼ばれるように、設定に登録されている" do
+    it "PermissionRequest の Bash に登録がある" do
+      expect(hook_commands("PermissionRequest", "Bash")).to include("~/.dotfiles/harness/guardrails/hook away")
+    end
+  end
+
   requirement "hook は、壊れた入力や部品の処理の失敗で、操作の前に見る部品なら操作を止め、ほかは止めずに終わる" do
     it "終わる" do
       part_errors = {
