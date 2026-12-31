@@ -40,7 +40,7 @@ module StartWorker
         [terminal, pane, worker_name, choice, worktree]
       end
       @naming.name_worker(worker_name, terminal, pane)
-      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(worktree), task: plan&.fetch(:number))
+      @naming.label_worker(terminal, pane, lead: @own_terminal, agent: choice.agent, worktree: File.basename(worktree), folder: worktree, task: plan&.fetch(:number))
       label_gate(terminal, worktree)
       Waiter.new(terminal, pane).call
       puts "name: #{worker_name}", "terminal: #{terminal}", "pane: #{pane}", "task: delivered", choice.line

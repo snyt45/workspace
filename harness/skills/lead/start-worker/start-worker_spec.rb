@@ -104,7 +104,7 @@ RSpec.part do
       expect(result.stdout).to eq "name: moss\nterminal: t9\npane: p9\ntask: delivered\nagent cxgo (claude の使用量か戻る時刻が読めない: statusline.rb pace が失敗 (cxgo の枠も不明): exit 1)\n"
       expect(options_of(do_call("tab.new")).slice("space", "name", "focus")).to eq("space" => "sp-app", "name" => "workers app", "focus" => "false")
       expect(options_of(do_call("pane.rename"))).to eq("pane" => "p9", "name" => "moss")
-      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "lead=t1"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"]]
+      expect(hc_calls.map { |call| call.drop(1) }).to eq [["label", "t9", "name=moss"], ["label", "t9", "lead=t1"], ["label", "t9", "agent=cxgo"], ["label", "t9", "worktree=repo"], ["label", "t9", "folder=#{sandbox.path('repo')}"]]
       expect(launch!["cwd"]).to eq sandbox.path("repo")
     end
   end
