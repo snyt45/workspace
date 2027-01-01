@@ -1,4 +1,4 @@
-require_relative "../lib/presence"
+require_relative "presence"
 require_relative "../lib/result"
 
 module Away

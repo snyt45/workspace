@@ -17,14 +17,7 @@ module Reply
 
     private
 
-    def segments
-      lexer = ShellLexer.new(@command)
-      lexer.readable? ? lexer.segments : split_roughly
-    end
-
-    def split_roughly
-      @command.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
-    end
+    def segments = ShellLexer.segments(@command)
 
     def report_segment?(tokens)
       tokens = tokens.drop_while { it.match?(ENV_ASSIGNMENT) }

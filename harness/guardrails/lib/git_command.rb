@@ -40,12 +40,7 @@ class GitCommand
     end
   end
 
-  def segments
-    lexer = ShellLexer.new(@command)
-    lexer.readable? ? lexer.segments : split_roughly
-  end
-
-  def split_roughly = @command.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
+  def segments = ShellLexer.segments(@command)
 
   def drop_prefixes(tokens)
     loop do

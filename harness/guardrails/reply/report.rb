@@ -1,5 +1,4 @@
 require_relative "talk_command"
-require_relative "text"
 require_relative "transcript"
 require_relative "../../tools/lib/hc"
 require_relative "../../tools/lib/report_store"
@@ -155,6 +154,28 @@ module Reply
       labels["where"].to_s if labels.is_a?(Hash)
     rescue Hc::Failed, SystemCallError, JSON::ParserError
       nil
+    end
+  end
+
+  class Text
+    FENCE = "```"
+    LINE_BREAK = /\r\n|\n|\r/
+    SPACE = /[[:space:]]/
+
+    def self.trim(text) = text.sub(/\A#{SPACE}+/, "").sub(/#{SPACE}+\z/, "")
+
+    def initialize(reply)
+      @reply = reply
+    end
+
+    # 例: "a\n```\nb\n```\nc" → ["a", "c"]（コードの囲みの行と中は返さない）
+    def lines_outside_code
+      in_code = false
+      @reply.split(LINE_BREAK).reject do |line|
+        fence = self.class.trim(line).start_with?(FENCE)
+        in_code = !in_code if fence
+        fence || in_code
+      end
     end
   end
 end

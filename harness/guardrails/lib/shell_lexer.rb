@@ -18,6 +18,13 @@ class ShellLexer
 
   def readable? = @readable
 
+  def self.segments(text)
+    lexer = new(text)
+    lexer.readable? ? lexer.segments : split_roughly(text)
+  end
+
+  def self.split_roughly(text) = text.split(/[\n;|&()]/).map { it.delete(%q('"\\)).split }.reject(&:empty?)
+
   private
 
   def read
