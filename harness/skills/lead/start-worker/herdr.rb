@@ -14,12 +14,14 @@ module StartWorker
 
     def find_own_space
       HerdrApp.spaces.each do |space|
-        space["tabs"].each do |tab|
-          tab["terminals"].each { |terminal| return [space, terminal["pane"]] if terminal["terminal"] == @own_terminal }
-        end
+        tab = own_tab(space)
+        next unless tab
+        return [space, tab["terminals"].find { it["terminal"] == @own_terminal }["pane"]]
       end
       raise Failure, "terminal #{@own_terminal} is not in any herdr space"
     end
+
+    def own_tab(space) = space["tabs"].find { it["terminals"].any? { |terminal| terminal["terminal"] == @own_terminal } }
 
     def workers_in(space)
       tab = space["tabs"].find { HerdrApp.worker_tab?(it["name"]) }
@@ -34,20 +36,29 @@ module StartWorker
     end
 
     def start(space, workers, argv)
-      if workers.empty?
-        reply = run("tab.new", "--space", space["id"], "--name", HerdrApp.worker_tab_name(space["name"]), "--argv", argv, "--focus", "false")
+      reply = if workers.empty?
+        run("tab.new", "--space", space["id"], "--name", HerdrApp.worker_tab_name(space["name"]), "--argv", argv, "--focus", "false")
       else
         beside, direction = SPLIT_TARGETS.fetch(workers.size)
-        reply = run("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
+        run("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
       end
+      terminal_and_pane(reply)
+    end
+
+    def open_tab(space, name:, folder:, argv:, task:)
+      terminal_and_pane(run("tab.new", "--space", space["id"], "--name", name, "--folder", folder, "--argv", argv, "--task", task, "--focus", "false"))
+    end
+
+    def rename_pane(name, pane) = run_ok?("pane.rename", "--pane", pane, "--name", name)
+    def close_pane(pane) = run("pane.close", "--pane", pane)
+
+    private
+
+    def terminal_and_pane(reply)
       terminal = reply["terminal"]
       raise Failure, "unexpected reply from herdr-app: #{reply}" unless terminal
       [terminal, reply["pane"] || pane_of(terminal)]
     end
-
-    def rename_pane(name, pane) = run_ok?("pane.rename", "--pane", pane, "--name", name)
-
-    private
 
     def pane_of(terminal)
       found = HerdrApp.spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }

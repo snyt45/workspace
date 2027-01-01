@@ -37,10 +37,6 @@ module StartWorker
       raise Failure, ["#{@terminal} (#{@pane}) #{problem}. Not answered, not closed, not sent again; whether the task arrived is unknown. End of its screen:", screen_tail].join("\n")
     end
 
-    def screen_tail
-      Hc.call("read", "--lines", SCREEN_LINES.to_s, @terminal).rstrip
-    rescue Hc::Failed
-      ""
-    end
+    def screen_tail = Hc.screen_tail(@terminal, lines: SCREEN_LINES)
   end
 end

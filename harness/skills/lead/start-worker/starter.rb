@@ -1,7 +1,7 @@
 require "json"
-require "open3"
 require_relative "../../../tools/gate/work"
 require_relative "../../../tools/gate/workers"
+require_relative "../../../tools/lib/agent_launch"
 require_relative "../../../tools/lib/hc"
 require_relative "../../../tools/lib/plan_list_format"
 require_relative "agent_choice"
@@ -122,14 +122,8 @@ module StartWorker
 
     def command_for(agent, folder, prompt, worker_name)
       settings = JSON.generate("hooks" => { "Stop" => [{ "hooks" => [{ "type" => "command", "command" => stop_command(worker_name), "timeout" => 10 }] }] })
-      JSON.generate(["/bin/zsh", "-lic", "cd #{quote(folder)} && exec #{agent} --permission-mode auto --model #{quote(@options.model)} #{disconnect_flags(folder)}--settings #{quote(settings)} #{quote(prompt)}"])
-    end
-
-    def disconnect_flags(folder) = dotfiles?(folder) ? "--strict-mcp-config --no-chrome " : ""
-
-    def dotfiles?(folder)
-      common_dir, = Open3.capture2("git", "-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir", err: File::NULL)
-      File.identical?(common_dir.chomp, File.join(Dir.home, ".dotfiles/.git"))
+      command = ["cd #{quote(folder)} && exec #{agent}", "--permission-mode", "auto", "--model", quote(@options.model), *AgentLaunch.disconnect_flags(folder), "--settings", quote(settings), quote(prompt)].join(" ")
+      JSON.generate(["/bin/zsh", "-lic", command])
     end
 
     def stop_command(worker_name)
