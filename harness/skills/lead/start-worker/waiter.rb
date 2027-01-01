@@ -5,15 +5,15 @@ module StartWorker
   class Waiter
     SCREEN_LINES = 15
     POLL_SECONDS = 0.2
+    WAIT_SECONDS = 60
 
-    def initialize(terminal, pane, seconds: Integer(ENV.fetch("START_WORKER_WAIT_SECONDS", "60")))
+    def initialize(terminal, pane)
       @terminal = terminal
       @pane = pane
-      @seconds = seconds
     end
 
     def call
-      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @seconds
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + WAIT_SECONDS
       loop do
         detail = Hc.json("get", @terminal, "--json")
         state = detail.dig("status", "state")
@@ -29,7 +29,7 @@ module StartWorker
     def problem_of(detail, state, deadline)
       if detail["state"] != "live" then "ended right after it started"
       elsif state == "blocked" then "is blocked, maybe on a confirmation"
-      elsif Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline then "did not start working within #{@seconds} seconds"
+      elsif Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline then "did not start working within #{WAIT_SECONDS} seconds"
       end
     end
 

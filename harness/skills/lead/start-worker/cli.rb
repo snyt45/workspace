@@ -19,7 +19,7 @@ module StartWorker
         --plan       the work's plan file; a .yml goes through gate plan and gate start first, a .md only gives the number in its name for the task label
         --frame      print only the worker rules, <名前>（<連絡先>） left blank, for a sub-agent's request; starts nothing
       Only inside herdr-app. The worker joins the tab "workers <space>" of this terminal's space: the 1st makes the tab, the next split it (right, then each side down; #{Starter::MAX_WORKERS} at most).
-      It names the worker (and this terminal, if it has no name), waits up to 60 seconds (START_WORKER_WAIT_SECONDS) for it to start working, and prints name, terminal, pane.
+      It names the worker (and this terminal, if it has no name), waits up to 60 seconds for it to start working, and prints name, terminal, pane.
       Nothing is started when: not in herdr, no folder, no task, the space has #{Starter::MAX_WORKERS} workers, no free name, the plan file is missing or its name has no plan number.
       When it started but stalled (confirmation, no start in time, ended), it exits 1 with the terminal and the end of its screen; the terminal is left running, nothing is answered or sent again.
     TEXT

@@ -79,7 +79,6 @@ module Wt
       force = false
       while @args.first&.start_with?("-")
         option = @args.shift
-        return force if option == "--"
         raise Failure, usage_of(command) unless command == "rm" && option == "-f"
         force = true
       end

@@ -11,7 +11,7 @@ module HcBg
 
         hc-bg start <name> <command>...   run a command in a background terminal named <name>
                                           (up to 32 characters, e.g. feat-a-rails) and print that name
-        hc-bg wait <name> <url>           wait 90 seconds (or HC_BG_WAIT_SECONDS) for the URL to answer
+        hc-bg wait <name> <url>           wait 90 seconds for the URL to answer
                                           with a success status, or show the last output of <name> and fail
         hc-bg restart <name>              from any folder, kill that terminal if it is running and start it
                                           again with the same command and folder (the newest one hc-bg started)

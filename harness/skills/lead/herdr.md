@@ -25,12 +25,8 @@ SKILL.md の各場面で、herdr ですることを足す。
 - 端末の一覧を見る: `hc ls --json | jq -r '.terminals[] | "\(.address) \(.where) \(.status // .state)"'`（名前は `hc get <番号> --json | jq -r .labels.name` で見る）
 - 端末のラベルを付け直す: `hc label <番号> <キー>=<値> | jq -c .labels`
 - 端末の手が止まるか終わるまで待つ: `hc wait <番号> --timeout 110`
-- 端末を終わらせる: `hc kill <番号> >/dev/null`
-- 終わった端末の記録を消す: `hc rm <番号>`
 - 自分のタブの id と名前、ペインの id を知る: `herdr-app ls | jq -r '.spaces[].tabs[] | select(any(.terminals[]; .terminal==env.HC_TERMINAL_ID)) | .id, .name, (.terminals[] | "\(.terminal) \(.pane)")'`
 - タブを作る: `herdr-app do tab.new --space <space の id> --name <名前> --focus false`
-- タブを移す（1 が一番左）: `herdr-app do tab.move --id <タブの id> --index 1`
-- タブの名前を変える: `herdr-app do tab.rename --id <タブの id> --name <名前>`
 - ペインの名前を付ける: `herdr-app do pane.rename --pane <ペインの id> --name <名前>`
 - ペインを閉じて、端末を終わらせる: `herdr-app do pane.close --pane <ペインの id>`
 

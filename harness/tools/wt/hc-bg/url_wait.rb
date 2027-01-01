@@ -4,10 +4,11 @@ require_relative "failure"
 
 module HcBg
   class UrlWait
-    def initialize(name, url, seconds: Integer(ENV.fetch("HC_BG_WAIT_SECONDS", "90")))
+    WAIT_SECONDS = 90
+
+    def initialize(name, url)
       @name = name
       @url = url
-      @seconds = seconds
     end
 
     def call
@@ -20,7 +21,7 @@ module HcBg
     private
 
     def answers_within_deadline?
-      deadline = Time.now + @seconds
+      deadline = Time.now + WAIT_SECONDS
       while Time.now < deadline
         return true if answers?
         sleep 1
