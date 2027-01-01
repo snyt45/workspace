@@ -5,13 +5,10 @@ module FakeTerminalBrowser
   module_function
 
   def fake_script(sandbox, fake, path, body)
-    app = sandbox.path("dist", TerminalBrowser::VERSION)
     file = sandbox.write("dist/#{TerminalBrowser::VERSION}/#{path}", <<~RUBY, executable: true)
       #!#{RbConfig.ruby}
-      require "json"
       require "socket"
       FAKE = ENV.fetch("FAKE_TERMINAL_BROWSER") { #{fake.dump} }
-      APP = #{app.dump}
       def record(name, text) = File.write(File.join(FAKE, name), text)
       def recorded?(name) = File.exist?(File.join(FAKE, name))
       def record_setup(name)
@@ -44,25 +41,11 @@ module FakeTerminalBrowser
       loop { server.accept.close }
     RUBY
     fake_script(sandbox, fake, "bin/terminal-browser", <<~'RUBY')
-      File.open(File.join(FAKE, "calls"), "a") { it.puts({ "argv" => ARGV, "env" => ENV.to_h }.to_json) }
-      socket = File.join(ENV.fetch("XDG_RUNTIME_DIR"), "terminal-browser-fake/daemon.sock")
-      case ARGV.first
-      when "open"
-        record("url", ARGV[1])
-        record_setup("page.setup")
-        record("page.pid", Process.pid.to_s)
-        sleep 0.02 until recorded?("close")
-      when "ls"
-        tabs = recorded?("url") ? [{ "url" => File.read(File.join(FAKE, "url")) }] : []
-        puts JSON.generate("browsers" => [{ "key" => "1-1", "socket" => socket, "tabs" => [] }, { "key" => "2-1", "socket" => socket, "tabs" => tabs }])
-      when "action"
-        if ARGV[1] != "done"
-          record("url", ARGV.last)
-          helper = File.join(APP, "agent-browser/bin/agent-browser")
-          pid = spawn(["/bin/sleep", helper], "30", %i[out err] => File::NULL, pgroup: true)
-          record("helper.pid", pid.to_s)
-        end
-      end
+      exit unless ARGV.first == "open"
+      record("url", ARGV[1])
+      record_setup("page.setup")
+      record("page.pid", Process.pid.to_s)
+      sleep 0.02 until recorded?("close")
     RUBY
   end
 end

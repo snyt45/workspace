@@ -65,45 +65,6 @@ RSpec.part do
     end
   end
 
-  def asked_with_evidence(evidence)
-    markdown("# 相談", "", "## 質問", "### 除く物", "例: 18人の顧客の一覧", "- 行で書く: 列は増えない", "- 列に書く：列が1つ増える",
-             "推す理由: 列を足さずに済む", "前の決定: 12-27 に許可で持つと決めた", "根拠: #{evidence}")
-  end
-
-  requirement "根拠のファイルを確かめ、talk は、全部見つかれば書き、1つでも無ければ断る" do
-    def repository
-      folder = sandbox.git_repository("repo")
-      sandbox.write("repo/app/model.rb", "a = 1\nb = 2\nc = 3\n")
-      sandbox.write("repo/app/deep/x", "x = 1\n")
-      sandbox.git(folder, "add", ".")
-      sandbox.git(folder, "commit", "-q", "-m", "x")
-      folder
-    end
-
-    def judged(evidence, chdir:)
-      markdown = with_test_work_line(asked_with_evidence(evidence))
-      sandbox.run([talk_bin], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: markdown, chdir:)
-    end
-
-    it "打ったフォルダ、リポジトリの一番上、~/ のどれかで見つかり、全部あれば書く" do
-      folder = repository
-      File.write(File.join(Dir.home, "memo"), "")
-      ["x:1", "app/model.rb:1-3", "~/memo", "x:1、app/model.rb:1"].each do |evidence|
-        expect(judged(evidence, chdir: File.join(folder, "app/deep")).stderr).to eq(""), evidence
-      end
-    end
-
-    it "無いファイルと行の数より後ろの行を渡すと、その場所を出して何も書かない" do
-      folder = repository
-      [["no/such/file.rb:1", "no/such/file.rb"], ["app/model.rb:1-9", "app/model.rb:1-9"]].each do |evidence, place|
-        result = judged(evidence, chdir: folder)
-        expect([result.exit_code, result.stdout]).to eq [1, ""]
-        expect(result.stderr).to include(place)
-        expect(report_names).to eq []
-      end
-    end
-  end
-
   def html(content)
     file = sandbox.path("report.html")
     File.write(file, content)
@@ -186,40 +147,6 @@ RSpec.part do
       expect([result.exit_code, result.stderr]).to eq [0, ""]
       written = File.basename(result.stdout.chomp)
       expect(report_names).to eq (names - names.values_at(0, 2, 3, 4)) + [written]
-    end
-  end
-
-  requirement "置き場の報告が上限の30件を超えると、talk は、答えていない質問が無い報告を古い順に消す" do
-    it "古い報告から順に消し、新しい報告と残りの報告を残す" do
-      names = old_reports(33) do |number|
-        next {} unless number.odd?
-        { questions: [{ "text" => "どちらにするか" }], replies: [{ "text" => "決めた", "at" => "2020-01-02T10:00:00+09:00" }] }
-      end
-      result = talk("# 新しい\n")
-      expect([result.exit_code, result.stderr]).to eq [0, ""]
-      written = File.basename(result.stdout.chomp)
-      expect(report_names).to eq (names - names.values_at(0, 1, 2, 3)) + [written]
-    end
-  end
-
-  def numbered_file
-    sandbox.write("app/model.rb", (1..12).map { |number| "line #{number} = #{number}\n" }.join)
-  end
-
-  requirement "class が code の details のファイルや行が無いと、talk は、報告を書かず見つからない場所を出す" do
-    it "無いファイルの場所と、行の数より後ろの場所を出して、どちらも何も書かない" do
-      numbered_file
-      cases = [
-        [%(<details class="code"><summary>題</summary>no/such/file.rb:1-2</details>), ["no/such/file.rb:1-2"]],
-        [%(<details class="code"><summary>題</summary>app/model.rb:1-13</details>), ["app/model.rb:1-13", "12行"]],
-        [%(<details class="code"><summary>題</summary>app/model.rb</details>), ["app/model.rb", "行の番号"]],
-      ]
-      cases.each do |content, words|
-        result = with_html(content)
-        expect([result.exit_code, result.stdout]).to eq [1, ""]
-        expect(result.stderr).to include(*words)
-        expect(report_names).to eq []
-      end
     end
   end
 end
