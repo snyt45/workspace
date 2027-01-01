@@ -36,23 +36,6 @@ RSpec.describe "harness/test/run" do
     expect(result.stdout).to include("落ちるほう")
   end
 
-  def numbered(range, name: "p", failing: nil)
-    examples = range.map { "  it(\"例#{it}\") { File.write(#{sandbox.path('ran').inspect}, \"#{it}\\n\", mode: \"a\"); expect(#{it == failing}).to eq false }\n" }
-    "requirement \"#{name} は、多い仕様\" do\n#{examples.join}end\n"
-  end
-
-  def numbers_ran = sandbox.read("ran").lines.map(&:to_i).sort
-
-  it "組の1つで例が落ちると、落ちた例の名前・場所・中身を出し、部品を1回だけ数えて exit 1" do
-    part(numbered(1..40, failing: 23))
-    result = run_tests(verbose: false)
-    expect(result.exit_code).to eq 1
-    expect(result.stdout).to start_with("p 40 examples, 1 failure\n\nFailures:\n")
-    expect(result.stdout).to include("多い仕様 例23").and include("p_spec.rb:27").and include("expected: false")
-    expect(result.stdout).to end_with("1 parts, 40 examples, 1 failed\nfailed parts: p\n")
-    expect(numbers_ran).to eq (1..40).to_a
-  end
-
   it "--changed を付けると、GATE_FILES の変わったファイルが入る部品だけ走らせ、部品に入らないファイルは無視する" do
     part(passing)
     write_part("guardrails", "q", "  requirement(\"q は、別の仕様\") { it(\"x\") { expect(1).to eq 1 } }\n")
