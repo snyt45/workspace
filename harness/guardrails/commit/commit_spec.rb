@@ -17,7 +17,7 @@ class CommitWorld < Sandbox
     open_gate if open
   end
 
-  def judge(command, cwd: @repo) = hook_result({ tool_input: { command: }, cwd: })
+  def judge(command, cwd: @repo, env: {}) = hook_result({ tool_input: { command: }, cwd: }, env)
 
   def commit_file(relative, text, message = relative)
     write("repo/#{relative}", text)
@@ -53,8 +53,8 @@ class CommitWorld < Sandbox
 
   private
 
-  def hook_result(payload)
-    result = run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "commit", input: payload.to_json)
+  def hook_result(payload, env = {})
+    result = run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "commit", input: payload.to_json, env: { "HC_TERMINAL_ID" => nil }.merge(env))
     answer = result.json&.dig("hookSpecificOutput")
     return [:ask, answer["permissionDecisionReason"].to_s] if result.success? && answer&.dig("permissionDecision") == "ask"
     return [:stop, result.stderr] if result.exit_code == 2
@@ -107,6 +107,23 @@ RSpec.part do
       verdict, reason = world.judge("git push origin main")
       expect(verdict).to eq :ask
       expect(reason).to include("- #{world.short(main_bad)} main の未承認")
+    end
+  end
+  requirement "commit は、作業者の端末とラベルを読めない端末で送るコマンドを打つと止めてリードに報告させ、ほかの Bash と作業者でない端末は今までどおり返す" do
+    it "止める" do
+      world.fake_command("hc", replies: { "get T2 --json" => '{"labels":{"lead":"T1"}}', "get T3 --json" => '{"labels":{}}' })
+      worker = { "HC_TERMINAL_ID" => "T2" }
+      expect(world.judge("git status", env: worker).first).to eq :pass
+      expect(world.calls("hc")).to be_empty
+      commands = ["git push origin main", "gh pr create --title x", "gh pr new --title x", "gh stack push", "gh stack submit", "gh stack sync", "gh stack link feature"]
+      answers = commands.map { |command| world.judge(command, env: worker) }
+      expect(answers.map(&:first)).to eq [:stop] * commands.size
+      expect(answers.map(&:last)).to all(include("report to the lead"))
+      verdict, reason = world.judge("git push origin main", env: { "HC_TERMINAL_ID" => "T4" })
+      expect(verdict).to eq :stop
+      expect(reason).to include("could not read the terminal label", "report to the lead")
+      expect(world.judge("git push origin main", env: { "HC_TERMINAL_ID" => "T3" }).first).to eq :pass
+      expect(world.judge("git push origin main").first).to eq :pass
     end
   end
   requirement "commit は、仕事のリポジトリで gh pr create や gh stack の送る命令が送るコミットが gate ok の記録と違えば同じ確認を出す" do

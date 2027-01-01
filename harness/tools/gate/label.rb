@@ -23,6 +23,26 @@ module Gate::Label
 end
 
 class Gate::WorkerTerminal
+  Unreadable = Class.new(StandardError)
+
   def initialize(terminal: ENV["HC_TERMINAL_ID"].to_s) = @terminal = terminal
-  def worker? = !Gate::Label.lead(@terminal).nil?
+
+  def worker?
+    worker!
+  rescue Unreadable
+    false
+  end
+
+  def worker!
+    return false if @terminal.empty?
+
+    labels = Hc.json("get", @terminal, "--json", err: File::NULL)["labels"]
+    raise Unreadable, "hc get #{@terminal} failed: no labels" unless labels.is_a?(Hash)
+
+    !labels["lead"].nil?
+  rescue Unreadable
+    raise
+  rescue StandardError => e
+    raise Unreadable, "hc get #{@terminal} failed: #{e.message}"
+  end
 end

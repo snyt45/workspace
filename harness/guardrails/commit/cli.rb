@@ -1,5 +1,6 @@
 require_relative "../lib/git_command"
 require_relative "../lib/result"
+require_relative "../../tools/gate/label"
 require_relative "../../tools/gate/work"
 require_relative "approved_push"
 
@@ -12,7 +13,7 @@ module Commit
     end
 
     def call
-      reason = commit_reason
+      reason = worker_reason || commit_reason
       return Guardrails::Result.stop(reason) if reason
 
       question = approved_question
@@ -20,6 +21,13 @@ module Commit
     end
 
     private
+
+    def worker_reason
+      return unless actions.any? { GitCommand::SENDING.include?(it.kind) }
+      return "workers do not push or open pull requests; stop and report to the lead" if Gate::WorkerTerminal.new.worker!
+    rescue Gate::WorkerTerminal::Unreadable => e
+      "could not read the terminal label (#{e.message}); stop and report to the lead"
+    end
 
     def approved_question
       questions = actions.select { GitCommand::SENDING.include?(it.kind) }.filter_map { ApprovedPush.new(it).question }
