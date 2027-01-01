@@ -1,6 +1,6 @@
 require "io/console"
 require_relative "browser"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "shown_report"
 
 module Talk
@@ -14,7 +14,7 @@ module Talk
     def call
       @browser.show(@report.url(@question))
       0
-    rescue Failed, SystemCallError => e
+    rescue Failure, SystemCallError => e
       show_text(e.message)
       1
     rescue SignalException => e
@@ -33,7 +33,7 @@ module Talk
 
     def body
       @report.markdown
-    rescue Failed
+    rescue Failure
       ""
     end
 

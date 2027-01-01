@@ -1,6 +1,6 @@
 require "fileutils"
 require_relative "../talk/page"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "file_kind"
 
 module AgentFiles
@@ -51,8 +51,6 @@ module AgentFiles
 
     def render_markdown(file, title)
       Talk::Page.new(title:, body: File.read(file, encoding: "UTF-8").scrub, title_heading: false, place_tables: false).render.html
-    rescue Talk::Failed => e
-      raise Failed, e.message
     end
   end
 end

@@ -1,5 +1,5 @@
 require_relative "choice"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "label"
 
 module Talk
@@ -26,12 +26,12 @@ module Talk
 
     def refuse_line
       line = @refused_lines.min_by(&:number) or return
-      raise Failed, "確認の質問には、欄の名前の無い文、答えの後ろの結果、案を選ぶ質問の欄は書けません（#{line.number}行目: #{line.text}）"
+      raise Failure, "確認の質問には、欄の名前の無い文、答えの後ろの結果、案を選ぶ質問の欄は書けません（#{line.number}行目: #{line.text}）"
     end
 
     def refuse_missing
       return if missing.empty?
-      raise Failed, "確認の質問「#{@title}」に足りない物があります: #{missing.join('、')}"
+      raise Failure, "確認の質問「#{@title}」に足りない物があります: #{missing.join('、')}"
     end
 
     def missing

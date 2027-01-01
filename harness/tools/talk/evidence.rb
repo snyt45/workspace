@@ -1,5 +1,5 @@
 require "open3"
-require_relative "failed"
+require_relative "../lib/failure"
 
 module Talk
   class Evidence
@@ -27,7 +27,7 @@ module Talk
     class << self
       def check(texts)
         groups = texts.map { |text| new(text).entries }
-        raise Failed, missing_message([]) if groups.any?(&:empty?)
+        raise Failure, missing_message([]) if groups.any?(&:empty?)
         verify(groups.flatten)
       end
 
@@ -37,12 +37,12 @@ module Talk
 
       def check_code(texts)
         groups = texts.map { |text| new(text).entries }
-        raise Failed, "class が code の details にファイルの場所がありません" if groups.any?(&:empty?)
+        raise Failure, "class が code の details にファイルの場所がありません" if groups.any?(&:empty?)
         entries = groups.flatten
         without_lines = entries.select { |entry| entry.lines.nil? }
         unless without_lines.empty?
           places = without_lines.map(&:place).join(SEPARATOR)
-          raise Failed, "コードの場所に行の番号がありません: #{places}\nファイルの場所の後ろに :12 や :12-30 のように行の番号を書いてください"
+          raise Failure, "コードの場所に行の番号がありません: #{places}\nファイルの場所の後ろに :12 や :12-30 のように行の番号を書いてください"
         end
         verify(entries, kind: :code)
         groups
@@ -57,7 +57,7 @@ module Talk
       def excerpt(entry)
         return unless entry.lines
         path = file_path(entry.place)
-        raise Failed, missing_message([entry]) unless path
+        raise Failure, missing_message([entry]) unless path
         file_lines = read_lines(path)
         first_line = [entry.lines.begin - 3, 1].max
         last_line = [entry.lines.end + 3, file_lines.size].min
@@ -81,7 +81,7 @@ module Talk
       def read_lines(path)
         File.readlines(path, chomp: true, encoding: "UTF-8").map(&:scrub)
       rescue SystemCallError => e
-        raise Failed, "根拠のファイルを読めません: #{path}（#{e.message.lines.first.to_s.strip}）"
+        raise Failure, "根拠のファイルを読めません: #{path}（#{e.message.lines.first.to_s.strip}）"
       end
 
       def missing_message(missing, kind: :evidence)
@@ -100,11 +100,11 @@ module Talk
 
       def verify(entries, kind: :evidence)
         missing = entries.reject { |entry| found?(entry) }
-        raise Failed, missing_message(missing, kind:) unless missing.empty?
+        raise Failure, missing_message(missing, kind:) unless missing.empty?
         invalid = entries.select { |entry| invalid_lines?(entry) }
-        raise Failed, invalid_message(invalid, kind:) unless invalid.empty?
+        raise Failure, invalid_message(invalid, kind:) unless invalid.empty?
         too_long = entries.filter_map { |entry| too_long_place(entry) }
-        raise Failed, too_long_message(too_long, kind:) unless too_long.empty?
+        raise Failure, too_long_message(too_long, kind:) unless too_long.empty?
       end
 
       def found?(entry) = !file_path(entry.place).nil?
@@ -115,7 +115,7 @@ module Talk
 
       def too_long_place(entry)
         return unless entry.lines
-        path = file_path(entry.place) or raise Failed, missing_message([entry])
+        path = file_path(entry.place) or raise Failure, missing_message([entry])
         count = read_lines(path).size
         "#{entry.place_with_lines}（#{count}行）" if [entry.lines.begin, entry.lines.end].max > count
       end

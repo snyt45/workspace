@@ -1,5 +1,5 @@
 require "json"
-require_relative "failed"
+require_relative "../lib/failure"
 
 module AgentFiles
   class Reply
@@ -20,7 +20,7 @@ module AgentFiles
     def last_reply
       JSON.parse(@json_text)["last_assistant_message"].to_s
     rescue JSON::ParserError => e
-      raise Failed, "could not read the reply JSON: #{e.message}"
+      raise Failure, "could not read the reply JSON: #{e.message}"
     end
 
     def path_of(line)

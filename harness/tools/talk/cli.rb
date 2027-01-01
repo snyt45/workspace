@@ -1,6 +1,7 @@
+require_relative "../lib/failure"
 require_relative "browser"
+require_relative "write_options"
 require_relative "choice"
-require_relative "failed"
 require_relative "from_reply"
 require_relative "inbox"
 require_relative "page"
@@ -59,7 +60,7 @@ module Talk
     def call
       return show_usage if [["-h"], ["--help"], ["answered", "-h"], ["answered", "--help"]].include?(@args)
       run_command
-    rescue Failed => e
+    rescue Failure => e
       warn "talk: #{e.message}"
       1
     end
@@ -82,7 +83,7 @@ module Talk
       case options
       in [] then nil
       in ["--question", /\A\d+\z/ => number] then number.to_i
-      else raise Failed, SHOW_USAGE
+      else raise Failure, SHOW_USAGE
       end
     end
 
@@ -93,18 +94,16 @@ module Talk
 
     def sample = File.read(SAMPLE).gsub(SAMPLE_FOLDER, __dir__)
 
-    WriteOptions = Data.define(:html_file, :replace)
-
     def write_report
-      options = write_options
-      raise Failed, "usage: talk [--replace] [--html file.html] < report.md (talk --help)" unless options && !@input.tty?
+      options = WriteOptions.parse(@args)
+      raise Failure, "usage: talk [--replace] [--html file.html] < report.md (talk --help)" unless options && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read, work_names: inbox.work_names).to_h
       write_inbox(inbox, report, html_file: options.html_file, replace: options.replace)
     end
 
     def write_from_reply
-      raise Failed, "usage: talk --from-reply < report.md (talk --help)" if @input.tty?
+      raise Failure, "usage: talk --from-reply < report.md (talk --help)" if @input.tty?
       inbox = open_inbox
       result = FromReply.new(@input.read, inbox:).call
       write_inbox(inbox, result.report, html_file: nil, replace: result.replace) if result
@@ -119,36 +118,17 @@ module Talk
       puts written.path
     end
 
-    def write_options
-      html_file = nil
-      replace = false
-      args = @args.dup
-      until args.empty?
-        case args.shift
-        when "--replace"
-          return if replace
-          replace = true
-        when "--html"
-          return if html_file || args.empty?
-          html_file = args.shift
-        else
-          return
-        end
-      end
-      WriteOptions.new(html_file:, replace:)
-    end
-
     def write_answer
       return refuse_no_work unless @args.include?("--topic")
       case @args.drop(1).map(&:strip)
       in ["--topic", work, text] unless text.empty? then puts open_inbox.answer(work, text)
-      else raise Failed, ANSWERED_USAGE
+      else raise Failure, ANSWERED_USAGE
       end
     end
 
     def refuse_no_work
       names = open_inbox.unanswered_work_names.list("答えていない質問のある作業")
-      raise Failed, "--topic で作業の名前を書いてください\n#{names}\n#{ANSWERED_USAGE}"
+      raise Failure, "--topic で作業の名前を書いてください\n#{names}\n#{ANSWERED_USAGE}"
     end
 
     def open_inbox = Inbox.new(Space.new.name)

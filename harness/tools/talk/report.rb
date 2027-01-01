@@ -1,4 +1,5 @@
-require_relative "failed"
+require_relative "../lib/code_fence"
+require_relative "../lib/failure"
 require_relative "evidence"
 require_relative "question"
 require_relative "work_line"
@@ -6,8 +7,6 @@ require_relative "work_line"
 module Talk
   class Report
     QUESTION = Question::SECTION
-    # 理由: CommonMark では、後ろにバッククォートがある ``` の行は、コードの開きでなく行内コード
-    FENCE = /\A {0,3}(`{3,}(?=[^`]*\z)|~{3,})/
 
     NUMBERED = /\A\d+\.(?: +|\z)/
 
@@ -32,7 +31,7 @@ module Talk
 
     def read_title
       title = @lines.first.to_s[/\A# (.*)/, 1].to_s.strip
-      raise Failed, "題がありません。1行目を「# 題」にしてください" if title.empty?
+      raise Failure, "題がありません。1行目を「# 題」にしてください" if title.empty?
       title
     end
 
@@ -42,18 +41,12 @@ module Talk
 
     def split_into_sections
       sections = [Section.new(nil, [])]
-      fence = nil
+      outside = CodeFence.outside(@lines)
       @lines.each.with_index(1).drop(work_line_index + 1).each do |text, number|
-        mark = text[FENCE, 1]
-        if !fence && !mark && text.start_with?("## ")
+        if outside[number - 1] && text.start_with?("## ")
           sections << Section.new(text.delete_prefix("## ").strip, [])
         else
           sections.last.lines << Line.new(number, text)
-        end
-        if fence
-          fence = nil if mark&.start_with?(fence) && text.strip == mark
-        else
-          fence = mark
         end
       end
       sections
@@ -61,7 +54,7 @@ module Talk
 
     def take_questions(sections)
       index = sections.index { it.heading == QUESTION } or return []
-      raise Failed, "「## #{QUESTION}」は最後の見出しにしてください" unless index == sections.size - 1
+      raise Failure, "「## #{QUESTION}」は最後の見出しにしてください" unless index == sections.size - 1
       parse_questions(sections.pop.lines.reject { it.text.strip.empty? }).tap { |questions| check_evidence(questions) }
     end
 
@@ -80,7 +73,7 @@ module Talk
 
     def refuse_second(blocks)
       heading = blocks.dig(1, 0) or return
-      raise Failed, "「## #{QUESTION}」の下の質問は1つにしてください（#{heading.number}行目: #{heading.text}）"
+      raise Failure, "「## #{QUESTION}」の下の質問は1つにしてください（#{heading.number}行目: #{heading.text}）"
     end
 
     def refuse_single_line_form(lines)
@@ -88,12 +81,12 @@ module Talk
       line = first && heading?(first) ? lines.find { it.text.match?(NUMBERED) } : first
       return if first && !line
       at = "（#{line.number}行目: #{line.text}）" if line
-      raise Failed, "「## #{QUESTION}」の下は、質問ごとに「### 題」の形で書いてください#{at}"
+      raise Failure, "「## #{QUESTION}」の下は、質問ごとに「### 題」の形で書いてください#{at}"
     end
 
     def refuse_fences(lines)
-      fence = lines.find { it.text.match?(FENCE) }
-      raise Failed, Question.broken(fence) if fence
+      fence = lines.find { it.text.match?(CodeFence::MARK) }
+      raise Failure, Question.broken(fence) if fence
     end
 
     def heading?(line) = line.text.match?(Question::HEADING)

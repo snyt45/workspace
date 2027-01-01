@@ -1,6 +1,6 @@
 require_relative "choice"
 require_relative "confirmation"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "label"
 
 module Talk
@@ -48,7 +48,7 @@ module Talk
 
     def check_title
       return if !title.empty? && Label.width(title) <= TITLE_WIDTH
-      raise Failed, "質問の題は1〜#{TITLE_WIDTH}字にしてください（#{@heading.number}行目: #{title}）"
+      raise Failure, "質問の題は1〜#{TITLE_WIDTH}字にしてください（#{@heading.number}行目: #{title}）"
     end
 
     def read(line)
@@ -64,7 +64,7 @@ module Talk
     end
 
     def read_field(line, key, value, empty: false)
-      raise Failed, Question.broken(line) if (value.empty? && !empty) || @fields[key]
+      raise Failure, Question.broken(line) if (value.empty? && !empty) || @fields[key]
       return @plain_lines << line unless field_of_this_kind?(key)
       @fields[key] = value
     end
@@ -77,7 +77,7 @@ module Talk
     def read_answer(line, text)
       answer, outcome = text.split(OUTCOME_SEPARATOR, 2)
       answer = Label.plain(answer)
-      raise Failed, Question.broken(line) if answer.empty?
+      raise Failure, Question.broken(line) if answer.empty?
       check_answer(line, answer)
       @outcome_lines << line if outcome
       @answers << answer
@@ -86,9 +86,9 @@ module Talk
 
     def check_answer(line, answer)
       at = "（#{line.number}行目: #{answer}）"
-      raise Failed, "答えは#{ANSWER_WIDTH}字までにしてください#{at}" if Label.width(answer) > ANSWER_WIDTH
-      raise Failed, "答えは、する事を名指しにしてください。例「push する」#{at}" if VAGUE_ANSWERS.include?(answer.downcase)
-      raise Failed, "同じ答えがあります#{at}" if @answers.include?(answer)
+      raise Failure, "答えは#{ANSWER_WIDTH}字までにしてください#{at}" if Label.width(answer) > ANSWER_WIDTH
+      raise Failure, "答えは、する事を名指しにしてください。例「push する」#{at}" if VAGUE_ANSWERS.include?(answer.downcase)
+      raise Failure, "同じ答えがあります#{at}" if @answers.include?(answer)
     end
 
     def build(why:, recommended:, example: nil, outcomes: nil, decided: nil, evidence: nil, trouble: nil, change: nil, if_left: nil, caution: nil)
@@ -102,7 +102,7 @@ module Talk
 
     def checked_answers
       return @answers if @answers.empty? || (2..3).cover?(@answers.size)
-      raise Failed, "答えは2〜3個にするか、書かないでください（#{title}）"
+      raise Failure, "答えは2〜3個にするか、書かないでください（#{title}）"
     end
   end
 end

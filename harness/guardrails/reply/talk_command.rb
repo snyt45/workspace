@@ -1,4 +1,5 @@
 require_relative "../lib/shell_lexer"
+require_relative "../../tools/talk/write_options"
 
 module Reply
   class TalkCommand
@@ -21,26 +22,7 @@ module Reply
 
     def report_segment?(tokens)
       tokens = tokens.drop_while { it.match?(ENV_ASSIGNMENT) }
-      tokens.first&.match?(TALK) && write_options?(tokens.drop(1))
-    end
-
-    def write_options?(args)
-      replace = false
-      html = false
-      until args.empty?
-        case args.shift
-        when "--replace"
-          return false if replace
-          replace = true
-        when "--html"
-          return false if html || args.empty?
-          html = true
-          args.shift
-        else
-          return false
-        end
-      end
-      true
+      tokens.first&.match?(TALK) && !Talk::WriteOptions.parse(tokens.drop(1)).nil?
     end
   end
 end

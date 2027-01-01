@@ -1,6 +1,6 @@
 require "fileutils"
 require_relative "copies"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "file_kind"
 
 module AgentFiles
@@ -35,7 +35,7 @@ module AgentFiles
 
     def add(file, title, from)
       file = File.absolute_path(file)
-      raise Failed, "no such file: #{file}" unless File.file?(file)
+      raise Failure, "no such file: #{file}" unless File.file?(file)
       source = File.realpath(file)
       with_lock { write_entry(source, title, from) }
     end
@@ -76,7 +76,7 @@ module AgentFiles
       File.open(File.join(@state_dir, "reads.lock"), File::RDWR | File::CREAT, 0o644) do |lock|
         deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + LOCK_WAIT_SECONDS
         until lock.flock(File::LOCK_EX | File::LOCK_NB)
-          raise Failed, "the history has been locked for #{LOCK_WAIT_SECONDS} seconds; try again" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+          raise Failure, "the history has been locked for #{LOCK_WAIT_SECONDS} seconds; try again" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
           sleep LOCK_POLL_SECONDS
         end
         yield

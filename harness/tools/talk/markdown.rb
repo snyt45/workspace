@@ -1,7 +1,7 @@
 require "json"
 require "open3"
 require_relative "code_parts"
-require_relative "failed"
+require_relative "../lib/failure"
 
 module Talk
   module Markdown
@@ -18,12 +18,12 @@ module Talk
       values = run_node(request, tables, CodeParts.new)
       split_result(values, evidence.size)
     rescue Errno::ENOENT => e
-      raise Failed, "Markdown を HTML にできません: #{e.message}"
+      raise Failure, "Markdown を HTML にできません: #{e.message}"
     end
 
     def self.check_parts
       missing = PARTS.reject { File.directory?(File.join(MODULES, it)) }
-      raise Failed, "#{missing.join(' と ')} が入っていません。次を打ってください: #{INSTALL}" unless missing.empty?
+      raise Failure, "#{missing.join(' と ')} が入っていません。次を打ってください: #{INSTALL}" unless missing.empty?
     end
 
     def self.run_node(request, tables, code_parts)
@@ -35,8 +35,8 @@ module Talk
         stdin.close unless stdin.closed?
         status = wait.value
         error = errors.value
-        raise Failed, "Markdown を HTML にできません: #{error}" unless status.success?
-        raise Failed, values["error"] if values.key?("error")
+        raise Failure, "Markdown を HTML にできません: #{error}" unless status.success?
+        raise Failure, values["error"] if values.key?("error")
         values
       end
     end
@@ -49,7 +49,7 @@ module Talk
         write_line(stdin, reply)
       end
       {}
-    rescue Failed
+    rescue Failure
       stdin.close unless stdin.closed?
       raise
     end
@@ -57,7 +57,7 @@ module Talk
     def self.answer(message, tables, code_parts)
       case message["ask"]
       when "tables"
-        raise Failed, "Markdown を HTML にできません" unless tables
+        raise Failure, "Markdown を HTML にできません" unless tables
         tables.answer(message)
       when "code_places" then code_parts.places(message.fetch("places"))
       when "code_html" then code_parts.html(message.fetch("parts"))

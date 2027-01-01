@@ -1,4 +1,4 @@
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "label"
 
 module Talk
@@ -33,17 +33,17 @@ module Talk
 
     def refuse_plain_line
       line = @plain_lines.first or return
-      raise Failed, "案を選ぶ質問に、欄の名前の無い文は書けません（#{line.number}行目: #{line.text}）。「例:」か本文へ移してください。確認の質問なら「#{Confirmation::MARK}:」などの欄で書きます"
+      raise Failure, "案を選ぶ質問に、欄の名前の無い文は書けません（#{line.number}行目: #{line.text}）。「例:」か本文へ移してください。確認の質問なら「#{Confirmation::MARK}:」などの欄で書きます"
     end
 
     def refuse_both
       return unless reason && unsure
-      raise Failed, "「推す理由:」と「推し: 未確認」は、どちらか1つにしてください（#{@title}）"
+      raise Failure, "「推す理由:」と「推し: 未確認」は、どちらか1つにしてください（#{@title}）"
     end
 
     def refuse_missing
       return if missing.empty?
-      raise Failed, "質問「#{@title}」に足りない物があります: #{missing.join('、')}"
+      raise Failure, "質問「#{@title}」に足りない物があります: #{missing.join('、')}"
     end
 
     def missing
@@ -63,14 +63,14 @@ module Talk
 
     def refuse_empty_unsure
       return unless unsure && Label.plain(unsure).empty?
-      raise Failed, "「推し: 未確認。」の後に、何が分かれば決まるかを書いてください（#{@title}）"
+      raise Failure, "「推し: 未確認。」の後に、何が分かれば決まるかを書いてください（#{@title}）"
     end
 
     def check_width
       size = Label.width(Label.plain(reason || unsure))
       return if size <= REASON_WIDTH
       name = reason ? "推す理由" : "「推し: 未確認。」の後の文"
-      raise Failed, "#{name}は#{REASON_WIDTH}字までにしてください（#{@title}: 今#{format('%g', size)}字）"
+      raise Failure, "#{name}は#{REASON_WIDTH}字までにしてください（#{@title}: 今#{format('%g', size)}字）"
     end
 
     def why = reason ? "#{REASON}#{Label.plain(reason)}" : "#{UNSURE}#{Label.plain(unsure)}"

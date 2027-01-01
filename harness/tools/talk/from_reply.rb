@@ -1,4 +1,4 @@
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "report"
 
 module Talk

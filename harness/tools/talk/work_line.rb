@@ -1,8 +1,10 @@
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "label"
 require_relative "work_names"
 
 module Talk
+  DuplicateWork = Class.new(Failure)
+
   class WorkLine
     LINE = /\A(?<new>新しい)?作業[:：](?<name>.*?)(?<done>、終了)?[ \t]*\z/
     NAME_WIDTH = 12
@@ -42,6 +44,6 @@ module Talk
     def name = Label.plain(@match[:name])
     def found = @known.find(name)
 
-    def refuse(message) = raise(Failed, message)
+    def refuse(message) = raise(Failure, message)
   end
 end

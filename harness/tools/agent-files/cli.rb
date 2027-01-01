@@ -1,5 +1,5 @@
 require_relative "../lib/hc"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "file_kind"
 require_relative "history"
 require_relative "picker"
@@ -44,7 +44,7 @@ module AgentFiles
       0
     rescue Cancelled
       1
-    rescue Failed => e
+    rescue Failure => e
       warn "agent-files: #{e.message}"
       1
     end
@@ -56,14 +56,14 @@ module AgentFiles
       when nil then Picker.new(Reports.new.entries + @history.entries).call
       when "add" then add_to_history
       when "from-reply" then from_reply
-      else raise Failed, USAGE_LINE
+      else raise Failure, USAGE_LINE
       end
     end
 
     def add_to_history
       args = @args.drop(1)
       from = option(args, "--from") || own_name || "-"
-      raise Failed, USAGE_LINE unless args.size == 2 && args.none? { it.start_with?("--") }
+      raise Failure, USAGE_LINE unless args.size == 2 && args.none? { it.start_with?("--") }
       puts @history.add(args[0], args[1], from)
     end
 
@@ -77,7 +77,7 @@ module AgentFiles
 
     def option(args, name)
       index = args.index(name) or return nil
-      raise Failed, USAGE_LINE unless args[index + 1]
+      raise Failure, USAGE_LINE unless args[index + 1]
       args.slice!(index, 2).last
     end
 

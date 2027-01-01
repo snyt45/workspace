@@ -3,12 +3,14 @@ require "open3"
 require "time"
 require_relative "../lib/fzf_list"
 require_relative "../lib/terminal_browser"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "file_kind"
 require_relative "history"
 require_relative "page_view"
 
 module AgentFiles
+  Cancelled = Class.new(StandardError)
+
   class Picker
     include FzfList
 
@@ -37,7 +39,7 @@ module AgentFiles
     end
 
     def call
-      raise Failed, "nothing yet (agents add files with agent-files add)" if @entries.empty?
+      raise Failure, "nothing yet (agents add files with agent-files add)" if @entries.empty?
       path, in_browser = choose
       open_file(path, in_browser:)
     end
@@ -50,7 +52,7 @@ module AgentFiles
       raise Cancelled unless status.success?
       printed = output.lines(chomp: true)
       path = printed.find { it.include?("\t") }.split("\t")[1]
-      raise Failed, "the file is gone: #{path}" unless File.file?(path)
+      raise Failure, "the file is gone: #{path}" unless File.file?(path)
       [path, printed.include?(BROWSER_KEY)]
     end
 
@@ -93,7 +95,7 @@ module AgentFiles
     def open_page(path)
       @page.show(path)
     rescue TerminalBrowser::CompanionFailed => e
-      raise Failed, e.message
+      raise Failure, e.message
     rescue TerminalBrowser::Failed, SystemCallError => e
       warn "agent-files: #{e.message.lines.first.to_s.strip}。ブラウザで開きます"
       exec("open", path)

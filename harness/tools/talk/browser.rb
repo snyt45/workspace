@@ -1,16 +1,16 @@
 require_relative "../lib/terminal_browser"
-require_relative "failed"
+require_relative "../lib/failure"
 
 module Talk
   class Browser < TerminalBrowser
     def initialize(env: ENV)
-      super(env:, failed: Failed, home: File.join(Dir.home, ".cache/talk/terminal-browser"),
+      super(env:, failed: Failure, home: File.join(Dir.home, ".cache/talk/terminal-browser"),
             run: env.fetch("TALK_RUN_DIR") { "/tmp/talk-#{Process.uid}" })
     end
 
     def turn(url)
       key = daemon_answers? && open_browser_key
-      raise Failed, "開いているページがありません" unless key
+      raise Failure, "開いているページがありません" unless key
       begin
         run_command("action", "--browser", key, "--", "goto", url)
       ensure

@@ -1,15 +1,15 @@
 require_relative "talk_command"
+require_relative "../../tools/lib/code_fence"
+require_relative "../../tools/lib/herdr_app"
 require_relative "../../tools/lib/transcript"
 require_relative "writer"
 require_relative "../../tools/lib/hc"
 require_relative "../../tools/lib/report_store"
-require_relative "../../tools/talk/report"
 require_relative "../../tools/talk/work_line"
 
 module Reply
   class Report
     QUESTION_ENDINGS = %w[？ か。].freeze
-    LEAD_TAB = "lead"
     QUESTION_LINE = "返事の最後の行が「？」か「か。」で終わる"
     TITLE_LINE = /\A# \S/
     WORK_LINE = Talk::WorkLine::LINE
@@ -57,19 +57,7 @@ module Reply
     end
 
     def outside_code(lines)
-      fence = nil
-      lines.map do |line|
-        trimmed = Text.trim(line)
-        if fence
-          fence = nil if trimmed.match?(/\A#{Regexp.escape(fence[0])}{#{fence.length},}\z/)
-          false
-        elsif (mark = trimmed.match(Talk::Report::FENCE))
-          fence = mark[0]
-          false
-        else
-          true
-        end
-      end
+      CodeFence.outside(lines.map { Text.trim(it) })
     end
 
     def visible_lines
@@ -87,7 +75,7 @@ module Reply
 
     def lead_space
       space, separator, tab = terminal_where.to_s.rpartition(" / ")
-      return nil if separator.empty? || tab != LEAD_TAB
+      return nil if separator.empty? || tab != HerdrApp::LEAD_TAB
       return nil unless File.directory?(ReportStore.new.folder(space))
       space
     end

@@ -1,6 +1,6 @@
 require "cgi/escape"
 require_relative "evidence"
-require_relative "failed"
+require_relative "../lib/failure"
 require_relative "markdown"
 require_relative "place_tables"
 require_relative "question_tables"
@@ -55,9 +55,9 @@ module Talk
 
     def read_source
       return "" unless @html_file
-      raise Failed, "HTML のファイルがありません: #{@html_file}" unless File.file?(@html_file)
+      raise Failure, "HTML のファイルがありません: #{@html_file}" unless File.file?(@html_file)
       fragment = File.read(@html_file)
-      raise Failed, "HTML のファイルが空です: #{@html_file}" if fragment.strip.empty?
+      raise Failure, "HTML のファイルが空です: #{@html_file}" if fragment.strip.empty?
       fragment
     end
 
