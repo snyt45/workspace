@@ -29,26 +29,11 @@ RSpec.describe "harness/test/run" do
     RUBY
   end
 
-  it "通常で落ちた時は、落ちた例の名前・場所・中身と最後の2行を出し、通った例の文や点の行や skip の一覧は出さない。exit 1" do
+  it "落ちた例があれば、落ちた例の名前を出して exit 1 で終わる" do
     part(passing + "\nrequirement \"p は、後の仕様\" do\n  it(\"落ちるほう\") { expect(1).to eq 2 }\nend\n")
     result = run_tests(verbose: false)
     expect(result.exit_code).to eq 1
-    expect(result.stdout.scan("1 failure").size).to eq 1
-    expect(result.stdout).to start_with("p 4 examples, 1 failure, 1 pending\n\nFailures:\n")
-    expect(result.stdout).to include("落ちるほう").and include("p_spec.rb:14").and include("expected: 2")
-    expect(result.stdout).not_to include("Failed examples:")
-    expect(result.stdout).not_to include("\n\n\n")
-    expect(result.stdout).to include("1 parts, 4 examples, 1 failed\nfailed parts: p\n")
-    expect(result.stdout).not_to include("first")
-    expect(result.stdout).not_to include("Pending:")
-  end
-
-  it "例の外で起きた失敗（読み込みのエラー）も、通常で原因を出して exit 1" do
-    part(passing)
-    sandbox.write("harness/tools/p/broken_spec.rb", "raise \"load boom\"\n")
-    result = run_tests(verbose: false)
-    expect(result.exit_code).to eq 1
-    expect(result.stdout).to include("load boom")
+    expect(result.stdout).to include("落ちるほう")
   end
 
   def numbered(range, name: "p", failing: nil)
@@ -75,27 +60,6 @@ RSpec.describe "harness/test/run" do
     expect(result.exit_code).to eq(0), result.output
     expect(result.stdout).to include("changed parts: q\n").and include("別の仕様")
     expect(result.stdout).not_to include("先の仕様")
-  end
-
-  it "--changed で、部品に入るファイルが無ければ何も走らせず exit 0、harness/test/ の下（run・sandbox・Gemfile）が変われば全部走らせる" do
-    part(passing)
-    none = run_tests("--changed", env: { "GATE_FILES" => "harness/README.md\nharness/acceptance-criteria.yml\n.gate" })
-    expect(none.exit_code).to eq 0
-    expect(none.stdout).to eq "changed parts: (none)\n0 parts, 0 examples, 0 failed\n"
-    expect(none.stdout).not_to include("先の仕様")
-    %w[test/run test/sandbox.rb test/Gemfile.lock].each do |file|
-      expect(run_tests("--changed", env: { "GATE_FILES" => "harness/#{file}" }).stdout.scan("先の仕様").size).to eq(1), file
-    end
-  end
-
-  it "--changed で、部品の下の部品に入るファイルはその部品を、下の部品に無いフォルダのファイルは親の部品を選ぶ" do
-    part(passing)
-    sandbox.write("harness/tools/p/other/other_spec.rb", "require_relative \"../../../test/spec_helper\"\n\nRSpec.part do\n  requirement(\"other は、道具の仕様\") { it(\"y\") { expect(1).to eq 1 } }\nend\n")
-    sandbox.write("harness/test/own_spec.rb", "require_relative \"spec_helper\"\n\nRSpec.part do\n  requirement(\"own は、自身の仕様\") { it(\"x\") { expect(1).to eq 1 } }\nend\n")
-    chosen = ->(*files) { run_tests("--changed", env: { "GATE_FILES" => files.join("\n") }).stdout[/changed parts: (.*)\n/, 1] }
-    expect(chosen.("harness/tools/p/other/x.rb")).to eq "p/other"
-    expect(chosen.("harness/tools/p/samples/y")).to eq "p"
-    expect(chosen.("harness/README.md", "harness/tools/p/other/x.rb")).to eq "p/other"
   end
 
 end

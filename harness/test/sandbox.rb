@@ -109,7 +109,7 @@ RUBY
   def read(relative) = File.read(path(relative))
 
   def copy_test_runner
-    %w[run spec_helper.rb requirement_sentence.rb Gemfile Gemfile.lock].each do |file|
+    %w[run spec_helper.rb Gemfile Gemfile.lock].each do |file|
       write("harness/test/#{file}", File.read(File.join(DOTFILES, "harness/test", file)), executable: file == "run")
     end
   end

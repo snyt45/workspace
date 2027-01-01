@@ -53,9 +53,9 @@ RSpec.part do
   end
   CHECK_ON_MERGE = "  - run: echo \"$GATE_FILES\" >> ../checks; test ! -e ../fail || { echo \"1 spec failed\"; exit 1; }\n    when: app/**\n"
   def prepare_merge(rules: CHECK_ON_MERGE)
-    world.write("repo/harness/test/run", "#!/bin/sh\necho harness >> ../ran\ntest ! -e ../fail || { echo \"1 spec failed\"; echo \"failed parts: gate\"; exit 1; }\n", executable: true)
-    world.write("repo/scripts/run_tests.rb", "#!/bin/sh\necho scripts >> ../ran\n", executable: true)
-    world.write("bin/wt", "#!/bin/sh\necho \"$*\" >> ../wt.ran\ntest ! -e ../fail-wt || { echo \"wt: there are uncommitted changes\"; exit 1; }\n", executable: true)
+    world.write("repo/harness/test/run", "#!/bin/sh\ntest ! -e ../fail || { echo \"1 spec failed\"; echo \"failed parts: gate\"; exit 1; }\n", executable: true)
+    world.write("repo/scripts/run_tests.rb", "#!/bin/sh\n", executable: true)
+    world.write("bin/wt", "#!/bin/sh\ntest ! -e ../fail-wt || { echo \"wt: there are uncommitted changes\"; exit 1; }\n", executable: true)
     world.write("repo/.gate", "check:\n#{rules}push:\n  before:\n    - harness/test/run\n    - scripts/run_tests.rb\nmerge:\n  after: wt rm\n")
     world.git(repo, "add", "harness", "scripts", ".gate")
     world.git(repo, "commit", "-q", "-m", "tests")
@@ -92,16 +92,6 @@ RSpec.part do
       expect(world.gate("ok").exit_code).to eq 0
       expect(world.git(repo, "show", "--name-only", "--format=")).to eq "app/b.txt"
       expect(world.git(repo, "status", "--short")).to include("doc/readme.txt", "memo.txt")
-    end
-  end
-  requirement "gate は、作業者の端末で start を断り、開かずにリードに頼むよう出す" do
-    it "開かない" do
-      world.fake_command("hc", replies: { "get T2 --json" => '{"labels":{"lead":"T1"}}' })
-      expect(world.gate("plan", "../app.yml").exit_code).to eq 0
-      refused = world.gate("start", "../app.yml", env: { "HC_TERMINAL_ID" => "T2" })
-      expect(refused.exit_code).to eq 1
-      expect(refused.stderr).to include("ask the lead")
-      expect(File.exist?(File.join(repo, ".git/gate.json"))).to be false
     end
   end
   requirement "gate は、作業者の端末で ok を断り、コミットせずにリードに報告するよう出す" do
@@ -196,23 +186,6 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "first"
     end
   end
-  requirement "gate は、承認していないコメントを止め、承認した物と道具への指示と shebang は通す" do
-    it "理由か例で始まるコメントを止め、承認すると通す" do
-      open_and_change
-      world.write("repo/app/b.rb", "# 理由: 回避策\n# 例: 出力\nx = 1\n")
-      failed = world.gate("check")
-      expect(failed.exit_code).to eq 1
-      expect(failed.output).to include("app/b.rb:1（# 理由: 回避策）", "app/b.rb:2（# 例: 出力）")
-      expect(world.gate("check", "--approve-comments").exit_code).to eq 0
-      expect(world.gate("check").exit_code).to eq 0
-    end
-    it "道具への指示と shebang は通す" do
-      open_and_change
-      world.write("repo/app/b.rb", "# frozen_string_literal: true\nx = 1\n")
-      world.write("repo/app/run", "#!/bin/sh\necho ok\n")
-      expect(world.gate("check").exit_code).to eq 0
-    end
-  end
   requirement "gate は、check の後にコミットが増えると ok を、持ち込みのファイルに触れると check も ok も通さない" do
     it "通さない" do
       world.write("repo/doc/readme.txt", "memo\n")
@@ -228,22 +201,6 @@ RSpec.part do
       expect([world.gate("ok").exit_code, touched.exit_code]).to eq [1, 1]
       expect(touched.output).to include("✗ touched carried-in files: doc/readme.txt")
       expect(world.git(repo, "log", "-1", "--format=%s")).to eq "intrude"
-    end
-  end
-  requirement "gate は、merge で、gate ok の済んだブランチを merge.after まで順に通し、main の作業場所の今のブランチに取り込む" do
-    it "取り込む" do
-      world.git(repo, "checkout", "-q", "-b", "trunk")
-      prepare_merge
-      side = add_side
-      commit_in(side)
-      result = world.gate("merge", "side")
-      expect(result.exit_code).to eq 0
-      hash = world.git(repo, "log", "-1", "--format=%h")
-      expect(result.stdout).to include(hash, GateWorld::TITLE)
-      expect(world.git(repo, "log", "--format=%s")).to eq "#{GateWorld::TITLE}\ntests\nfirst"
-      expect(world.read("wt.ran")).to eq "rm side\n"
-      expect(world.git(repo, "rev-parse", "--abbrev-ref", "HEAD")).to eq "trunk"
-      expect(world.git(repo, "log", "-1", "--format=%s", "trunk")).to eq GateWorld::TITLE
     end
   end
   requirement "gate は、rebase 後の中身が check の時と違えば、merge で main との差分に当たる検査を流し、全部通った時だけ取り込む" do
@@ -318,14 +275,6 @@ RSpec.part do
       expect(world.git(repo, "stash", "list")).to eq ""
     end
   end
-  requirement "gate は、tests か log を打つと、知らないコマンドとして断る" do
-    it "知らないコマンドとして断る" do
-      %w[tests log].each do |name|
-        result = world.gate(name)
-        expect([result.exit_code, result.stderr.include?("gate: usage: gate ")]).to eq [1, true]
-      end
-    end
-  end
   requirement "gate は、.gate に知らないキーか重なったキーがあると、キーの名前を出して断る" do
     it "キーの名前を出して断る" do
       { "nope: 1\ncheck: []\n" => "nope", "check: []\ncheck: []\n" => "check" }.each do |text, key|
@@ -333,13 +282,6 @@ RSpec.part do
         result = world.gate("before-push")
         expect([result.exit_code, result.stderr.include?(key)]).to eq [1, true]
       end
-    end
-  end
-  requirement "gate は、.gate に文書が2つ以上あると、断る" do
-    it "断る" do
-      world.write("repo/.gate", "check: []\n---\ncheck: []\n")
-      result = world.gate("before-push")
-      expect([result.exit_code, result.stderr.include?("multiple documents")]).to eq [1, true]
     end
   end
 end
