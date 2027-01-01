@@ -132,8 +132,9 @@ module StartWorker
       File.identical?(common_dir.chomp, File.join(Dir.home, ".dotfiles/.git"))
     end
 
-    # 理由: リードは引き継ぎで替わるので、送り先は命令に書き込まず、止まった時に作業者の端末の lead の札から引く。札が付く前に失敗して残った作業者は、立てたリードに送る
-    def stop_command(worker_name) = %(hc send "$(hc get "$HC_TERMINAL_ID" --json | jq -r '.labels.lead // "#{@own_terminal}"')" '#{worker_name} stopped')
+    def stop_command(worker_name)
+      [File.expand_path("stop_notice.rb", __dir__), worker_name, @own_terminal].map { quote(it) }.join(" ")
+    end
 
     def quote(text) = "'#{text.gsub("'", "'\\\\''")}'"
   end

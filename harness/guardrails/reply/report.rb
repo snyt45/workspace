@@ -1,5 +1,5 @@
 require_relative "talk_command"
-require_relative "transcript"
+require_relative "../../tools/lib/transcript"
 require_relative "writer"
 require_relative "../../tools/lib/hc"
 require_relative "../../tools/lib/report_store"

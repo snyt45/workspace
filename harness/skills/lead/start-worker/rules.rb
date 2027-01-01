@@ -38,6 +38,7 @@ module StartWorker
 
       作業者がコマンドを打つとき（ユーザーの確認を少なくするため）
       - cd は1コマンドに1回まで。ほかは絶対パスか別のコマンドにする
+      - gate check は裏で流さず、Bash の timeout を延ばして終わるまで待つ。裏で待つたびに止まり、止まった知らせがリードに届く
     TEXT
 
     def initialize(own_terminal:, separate:, folder:)

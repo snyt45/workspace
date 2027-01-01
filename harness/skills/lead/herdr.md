@@ -41,10 +41,10 @@ SKILL.md の各場面で、herdr ですることを足す。
 
 ## リードが作業者の終わりを待つとき
 
-作業者が動いている間は、次の見張りを裏で流す（Bash の `run_in_background`）。作業者の状態が working でなくなったら終わる。
+- 見張りは作業者1人に同時に1本だけ流す（Bash の `run_in_background`）
+- 見張りが確認の画面で終わった後に作業者がまた動き出したら、流し直す
+- 止まった知らせは、作業者が裏で検査を流している間にも届くので、端末の状態を見てから動く
 
 ```bash
-caffeinate -i sh -c 'sleep 15; while [ "$(hc get <番号> --json | jq -r ".status.state // .state")" = working ]; do sleep 5; done'
+caffeinate -i sh -c 'sleep 15; while hc get <番号> --json | jq -e ".state == \"live\" and .status.state != \"blocked\"" >/dev/null; do sleep 5; done'
 ```
-
-止まった知らせは、作業者が裏で検査を流している間にも届くので、端末の状態を見てから動く。
