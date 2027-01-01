@@ -92,6 +92,8 @@
       "Bash(git -C * push *)",
       "Bash(git pull *)",
       "Bash(git reset *)",
+      "Bash(gh pr-artifact create *)",
+      "Bash(gh pr-artifact edit *)",
       "Bash(gh stack push *)",
       "Bash(gh stack submit *)",
       "Bash(gh stack sync *)",
