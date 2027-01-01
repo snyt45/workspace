@@ -189,7 +189,7 @@
           {
             "type": "command",
             "command": "~/.dotfiles/harness/guardrails/hook commit",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       },
