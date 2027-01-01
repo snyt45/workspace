@@ -31,6 +31,7 @@ module Talk
       @lines.each { read(it) }
       refuse_missing
       check_recommendation
+      check_meanwhile
       build(ComparisonTable.new(@table_lines))
     end
 
@@ -72,6 +73,11 @@ module Talk
       size = Label.width(reason)
       return if size <= REASON_WIDTH
       raise Failure, "おすすめの理由は#{REASON_WIDTH}字までにしてください（#{title}: 今#{format('%g', size)}字）"
+    end
+
+    def check_meanwhile
+      return unless @fields["meanwhile"].start_with?("未確認")
+      raise Failure, "「返事が無い間:」には、進める事か、止まる事を書いてください（#{title}）"
     end
 
     def build(table)
