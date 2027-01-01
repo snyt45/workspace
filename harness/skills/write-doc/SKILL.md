@@ -45,7 +45,7 @@ description: ユーザーや外の人が読む読み物（調べ物・設計の�
 
 返り値は `markdown`、`chars`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`、`lint`。`lint` は直す役が返す前に打った `lint.rb` に残った指摘で、指摘が無ければ空。`findings` は `{ total, fixed, unfixed, unaccounted }`（指摘の数、直した数、left に入れた数、直し役がどちらにも入れなかった番号）。直さなかった指摘と unaccounted は、全部が `left` に理由つきで入る。
 
-type research は、引数が `briefPath` と `models` で、返り値は `url`、`question`、`conclusion`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`、`page_check`、`page_check_ng`。
+type research は、引数が `briefPath` と `models` で、返り値は `url`、`question`、`conclusion`、`left`、`findings`、`fresh_eyes`、`fresh_eyes_failed`。
 
 PR の説明（workflow `pr`）の引数は、`repo` が必須。`base`（既定 main）、`brief`、`context`、`current`、`maxChars`、`sections`、`models`（`onePage` で1枚を書くモデルも選べる）は省ける。`repo` は write-doc にも渡され、直す役の `lint.rb` が開けないパスを見るのに使う。`facts` は節 A・B・C・D ごとに渡し、D（確かめ方）にテストの結果を入れる。`onePage` は1枚の md の絶対パス（既定は `/tmp/pr-<リポジトリの名前>.md`）。返り値は write-doc の返り値と `onePage`。PR には何も上げない。
 
@@ -66,8 +66,8 @@ PR の説明（workflow `pr`）の引数は、`repo` が必須。`base`（既定
    ```
    ~/.claude/skills/write-doc/scripts/brief_check.rb <brief.md>
    ```
-3. Workflow `write-doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直し、最後に page_check（`scripts/page_check.rb`）を当てる
-4. ユーザーに、URL・結論の1文・page_check の ng（あれば検査の名前と値）を返す。ng は知らせで、出来の判断はユーザー
+3. Workflow `write-doc` を type research で呼ぶ。1体が調べて Artifact に書き、会話を見ていない読み手が読み、直す
+4. ユーザーに、URL・結論の1文を返す
 
 ## 書き方
 

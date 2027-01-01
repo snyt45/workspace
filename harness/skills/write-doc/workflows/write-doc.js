@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Gather', detail: '節ごとに、needs だけをコードで確かめる（args.facts にある節は飛ばす。research には無い）' },
     { title: 'Draft', detail: '文書全体を 1 体が、事実だけで、字数の上限の中で書く（research は、依頼文から 1 体が調べて Artifact に書く）' },
     { title: 'Fresh Eyes', detail: '会話を見ていない読み手が、下書きだけを読む。実例と順番を見る読み手も並べて走らせる' },
-    { title: 'Polish', detail: '止まった所と、実例と順番の指摘を事実だけで直し、上限の中に収める（research は、直した後に公開したページへ page_check を当て、ng は返り値に入れる。止めない）' },
+    { title: 'Polish', detail: '止まった所と、実例と順番の指摘を事実だけで直し、上限の中に収める' },
   ],
 }
 
@@ -27,8 +27,6 @@ async function writeResearchPage() {
     question: page.question,
     conclusion: page.conclusion,
     ...reviewOutcome(freshEyes, polished),
-    page_check: polished.page_check_stdout,
-    page_check_ng: failedChecks(polished.page_check_stdout),
   }
 }
 
@@ -238,10 +236,6 @@ function answerAsText(section) {
   return `引用なし（${notes.join('。')}）`
 }
 
-function failedChecks(pageCheckStdout) {
-  return pageCheckStdout.split('\n').filter(line => line.startsWith('ng'))
-}
-
 function toBullets(items) {
   return items.map(item => `- ${item}`).join('\n') || '- 無し'
 }
@@ -278,7 +272,7 @@ const DRAFT_SCHEMA = { type: 'object', properties: { file: { type: 'string' }, l
 const POLISHED_DOCUMENT_SCHEMA = polishedSchema({ markdown: { type: 'string' }, lint_stdout: { type: 'string' } })
 const READERS_SCHEMA = { type: 'object', properties: { stdout: { type: 'string' } }, required: ['stdout'] }
 const PAGE_SCHEMA = { type: 'object', properties: { url: { type: 'string' }, question: { type: 'string' }, conclusion: { type: 'string' }, file: { type: 'string' } }, required: ['url', 'question', 'conclusion', 'file'] }
-const POLISHED_PAGE_SCHEMA = polishedSchema({ url: { type: 'string' }, page_check_stdout: { type: 'string' } })
+const POLISHED_PAGE_SCHEMA = polishedSchema({ url: { type: 'string' } })
 
 const ROLES = {
   'draft-page': { phase: 'Draft', schema: PAGE_SCHEMA, model: 'write', agentType: GENERAL_PURPOSE },

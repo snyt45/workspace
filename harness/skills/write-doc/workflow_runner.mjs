@@ -57,7 +57,7 @@ const readReviews = () => {
 const answers = {
 'draft-page': () => ({ url: PAGE_URL, question: '何を選ぶか', conclusion: 'Aを選ぶ', file: '/tmp/page.html' }),
 'run-readers': readReviews,
-'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), answers: replies(), page_check_stdout: 'ok  x\nng  y' }),
+'polish-page': () => ({ url: PAGE_URL, left: [], ...findings(), answers: replies() }),
   'gather-facts': () => ({ facts: ['集めた事実'] }),
   'draft-document': () => ({ file: '/tmp/draft.md', left: ['下書きの残り'] }),
   'polish-document': () => ({ markdown: failed('empty_polish') ? '' : '# 直した', left: ['直しの残り'], ...findings(), answers: replies(), lint_stdout: failed('lint_left') ? 'draft.md:3: 前置きと締めの決まり文句「結論から言うと」: 消して、用件から書く' : '' }),

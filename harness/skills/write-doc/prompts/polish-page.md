@@ -11,19 +11,9 @@
 
 - 指摘による直しをしない
 
-## 直して公開した後の、最後の仕事
-
-- Artifact の read（action: "read"、url: 今回の値の「ページの url」、paths: ["index.html"]）で、公開されたページを保存する
-- 保存したファイルに次のコマンドを1回だけ実行し、標準出力をそのまま page_check_stdout に入れる
-
-```
-~/.claude/skills/write-doc/scripts/page_check.rb <保存したファイル>
-```
-
 ## 返す物
 
 - 公開した url
 - 直した指摘の番号（fixed）と、直さなかった指摘の番号と理由（unfixed）
 - 問いごとの番号と結果と理由（answers）
 - 指摘のほかに直せなかった所（left）
-- page_check_stdout
