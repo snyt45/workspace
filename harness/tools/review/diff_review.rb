@@ -1,4 +1,4 @@
-require_relative "../lib/ai_answers"
+require_relative "ai_answers"
 require_relative "ask"
 require_relative "criteria"
 require_relative "previous"
@@ -11,13 +11,13 @@ module Review
     CONFIRM_BATCH = 30
     AT_ONCE = 8
 
-    def initialize(plan:, change:, previous: nil, criteria: nil)
+    def initialize(plan:, change:, previous: nil)
       @plan = plan
       @repo = change.repo
       @previous = previous && Previous.new(previous, plan)
       @later = @previous && change.since(@previous.tree)
       @read = @later || change
-      @prompts = Prompts.new(plan:, change: @read, criteria: criteria || Criteria.new(root: @repo.dir), previous: @previous)
+      @prompts = Prompts.new(plan:, change: @read, criteria: Criteria.new(root: @repo.dir), previous: @previous)
       @spendings = Queue.new
     end
 

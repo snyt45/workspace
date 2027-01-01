@@ -166,7 +166,7 @@ class Runner
     print result.failures unless result.passed?
   end
 
-  def env_of(part, number, count) = { "BUNDLE_GEMFILE" => @gemfile, "PARTS" => part, "SHARD" => ("#{number}/#{count}" if count > 1) }
+  def env_of(part, number, count) = { "BUNDLE_GEMFILE" => @gemfile, "SHARD" => ("#{number}/#{count}" if count > 1) }
   def rspec_command(part) = [BUNDLE, "exec", "rspec", "--format", @verbose ? "documentation" : "progress", *@parts.specs_of(part)]
 end
 

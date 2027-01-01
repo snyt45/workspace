@@ -18,7 +18,6 @@ class Sandbox
 
   FAKE_TOKEN = "gh" + "p_" + "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bC1dE3fG5"
 
-  NO_LOCALE = %w[LANG LC_ALL LC_CTYPE].to_h { [it, nil] }
 
   Run = Data.define(:stdout, :stderr, :exit_code) do
     def success? = exit_code.zero?
@@ -39,11 +38,6 @@ class Sandbox
     SCRIPT["replies"].fetch(words.join(" "), "")
   end
 
-  def switch_file(switch) = File.join(BIN, "..", "switches", switch)
-  def switched_on?(switch) = File.exist?(switch_file(switch))
-  def switch_on(switch) = File.write(switch_file(switch), "")
-  def switch_off(switch) = File.delete(switch_file(switch))
-  def calls_so_far = File.readlines(CALLS_FILE).size
 
   File.open(CALLS_FILE, "a") { it.puts({ "argv" => ARGV, "cwd" => Dir.pwd }.to_json) }
   print reply_matching_the_most_leading_words(ARGV)
@@ -86,7 +80,7 @@ RUBY
   def initialize
     @created_at = now
     @root = File.realpath(Dir.mktmpdir("dotfiles-test-"))
-    FileUtils.mkdir_p([path("bin"), path("switches")])
+    FileUtils.mkdir_p(path("bin"))
     REAL_HERDR_COMMANDS.each { fake_command(it, exit_code: 1) }
     replace_home
   end
@@ -132,9 +126,7 @@ RUBY
     folder("ai")
   end
 
-  def switch_on(switch) = write("switches/#{switch}", "")
   def calls(name) = recorded_calls(name).map { it["argv"] }
-  def call_folders(name) = recorded_calls(name).map { it["cwd"] }
   def input(name) = File.exist?(path("bin/#{name}.input")) ? read("bin/#{name}.input") : ""
 
   def git(dir, *args, env: {})

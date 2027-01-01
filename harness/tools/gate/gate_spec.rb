@@ -162,6 +162,20 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "gate rules\nfirst"
     end
   end
+  requirement "gate は、前の回の必須の指摘が直っていない時に、gate check は必須の指摘として出して不合格にする" do
+    it "必須の指摘として出して不合格にする" do
+      open_and_change
+      world.review_fails!
+      expect(world.gate("check").exit_code).to eq 1
+      world.write("repo/app/a.txt", "changed again\n")
+      world.write("ai/finder.json", { findings: [] }.to_json)
+      world.write("ai/confirm.json", { decisions: [], previous: [{ finding: "F1", fixed: false, reason: "まだ" }] }.to_json)
+      failed = world.gate("check")
+      expect([failed.exit_code, failed.output.include?("required finding"), failed.output.include?("not fixed since the previous round")]).to eq([1, true, true])
+      expect(world.gate("ok").exit_code).to eq 1
+      expect(world.git(repo, "log", "--format=%s")).to eq "first"
+    end
+  end
   requirement "gate は、レビューの AI が失敗か時間切れか JSON でない答えの時、理由を出して不合格にし、ok でコミットしない" do
     it "それぞれ理由を出して不合格にし、ok でコミットしない" do
       open_and_change

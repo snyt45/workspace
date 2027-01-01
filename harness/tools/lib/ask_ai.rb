@@ -18,12 +18,12 @@ module AskAi
     "claude -p --safe-mode --model sonnet --tools #{tools}#{shaped}"
   end
 
-  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", excerpt: 200, dir: Dir.pwd, on_spending: nil)
+  def call(prompt, seconds:, command: nil, tools: DEFAULT_TOOLS, schema: nil, label: "AI", dir: Dir.pwd, on_spending: nil)
     command ||= command_with(tools, schema)
     output, error, status = run(command, prompt, seconds, label, dir:)
     on_spending&.call(envelope_in(output).slice(*SPENDING_KEYS))
-    raise Error, "#{label} call failed (#{command}): #{reason_of(output, error, excerpt)}" unless status.success?
-    parse(output, label, excerpt)
+    raise Error, "#{label} call failed (#{command}): #{reason_of(output, error)}" unless status.success?
+    parse(output, label)
   end
 
   def run(command, input, seconds, label, dir:)
@@ -45,20 +45,20 @@ module AskAi
     keys.to_h { [it, nil] }
   end
 
-  def parse(text, label, excerpt)
+  def parse(text, label)
     whole = JSON.parse(text)
-    raise Error, "#{label} output is not a JSON object: #{text[0, excerpt]}" unless whole.is_a?(Hash)
+    raise Error, "#{label} output is not a JSON object: #{text[0, 200]}" unless whole.is_a?(Hash)
     return whole.fetch("structured_output", whole) unless whole["type"] == "result"
-    raise Error, "#{label} gave no structured answer: #{first_line(whole["result"])[0, excerpt]}" if whole["structured_output"].nil?
+    raise Error, "#{label} gave no structured answer: #{first_line(whole["result"])[0, 200]}" if whole["structured_output"].nil?
     whole["structured_output"]
   rescue JSON::ParserError
-    raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, excerpt]}"
+    raise Error, "#{label} output is not JSON: #{text.to_s.strip[0, 200]}"
   end
 
   # 理由: claude -p --output-format json は、使用量の上限やログイン切れなどの失敗を、標準エラーでなく標準出力の result に書く
-  def reason_of(output, error, excerpt)
+  def reason_of(output, error)
     written = first_line(error)
-    written.empty? ? first_line(envelope_in(output).fetch("result", output))[0, excerpt] : written
+    written.empty? ? first_line(envelope_in(output).fetch("result", output))[0, 200] : written
   end
 
   def envelope_in(output)

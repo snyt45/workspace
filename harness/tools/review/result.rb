@@ -23,7 +23,6 @@ module Review
     end
 
     def optional_lines = lines("optional") { it["required"] == false }
-    def previous_lines = @rechecked.to_a.map { "previous finding #{it['finding']} (#{place_of(it)}) #{it['fixed'] ? 'fixed' : 'not fixed'}: #{it['text']} (#{it['reason']})" }
 
     private
 

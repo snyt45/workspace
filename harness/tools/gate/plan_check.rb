@@ -40,8 +40,8 @@ class Gate::PlanCheck
     Gate::Fixes.new(@work.repo).resolve(plan)
     review = @progress.during(REVIEWING) { Review::PlanReview.new(plan:, repo: @work.repo, previous: @work.records.plan_review(file)).call }
     @work.records.keep_plan_review(file, review.to_h.merge("passed" => review.passed?))
-    raise Gate::Failed, ["plan review found a required issue; not passed", *review.previous_lines, *review.required_lines].join("\n") unless review.passed?
-    puts "passed: #{plan.title}", "plan: #{file}", review.previous_lines, review.optional_lines
+    raise Gate::Failed, ["plan review found a required issue; not passed", *review.required_lines].join("\n") unless review.passed?
+    puts "passed: #{plan.title}", "plan: #{file}", review.optional_lines
   rescue AskAi::Error => e
     raise Gate::Failed, "plan review could not run: #{e.message}"
   end

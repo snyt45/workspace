@@ -5,8 +5,8 @@ module Review
     FILE = File.expand_path("../../acceptance-criteria.yml", __dir__)
     OVERRIDE = ".review-criteria.yml"
 
-    def initialize(root: nil, file: FILE)
-      @items = read(file)
+    def initialize(root: nil)
+      @items = read(FILE)
       replace(File.join(root, OVERRIDE)) if root && File.exist?(File.join(root, OVERRIDE))
     end
 

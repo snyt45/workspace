@@ -1,4 +1,4 @@
-require_relative "../lib/ai_answers"
+require_relative "ai_answers"
 require_relative "../lib/plan"
 require_relative "ask"
 require_relative "previous"
