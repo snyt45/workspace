@@ -152,4 +152,62 @@ RSpec.part do
       expect(reason).to include("could not list commits")
     end
   end
+  requirement "commit は、gh stack の送る命令で送り先のブランチに手元に無いコミットがあると、番号・作者・題を並べた確認を出す" do
+    let(:world_options) { { branch: "feature" } }
+    it "確認を出す" do
+      world.commit_file("mine.txt", "mine\n", "自分の変更")
+      world.git(world.repo, "push", "-q", "origin", "feature")
+      other = world.path("other")
+      world.git(world.root, "clone", "-q", world.path("origin.git"), other)
+      world.git(other, "checkout", "-q", "feature")
+      world.write("other/theirs.txt", "theirs\n")
+      world.git(other, "add", "theirs.txt")
+      world.git(other, "commit", "-q", "-m", "他人の変更", env: { "GIT_AUTHOR_NAME" => "花子" })
+      theirs = world.git(other, "rev-parse", "--short", "HEAD")
+      world.git(other, "push", "-q", "origin", "feature")
+      world.fake_command("gh", replies: { "stack view" => JSON.generate("branches" => [{ "name" => "feature" }]) })
+      commands = ["gh stack push", "gh stack submit", "gh stack sync"]
+      answers = commands.map { world.judge(it) }
+      expect(answers.map(&:first)).to eq [:ask] * commands.size
+      expect(answers.first.last).to include(theirs, "花子", "他人の変更")
+      expect(world.judge("gh stack link feature").first).to eq :pass
+    end
+  end
+  requirement "commit は、送り先のコミットが手元に前にあった物か同じ差分なら確認を出さず、送り先にまだ無いブランチも数えない" do
+    let(:world_options) { { branch: "feature" } }
+    it "確認を出さない" do
+      world.commit_file("old.txt", "old\n", "積み直す前")
+      world.git(world.repo, "push", "-q", "origin", "feature")
+      world.git(world.repo, "reset", "-q", "--hard", "HEAD~1")
+      world.commit_file("new.txt", "new\n", "別の変更")
+      world.git(world.repo, "checkout", "-q", "-b", "picked", "main")
+      other = world.path("other")
+      world.git(world.root, "clone", "-q", world.path("origin.git"), other)
+      world.git(other, "checkout", "-q", "-b", "picked")
+      world.write("other/picked.txt", "picked\n")
+      world.git(other, "add", "picked.txt")
+      world.git(other, "commit", "-q", "-m", "取り込む変更")
+      theirs = world.git(other, "rev-parse", "HEAD")
+      world.git(other, "push", "-q", "origin", "picked")
+      world.git(world.repo, "fetch", "-q", "origin")
+      world.git(world.repo, "cherry-pick", theirs)
+      world.git(world.repo, "checkout", "-q", "-b", "brand-new", "main")
+      world.fake_command("gh", replies: { "stack view" => JSON.generate("branches" => [{ "name" => "feature" }, { "name" => "picked" }, { "name" => "brand-new" }]) })
+      expect(world.judge("gh stack push").first).to eq :pass
+    end
+  end
+  requirement "commit は、スタックのブランチや送り先を調べられないと、調べられなかった理由を書いた確認を出す" do
+    let(:world_options) { { branch: "feature" } }
+    it "確認を出す" do
+      world.fake_command("gh", exit_code: 1)
+      verdict, reason = world.judge("gh stack push")
+      expect(verdict).to eq :ask
+      expect(reason).to include("could not check", "gh stack view failed")
+      world.fake_command("gh", replies: { "stack view" => JSON.generate("branches" => [{ "name" => "feature" }]) })
+      FileUtils.rm_rf(world.path("origin.git"))
+      verdict, reason = world.judge("gh stack push")
+      expect(verdict).to eq :ask
+      expect(reason).to include("could not check", "origin")
+    end
+  end
 end

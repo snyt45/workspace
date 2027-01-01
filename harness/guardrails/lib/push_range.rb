@@ -27,10 +27,27 @@ class PushRange
 end
 
 class StackPush
+  Failed = Class.new(StandardError)
+
   def initialize(action)
     @dir = action.dir
     @push = Push.new(action)
   end
+
+  def branches
+    out, err, status = Open3.capture3("gh", "stack", "view", "--json", chdir: @dir)
+    raise Failed, "gh stack view failed: #{err.strip}" unless status.success?
+
+    data = JSON.parse(out)
+    list = data.is_a?(Hash) ? data["branches"] : nil
+    raise Failed, "gh stack view returned no branches" unless list.is_a?(Array)
+
+    list.map { it["name"] }
+  rescue Errno::ENOENT, JSON::ParserError => e
+    raise Failed, "gh stack view failed: #{e.message}"
+  end
+
+  def remote = @push.option("--remote") || @push.default_remote
 
   def range
     @push.range_for(sources, remote: remote)
@@ -39,23 +56,12 @@ class StackPush
   private
 
   def sources
-    refs = stack_branches.map { "refs/heads/#{it}" }
+    refs = branches.map { "refs/heads/#{it}" }
     return %w[--branches] if refs.empty? || refs.any? { !@push.readable?(it) }
 
     refs
-  end
-
-  def remote
-    @push.option("--remote") || @push.default_remote
-  end
-
-  def stack_branches
-    out, _, status = Open3.capture3("gh", "stack", "view", "--json", chdir: @dir)
-    return [] unless status.success?
-
-    Array(JSON.parse(out)["branches"]).map { it["name"] }
-  rescue Errno::ENOENT, JSON::ParserError
-    []
+  rescue Failed
+    %w[--branches]
   end
 end
 

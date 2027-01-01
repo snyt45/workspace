@@ -3,6 +3,7 @@ require_relative "../lib/result"
 require_relative "../../tools/gate/label"
 require_relative "../../tools/gate/work"
 require_relative "approved_push"
+require_relative "stack_overwrite"
 
 module Commit
   class Cli
@@ -16,7 +17,7 @@ module Commit
       reason = worker_reason || commit_reason
       return Guardrails::Result.stop(reason) if reason
 
-      question = approved_question
+      question = questions
       question ? Guardrails::Result.ask(question) : Guardrails::Result.none
     end
 
@@ -29,10 +30,12 @@ module Commit
       "could not read the terminal label (#{e.message}); stop and report to the lead"
     end
 
-    def approved_question
-      questions = actions.select { GitCommand::SENDING.include?(it.kind) }.filter_map { ApprovedPush.new(it).question }
-      questions.join("\n") unless questions.empty?
+    def questions
+      answers = sending_actions.flat_map { [ApprovedPush.new(it).question, StackOverwrite.new(it).question] }.compact
+      answers.join("\n") unless answers.empty?
     end
+
+    def sending_actions = actions.select { GitCommand::SENDING.include?(it.kind) }
 
     def commit_reason
       actions.select { it.kind == :commit }.each do |commit|
