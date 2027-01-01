@@ -103,7 +103,6 @@ brew upgrade
 `mise run link` で張る。どのファイルをどこへリンクするかは `scripts/link.rb --help`。
 
 - スキル: `claude/.claude/skills/` に置く（`harness/` へ移した物は、そこへの相対リンクを置く）。外部由来は vendor 方式で、上流からコピーして取り込み、更新は再コピー
-  - `gh-stack` は、`github/gh-stack` の v0.3.0 のタグの `skills/gh-stack` を写した物
   - ツールが自分で `~/.claude/skills` に入れるスキルは dotfiles に置かない。同じパスに二重にリンクされるため
 - 注意: Claude Code が settings.json を保存すると symlink が実体化することがある。`mise run link` で再リンクする（差分があれば先に dotfiles へ取り込む）
 
