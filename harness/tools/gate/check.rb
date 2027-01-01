@@ -1,3 +1,4 @@
+require "fileutils"
 require_relative "../review/diff_review"
 require_relative "comments"
 require_relative "progress"
@@ -8,6 +9,8 @@ require_relative "workers"
 class Gate::Check
   MAX_FAILURES = 3
   SHOWN_FILES = 3
+  MAX_OUTPUT_LINES = 60
+  OUTPUT_FOLDER = "gate-check"
   COLOR = /\e\[[0-9;]*m/
   APPROVE = "--approve-comments"
   CHANGED = "files changed during check (run gate check again)"
@@ -15,9 +18,11 @@ class Gate::Check
   def initialize(work)
     @work = work
     @screen = Gate::Screen.new
+    @outputs = 0
   end
 
   def call(*args)
+    FileUtils.rm_rf(output_folder)
     @passed = false
     raise Gate::Failed, "#{MAX_FAILURES} failures. ask the lead to look at the plan again, then gate abort, gate plan and gate start" if @work.failures >= MAX_FAILURES
     @approving = args.include?(APPROVE)
@@ -115,8 +120,23 @@ class Gate::Check
     output, status = @work.dotgate.run(command, @change.paths)
     output = output.force_encoding(Encoding::UTF_8).scrub
     return [[], [names(files), last_line(output)].compact] if status.success?
-    [output.lines(chomp: true).push("exit #{status.exitstatus}"), [names(files)]]
+    [failed_lines(output, status.exitstatus), [names(files)]]
   end
+
+  def failed_lines(output, exit_status)
+    lines = output.lines(chomp: true)
+    return lines.push("exit #{exit_status}") if lines.size <= MAX_OUTPUT_LINES
+    path = save_output(output)
+    ["… #{lines.size - MAX_OUTPUT_LINES} lines omitted", "full output: #{path}", *lines.last(MAX_OUTPUT_LINES), "exit #{exit_status}"]
+  end
+
+  def save_output(output)
+    @outputs += 1
+    FileUtils.mkdir_p(output_folder)
+    File.join(output_folder, "check-#{@outputs}.txt").tap { File.write(it, output) }
+  end
+
+  def output_folder = File.join(@work.repo.git_dir, OUTPUT_FOLDER)
 
   def names(files)
     return files.join(", ") if files.size <= SHOWN_FILES
