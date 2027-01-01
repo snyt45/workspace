@@ -11,19 +11,21 @@ blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--bd);color:
 hr{border:0;border-top:1px solid var(--bd);margin:20px 0}
 img{max-width:100%}
 .talk-title{margin:0 0 16px}
-.talk-choice{margin:0 0 24px;padding:12px 14px 14px;border:1px solid color-mix(in srgb,var(--acc) 30%,var(--bd));border-left:3px solid var(--acc);border-radius:8px;background:var(--surface)}
-.talk-choice h2{margin:0 0 4px;font-size:18px}
-.talk-choice h3{margin:10px 0 0;font-size:14px;color:var(--muted)}
-.talk-choice h3+p{margin:2px 0}
-.talk-opened{margin:0;font-size:12px;color:var(--acc)}
-.talk-choice:not([hidden])~.talk-title{font-size:15px}
-.talk-choice td:first-child{width:12.4em;font-weight:600}
-.talk-choice .talk-best td{background:color-mix(in srgb,var(--acc) 11%,var(--surface))}
-.talk-tag{display:inline-block;font-size:11px;line-height:17px;padding:0 6px;border-radius:4px;background:var(--acc);color:var(--bg)}
-.talk-choice dl{display:grid;grid-template-columns:5em minmax(0,1fr);gap:4px 8px;margin:10px 0 0}
-.talk-choice dt{color:var(--muted)}
-.talk-choice dd{margin:0}
+.talk-choice{max-width:{{text_width}}px;margin:0 0 30px;padding:clamp(18px,4vw,32px);border:1px solid var(--bd);border-radius:12px;background:var(--surface)}
+.talk-choice p{margin:0}
+.talk-choice .talk-opened{font-size:12px;color:var(--acc)}
+.talk-choice .talk-purpose{margin:0 0 6px;color:var(--muted)}
+.talk-choice h2{margin:0 0 16px;font-size:clamp(21px,4.2vw,27px);line-height:1.45;word-break:auto-phrase}
+.talk-rec{margin:0 0 18px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--acc) 35%,var(--bd));border-radius:8px;background:color-mix(in srgb,var(--acc) 14%,var(--surface))}
+.talk-rec b{display:block;color:var(--acc);font-size:19px;line-height:1.5}
+.talk-choice table{margin:0 0 14px;table-layout:fixed}
+.talk-choice th,.talk-choice td{border:0;border-bottom:1px solid var(--bd);padding:10px 8px;line-height:1.5;color:var(--fg);background:none;word-break:auto-phrase}
+.talk-choice th:first-child{width:27%;padding-left:0;color:var(--muted);font-weight:400}
+.talk-choice .talk-pick{background:color-mix(in srgb,var(--acc) 11%,var(--surface))}
+.talk-meanwhile b{color:var(--muted);font-weight:400;margin-right:6px}
+.talk-evidence{margin-top:10px}
 .talk-choice code,.talk-choice pre{background:var(--bg)}
+.talk-choice:not([hidden])~.talk-title{font-size:15px}
 .talk-html+.talk-body:not(:empty){margin-top:24px;border-top:1px solid var(--bd);padding-top:8px}
 </style>
 <script>addEventListener("keydown",(e)=>{if(e.key==="Escape")window.close()},true)</script>

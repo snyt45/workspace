@@ -21,20 +21,24 @@ module Talk
     end
 
     def question(fields)
-      choice = !fields["example"].nil?
       [
         "### #{fields['text']}",
-        (choice ? line("example", fields) : fields["why"]),
-        *answers(fields),
-        (fields["why"] if choice),
-        *["decided", "evidence", *Confirmation::FIELDS.values, *Question::META.values].map { line(it, fields) },
+        line("purpose", fields["purpose"]),
+        line("ask", fields["ask"]),
+        line("recommendation", fields["why"].delete_prefix(Question::RECOMMENDATION)),
+        spaced_table(fields),
+        line("meanwhile", fields["meanwhile"]),
+        (line("evidence", fields["evidence"]) if fields["evidence"]),
       ].compact.join("\n")
     end
 
-    def answers(fields)
-      fields["answers"].zip(fields["outcomes"].to_a).map { |answer, outcome| "- #{[answer, outcome].compact.join(': ')}" }
+    def spaced_table(fields)
+      return if fields["answers"].empty?
+      rows = [["", *fields["answers"]], ["---"] * (fields["answers"].size + 1), *fields["rows"]]
+      "\n#{rows.map { row(it) }.join("\n")}\n"
     end
 
-    def line(key, fields) = ("#{Question::FIELDS.key(key)}: #{fields[key]}" if fields[key])
+    def row(cells) = "| #{cells.map { it.gsub('|', '\\|') }.join(' | ')} |"
+    def line(key, value) = "#{Question::FIELDS.key(key)}: #{value}"
   end
 end

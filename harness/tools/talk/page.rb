@@ -51,7 +51,9 @@ module Talk
 
     private
 
-    def title_heading = @title_heading ? %(<h1 class="talk-title">#{CGI.escapeHTML(@title)}</h1>) : ""
+    def title_heading = @title_heading && !questions_only? ? %(<h1 class="talk-title">#{CGI.escapeHTML(@title)}</h1>) : ""
+
+    def questions_only? = @questions.any? && @body.empty? && !@html_file
 
     def read_source
       return "" unless @html_file

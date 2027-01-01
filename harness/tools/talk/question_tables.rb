@@ -1,7 +1,6 @@
 require "cgi/escape"
-require_relative "choice"
-require_relative "confirmation"
 require_relative "evidence_html"
+require_relative "question"
 
 module Talk
   class QuestionTables
@@ -20,71 +19,55 @@ module Talk
     end
 
     def to_html
-      tables = @questions.each.with_index(1).filter_map { |question, number| box(question, number) }
+      tables = @questions.each.with_index(1).map { |question, number| box(question, number) }
       tables.empty? ? "" : "#{tables.join}#{SCRIPT}"
     end
 
     private
 
     def box(question, number)
-      content = if question["trouble"] then confirmation(question)
-                elsif question["example"] then choice(question, number)
-                end
-      return unless content
       <<~HTML
         <section class="talk-choice" data-question="#{number}">
         <p class="talk-opened" hidden>右で開いている質問</p>
-        <h2>#{escape(question['text'])}</h2>
-        #{content}
-        </section>
+        <p class="talk-purpose">#{marked(question['purpose'])}</p>
+        <h2>#{marked(question['ask'])}</h2>
+        #{recommendation(question)}
+        #{comparison(question)}<p class="talk-meanwhile"><b>返事が無い間</b> #{marked(question['meanwhile'])}</p>
+        #{evidence(question, number)}</section>
       HTML
     end
 
-    def choice(question, number)
-      list = details(question, number).map { |name, value| "<dt>#{name}</dt><dd>#{value}</dd>" }.join
-      "<p>例: #{marked(question['example'])}</p>\n#{outcomes(question)}<dl>#{list}</dl>"
+    def recommendation(question)
+      reason = question["why"].delete_prefix(Question::RECOMMENDATION)
+      head = "おすすめは未確認。"
+      head = "おすすめは「#{escape(question['recommended'])}」。" if question["recommended"]
+      reason = reason.sub(Question::UNSURE, "").strip unless question["recommended"]
+      %(<div class="talk-rec"><b>#{head}</b>#{escape(reason)}</div>)
     end
 
-    def confirmation(question)
-      [
-        part("推す理由", question["why"].delete_prefix(Choice::REASON)),
-        "<ul>#{question['answers'].map { item(it, it == question['recommended']) }.join}</ul>",
-        *Confirmation::FIELDS.filter_map { |name, key| part(name, question[key]) if question[key] },
-      ].join("\n")
+    def comparison(question)
+      return "" if question["answers"].empty?
+      pick = question["answers"].index(question["recommended"])
+      head = question["answers"].each_with_index.map { |answer, index| cell("th", escape(answer), index == pick) }
+      body = question["rows"].map do |point, *values|
+        cells = values.each_with_index.map { |value, index| cell("td", marked(value), index == pick) }
+        "<tr><th>#{marked(point)}</th>#{cells.join}</tr>"
+      end
+      "<table><thead><tr><th></th>#{head.join}</tr></thead><tbody>#{body.join}</tbody></table>\n"
     end
 
-    def part(name, text) = "<h3>#{name}</h3>\n<p>#{escape(text)}</p>"
-    def item(answer, recommended) = "<li>#{escape(answer)}#{" #{tag}" if recommended}</li>"
-    def tag = %(<span class="talk-tag">すすめる答え</span>)
+    def cell(tag, html, picked) = "<#{tag}#{%( class="talk-pick") if picked}>#{html}</#{tag}>"
 
-    def outcomes(question)
-      return "" unless question["outcomes"]
-      rows = question["answers"].zip(question["outcomes"]).map { |answer, outcome| row(answer, outcome, answer == question["recommended"]) }
-      "<table><tr><th>答え</th><th>どうなるか</th></tr>#{rows.join}</table>\n"
-    end
-
-    def row(answer, outcome, recommended)
-      "<tr#{%( class="talk-best") if recommended}><td>#{escape(answer)}#{"<br>#{tag}" if recommended}</td><td>#{marked(outcome)}</td></tr>"
-    end
-
-    def details(question, number)
-      [
-        why(question["why"]),
-        (["前の決定", marked(question["decided"])] if question["decided"]),
-        (["根拠", evidence_html(number)] if question["evidence"]),
-      ].compact
+    def evidence(question, number)
+      return "" unless question["evidence"]
+      %(<div class="talk-evidence">#{evidence_html(number)}</div>\n)
     end
 
     def evidence_html(number)
       shown = @evidence[number - 1] || []
-      return shown.map { |item| marked(item.entry.written) }.join("<br>") if shown.none?(&:excerpt)
+      return "根拠: #{shown.map { |item| marked(item.entry.written) }.join('<br>')}" if shown.none?(&:excerpt)
       items = shown.map { |item| EvidenceHtml::Item.new(text_html: nil, places: [item]) }
       EvidenceHtml.new("根拠 #{shown.size}件", items).details
-    end
-
-    def why(text)
-      return ["推す理由", escape(text.delete_prefix(Choice::REASON))] if text.start_with?(Choice::REASON)
-      ["推し", escape("未確認。#{text.delete_prefix(Choice::UNSURE)}")]
     end
 
     def marked(text) = escape(text).gsub(CODE, '<code>\1</code>')

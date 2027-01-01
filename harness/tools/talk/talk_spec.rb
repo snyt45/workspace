@@ -134,6 +134,36 @@ RSpec.part do
     end
   end
 
+  def question_markdown(*fields, body: [])
+    markdown("# 頼み方", "作業: 権限", "", *body, "## 質問", "### 頼み方", *fields)
+  end
+
+  def question_fields
+    ["目的: 今週中に見てもらう", "決める事: 2人に頼みますか", "おすすめ: 2本ずつに切れる",
+     "", "| | 2人に頼む | 1人に頼む |", "|---|---|---|", "| 困る所 | `a\\|b` は未確認 | 遅い |", "",
+     "返事が無い間: 1本目を直します", "根拠: #{talk_bin}:1"]
+  end
+
+  requirement "目的、決める事、おすすめ、返事が無い間のどれかが無い質問を受け取ると、talk は足りない項目の名前を出して断る" do
+    it "無い項目を全部並べて、何も書かない" do
+      result = talk(question_markdown("根拠: #{talk_bin}:1").sub("作業:", "新しい作業:"), fill: false)
+      expect([result.exit_code, result.stdout]).to eq [1, ""]
+      expect(result.stderr).to include("「目的:」、「決める事:」、「おすすめ:」、「返事が無い間:」")
+      expect(report_names).to eq []
+    end
+  end
+
+  requirement "talk print が出す Markdown を talk に渡すと、同じ質問として保存できる" do
+    it "表の中の | と根拠も含めて、同じ中身になる" do
+      expect(talk(question_markdown(*question_fields).sub("作業:", "新しい作業:"), fill: false).stderr).to eq ""
+      result = talk(talk("", "print", fill: false).stdout, fill: false)
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      first, second = reports.map { it["questions"] }
+      expect(second).to eq first
+      expect(first.first).to include("recommended" => "2人に頼む", "rows" => [["困る所", "`a|b` は未確認", "遅い"]])
+    end
+  end
+
   def old_reports(count, &fields)
     (0...count).map { |number| "#{old_report(number, work: "古い", **fields.call(number))}.json" }
   end
