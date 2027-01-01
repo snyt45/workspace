@@ -35,23 +35,6 @@ RSpec.part do
     end
   end
 
-  requirement "review は、AI の呼び出しが失敗するか時間切れか答えが JSON でないと、理由を標準エラーに出して終了コード2で終わる" do
-    it "失敗と時間切れと JSON でない答えで、標準出力に何も書かずに終わる" do
-      world.write("repo/app/a.rb", "x = 2\n")
-      world.write("ai/finder.fail", "boom")
-      failed = run_review
-      File.delete(world.path("ai/finder.fail"))
-      world.write("ai/finder.slow", "")
-      slow = run_review(env: { "REVIEW_AI_TIMEOUT_SECONDS" => "1" })
-      File.delete(world.path("ai/finder.slow"))
-      world.write("ai/finder.json", "まとめます。\n{\"findings\":[]}")
-      broken = run_review
-      expect([failed, slow, broken].map { |r| [r.exit_code, r.stdout.empty?, r.stderr.empty?] }).to eq([[2, true, false]] * 3)
-      expect(failed.stderr).to include("boom")
-      expect(broken.stderr).to include("まとめます")
-    end
-  end
-
   requirement "review は、リポジトリの一番上に .review-criteria.yml がある時は基準の文を置き換え先に替え、無い時は共通の基準を変えずに渡す" do
     it "置き換えた文だけを確認項目に渡す" do
       world.write("repo/.review-criteria.yml", "replace:\n- from: 計画の目的を満たしている\n  to: 置き換えた確認項目\n")

@@ -162,6 +162,26 @@ RSpec.part do
       expect(world.git(repo, "log", "--format=%s")).to eq "gate rules\nfirst"
     end
   end
+  requirement "gate は、レビューの AI が失敗か時間切れか JSON でない答えの時、理由を出して不合格にし、ok でコミットしない" do
+    it "それぞれ理由を出して不合格にし、ok でコミットしない" do
+      open_and_change
+      world.write("ai/finder.fail", "boom")
+      failed = world.gate("check")
+      File.delete(world.path("ai/finder.fail"))
+      world.write("ai/finder.slow", "")
+      slow = world.gate("check", env: { "REVIEW_AI_TIMEOUT_SECONDS" => "1" })
+      File.delete(world.path("ai/finder.slow"))
+      world.write("ai/finder.json", "まとめます。\n{\"findings\":[]}")
+      broken = world.gate("check")
+      results = [failed, slow, broken]
+      expect(results.map { [it.exit_code, it.output.include?("review could not run")] }).to eq([[1, true]] * 3)
+      expect(failed.output).to include("boom")
+      expect(slow.output).to include("did not finish in 1s")
+      expect(broken.output).to include("not JSON", "まとめます")
+      expect(world.gate("ok").exit_code).to eq 1
+      expect(world.git(repo, "log", "--format=%s")).to eq "first"
+    end
+  end
   requirement "gate は、承認していないコメントを止め、承認した物と道具への指示と shebang は通す" do
     it "理由か例で始まるコメントを止め、承認すると通す" do
       open_and_change
