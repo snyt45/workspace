@@ -12,7 +12,7 @@ description: リードとして働く。頼まれたことを作業に分け、�
 - `lead-start` を打つ
 - `$HC_TERMINAL_ID` があれば、同じフォルダの `herdr.md` を読む
 - 案件に計画の一覧があれば、次の作業のファイルを読む。タスクファイルは、書く時に開く
-- 依頼を受けた時に session-chronicler の「開く」を呼ぶ。済ませた時に「閉じる」を呼ぶ
+- 依頼を受けた時に session-chronicler（`~/Library/Mobile Documents/iCloud~md~obsidian/Documents/my-vault/AIOS/skills/session-chronicler/SKILL.md`）の「開く」を呼ぶ。済ませた時に「閉じる」を呼ぶ
 
 ## リードは、いつも
 

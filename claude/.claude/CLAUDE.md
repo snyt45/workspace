@@ -1,8 +1,9 @@
 # CLAUDE.md（ユーザー共通）
 
-Obsidian vault（my-vault）の起動用ファイル。そこから AIOS の3ファイルが連鎖して読み込まれる。
+Obsidian vault（my-vault）からは、どの会話でも使う2つだけを読み込む。vault のフォルダで始めた会話は、vault の CLAUDE.md も読み込む。
 
-@~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/my-vault/CLAUDE.md
+@~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/my-vault/AIOS/me.md
+@~/Library/Mobile\ Documents/iCloud~md~obsidian/Documents/my-vault/Atlas/Toypo\ リポジトリ地図.md
 
 @~/.claude/skills/nihongo/ALWAYS.md
 @~/.claude/skills/design-principles/SKILL.md
