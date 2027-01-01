@@ -34,9 +34,10 @@ RSpec.part do
   def report_names = Dir.children(inbox).grep(/\A\d{8}-\d{6}\.json\z/).sort
   def reports = report_names.map { JSON.parse(File.read(File.join(inbox, it))) }
 
-  def old_report(number, work:, replies: nil)
+  def old_report(number, work:, replies: nil, questions: nil)
     name = format("20200101-%06d", number)
     fields = { "title" => "古い#{number}", "topic" => work }
+    fields["questions"] = questions if questions
     File.write(File.join(inbox, "#{name}.json"), JSON.generate(fields))
     File.write(File.join(inbox, "#{name}.replies.json"), JSON.generate(replies)) if replies
     name
@@ -170,6 +171,35 @@ RSpec.part do
       expect([result.exit_code, result.stdout]).to eq [1, ""]
       expect(result.stderr).to include("返事があります", "--replace を付けずに書いてください", "#{previous}.json")
       expect(report_names).to eq ["#{previous}.json"]
+    end
+  end
+
+  def old_reports(count, &fields)
+    (0...count).map { |number| "#{old_report(number, work: "古い", **fields.call(number))}.json" }
+  end
+
+  requirement "置き場の報告が上限の30件を超えると、talk は、答えていない質問がある一番古い報告を残す" do
+    it "答えていない質問がある報告を残し、無い報告を古い順に消す" do
+      names = old_reports(33) do |number|
+        number == 1 ? { questions: [{ "text" => "どちらにするか" }] } : {}
+      end
+      result = talk("# 新しい\n")
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      written = File.basename(result.stdout.chomp)
+      expect(report_names).to eq (names - names.values_at(0, 2, 3, 4)) + [written]
+    end
+  end
+
+  requirement "置き場の報告が上限の30件を超えると、talk は、答えていない質問が無い報告を古い順に消す" do
+    it "古い報告から順に消し、新しい報告と残りの報告を残す" do
+      names = old_reports(33) do |number|
+        next {} unless number.odd?
+        { questions: [{ "text" => "どちらにするか" }], replies: [{ "text" => "決めた", "at" => "2020-01-02T10:00:00+09:00" }] }
+      end
+      result = talk("# 新しい\n")
+      expect([result.exit_code, result.stderr]).to eq [0, ""]
+      written = File.basename(result.stdout.chomp)
+      expect(report_names).to eq (names - names.values_at(0, 1, 2, 3)) + [written]
     end
   end
 
