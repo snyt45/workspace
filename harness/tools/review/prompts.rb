@@ -4,7 +4,6 @@ module Review
   class Prompts
     FOLDER = File.join(__dir__, "prompts")
     AGAIN = "<!-- 2回目から -->\n"
-    OUTPUT_RULE = "出力は、下の「出力の形」の JSON Schema に合う JSON だけにする。前置き・説明・コードの囲みは付けない。\n"
     SHARED_RULES = <<~TEXT
       - 「受け持ちの確認項目」が渡された時は、その項目ごとに、反していないかを確かめ、反していれば指摘にする
       - 見つけた指摘は、この1回の答えにすべて並べる。次の回に残さない
@@ -18,14 +17,14 @@ module Review
       @plan, @change, @criteria, @previous = plan, change, criteria, previous
     end
 
-    def finder(diff, part, schema)
+    def finder(diff, part)
       plan, since = @previous ? ["## 前の回からの計画の差分\n\n#{@previous.plan_diff}", "前の回からの"] : ["## 計画\n\n#{@plan.text}", ""]
-      sections(File.read(File.join(FOLDER, "finder.md"), encoding: "UTF-8") + SHARED_RULES + (@previous ? REVIEW_AGAIN : ""), schema,
+      sections(File.read(File.join(FOLDER, "finder.md"), encoding: "UTF-8") + SHARED_RULES + (@previous ? REVIEW_AGAIN : ""),
                "## 受け持ちの確認項目\n\n#{bullets(@criteria.all)}", plan, "## #{since}差分#{part}\n\n#{diff}")
     end
 
-    def confirm(findings, schema)
-      sections(self.class.body("confirm", @previous), schema, "## 計画\n\n#{@plan.text}", "## 差分\n\n#{@change.diff}",
+    def confirm(findings)
+      sections(self.class.body("confirm", @previous), "## 計画\n\n#{@plan.text}", "## 差分\n\n#{@change.diff}",
                "## 確認項目\n\n#{bullets(@criteria.all)}", "## 指摘\n\n#{JSON.generate(findings)}\n#{@previous&.prompt_section}")
     end
 
@@ -36,7 +35,7 @@ module Review
 
     private
 
-    def sections(body, schema, *rest) = [body, "#{OUTPUT_RULE}\n## 出力の形\n\n#{JSON.generate(schema)}\n", *rest].join("\n\n")
+    def sections(body, *rest) = [body, *rest].join("\n\n")
 
     def bullets(texts) = texts.map { "- #{it}" }.join("\n")
   end

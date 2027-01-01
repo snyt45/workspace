@@ -37,7 +37,7 @@ module Review
     end
 
     def find(diff, part)
-      answer = ask(:finder, @prompts.finder(diff, part, AiAnswers::FINDINGS), AskAi::DEFAULT_TOOLS, AiAnswers::FINDINGS)
+      answer = ask(:finder, @prompts.finder(diff, part), AskAi::DEFAULT_TOOLS, AiAnswers::FINDINGS)
       listed = Review.list_in(answer, "findings") { it["file"].is_a?(String) && it["line"].is_a?(Integer) && it["text"].is_a?(String) }
       listed.map { it.slice("file", "line", "text") }
     end
@@ -66,7 +66,7 @@ module Review
 
     def confirm(findings, again: true)
       schema = @previous ? AiAnswers::CONFIRM_ROUND : AiAnswers::DECISIONS
-      answer = ask(:confirm, @prompts.confirm(findings, schema), AskAi::SEARCH_TOOLS, schema)
+      answer = ask(:confirm, @prompts.confirm(findings), AskAi::SEARCH_TOOLS, schema)
       ids = findings.map { it["id"] }
       decisions = Review.list_in(answer, "decisions").select { ids.include?(it["finding"]) }
       left = findings.reject { |finding| decisions.any? { it["finding"] == finding["id"] } }
