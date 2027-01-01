@@ -4,7 +4,6 @@ require_relative "wide_rm"
 
 module Command
   class Cli
-    USAGE = "hook - guardrails/command の hook。本番の操作と、まとめて変える・消すコマンドを止める"
     WORDS_FILE = File.join(__dir__, "production-words")
     BY_USER = "is run by the user. Up to a dry run or a sandbox read"
     BULK_BY_USER = "is run by the user (the app and the tools go up together)"

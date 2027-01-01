@@ -4,7 +4,6 @@ require_relative "action_scan"
 
 module Confidential
   class HookCli
-    USAGE = "hook - guardrails/confidential の hook。秘密情報か社内の語がある commit・push・gh stack の送信を止める"
 
     SECRET_ADVICE = "Unstage them and move the values to environment variables or a .gitignore'd file. If it is a real key, revoke it and issue a new one."
     WORD_ADVICE = "Reword them in general terms or drop them from the commit."

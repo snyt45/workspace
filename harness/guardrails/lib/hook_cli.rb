@@ -11,13 +11,7 @@ module Guardrails
       "reply" => ["../reply/cli", "Reply::Cli"]
     }.freeze
 
-    USAGE = <<~TEXT
-      hook - guardrails の Claude Code hook の入口。部品の名前を付けて呼ぶ。
-      usage: hook <部品> [--help]
-      部品: #{PARTS.keys.join(' ')}
-    TEXT
-
-    HELP_FLAGS = %w[-h --help].freeze
+    USAGE_LINE = "usage: hook <part>: #{PARTS.keys.join(' ')}"
     STOPPED = 2
     FAILED = 1
 
@@ -27,13 +21,11 @@ module Guardrails
     end
 
     def call
-      return emit(USAGE) if HELP_FLAGS.include?(@args.first)
-      name, *part_args = @args
-      return fail_with("usage: hook <part> (hook --help)") unless name
+      name = @args.first
+      return fail_with(USAGE_LINE) unless name
 
       part = part_class(name)
-      return fail_with("unknown part: #{name} (hook --help)") unless part
-      return emit(part::USAGE) if HELP_FLAGS.include?(part_args.first)
+      return fail_with("unknown part: #{name}. #{USAGE_LINE}") unless part
 
       run(name, part)
     rescue ScriptError, StandardError => e
