@@ -11,18 +11,29 @@ module CloseWorker
       @query, @own_terminal = query, own_terminal
     end
 
-    def call
+    def resolve
       @worker = Finder.new(@query, own_terminal: @own_terminal).call
       raise Failure, "#{@worker.label} is not your worker (lead=#{@worker.lead || '-'})" unless @worker.lead == @own_terminal
-      raise Failure, "#{@worker.label} is still working (#{@worker.status})" if @worker.running?
       raise Failure, no_folder_label if @worker.folder.to_s.empty?
       raise Failure, bad_folder_label unless @worker.folder.start_with?("/")
+      @worker
+    end
+
+    def call
+      resolve
+      raise Failure, "#{@worker.label} is still working (#{@worker.status})" if @worker.running?
       folder = Folder.new(@worker.folder)
       return finish("folder is gone, cleaned up after merge") if folder.missing?
       open = open_plan(folder.path)
       raise Failure, "gate is open: #{open}" if open
       folder.main? ? report_main_changes(folder) : refuse_leftovers(folder)
       finish
+    end
+
+    def open_plan(path)
+      work = Gate::Work.new(path)
+      return unless work.open? && @worker.task && PlanListFormat.number_in(work.plan_file) == @worker.task
+      "#{work.plan.title} (#{work.plan_file})"
     end
 
     private
@@ -37,12 +48,6 @@ module CloseWorker
 
     def label_hint
       "set the absolute path with: hc label #{@worker.address} folder=<absolute path>"
-    end
-
-    def open_plan(path)
-      work = Gate::Work.new(path)
-      return unless work.open? && @worker.task && PlanListFormat.number_in(work.plan_file) == @worker.task
-      "#{work.plan.title} (#{work.plan_file})"
     end
 
     def report_main_changes(folder)
