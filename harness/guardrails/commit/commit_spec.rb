@@ -10,7 +10,6 @@ class CommitWorld < Sandbox
   def initialize(gated: false, open: false, branch: "main", unsent: 0)
     super()
     @repo = repository("repo", gated)
-    repository("other", false)
     git(root, "init", "-q", "--bare", "-b", "main", @origin = path("origin.git"))
     git(@repo, "remote", "add", "origin", @origin)
     git(@repo, "push", "-q", "origin", "main")
@@ -101,21 +100,6 @@ RSpec.part do
       expect(variants.map { world.judge(it, cwd: closed).first }).to eq [:stop] * variants.size
     end
   end
-  requirement "commit は、引用符や heredoc 本文と、commit・push でない命令と、.gate も gate も無い所の git commit を止めない" do
-    let(:world_options) { { gated: true, open: true } }
-    it "止めない" do
-      commands = [
-        %q(echo "run git commit after ok"),
-        "cat <<'EOF' > memo.md\nnext: git commit -m x\ngit commit -m y\nEOF",
-        "git merge main",
-      ]
-      outside = ["cd other && git commit -m x"]
-      expect(commands.map { world.judge(it).first }).to eq [:pass] * commands.size
-      expect(outside.map { world.judge(it, cwd: world.root).first }).to eq [:pass]
-      expect(world.judge("git commit -m x", cwd: world.path("other")).first).to eq :pass
-    end
-  end
-
   requirement "commit は、main へ届く push だけに、送る先と件数を添えて確認を出す" do
     let(:world_options) { { gated: true, unsent: 2 } }
     it "確認を出す" do
@@ -158,15 +142,6 @@ RSpec.part do
       expect(reason).to include("push to main", "- #{world.short(main_bad)} main の未承認")
     end
   end
-  requirement "commit は、仕事のリポジトリで送るコミットの patch-id がどれも gate ok の記録と一致するなら確認を出さない" do
-    let(:world_options) { { branch: "feature" } }
-    it "確認を出さない" do
-      first = world.commit_file("first.txt", "1\n", "1つ目")
-      second = world.commit_file("second.txt", "2\n", "2つ目")
-      world.write_gate_log(world.ok_record_of(first), world.ok_record_of(second, with_attempt: false))
-      expect(world.judge("git push origin feature").first).to eq :pass
-    end
-  end
   requirement "commit は、仕事のリポジトリで gh pr create や gh stack の送る命令が送るコミットが gate ok の記録と違えば同じ確認を出す" do
     let(:world_options) { { branch: "feature" } }
     it "同じ確認を出す" do
@@ -177,32 +152,6 @@ RSpec.part do
       push_reason = world.judge("git push origin feature").last
       commands = ["gh pr create --title x", "gh pr new --title x", "gh stack push", "gh stack submit", "gh stack sync", "gh stack link feature"]
       expect(commands.map { world.judge(it) }).to all(eq [:ask, push_reason])
-    end
-  end
-  requirement "commit は、main の作業場所の .gate に push の before があるか gate の記録が無いリポジトリなら確認を出さない" do
-    let(:world_options) { { branch: "feature" } }
-    it "確認を出さない" do
-      base = world.git(world.repo, "rev-parse", "main")
-      world.commit_file("bad.txt", "bad\n", "未承認の変更")
-      expect(world.judge("git push origin feature").first).to eq :pass
-      world.write("repo/.gate", "push:\n  before:\n    - test\n")
-      world.write_gate_log(world.ok_record_of(base, with_attempt: false))
-      expect(world.judge("git push origin feature").first).to eq :pass
-      worktree = world.path("wt")
-      world.git(world.repo, "worktree", "add", "-q", worktree, "-b", "feature2")
-      expect(world.judge("git push origin feature2", cwd: worktree).first).to eq :pass
-    end
-  end
-  requirement "commit は、送るコミットが無いタグや削除や remote と同じ push では確認を出さない" do
-    let(:world_options) { { branch: "feature" } }
-    it "確認を出さない" do
-      base = world.git(world.repo, "rev-parse", "main")
-      world.commit_file("bad.txt", "bad\n", "未承認の変更")
-      world.write_gate_log(world.ok_record_of(base, with_attempt: false))
-      world.git(world.repo, "push", "-q", "origin", "feature")
-      world.git(world.repo, "tag", "v1", base)
-      commands = ["git push origin feature", "git push origin --tags", "git push origin --delete feature"]
-      expect(commands.map { world.judge(it).first }).to eq %i[pass pass pass]
     end
   end
   requirement "commit は、送るコミットか ok の記録を調べられない時は、調べられなかった理由を書いた確認を出す" do

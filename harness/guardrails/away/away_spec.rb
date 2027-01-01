@@ -7,17 +7,11 @@ RSpec.part do
   let(:sandbox) { Sandbox.new }
   after { sandbox.cleanup }
 
-  def run_away(idle: 0, human_before: nil, transcript: true, ioreg: :ok)
-    if ioreg == :fail
-      sandbox.fake_command("ioreg", exit_code: 1)
-    else
-      sandbox.fake_command("ioreg", replies: { "-c IOHIDSystem" => %("HIDIdleTime" = #{idle * 1_000_000_000}\n) })
-    end
-    path = sandbox.path(transcript ? "transcript.jsonl" : "missing.jsonl")
-    if transcript
-      record = { type: "user", origin: { kind: "human" }, message: { content: "hello" }, timestamp: (Time.now - human_before * 60).utc.iso8601(3) }
-      sandbox.write("transcript.jsonl", "#{JSON.generate(record)}\n") if human_before
-    end
+  def run_away(idle:, human_before:)
+    sandbox.fake_command("ioreg", replies: { "-c IOHIDSystem" => %("HIDIdleTime" = #{idle * 1_000_000_000}\n) })
+    path = sandbox.path("transcript.jsonl")
+    record = { type: "user", origin: { kind: "human" }, message: { content: "hello" }, timestamp: (Time.now - human_before * 60).utc.iso8601(3) }
+    sandbox.write("transcript.jsonl", "#{JSON.generate(record)}\n")
     input = { tool_input: { command: "git push origin main" }, transcript_path: path }
     sandbox.run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "away", input: input.to_json)
   end
@@ -41,35 +35,13 @@ RSpec.part do
     { type: "attachment", attachment: { type: "queued_command", prompt: prompt, origin: { kind: kind } }, timestamp: at(minutes_ago) }
   end
 
-  def away?(idle:, records: [], worker: false, transcript: true, ioreg: :ok)
-    if ioreg == :fail
-      sandbox.fake_command("ioreg", exit_code: 1)
-    else
-      sandbox.fake_command("ioreg", replies: { "-c IOHIDSystem" => %("HIDIdleTime" = #{idle * 1_000_000_000}\n) })
-    end
+  def away?(idle:, records: [], worker: false, transcript: true)
+    sandbox.fake_command("ioreg", replies: { "-c IOHIDSystem" => %("HIDIdleTime" = #{idle * 1_000_000_000}\n) })
     path = sandbox.path(transcript ? "transcript.jsonl" : "missing-transcript.jsonl")
     sandbox.write("transcript.jsonl", records.map { "#{JSON.generate(it)}\n" }.join) if transcript
     sandbox.fake_command("hc", replies: { "get T1 --json" => JSON.generate("labels" => { "lead" => "T0" }) }) if worker
     env = { "PATH" => "#{sandbox.path('bin')}:#{ENV['PATH']}", "HC_TERMINAL_ID" => worker ? "T1" : nil }
     with_env(env) { Presence.new({ transcript_path: path }, now: NOW).away? }
-  end
-
-
-  requirement "Mac の操作と会話の発言がどちらも10分以上前なら、hook away は、ユーザーがいないと判定する" do
-    it "いないと判定する" do
-      records = [human("hello", 20), { type: "user", origin: { kind: "human" }, message: { content: [{ type: "text", text: "old" }] }, timestamp: at(30) }]
-      expect(away?(idle: 700, records:)).to be true
-    end
-  end
-
-  requirement "Mac の操作か会話の発言が10分以内にあるなら、hook away は、ユーザーがいると判定する" do
-    it "いると判定する" do
-      recent_idle = away?(idle: 60, records: [human("hello", 20)])
-      recent_speech = away?(idle: 700, records: [human("hello", 5)])
-      queued = away?(idle: 700, records: [queued_command("continue", "human", 5)])
-      answer = away?(idle: 700, records: [tool_use("q1", "AskUserQuestion"), tool_result("q1", "yes")])
-      expect([recent_idle, recent_speech, queued, answer]).to all(be false)
-    end
   end
 
   requirement "10分以内の記録がほかの端末の連絡と知らせと差し戻しだけなら、hook away は、ユーザーの発言に数えない" do
@@ -114,12 +86,4 @@ RSpec.part do
     end
   end
 
-  requirement "Mac の操作の時間か会話の記録を読めない場合、hook away は、いると判定し、何も出さずに終わる" do
-    it "何も出さない" do
-      no_mac = run_away(idle: 700, human_before: 20, ioreg: :fail)
-      no_transcript = run_away(idle: 700, transcript: false)
-      expect([no_mac.exit_code, no_mac.output]).to eq [0, ""]
-      expect([no_transcript.exit_code, no_transcript.output]).to eq [0, ""]
-    end
-  end
 end

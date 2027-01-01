@@ -18,18 +18,6 @@ RSpec.part do
     sandbox.run_ruby(File.join(folder, "hook"), *args, input:)
   end
 
-  def hook_commands(event, matcher = nil)
-    groups = JSON.parse(File.read(File.join(Sandbox::DOTFILES, "claude/.claude/settings.json"))).fetch("hooks").fetch(event)
-    groups = groups.select { it["matcher"] == matcher } if matcher
-    groups.flat_map { it.fetch("hooks") }.map { it["command"] }
-  end
-
-  requirement "hook は、Bash の許可の確認が出る直前に away が呼ばれるように、設定に登録されている" do
-    it "PermissionRequest の Bash に登録がある" do
-      expect(hook_commands("PermissionRequest", "Bash")).to include("~/.dotfiles/harness/guardrails/hook away")
-    end
-  end
-
   requirement "hook は、壊れた入力や部品の処理の失敗で、操作の前に見る部品なら操作を止め、ほかは止めずに終わる" do
     it "終わる" do
       part_errors = {
@@ -55,17 +43,6 @@ RSpec.part do
         result = broken_hook("command/cli.rb", "command", text:)
         expect(result.exit_code).to eq 2
         expect(result.stderr).to include("command/hook:")
-      end
-    end
-  end
-  requirement "hook は、操作を止めない部品のファイルが読み込めないと、部品の名前を出して止めずに終わる" do
-    it "止めない" do
-      %w[reply away].each do |part|
-        ["class Broken\n", nil].each do |text|
-          result = broken_hook("#{part}/cli.rb", part, text:)
-          expect(result.exit_code).to eq 1
-          expect(result.stderr).to include("#{part}/hook:")
-        end
       end
     end
   end

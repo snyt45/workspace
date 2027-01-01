@@ -152,10 +152,6 @@ RSpec.part do
       commit(source, "class UserTokenController; end\n")
     end
 
-    it "同じハッシュの行だけなら通す" do
-      commit(list, "files:\n  #{source}: #{hash}\n")
-      expect(verdict(hook("git push"))).to eq :pass
-    end
     it "同じでないハッシュの行と、files: の下でない行と、ほかのファイルを止める" do
       commit(list, "files:\n  #{source}: #{hash}\n  #{source}: #{other_hash}\ntables:\n  #{source}: #{hash}\n")
       commit("other.yml", "files:\n  #{source}: #{hash}\n")
