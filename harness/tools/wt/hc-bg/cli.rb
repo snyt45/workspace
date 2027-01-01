@@ -1,6 +1,6 @@
 require_relative "../../lib/hc"
 require_relative "background_terminals"
-require_relative "failure"
+require_relative "../../lib/failure"
 require_relative "url_wait"
 
 module HcBg

@@ -1,4 +1,4 @@
-require_relative "failure"
+require_relative "../lib/failure"
 require_relative "say"
 
 module Wt

@@ -1,5 +1,5 @@
 require_relative "../../../tools/lib/repo"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 
 module CloseWorker
   class Folder

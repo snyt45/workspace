@@ -1,6 +1,6 @@
 require "fileutils"
 require_relative "../lib/worktree_list"
-require_relative "failure"
+require_relative "../lib/failure"
 require_relative "say"
 require_relative "git"
 require_relative "worktree"

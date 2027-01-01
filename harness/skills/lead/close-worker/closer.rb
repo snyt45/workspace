@@ -1,7 +1,7 @@
 require_relative "../../../tools/gate/work"
 require_relative "../../../tools/lib/hc"
 require_relative "../../../tools/lib/plan_list_format"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 require_relative "folder"
 require_relative "worker"
 

@@ -1,6 +1,6 @@
 require "json"
 require "open3"
-require_relative "failure"
+require_relative "../../lib/failure"
 
 module PortlessSwitch
   module Portless

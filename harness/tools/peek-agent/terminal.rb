@@ -1,5 +1,6 @@
+require_relative "../lib/failure"
 require_relative "../lib/hc"
-require_relative "failed"
+require_relative "../lib/herdr_app"
 
 module PeekAgent
   Terminal = Data.define(:address, :hc_name, :name, :status, :status_ms, :status_msg, :title, :space, :role) do
@@ -15,12 +16,12 @@ module PeekAgent
       summaries = Hc.json("ls", "--json").fetch("terminals").select { shown?(it) }
       # 理由: hc ls の要約には札の name と title が無いので、1つずつ hc get で読む
       terminals = summaries.map { terminal_of(it.merge(detail_of(it))) }
-      raise Failed, "no live terminal to look at" if terminals.empty?
+      raise Failure, "no live terminal to look at" if terminals.empty?
       leads_first(terminals)
     end
 
     def find(query)
-      live.find { [it.address, it.hc_name, it.name].include?(query) } || raise(Failed, "no live terminal called #{query}")
+      live.find { [it.address, it.hc_name, it.name].include?(query) } || raise(Failure, "no live terminal called #{query}")
     end
 
     private
@@ -42,9 +43,8 @@ module PeekAgent
 
     # where は "<space> / <タブ名>"。space はリポジトリのフォルダ名など
     def role_of(tab)
-      case tab
-      when "lead" then "lead"
-      when /\Aworkers\b/ then "worker"
+      if HerdrApp.lead_tab?(tab) then "lead"
+      elsif HerdrApp.worker_tab?(tab) then "worker"
       else "-"
       end
     end

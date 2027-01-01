@@ -1,5 +1,5 @@
 require "open3"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 
 module StartWorker
   class Naming

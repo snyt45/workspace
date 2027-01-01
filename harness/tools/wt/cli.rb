@@ -1,5 +1,5 @@
 require_relative "commands"
-require_relative "failure"
+require_relative "../lib/failure"
 require_relative "say"
 require_relative "repository"
 

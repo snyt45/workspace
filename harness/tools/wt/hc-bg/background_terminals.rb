@@ -1,6 +1,6 @@
 require_relative "../../lib/hc"
 require_relative "../../lib/repo"
-require_relative "failure"
+require_relative "../../lib/failure"
 
 module HcBg
   class BackgroundTerminals

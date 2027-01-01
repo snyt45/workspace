@@ -1,5 +1,5 @@
 require_relative "../../../tools/lib/hc"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 
 module StartWorker
   class Waiter

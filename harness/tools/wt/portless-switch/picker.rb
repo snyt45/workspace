@@ -1,7 +1,8 @@
 require "open3"
-require_relative "failure"
 
 module PortlessSwitch
+  Cancelled = Class.new(StandardError)
+
   class Picker
     FZF_OPTIONS = ["--height=~50%", "--reverse", "--header-first", "--info=hidden", "--no-separator"]
 

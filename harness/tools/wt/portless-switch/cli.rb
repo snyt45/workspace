@@ -1,4 +1,5 @@
-require_relative "failure"
+require_relative "../../lib/failure"
+require_relative "picker"
 require_relative "switcher"
 
 module PortlessSwitch

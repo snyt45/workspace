@@ -1,10 +1,12 @@
+require_relative "../../../tools/lib/failure"
+require_relative "../../../tools/lib/herdr_app"
 require_relative "../start-worker/herdr"
 module LeadStart
   class Herdr < StartWorker::Herdr
     # 理由: サイドバーは、一番左のタブの最初の端末の場所で、space の名前と親子を決める。作業者のタブが左に来ると、worktree の space が入れ子にならない
     def move_own_tab(space)
       tab = space["tabs"].find { it["terminals"].any? { |terminal| terminal["terminal"] == @own_terminal } }
-      run("tab.rename", "--id", tab["id"], "--name", "lead")
+      run("tab.rename", "--id", tab["id"], "--name", HerdrApp::LEAD_TAB)
       run("tab.move", "--id", tab["id"], "--index", "1")
     end
   end
@@ -26,7 +28,7 @@ module LeadStart
     def tab_problem(space)
       @herdr.move_own_tab(space)
       nil
-    rescue StartWorker::Failure, SystemCallError => e
+    rescue Failure, SystemCallError => e
       e.message
     end
 

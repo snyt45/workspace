@@ -1,8 +1,9 @@
 require "open3"
 require_relative "../lib/fzf_list"
-require_relative "failed"
 
 module PeekAgent
+  Cancelled = Class.new(StandardError)
+
   class Picker
     include FzfList
 

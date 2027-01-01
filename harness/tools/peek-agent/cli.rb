@@ -1,5 +1,5 @@
+require_relative "../lib/failure"
 require_relative "../lib/hc"
-require_relative "failed"
 require_relative "picker"
 require_relative "terminal"
 require_relative "viewer"
@@ -30,7 +30,7 @@ module PeekAgent
       show(chosen_terminal)
     rescue Cancelled
       1
-    rescue Failed, Hc::Failed => e
+    rescue Failure, Hc::Failed => e
       warn "peek-agent: #{e.message}"
       1
     end
@@ -45,7 +45,7 @@ module PeekAgent
     end
 
     def check_arguments
-      raise Failed, USAGE_LINE unless @args.size <= 1 && !@args.first.to_s.start_with?("-")
+      raise Failure, USAGE_LINE unless @args.size <= 1 && !@args.first.to_s.start_with?("-")
     end
 
     def chosen_terminal = @args.first ? @terminals.find(@args.first) : Picker.new(@terminals.live).call

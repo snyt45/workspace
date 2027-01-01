@@ -1,6 +1,6 @@
 require "json"
 require "fileutils"
-require_relative "failure"
+require_relative "../lib/failure"
 require_relative "say"
 require_relative "herdr"
 require_relative "port"

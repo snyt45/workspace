@@ -1,6 +1,6 @@
 require "optparse"
 require_relative "../../../tools/lib/hc"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 require_relative "rules"
 require_relative "starter"
 

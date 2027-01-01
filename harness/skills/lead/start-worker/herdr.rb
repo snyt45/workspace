@@ -1,7 +1,8 @@
 require "json"
 require "open3"
+require_relative "../../../tools/lib/herdr_app"
 require_relative "../../../tools/lib/hc"
-require_relative "failure"
+require_relative "../../../tools/lib/failure"
 
 module StartWorker
   class Herdr
@@ -12,7 +13,7 @@ module StartWorker
     end
 
     def find_own_space
-      spaces.each do |space|
+      HerdrApp.spaces.each do |space|
         space["tabs"].each do |tab|
           tab["terminals"].each { |terminal| return [space, terminal["pane"]] if terminal["terminal"] == @own_terminal }
         end
@@ -21,7 +22,7 @@ module StartWorker
     end
 
     def workers_in(space)
-      tab = space["tabs"].find { it["name"].start_with?("workers") }
+      tab = space["tabs"].find { HerdrApp.worker_tab?(it["name"]) }
       return [] unless tab
       terminals = tab["terminals"].map do |terminal|
         detail = Hc.json("get", terminal["terminal"], "--json")
@@ -34,7 +35,7 @@ module StartWorker
 
     def start(space, workers, argv)
       if workers.empty?
-        reply = run("tab.new", "--space", space["id"], "--name", "workers #{space["name"]}", "--argv", argv, "--focus", "false")
+        reply = run("tab.new", "--space", space["id"], "--name", HerdrApp.worker_tab_name(space["name"]), "--argv", argv, "--focus", "false")
       else
         beside, direction = SPLIT_TARGETS.fetch(workers.size)
         reply = run("pane.split", "--pane", workers[beside][:pane], "--direction", direction, "--argv", argv)
@@ -48,16 +49,8 @@ module StartWorker
 
     private
 
-    def spaces
-      output, status = Open3.capture2("herdr-app", "ls")
-      raise Failure, "herdr-app ls failed" unless status.success?
-      listing = JSON.parse(output)
-      raise Failure, "herdr-app ls has no spaces. Restart herdr-app and try again" unless listing
-      listing.fetch("spaces")
-    end
-
     def pane_of(terminal)
-      found = spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
+      found = HerdrApp.spaces.flat_map { it["tabs"] }.flat_map { it["terminals"] }.find { it["terminal"] == terminal }
       raise Failure, "started #{terminal}, but its pane is not in herdr-app ls. #{terminal} is left running" unless found&.dig("pane")
       found["pane"]
     end
