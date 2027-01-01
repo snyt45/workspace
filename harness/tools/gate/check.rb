@@ -148,7 +148,8 @@ class Gate::Check
   def review_row(reviewing)
     @review = reviewing.value
     return @screen.failed("review", *@review.required_lines) unless @review.passed?
-    @screen.rows("review", "✓ pass", *@review.optional_lines.map { it.gsub(/\s*[\r\n]\s*/, " ") })
+    optional = @review.optional_lines.size
+    @screen.rows("review", optional.zero? ? "✓ pass" : "✓ pass · #{optional} optional")
   rescue AskAi::Error => e
     @screen.failed("review", "review could not run: #{e.message}")
   end

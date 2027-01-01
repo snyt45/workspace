@@ -67,7 +67,11 @@ description: リードとして働く。頼まれたことを作業に分け、�
 
 - 動きの表: 場面ごとの結果。実際に呼んだ返事を貼る
 - 読む順: `ファイル:行` と、そこで分かる事を1行
-- 直さなかった指摘と理由
+- 直さなかった指摘と理由。`gate check` の画面には件数だけが出るので、コミットの後に、作業の場所で次を打って読む。前に見せてからコミットが2つ以上ある時は、`HEAD` を替えてコミットごとに打つ。検査の全部の回の任意の指摘が出るので、今のコードと照らし、後の回で直った物は外す
+
+  ```bash
+  jq -r --arg commit "$(git rev-parse HEAD)" 'select(.commit == $commit) | .attempts[] | .findings[]? as $f | .decisions[] | select(.finding == $f.id and .required == false) | "\($f.file):\($f.line) \($f.text)（\(.reason)）"' "$(git rev-parse --git-common-dir)/gate/log.jsonl"
+  ```
 - 見方: 作業の worktree の nvim で `:ReviewStart`、`,m`（行にコメント）、`,s`（まとめて送る）
 - 機械で確かめていない所
 
