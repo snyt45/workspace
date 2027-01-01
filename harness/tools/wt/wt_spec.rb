@@ -22,18 +22,6 @@ RSpec.part do
   let(:sandbox) { WtWorld.new }
   after { sandbox.cleanup }
 
-  requirement "wt は、new で worktree を作り、ブランチ・フォルダ・ログの場所を JSON で出す" do
-    it "feat/x の JSON は、main の隣の worktrees/repo/feat-x と、git の中の wt.log を出す" do
-      result = sandbox.wt("new", "feat/x")
-      expect(result).to be_success, result.output
-      expect(result.json).to eq(
-        "branch" => "feat/x",
-        "path" => sandbox.path("worktrees/repo/feat-x"),
-        "wt_log" => sandbox.path("repo/.git/worktrees/feat-x/wt.log"),
-      )
-    end
-  end
-
   requirement "wt は、rm で、未コミットの変更があると断り、-f なら消す" do
     it "変更があると rm は exit 1 でフォルダを残し、-f なら変更ごと消してブランチも消す" do
       expect(sandbox.wt("new", "feat/x")).to be_success

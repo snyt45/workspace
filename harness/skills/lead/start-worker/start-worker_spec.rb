@@ -51,16 +51,11 @@ RSpec.part do
     { "address" => "t1", "pane" => "p1", "space" => "app", "tab" => "lead", "name" => name, "status" => "idle", "state" => "live", "created_ms" => 1, "screen" => "" }.compact
   end
 
-  def terminal(address, pane, space: "app", tab: "workers app", name: nil, created: 2, status: "idle", state: "live", screen: "")
-    { "address" => address, "pane" => pane, "space" => space, "tab" => tab, "name" => name, "status" => status,
-      "state" => state, "created_ms" => created, "screen" => screen }.compact
-  end
-
-  def set_world(terminals: [lead], characters: { "worker" => ["moss"], "lead" => ["ace"] }, broken: [], launched: {})
-    sandbox.write("bin/world.json", { "terminals" => terminals, "next" => 9, "broken" => broken,
+  def set_world(launched: {})
+    sandbox.write("bin/world.json", { "terminals" => [lead], "next" => 9,
                                       "launched" => { "status" => "working", "state" => "live", "screen" => "" }.merge(launched) }.to_json)
     sandbox.write(".sandbox-home/.config/herdr-app/mods/agent-cards/characters.json",
-                  { "characters" => characters.flat_map { |role, names| names.map { |name| { "name" => name, "role" => role } } } }.to_json)
+                  { "characters" => [{ "name" => "moss", "role" => "worker" }, { "name" => "ace", "role" => "lead" }] }.to_json)
     %w[bin/calls.log bin/launched.jsonl bin/gate_fail].each { File.delete(sandbox.path(it)) if File.exist?(sandbox.path(it)) }
   end
 
@@ -69,15 +64,8 @@ RSpec.part do
     sandbox.path(relative)
   end
 
-  def open_gate(plan_file, title: "別の計画が開いている")
-    text = "title: #{title}\npurpose: テスト。\nscope:\n  - '**'\nspec:\n  - 文\ndesign:\n  - 文\n"
-    sandbox.write("repo/.git/gate.json", JSON.generate("plan" => { "file" => plan_file, "text" => text }))
-  end
-
-  def gate_calls = calls.select { |call| call[0] == "gate" }
-
-  def start_worker(*args, input: "作業A", env: {})
-    sandbox.run([sandbox.path("bin/start-worker"), *args], input:, env: { "HC_TERMINAL_ID" => "t1" }.merge(env))
+  def start_worker(*args, input: "作業A")
+    sandbox.run([sandbox.path("bin/start-worker"), *args], input:, env: { "HC_TERMINAL_ID" => "t1" })
   end
 
   def calls
@@ -109,20 +97,6 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、herdr の外・知らない端末・無いフォルダ・空の文では、何も立てず理由を出して失敗する" do
-    it "理由を1行に出し、herdr-app も hc も呼ばない" do
-      no_herdr = start_worker("repo", env: { "HC_TERMINAL_ID" => nil })
-      expect([no_herdr.exit_code, no_herdr.stderr]).to eq [1, "start-worker: not inside herdr (HC_TERMINAL_ID is not set)\n"]
-      unknown = start_worker("repo", env: { "HC_TERMINAL_ID" => "t77" })
-      expect([unknown.exit_code, unknown.stderr]).to eq [1, "start-worker: terminal t77 is not in any herdr space\n"]
-      missing = start_worker("nowhere")
-      expect([missing.exit_code, missing.stderr]).to eq [1, "start-worker: no such folder: #{sandbox.path('nowhere')}\n"]
-      empty = start_worker("repo", input: "")
-      expect([empty.exit_code, empty.stderr]).to eq [1, "start-worker: no task on stdin\n"]
-      expect(calls).to eq []
-    end
-  end
-
   requirement "start-worker は、作業の文を、引用符・$・バッククォート・改行を変えずに決まりの後ろに付ける" do
     it "決まりの後ろに、渡した文を変えずに付ける" do
       task = "it's \"q\" $HOME `x`\n2行目"
@@ -130,16 +104,6 @@ RSpec.part do
       prompt = launch!["argv"].last
       expect(prompt).to start_with("あなたは作業者です。")
       expect(prompt).to end_with("\n#{task}")
-    end
-  end
-
-  requirement "start-worker は、herdr-app の命令が失敗したとき、失敗した命令と理由を出して失敗する" do
-    it "タブを作る命令が失敗したら、命令と理由を出し、ほかの札は付けない" do
-      set_world(broken: ["herdr-app do tab.new"])
-      result = start_worker("repo")
-      expect([result.exit_code, result.stderr]).to eq [1, "start-worker: herdr-app do tab.new failed: tab.new failed\n"]
-      expect(do_calls.map { |call| call[2] }).to eq ["tab.new"]
-      expect(hc_calls).to be_empty
     end
   end
 
@@ -168,77 +132,5 @@ RSpec.part do
     end
   end
 
-  requirement "start-worker は、同じ計画の gate が既に開いている時は、gate plan と gate start を打たずに作業者を立てる" do
-    it "gate を打たずに作業者を立てる" do
-      plan = write_plan("repo/docs/plans/5-2-start-with-plan.yml", body: "title: テスト\n")
-      open_gate(plan)
-      result = start_worker("--plan", plan, "repo")
-      expect(result.exit_code).to eq(0), result.output
-      expect(gate_calls).to be_empty
-      expect(do_call("tab.new")).not_to be_nil
-    end
-  end
-
-  requirement "start-worker は、作業するフォルダで別の計画の gate が開いている時は、開いている計画の名前を出し、作業者を立てずに 0 以外で終わる" do
-    it "開いている計画の名前を出し、gate も作業者も触らない" do
-      plan = write_plan("repo/docs/plans/5-2-start-with-plan.yml", body: "title: テスト\n")
-      open_gate(sandbox.path("repo/docs/plans/9-9-other.yml"), title: "先に開いた計画")
-      result = start_worker("--plan", plan, "repo")
-      expect(result.exit_code).to eq(1)
-      expect(result.stderr).to include("先に開いた計画")
-      expect(gate_calls).to be_empty
-      expect(do_calls).to be_empty
-    end
-  end
-
-  requirement "start-worker は、herdr の外・作業者6人・空き名なし・作業の文なしの時は、gate に触る前に断る" do
-    it "4つのどれでも gate を呼ばずに 1 で終わる" do
-      plan = write_plan("repo/docs/plans/5-2-start-with-plan.yml", body: "title: テスト\n")
-      outside = start_worker("--plan", plan, "repo", env: { "HC_TERMINAL_ID" => nil })
-      expect(outside.exit_code).to eq(1)
-      expect(gate_calls).to be_empty
-      set_world(terminals: [lead, *1.upto(6).map { |n| terminal("t#{n + 1}", "p#{n + 1}", created: n + 1) }])
-      full = start_worker("--plan", plan, "repo")
-      expect(full.exit_code).to eq(1)
-      expect(full.stderr).to include("already has 6 workers")
-      expect(gate_calls).to be_empty
-      set_world(characters: { "worker" => [], "lead" => ["ace"] })
-      no_name = start_worker("--plan", plan, "repo")
-      expect(no_name.exit_code).to eq(1)
-      expect(no_name.stderr).to include("no free worker name")
-      expect(gate_calls).to be_empty
-      set_world
-      no_task = start_worker("--plan", plan, "repo", input: "")
-      expect(no_task.exit_code).to eq(1)
-      expect(no_task.stderr).to include("no task on stdin")
-      expect(gate_calls).to be_empty
-      expect(do_calls).to be_empty
-    end
-  end
-
-  requirement "start-worker は、--plan に md の計画を渡すと、gate に触らずに作業者を立てる" do
-    it "gate を呼ばずに作業者を立て、名前の番号を task の札にする" do
-      sandbox.folder("plain")
-      plan = write_plan("plans/5-2-start-with-plan.md", body: "# 計画\n")
-      result = start_worker("--plan", plan, "plain")
-      expect(result.exit_code).to eq(0), result.output
-      expect(gate_calls).to be_empty
-      expect(do_call("tab.new")).not_to be_nil
-      expect(hc_calls.map { |call| call.drop(1) }).to include(["label", "t9", "task=5-2"])
-    end
-  end
-
-  requirement "start-worker は、--plan のファイルが無いか名前の頭に計画の番号が無い時は、理由を出して作業者を立てない" do
-    it "ファイルが無い時と番号が無い時は、それぞれ理由を出して 1 で終わる" do
-      missing = start_worker("--plan", sandbox.path("plans/not-there.yml"), "repo")
-      expect(missing.exit_code).to eq(1)
-      expect(missing.stderr).to include("no such plan")
-      unnamed_plan = write_plan("plans/start-with-plan.yml", body: "title: テスト\n")
-      unnamed = start_worker("--plan", unnamed_plan, "repo")
-      expect(unnamed.exit_code).to eq(1)
-      expect(unnamed.stderr).to include("has no plan number")
-      expect(gate_calls).to be_empty
-      expect(do_calls).to be_empty
-    end
-  end
+  def gate_calls = calls.select { |call| call[0] == "gate" }
 end

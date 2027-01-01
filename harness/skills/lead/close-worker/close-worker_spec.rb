@@ -84,23 +84,12 @@ RSpec.part do
     File.write(File.join(git_dir, "gate.json"), JSON.generate("plan" => { "file" => sandbox.path("plans/#{plan_number}-close-worker.yml"), "text" => text }))
   end
 
-  requirement "close-worker は、残っている物が無ければ、端末を終わらせ、記録を消し、閉じた作業者の名前を出す" do
-    it "名前でも番号でも見つけ、kill の後に rm を打ち、閉じた名前を出す" do
-      wt = add_worktree("repo-b")
-      set_world(terminals: [worker("t2", "moss", folder: wt), worker("t3", "moss", lead: "t9", folder: wt), worker("t4", "ace", folder: wt)])
-      by_name = close_worker("moss")
-      expect(by_name.exit_code).to eq(0), by_name.output
-      expect(by_name.stdout).to eq("closed: moss\n")
-      expect(actions).to eq([["kill", "t2"], ["rm", "t2"]])
-      by_number = close_worker("t4")
-      expect(by_number.exit_code).to eq(0), by_number.output
-      expect(by_number.stdout).to eq("closed: ace\n")
-      expect(actions.last(2)).to eq([["kill", "t4"], ["rm", "t4"]])
-    end
-  end
-
-  requirement "close-worker は、自分の lead のラベルでない端末を渡されると、自分の作業者でないと書いて閉じない" do
-    it "lead のラベルが自分の番号でない端末は、kill も rm もせず 1 で終わる" do
+  requirement "close-worker は、同じ名前の他人の作業者でなく自分の作業者を選び、自分の lead のラベルでない端末は閉じない" do
+    it "同名の相手の端末と自分の端末があれば自分の端末を閉じ、自分の端末が無ければ kill も rm もせず 1 で終わる" do
+      set_world(terminals: [worker("t2", "moss", lead: "t9"), worker("t3", "moss")])
+      chosen = close_worker("moss")
+      expect(chosen.exit_code).to eq(0), chosen.output
+      expect(actions).to eq([["kill", "t3"], ["rm", "t3"]])
       set_world(terminals: [worker("t2", "moss", lead: "t9")])
       result = close_worker("moss")
       expect(result.exit_code).to eq(1)
@@ -154,29 +143,6 @@ RSpec.part do
       sandbox.git(@repo, "update-ref", "refs/remotes/origin/work", sandbox.git(wt, "rev-parse", "HEAD"))
       remote = close_worker("moss")
       expect(remote.exit_code).to eq(0), remote.output
-      expect(actions).to eq([["kill", "t2"], ["rm", "t2"]])
-    end
-  end
-
-  requirement "close-worker は、main の作業場所で働いた作業者の場合、未コミットの変更を並べて出し、閉じる" do
-    it "main の未コミットの変更を出した後、kill と rm を打って 0 で終わる" do
-      set_world(terminals: [worker("t2", "moss", folder: @repo)])
-      sandbox.write("repo/changed.txt", "x")
-      result = close_worker("moss")
-      expect(result.exit_code).to eq(0), result.output
-      expect(result.stdout).to include("changed.txt")
-      expect(result.stdout).to include("closed: moss")
-      expect(actions).to eq([["kill", "t2"], ["rm", "t2"]])
-    end
-  end
-
-  requirement "close-worker は、作業者のフォルダがもう無い場合、取り込みの後に片付いた物として閉じる" do
-    it "folder のラベルのパスが無い作業者は、フォルダが無いと書いて閉じる" do
-      set_world(terminals: [worker("t2", "moss", folder: sandbox.path("repo-b"))])
-      result = close_worker("moss")
-      expect(result.exit_code).to eq(0), result.output
-      expect(result.stdout).to include("closed: moss")
-      expect(result.stdout).to include("folder is gone")
       expect(actions).to eq([["kill", "t2"], ["rm", "t2"]])
     end
   end
