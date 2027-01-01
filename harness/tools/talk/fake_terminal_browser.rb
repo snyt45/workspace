@@ -1,5 +1,5 @@
 require "rbconfig"
-require_relative "terminal_browser"
+require_relative "../lib/terminal_browser"
 
 module FakeTerminalBrowser
   module_function

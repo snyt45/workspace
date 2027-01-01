@@ -4,15 +4,11 @@ require_relative "failed"
 module Talk
   class Evidence
     LINE_NUMBERS = /:(\d+)(?:-(\d+))?\z/
-    COMMIT_WORD = /\Aコミット[ \t]+/
-    COMMIT = /\A\h{7,40}\z/
     SEPARATOR = "、"
 
-    Entry = Data.define(:written, :place, :lines, :note, :commit) do
+    Entry = Data.define(:written, :place, :lines, :note) do
       def line_text = lines && (lines.begin == lines.end ? lines.begin.to_s : "#{lines.begin}-#{lines.end}")
       def place_with_lines = lines ? "#{place}:#{line_text}" : place
-      def shown_place = commit? ? "コミット #{place}" : place_with_lines
-      def commit? = commit
     end
 
     Excerpt = Data.define(:entry, :path, :lines, :first_line, :last_line) do
@@ -89,10 +85,10 @@ module Talk
       end
 
       def missing_message(missing, kind: :evidence)
-        places = missing.map { |entry| kind == :code ? entry.shown_place : entry.place }.join(SEPARATOR)
+        places = missing.map { |entry| kind == :code ? entry.place_with_lines : entry.place }.join(SEPARATOR)
         if kind == :evidence
-          "根拠のファイルかコミットが見つかりません: #{places}\n" \
-            "根拠は、絶対パスか ~/ で始まるパスでも書けます。コミットは、今いるフォルダのリポジトリで探します"
+          "根拠のファイルが見つかりません: #{places}\n" \
+            "根拠は、絶対パスか ~/ で始まるパスでも書けます"
         else
           name = kind == :table ? "本文の表の場所" : "コードの場所"
           "#{name}のファイルが見つかりません: #{places}\n" \
@@ -111,10 +107,7 @@ module Talk
         raise Failed, too_long_message(too_long, kind:) unless too_long.empty?
       end
 
-      def found?(entry)
-        return commit?(entry.place) if entry.commit?
-        !file_path(entry.place).nil? || (!entry.lines && commit?(entry.place))
-      end
+      def found?(entry) = !file_path(entry.place).nil?
 
       def invalid_lines?(entry)
         entry.lines && (entry.lines.begin < 1 || entry.lines.end < entry.lines.begin)
@@ -126,8 +119,6 @@ module Talk
         count = read_lines(path).size
         "#{entry.place_with_lines}（#{count}行）" if [entry.lines.begin, entry.lines.end].max > count
       end
-
-      def commit?(place) = place.match?(COMMIT) && !git("rev-parse", "--verify", "--quiet", "#{place}^{commit}").empty?
 
       def top = @top ||= git("rev-parse", "--show-toplevel")
 
@@ -182,10 +173,6 @@ module Talk
       written = item.strip
       body, note = split_note(written.delete("`"))
       place_text = body.strip
-      if place_text.match?(COMMIT_WORD)
-        place = place_text.sub(COMMIT_WORD, "").strip
-        return Entry.new(written:, place:, lines: nil, note:, commit: true)
-      end
       lines = nil
       place = place_text
       if (match = place_text.match(LINE_NUMBERS))
@@ -193,7 +180,7 @@ module Talk
         place = place_text.sub(LINE_NUMBERS, "").strip
       end
       place = written if place.empty?
-      Entry.new(written:, place:, lines:, note:, commit: false)
+      Entry.new(written:, place:, lines:, note:)
     end
 
     def split_note(text)

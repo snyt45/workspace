@@ -9,7 +9,7 @@ module Talk
     HEADING = /\A###(?:[ \t]+(.*))?\z/
     ANSWER = /\A-(?: +(.*))?\z/
     OUTCOME_SEPARATOR = /(?::(?: +|\z)|：)/
-    META = { "期限" => "due", "待つ間" => "meanwhile" }
+    META = { "待つ間" => "meanwhile" }
     FIELDS = { "例" => "example", **Choice::REASON_FIELD, "前の決定" => "decided", "根拠" => "evidence", **Confirmation::FIELDS, **META }
     FIELD_LINE = /\A(#{FIELDS.keys.join('|')})[:：](.*)\z/
     UNSURE_LINE = /\A推し[:：][ \t]*未確認[。、]?(.*)\z/
@@ -94,7 +94,7 @@ module Talk
     def build(why:, recommended:, example: nil, outcomes: nil, decided: nil, evidence: nil, trouble: nil, change: nil, if_left: nil, caution: nil)
       {
         "text" => title, "why" => why, "answers" => checked_answers,
-        "due" => @fields["due"], "meanwhile" => @fields["meanwhile"], "from" => nil,
+        "meanwhile" => @fields["meanwhile"],
         "recommended" => recommended, "example" => example, "outcomes" => outcomes, "decided" => decided, "evidence" => evidence,
         "trouble" => trouble, "change" => change, "if_left" => if_left, "caution" => caution,
       }

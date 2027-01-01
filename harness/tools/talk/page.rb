@@ -1,5 +1,4 @@
 require "cgi/escape"
-require_relative "embed"
 require_relative "evidence"
 require_relative "failed"
 require_relative "markdown"
@@ -35,7 +34,7 @@ module Talk
       excerpts = evidence.map { |items| items&.excerpts }
       requests = excerpts.compact.flatten.compact.map(&:request)
       places = @place_tables ? PlaceTables.new : nil
-      rendered = Markdown.render(@body, html: embed(source), source:, evidence: requests, tables: places)
+      rendered = Markdown.render(@body, html: source, source:, evidence: requests, tables: places)
       values = {
         "{{title}}" => CGI.escapeHTML(@title),
         "{{style}}" => STYLE,
@@ -60,11 +59,6 @@ module Talk
       fragment = File.read(@html_file)
       raise Failed, "HTML のファイルが空です: #{@html_file}" if fragment.strip.empty?
       fragment
-    end
-
-    def embed(source)
-      return "" unless @html_file
-      Embed.new(File.dirname(@html_file)).call(source)
     end
 
     def html_part(fragment)

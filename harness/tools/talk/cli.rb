@@ -31,7 +31,6 @@ module Talk
       Each report is <name>.html next to <name>.json (file.html above the Markdown) and <name>.md (title,
       file.html as Markdown, report.md, questions). --question n shows only the table of question n, counted
       from 1 (0 or a question without a table shows none; without it all tables).
-      Local images read by file.html are put inside the page; a missing one is refused.
       The space needs its folder, made by hand: #{ReportStore::DEFAULT_ROOT}/<space name>/ (TALK_ROOT moves talk/).
       It keeps #{Inbox::KEEP} reports, removing the oldest with no unanswered question first; a report with an
       unanswered question is never removed, except --replace removes the newest earlier report of the work even
@@ -57,7 +56,7 @@ module Talk
         - 答え: この答えを選ぶと例がどう変わるか（最初の「: 」か「：」で分ける）
         推す理由: 先頭の答えを推す理由（#{Choice::REASON_WIDTH}字まで）
         前の決定: この答えに関わる、前に決めた事。無ければ「無し」
-        根拠: ファイルかコミットを「、」で区切る。後ろの行の番号（:12、:12-30）は付けてよい
+        根拠: ファイルを「、」で区切る。後ろの行の番号（:12、:12-30）は付けてよい
               行の番号の後ろに「（文）」を付けると、文を場所より先に出す（文の中の「、」では区切らない）
               行の番号のあるファイルが1つでもあれば、「根拠 3件」のように件数だけを見出しに書いた閉じた開閉1つに
               まとめ、開くと文・場所・前後3行の色付きのコードを上から順に並べる。1つも無ければ書かれた文字のまま
@@ -71,7 +70,7 @@ module Talk
         確認の質問に、欄の名前の無い文、答えの後ろの結果、案を選ぶ質問の欄がある
         質問が2つ以上ある
         案を選ぶ質問に、例・答えごとの結果・推す理由・前の決定・根拠のどれかが無い
-        根拠に、見つからないファイルかコミットがある（見つからない場所を全部書き、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探す）
+        根拠に、見つからないファイルがある（見つからない場所を全部書き、今いるフォルダ、そのリポジトリの一番上、絶対パス、~/ で探す）
         根拠の行の番号が、ファイルの行の数を超えている（場所とファイルの行の数を書く）
         「推し: 未確認。」の後が空、または「推す理由:」と両方ある
         案を選ぶ質問に、欄の名前の無い文の行がある（「例:」か本文へ移す）

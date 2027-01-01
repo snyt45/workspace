@@ -70,7 +70,7 @@ RSpec.part do
              "推す理由: 列を足さずに済む", "前の決定: 12-27 に許可で持つと決めた", "根拠: #{evidence}")
   end
 
-  requirement "根拠のファイルとコミットを確かめ、talk は、全部見つかれば書き、1つでも無ければ断る" do
+  requirement "根拠のファイルを確かめ、talk は、全部見つかれば書き、1つでも無ければ断る" do
     def repository
       folder = sandbox.git_repository("repo")
       sandbox.write("repo/app/model.rb", "a = 1\nb = 2\nc = 3\n")
@@ -85,18 +85,17 @@ RSpec.part do
       sandbox.run([talk_bin], env: { "TALK_ROOT" => root, "HC_TERMINAL_ID" => "T-lead" }, input: markdown, chdir:)
     end
 
-    it "打ったフォルダ、リポジトリの一番上、~/、コミットのどれかで見つかり、全部あれば書く" do
+    it "打ったフォルダ、リポジトリの一番上、~/ のどれかで見つかり、全部あれば書く" do
       folder = repository
-      head = sandbox.git(folder, "rev-parse", "--short", "HEAD")
       File.write(File.join(Dir.home, "memo"), "")
-      ["x:1", "app/model.rb:1-3", "~/memo", "コミット `#{head}`", "x:1、app/model.rb:1"].each do |evidence|
+      ["x:1", "app/model.rb:1-3", "~/memo", "x:1、app/model.rb:1"].each do |evidence|
         expect(judged(evidence, chdir: File.join(folder, "app/deep")).stderr).to eq(""), evidence
       end
     end
 
-    it "無いファイルと無いコミットと行の数より後ろの行を渡すと、その場所を出して何も書かない" do
+    it "無いファイルと行の数より後ろの行を渡すと、その場所を出して何も書かない" do
       folder = repository
-      [["no/such/file.rb:1", "no/such/file.rb"], ["コミット `0123456789abcdef`", "0123456789abcdef"], ["app/model.rb:1-9", "app/model.rb:1-9"]].each do |evidence, place|
+      [["no/such/file.rb:1", "no/such/file.rb"], ["app/model.rb:1-9", "app/model.rb:1-9"]].each do |evidence, place|
         result = judged(evidence, chdir: folder)
         expect([result.exit_code, result.stdout]).to eq [1, ""]
         expect(result.stderr).to include(place)

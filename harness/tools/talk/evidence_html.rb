@@ -35,12 +35,12 @@ module Talk
 
     def note_html(note, entry)
       return unless note
-      return if entry.shown_place == entry.written.delete("`")
+      return if entry.place_with_lines == entry.written.delete("`")
       "<p>#{escape(note)}</p>"
     end
 
     def path_html(entry)
-      %(<p class="path">#{escape(entry.shown_place)}</p>)
+      %(<p class="path">#{escape(entry.place_with_lines)}</p>)
     end
 
     def code_html(shown)

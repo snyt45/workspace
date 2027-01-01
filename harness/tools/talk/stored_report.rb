@@ -31,9 +31,9 @@ module Talk
 
     def unanswered?
       questions = fields.fetch("questions", [])
-      return questions.any? { !it["from"] } if replies.empty?
+      return questions.any? if replies.empty?
       open = replies.last.fetch("open", [])
-      questions.each.with_index(1).any? { |question, number| !question["from"] && open.include?(number) }
+      questions.each_index.any? { |index| open.include?(index + 1) }
     end
 
     def replies = File.exist?(replies_file) ? JSON.parse(File.read(replies_file)) : []
@@ -50,7 +50,7 @@ module Talk
     end
 
     def remove
-      FileUtils.rm_f([path, replies_file, page_file, text_file, in_folder(beside("comments.json"))])
+      FileUtils.rm_f([path, replies_file, page_file, text_file])
     end
 
     private

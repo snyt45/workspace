@@ -2,7 +2,7 @@ require "timeout"
 require_relative "../../test/spec_helper"
 require_relative "../../test/sandbox"
 require_relative "browser"
-require_relative "../lib/fake_terminal_browser"
+require_relative "fake_terminal_browser"
 
 RSpec.part do
   let(:sandbox) { Sandbox.new }
