@@ -2,11 +2,9 @@ require_relative "../lib/git_command"
 require_relative "../lib/result"
 require_relative "../../tools/gate/work"
 require_relative "approved_push"
-require_relative "push_question"
 
 module Commit
   class Cli
-
     GATE_STEPS = "This repository commits through gate: review the plan with gate plan, open it with gate start, verify with gate check, commit with gate ok"
 
     def initialize(hook)
@@ -17,16 +15,11 @@ module Commit
       reason = commit_reason
       return Guardrails::Result.stop(reason) if reason
 
-      question = combined_question
+      question = approved_question
       question ? Guardrails::Result.ask(question) : Guardrails::Result.none
     end
 
     private
-
-    def combined_question
-      parts = [push_question, approved_question].compact
-      parts.empty? ? nil : parts.join("\n")
-    end
 
     def approved_question
       questions = actions.select { GitCommand::SENDING.include?(it.kind) }.filter_map { ApprovedPush.new(it).question }
@@ -41,10 +34,6 @@ module Commit
         return GATE_STEPS if Gate::Dotgate.in?(repo.dir)
       end
       nil
-    end
-
-    def push_question
-      actions.select { it.kind == :push }.filter_map { PushQuestion.new(it).question }.first
     end
 
     def actions = @actions ||= GitCommand.new(tool_input[:command].to_s, cwd).actions

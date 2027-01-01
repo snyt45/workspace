@@ -89,6 +89,7 @@
     ],
     "ask": [
       "Bash(git push *)",
+      "Bash(git -C * push *)",
       "Bash(git pull *)",
       "Bash(git reset *)",
       "Bash(gh stack push *)",

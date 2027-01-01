@@ -5,12 +5,11 @@ require_relative "../../tools/lib/repo"
 require_relative "../lib/git_command"
 require_relative "../lib/push"
 require_relative "../lib/push_range"
-require_relative "commit_lines"
 
 module Commit
   class ApprovedPush
-    include CommitLines
     Unreadable = Class.new(StandardError)
+    COMMITS_SHOWN = 10
 
     def initialize(action)
       @action = action
@@ -38,6 +37,11 @@ module Commit
     end
 
     private
+
+    def commit_lines(commits)
+      hidden = commits.drop(COMMITS_SHOWN).size
+      commits.first(COMMITS_SHOWN).map { "- #{it}" } + (hidden.zero? ? [] : ["and #{hidden} more"])
+    end
 
     def before_push_allowed?
       Gate::Dotgate.new(main_worktree).before_push_steps.empty?
