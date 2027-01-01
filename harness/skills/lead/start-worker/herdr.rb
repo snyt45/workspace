@@ -50,6 +50,7 @@ module StartWorker
     end
 
     def rename_pane(name, pane) = run_ok?("pane.rename", "--pane", pane, "--name", name)
+    def rename_tab(name, tab) = run("tab.rename", "--id", tab, "--name", name)
     def close_pane(pane) = run("pane.close", "--pane", pane)
 
     private

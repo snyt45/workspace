@@ -15,7 +15,7 @@ module Handoff
       "/lead <path> を読んで引き継いでください" as its first task.
       When the new lead marks its terminal with the handoff label, it moves the workers' lead label to the new lead,
       tells the workers the new contact and to send again any report still unanswered, closes the idle shells
-      in your tab, and closes your pane last.
+      in your tab, renames the tab to "old lead" when other panes stay in it, and closes your pane last.
       It waits up to 5 minutes: run it with a Bash timeout over 300 seconds (for example 360000 ms).
       If no reply arrives, it changes nothing, prints the new lead's number and the end of its screen, and exits 1.
     TEXT

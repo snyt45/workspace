@@ -15,6 +15,7 @@ module Handoff
     HANDOFF_DIR = "~/.cache/lead-handoff"
     WAIT_SECONDS = 300
     POLL_SECONDS = 0.2
+    OLD_LEAD_TAB = "old lead"
     IDLE_SHELL = ["/bin/zsh -l"].freeze
 
     def initialize(text, own_terminal:, cxgo:)
@@ -36,7 +37,7 @@ module Handoff
       terminal, = start_lead(space, name, folder, agent, path)
       wait_for_reply(name, terminal)
       hand_over(name, terminal)
-      close_idle_shells(space)
+      leave_old_tab(@herdr.own_tab(@herdr.find_own_space.first))
       @herdr.close_pane(own_pane)
     end
 
@@ -112,13 +113,11 @@ module Handoff
       end
     end
 
-    def close_idle_shells(space)
-      tab = @herdr.own_tab(space)
-      return unless tab
-      tab["terminals"].each do |terminal|
-        next if terminal["terminal"] == @own_terminal
-        @herdr.close_pane(terminal["pane"]) if idle_shell?(terminal["terminal"])
-      end
+    def leave_old_tab(tab)
+      others = tab["terminals"].reject { it["terminal"] == @own_terminal }
+      idle, staying = others.partition { idle_shell?(it["terminal"]) }
+      idle.each { @herdr.close_pane(it["pane"]) }
+      @herdr.rename_tab(OLD_LEAD_TAB, tab["id"]) if staying.any?
     end
 
     def idle_shell?(terminal)
