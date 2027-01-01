@@ -8,9 +8,10 @@ module Talk
     NAME_WIDTH = 12
     FORMS = "「新しい作業: 名前」か「作業: 名前」"
 
-    def initialize(line, known:)
+    def initialize(line, known:, allow_existing: false)
       @match = line.to_s.match(LINE)
       @known = known
+      @allow_existing = allow_existing
     end
 
     def to_h
@@ -23,7 +24,8 @@ module Talk
     def new_name
       refuse("作業の名前がありません。「新しい作業: 名前」の形で書いてください") if name.empty?
       refuse_long
-      refuse("作業「#{name}」はもうあります。「作業: #{name}」で書いてください") if found
+      return found if found && @allow_existing
+      raise DuplicateWork, "作業「#{name}」はもうあります。「作業: #{name}」で書いてください" if found
       name
     end
 

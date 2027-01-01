@@ -28,6 +28,8 @@ module Talk
     end
 
     def work_name = fields["topic"] || fields["title"]
+    def title = fields["title"]
+    def html? = fields["html"] == true
 
     def unanswered?
       questions = fields.fetch("questions", [])

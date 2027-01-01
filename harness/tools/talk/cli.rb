@@ -1,6 +1,7 @@
 require_relative "browser"
 require_relative "choice"
 require_relative "failed"
+require_relative "from_reply"
 require_relative "inbox"
 require_relative "page"
 require_relative "question"
@@ -19,6 +20,7 @@ module Talk
       talk - 報告と質問を、この herdr space の報告の窓に書く
       usage:
         talk < report.md               報告を書き、パスを出す
+        talk --from-reply < report.md  返事の報告を、同じ作業の一番新しい報告と比べて書く（前が HTML で返事が無ければ何も書かない）
         talk --html file.html < report.md   画面の Markdown の上に file.html を載せる
         talk --replace < report.md     書いた後、同じ作業の一番新しい前の報告を消す（前の報告にだけある未回答の質問も消えるので、要る質問は書き直す）
         talk print                     一番新しい報告の .md を出す
@@ -70,6 +72,7 @@ module Talk
       in ["turn", path, *options] then Browser.new.turn(ShownReport.new(path).url(question_number(options)))
       in ["answered", *] then write_answer
       in ["print"] then puts ShownReport.new(open_inbox.newest_report).markdown
+      in ["--from-reply"] then write_from_reply
       else write_report
       end
       0
@@ -97,9 +100,21 @@ module Talk
       raise Failed, "usage: talk [--replace] [--html file.html] < report.md (talk --help)" unless options && !@input.tty?
       inbox = open_inbox
       report = Report.new(@input.read, work_names: inbox.work_names).to_h
-      page = Page.new(title: report["title"], body: report["body"], html_file: options.html_file, questions: report["questions"]).render
+      write_inbox(inbox, report, html_file: options.html_file, replace: options.replace)
+    end
+
+    def write_from_reply
+      raise Failed, "usage: talk --from-reply < report.md (talk --help)" if @input.tty?
+      inbox = open_inbox
+      result = FromReply.new(@input.read, inbox:).call
+      write_inbox(inbox, result.report, html_file: nil, replace: result.replace) if result
+    end
+
+    def write_inbox(inbox, report, html_file:, replace:)
+      report = report.merge("html" => !html_file.nil?)
+      page = Page.new(title: report["title"], body: report["body"], html_file:, questions: report["questions"]).render
       text = ReportText.new(report, html_markdown: page.source_markdown).to_s
-      written = inbox.write(report, page: page.html, text:, replace: options.replace)
+      written = inbox.write(report, page: page.html, text:, replace:)
       warn "talk: #{written.notice}" if written.notice
       puts written.path
     end

@@ -32,6 +32,13 @@ module Talk
 
     def newest_report = (reports.last or raise Failed, "space の置き場に報告がありません").path
 
+    def reply_action(report)
+      previous = reports_of(report["topic"]).last
+      return :new unless previous && previous.title.to_s.strip == report["title"].to_s.strip
+      return :new if previous.replies.any?
+      previous.html? ? :skip : :replace
+    end
+
     def write(report, page:, text:, replace: false)
       previous = replace ? replace_target(report) : nil
       written = create(report, page, text)

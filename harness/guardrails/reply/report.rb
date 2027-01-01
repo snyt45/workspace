@@ -1,20 +1,18 @@
 require_relative "talk_command"
 require_relative "transcript"
+require_relative "writer"
 require_relative "../../tools/lib/hc"
 require_relative "../../tools/lib/report_store"
+require_relative "../../tools/talk/report"
+require_relative "../../tools/talk/work_line"
 
 module Reply
   class Report
     QUESTION_ENDINGS = %w[？ か。].freeze
     LEAD_TAB = "lead"
     QUESTION_LINE = "返事の最後の行が「？」か「か。」で終わる"
-    MISSING_TITLE = "返事に、書いた報告の題が無い"
-    MISSING_BODY = "返事に、書いた報告の全文が無い"
-    EXAMPLE_LINES = 3
-    DETAILS_START = "<details>"
-    DETAILS_END = "</details>"
-    DECORATION = /[[:space:]#*_`|>~+\-\\]/
-    ORDERED_MARKER = /\A[[:space:]]*\d+[.)][[:space:]]+/
+    TITLE_LINE = /\A# \S/
+    WORK_LINE = Talk::WorkLine::LINE
 
     Failure = Data.define(:reasons)
 
@@ -24,125 +22,74 @@ module Reply
     end
 
     def call
-      return nil unless lead_in_talk_space?
+      space = lead_space
+      return nil unless space
+      return nil if talk_written?
 
-      reasons = talk_written? ? report_reasons : report_style_reasons
-      return nil if reasons.empty?
+      text = report_text
+      return question_failure unless text
 
-      Failure.new(reasons)
+      write_failure(text)
     end
 
     private
 
-    def report_style_reasons
-      visible_lines.last&.end_with?(*QUESTION_ENDINGS) ? [QUESTION_LINE] : []
+    def question_failure
+      reasons = visible_lines.last&.end_with?(*QUESTION_ENDINGS) ? [QUESTION_LINE] : []
+      reasons.empty? ? nil : Failure.new(reasons)
     end
 
-    def report_reasons = report_paths.flat_map { |path| reasons_for(path) }
-
-    def reasons_for(path)
-      lines = text_lines(path)
-      return title_reasons(path) if lines.nil?
-
-      missing = missing_lines(lines)
-      missing.empty? ? [] : [missing_body_reason(path, missing)]
+    def write_failure(text)
+      reason = Writer.new.call(text)
+      reason ? Failure.new([reason]) : nil
     end
 
-    def title_reasons(path)
-      title = title_of(path)
-      title.nil? || @reply.include?(title) ? [] : ["#{MISSING_TITLE}（#{title}）"]
-    end
-
-    def text_lines(path)
-      lines_outside_details(File.read(ReportStore.beside(path, "md"), encoding: "UTF-8"))
-    rescue SystemCallError, ArgumentError
+    def report_text
+      lines = @reply.lines
+      outside = outside_code(lines)
+      lines.each_with_index do |line, index|
+        next unless outside[index] && line.match?(TITLE_LINE)
+        work_index = (index + 1...lines.size).find { !Text.trim(lines[it]).empty? }
+        next unless work_index && outside[work_index] && WORK_LINE.match?(lines[work_index].chomp)
+        return lines[index..].join
+      end
       nil
     end
 
-    def lines_outside_details(text)
-      lines = text.lines.map { Text.trim(it) }
-      excluded = excluded_lines(details_markers(lines))
-      lines.each_with_index.filter_map { |line, index| line if !excluded[index] && !line.empty? }
-    end
-
-    def details_markers(lines)
+    def outside_code(lines)
       fence = nil
-      lines.each_with_index.filter_map do |line, index|
+      lines.map do |line|
+        trimmed = Text.trim(line)
         if fence
-          fence = nil if closes_fence?(line, fence)
-          next
-        end
-        fence = line[/\A(?:`{3,}|~{3,})/]
-        next if fence
-
-        kind = line == DETAILS_START ? :open : (:close if line == DETAILS_END)
-        [kind, index] if kind
-      end
-    end
-
-    def closes_fence?(line, fence) = line.match?(/\A#{Regexp.escape(fence[0])}{#{fence.length},}\z/)
-
-    def excluded_lines(markers)
-      excluded = {}
-      stack = []
-      markers.each do |kind, index|
-        if kind == :open
-          stack << index
-        elsif stack.any?
-          (stack.pop..index).each { |at| excluded[at] = true }
+          fence = nil if trimmed.match?(/\A#{Regexp.escape(fence[0])}{#{fence.length},}\z/)
+          false
+        elsif (mark = trimmed.match(Talk::Report::FENCE))
+          fence = mark[0]
+          false
+        else
+          true
         end
       end
-      excluded
     end
-
-    def missing_lines(lines)
-      lines.reject { |line| compact_reply.include?(compact(line)) }
-    end
-
-    def missing_body_reason(path, missing)
-      examples = missing.first(EXAMPLE_LINES).join(" / ")
-      rest = missing.size > EXAMPLE_LINES ? " ほか#{missing.size - EXAMPLE_LINES}行" : ""
-      "#{MISSING_BODY}（例: #{examples}#{rest}）。全文: #{ReportStore.beside(path, 'md')}"
-    end
-
-    def compact_reply = @compact_reply ||= @reply.lines.map { compact(it) }.join
-
-    def compact(line) = line.sub(ORDERED_MARKER, "").gsub(DECORATION, "")
 
     def visible_lines
-      @visible_lines ||= Text.new(@reply).lines_outside_code.map { Text.trim(it) }.reject { it.start_with?(">") || it.empty? }
-    end
-
-    def talk_written? = report_paths.any?
-
-    def report_paths
-      @report_paths ||= @transcript.runs_in_turn.flat_map do |run|
-        next [] unless TalkCommand.report?(run.command) && run.succeeded?
-
-        paths_in(run.output)
+      @visible_lines ||= begin
+        lines = @reply.lines
+        outside = outside_code(lines)
+        lines.each_with_index.filter_map { |line, index| Text.trim(line) if outside[index] }
+             .reject { it.start_with?(">") || it.empty? }
       end
     end
 
-    def paths_in(output)
-      output.lines.filter_map do |line|
-        path = Text.trim(line)
-        next unless path.include?("/") && !path.match?(Text::SPACE) && ReportStore::REPORT_FILE.match?(File.basename(path))
-
-        path
-      end
+    def talk_written?
+      @talk_written ||= @transcript.runs_in_turn.any? { |run| TalkCommand.report?(run.command) && run.succeeded? }
     end
 
-    def title_of(path)
-      JSON.parse(File.read(path))["title"]
-    rescue JSON::ParserError, SystemCallError
-      nil
-    end
-
-    def lead_in_talk_space?
+    def lead_space
       space, separator, tab = terminal_where.to_s.rpartition(" / ")
-      return false if separator.empty? || tab != LEAD_TAB
-
-      File.directory?(ReportStore.new.folder(space))
+      return nil if separator.empty? || tab != LEAD_TAB
+      return nil unless File.directory?(ReportStore.new.folder(space))
+      space
     end
 
     def terminal_where
@@ -158,24 +105,8 @@ module Reply
   end
 
   class Text
-    FENCE = "```"
-    LINE_BREAK = /\r\n|\n|\r/
     SPACE = /[[:space:]]/
 
     def self.trim(text) = text.sub(/\A#{SPACE}+/, "").sub(/#{SPACE}+\z/, "")
-
-    def initialize(reply)
-      @reply = reply
-    end
-
-    # 例: "a\n```\nb\n```\nc" → ["a", "c"]（コードの囲みの行と中は返さない）
-    def lines_outside_code
-      in_code = false
-      @reply.split(LINE_BREAK).reject do |line|
-        fence = self.class.trim(line).start_with?(FENCE)
-        in_code = !in_code if fence
-        fence || in_code
-      end
-    end
   end
 end

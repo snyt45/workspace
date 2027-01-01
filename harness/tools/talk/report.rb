@@ -14,14 +14,15 @@ module Talk
     Line = Data.define(:number, :text)
     Section = Data.define(:heading, :lines)
 
-    def initialize(markdown, work_names:)
+    def initialize(markdown, work_names:, allow_existing: false)
       @lines = markdown.lines(chomp: true)
       @work_names = work_names
+      @allow_existing = allow_existing
     end
 
     def to_h
       title = read_title
-      work = WorkLine.new(@lines[work_line_index], known: @work_names).to_h
+      work = WorkLine.new(@lines[work_line_index], known: @work_names, allow_existing: @allow_existing).to_h
       sections = split_into_sections
       questions = take_questions(sections)
       { "title" => title, **work, "at" => nil, "body" => body_of(sections), "questions" => questions }

@@ -13,26 +13,12 @@ RSpec.part do
     world.run_ruby(File.join(Sandbox::DOTFILES, "harness/guardrails/hook"), "reply", input: input.to_json, env:)
   end
 
-  def bash(command, output = "")
-    @tool_count = (@tool_count || 0) + 1
-    id = "toolu_new_#{@tool_count}"
-    result = { type: "tool_result", tool_use_id: id, content: output }
-    [
-      { type: "assistant", message: { content: [{ type: "tool_use", id:, name: "Bash", input: { command: } }] } },
-      { type: "user", message: { content: [result] } }
-    ]
-  end
-
-  def user_input(text) = { type: "user", message: { content: text } }
   def talk_env(where: "dots / lead", space: "dots", terminal: "T-lead")
     world.folder("talk", space) if space
-    world.fake_command("hc", replies: { "get #{terminal} --json" => JSON.generate("labels" => { "where" => where }) })
+    labels = JSON.generate("labels" => { "where" => where, "herdr.space" => "sp1" })
+    world.fake_command("hc", replies: { "get #{terminal} --json" => labels, "get #{terminal}" => labels })
+    world.fake_command("herdr-app", replies: { "ls" => JSON.generate("spaces" => [{ "id" => "sp1", "name" => space }]) })
     { "TALK_ROOT" => world.path("talk"), "HC_TERMINAL_ID" => terminal }
-  end
-
-  def report_file(name, title, lines = [])
-    world.write("talk/dots/#{name}.md", ["# #{title}", *lines].join("\n") + "\n")
-    world.write("talk/dots/#{name}.json", JSON.generate("title" => title))
   end
 
   def verdict(result)
@@ -49,8 +35,38 @@ RSpec.part do
   end
 
   def reason(result) = result.json.fetch("reason")
+  def report_names = Dir.children(world.path("talk/dots")).grep(/\A\d{8}-\d{6}\.json\z/).sort
+  def reports = report_names.map { JSON.parse(world.read("talk/dots/#{it}")) }
 
-  requirement "リードが talk を打たずに質問で終わると、reply は、先に talk で出し、返事に同じ確認1枚の全文を貼るように差し戻す" do
+  requirement "リードの返事に報告の形が書かれていると、reply は、報告の窓へ1件書く" do
+    it "題の行から最後までを書く" do
+      reply = "前置きの文。\n# 一覧の並び\n新しい作業: 並び\n\n一覧を日付の新しい順に並べました。\n"
+      result = reply_hook(reply, env: talk_env)
+      expect(verdict(result)).to eq :pass
+      expect(reports.size).to eq 1
+      report = reports.first
+      expect(report).to include("title" => "一覧の並び", "topic" => "並び", "body" => "一覧を日付の新しい順に並べました。")
+      expect(world.read("talk/dots/#{report_names.first.sub('.json', '.md')}")).to start_with("# 一覧の並び\n作業: 並び\n")
+    end
+  end
+
+  requirement "talk が報告を断ると、reply は、断った理由を出して1回だけ差し戻す" do
+    it "理由を出して差し戻す" do
+      result = reply_hook("# 一覧の並び\n作業: 無い作業\n", env: talk_env)
+      expect(verdict(result)).to eq :block
+      expect(reason(result)).to include("無い作業", Reply::Answer::REPORT_REQUEST)
+      expect(report_names).to eq []
+    end
+
+    it "差し戻した直後は知らせて通す" do
+      result = reply_hook("# 一覧の並び\n作業: 無い作業\n", stop_hook_active: true, env: talk_env)
+      expect(verdict(result)).to eq :notify
+      expect(result.output).to include("無い作業")
+      expect(report_names).to eq []
+    end
+  end
+
+  requirement "リードが報告の無い質問で終わると、reply は、返事に報告の形で書くよう差し戻す" do
     it "？で終わる" do
       result = reply_hook("どちらにします？", env: talk_env)
       expect(verdict(result)).to eq :block
@@ -62,24 +78,6 @@ RSpec.part do
       result = reply_hook("どちらにします？", stop_hook_active: true, env: talk_env)
       expect(verdict(result)).to eq :notify
       expect(result.output).to include(Reply::Report::QUESTION_LINE)
-    end
-  end
-  requirement "今の番に talk で書いた報告の本文か質問の行が返事に欠けていると、reply は、欠けている行の例と、全文のあるファイルの場所を出して差し戻す" do
-    it "題と最初の行だけを貼る" do
-      path = report_file("20261229-120000", "一覧の並び", ["一覧を日付の新しい順に並べました。", "## 質問", "### 並びの向き", "- 新しい順に並べる", "- 変えない"])
-      records = [user_input("報告して"), *bash("talk", path)]
-      result = reply_hook("# 一覧の並び\n一覧を日付の新しい順に並べました。", records:, env: talk_env)
-      expect(verdict(result)).to eq :block
-      expect(reason(result)).to include(Reply::Answer::REPORT_REQUEST, Reply::Report::MISSING_BODY)
-      expect(reason(result)).to include("## 質問", "ほか1行", "/talk/dots/20261229-120000.md")
-    end
-  end
-  requirement "今の番に talk で書いた報告の全文が返事にあると、reply は、報告の出し方で差し戻さない" do
-    it "全文を貼る" do
-      path = report_file("20261229-120000", "一覧の並び", ["一覧を日付の新しい順に並べました。", "## 質問", "### 並びの向き", "- 新しい順"])
-      records = [user_input("報告して"), *bash("talk", path)]
-      result = reply_hook("# 一覧の並び\n\n一覧を日付の新しい順に並べました。\n\n## 質問\n### 並びの向き\n- 新しい順", records:, env: talk_env)
-      expect(verdict(result)).to eq :pass
     end
   end
 end
